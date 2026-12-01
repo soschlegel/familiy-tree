@@ -138,6 +138,15 @@ Bilder sichert es nicht — sie sind gewöhnliche Dateien und gehören in die
 Sicherung des Hosts. Wird von keinem npm-Skript aufgerufen und ist per
 `.dockerignore` nicht im Image.
 
+### `scripts/icons.mjs`
+
+Erzeugt die Symbole der installierbaren App aus `app/icon.svg` mit `sharp`:
+`public/icons/icon-192.png`, `icon-512.png`, `maskable-192.png`,
+`maskable-512.png` und `app/apple-icon.png` (Einzelheiten:
+[pwa.md](pwa.md#symbole-scriptsiconsmjs)). Aufruf `node scripts/icons.mjs`,
+nur nach einer Änderung des Symbols; die PNGs sind eingecheckt. Läuft weder
+im Build noch zur Laufzeit.
+
 ### `scripts/build-geodata.mjs`
 
 Erzeugt die beiden mitgelieferten Geodaten-Dateien (siehe Abschnitt 6) aus
@@ -315,6 +324,9 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   `.next-e2e`), sonst `.next`. `tsconfig.json` nennt die `types`-Ordner
   aller drei, sonst trüge `next build` sie selbst nach.
 - `output: "standalone"` für ein kleines Image.
+- `env.APP_BUILD_ID`: beim Bauen fest eingesetzte Kennung (Umgebungsvariable
+  `APP_BUILD_ID` oder eine Zufallskennung) — Rückfall für die Version des
+  Service Workers, wenn das Image keine Build-Angabe hat ([pwa.md](pwa.md)).
 - `poweredByHeader: false` und `headers()` für jede Antwort:
   `X-Frame-Options: DENY` (nicht in fremde Seiten einbetten),
   `Referrer-Policy: same-origin` (externe Links bekommen keine Adresse der
@@ -600,6 +612,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`build-info.test.ts`** — Build-Angabe der Fußzeile, Rückfall „Build
   lokal“, ohne Anmeldung kein Commit.
 - **`changelog.test.ts`** — Feldänderungen und Paket-Titel des Changelogs.
+- **`pwa.test.ts`** — Web-Manifest, Symbole und Offline-Seite; Service
+  Worker in einer nachgebildeten Worker-Umgebung: speichert nur die
+  Offline-Seite, nie Seiten/API/Bilder, alte Caches beim Versionswechsel
+  weg, `/api`, `/_next`, Range, POST und fremde Herkunft unberührt
+  ([pwa.md](pwa.md)).
 - **`consistency.test.ts`** — Plausibilitätsprüfung, auch mit ungenauen
   Daten.
 - **`dates.test.ts`** — Einlesen ungenauer Daten, Anzeige und Rundlauf,
@@ -1015,6 +1032,15 @@ Benutzer bekommt keinen gespeicherten Zustand.
   sieht die Verbindung, 390 px und axe hell/dunkel.
 - **`navigation.spec.ts`** — Navigation und Untermenü „Verwaltung“ je Rolle
   und Breite.
+- **`pwa.spec.ts`** — installierbare App ([pwa.md](pwa.md)): Manifest,
+  Symbole, `/sw.js` und Offline-Seite ohne Anmeldung; Worker steuert die
+  Seiten, im Cache nur die Offline-Seite (auch nach dem Abmelden einer
+  eigenen Sitzung); offline die Offline-Seite; Installationshinweis
+  (nachgestelltes `beforeinstallprompt`, „Nicht mehr zeigen“, iPhone);
+  installierte App auf dem Telefon mit sicheren Bereichen über das
+  DevTools-Protokoll (nur Chromium; `display-mode` per `matchMedia`
+  nachgestellt). Alle anderen Specs laufen mit aktivem Service Worker
+  (Playwright-Standard) — er fasst nur Seitenaufrufe an.
 - **`people-list.spec.ts`** — Personenliste: Suche, Familienfilter,
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)" />
+    <title>Keine Verbindung · Stammbaum</title>
+    <!-- Liefert der Service Worker (lib/pwa/service-worker.ts), wenn ein
+         Seitenaufruf das Netz nicht erreicht. Ohne Skript (CSP), ohne Daten,
+         Symbol als Inline-SVG (kein weiterer Abruf ohne Netz). -->
+    <style>
+      :root { color-scheme: light dark; --bg: #f6f2ea; --surface: #fffdf8; --line: #e7e5e4; --ink: #1c1917; --muted: #57534e; --accent: #285649; --on-accent: #ffffff; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #12100e; --surface: #1c1916; --line: #292524; --ink: #f5f5f4; --muted: #a8a29e; --accent: #7dbaa8; --on-accent: #0c0a09; } }
+      html { background: var(--bg); }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+        background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+      main { max-width: 24rem; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 2rem 1.5rem; }
+      svg { width: 64px; height: 64px; }
+      h1 { font-family: Georgia, "Times New Roman", serif; font-size: 1.5rem; margin: 1rem 0 0.5rem; }
+      p { color: var(--muted); margin: 0 0 1.5rem; }
+      a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1.25rem; border-radius: 9999px;
+        background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7.5" fill="#285649" />
+        <path d="M16 23.5V16M16 16l-6-5M16 16l6-5" fill="none" stroke="#fffdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <g fill="#e2c389"><circle cx="9.5" cy="9" r="3.4" /><circle cx="22.5" cy="9" r="3.4" /><circle cx="16" cy="24" r="3.4" /></g>
+      </svg>
+      <h1>Keine Verbindung</h1>
+      <p>Der Stammbaum ist gerade nicht erreichbar. Prüfe die Internet- bzw. WLAN-Verbindung und versuche es noch einmal.</p>
+      <a href="">Erneut versuchen</a>
+    </main>
+  </body>
+</html>

@@ -27,7 +27,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `SelfPersonButton`, `SourceForm`, `DeleteSourceButton`
-- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PageLoading`,
+- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
@@ -551,6 +551,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `--accent-50` … `--accent-900`: gedecktes Patina-Grün (Hauptakzent, Knöpfe, aktive Zustände) → `accent-*`.
 - `--brass-100` … `--brass-700`: Messing für Hervorhebungen (Suchtreffer, Bezugsperson, Warnungen, Fokusrahmen) → `brass-*`.
 - `--footer-h`: Höhe der Fußzeile mit Build-Angabe, von der Baumseite für ihre Höhenberechnung genutzt.
+- `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left`: sichere Bereiche (`env(safe-area-inset-*)`, sonst 0) für `viewport-fit=cover` in der installierten App; Kopfzeile oben, Fußzeile unten, `body` seitlich, Baumseite in ihrer Höhe ([pwa.md](pwa.md)).
 - Schriften über `--font-sans`/`--font-serif` (in `tailwind.config.ts` als `font-sans`/`font-serif`); Überschriften `h1`–`h3` serif.
 - Schatten `shadow-card` und `shadow-lift` (in `tailwind.config.ts`).
 
@@ -1482,11 +1483,27 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Aktiver Bereich: exakter Pfad oder Unterpfad, Link bekommt `aria-current="page"`. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
   - Ab Breite `lg`: Hauptpunkte als eine Zeile; „Verwaltung“ als Knopf mit `aria-expanded`/`aria-controls`, der eine Liste aufklappt. Der Benutzername wird gekürzt (vollständig im Tooltip).
-  - Unter `lg`: Knopf „Menü“ (☰/✕, unter `md` 44 px hoch) öffnet ein Ausklappmenü. Darin stehen die Verwaltungspunkte als beschriftete Gruppe (kein zweites Aufklappen), unten Name und Abmelden. Die Kopfzeile bleibt unter `md` 55 px hoch; laut Kommentar rechnet die Baumseite mit dieser Höhe.
+  - Unter `lg`: Knopf „Menü“ (☰/✕, unter `md` 44 px hoch) öffnet ein Ausklappmenü. Darin stehen die Verwaltungspunkte als beschriftete Gruppe (kein zweites Aufklappen), unten Name und Abmelden. Die Kopfzeile bleibt unter `md` 55 px hoch; laut Kommentar rechnet die Baumseite mit dieser Höhe. In der installierten App kommt oben der sichere Bereich dazu (`pt-[var(--safe-top)]`, sonst 0; die Baumseite zieht ihn ebenfalls ab, [pwa.md](pwa.md)).
   - Schließen über `useDismiss`: Klick daneben, Escape (Fokus zurück auf den Auslöser), Tab aus dem Menü heraus. Nach jedem Seitenwechsel schließen beide Menüs.
 - **Server oder Client:** Client (`"use client"`; braucht `usePathname`).
 - **Ruft auf:** nichts. Navigiert nur über `next/link`.
 - **Tests:** `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current`, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
+
+### components/pwa/PwaRegister.tsx
+
+- **Zweck:** Meldet den Service Worker `/sw.js` an (Geltungsbereich `/`, `updateViaCache: "none"`) und hält das Installationsangebot des Browsers (`beforeinstallprompt`) für den Hinweis bereit. Gesamtbild: [pwa.md](pwa.md).
+- **Wo eingesetzt:** `app/layout.tsx`, auf jeder Seite (auch `/login`).
+- **Verhalten:** Nur im Produktions-Build; im Entwicklungsserver meldet sie vorhandene Worker ab. `beforeinstallprompt` wird abgefangen (`preventDefault`, keine Mini-Infoleiste) und in `window.__stammbaumInstallPrompt` gemerkt, `appinstalled` leert es; beide melden sich mit dem Ereignis `INSTALL_PROMPT_EVENT` (`stammbaum-install-prompt`). Rendert nichts.
+- **Server oder Client:** Client.
+- **Tests:** `e2e/read/pwa.spec.ts`.
+
+### components/pwa/InstallHint.tsx
+
+- **Zweck:** Hinweis „Als App installieren“ — Knopf **Installieren** (Chrome/Edge mit Angebot des Browsers) bzw. Anleitung „Teilen → Zum Home-Bildschirm“ (iPhone/iPad), dazu **Nicht mehr zeigen** und die Kontexthilfe (`HELP_LINKS.alsApp`).
+- **Wo eingesetzt:** `app/page.tsx` (Startseite) unter der Überschrift.
+- **Verhalten:** Erst nach dem Laden sichtbar (anfangs nichts — gleich auf Server und Client). Unsichtbar in der installierten App (`display-mode: standalone`/`fullscreen`, `navigator.standalone`), nach „Nicht mehr zeigen“ (`localStorage`-Schlüssel `stammbaum-installieren-hinweis`, ohne Speicher nur für den Aufruf) und in Browsern ohne Angebot außer iOS. Nach **Installieren** (`prompt()`, ein Angebot gilt einmal) verschwindet er. `data-testid="install-hint"`, `data-mode` = `prompt` oder `ios`; Knöpfe auf dem Telefon 44 px hoch.
+- **Server oder Client:** Client.
+- **Tests:** `e2e/read/pwa.spec.ts` (Installieren, Nicht mehr zeigen, iPhone, installierte App).
 
 ### components/PageLoading.tsx
 
@@ -1581,7 +1598,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/HelpLink.tsx
 
 - **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
-- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`); `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
+- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`); `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
 - **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`.
 - **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.

@@ -79,7 +79,10 @@ export function pagePolicy({ nonce, dev = false, https = false, reportOnly = fal
     ["connect-src", ["'self'", ...(dev ? ["ws:", "wss:"] : [])]],
     ["object-src", ["'none'"]],
     ["frame-src", ["'none'"]],
-    ["worker-src", ["'none'"]],
+    // Nur der eigene Service Worker (/sw.js, docs/komponenten/pwa.md); keine
+    // Web-Worker aus blob:/data: oder fremden Adressen.
+    ["worker-src", ["'self'"]],
+    ["manifest-src", ["'self'"]],
     ["base-uri", ["'none'"]],
     ["form-action", ["'self'", ...OAUTH_FORM_TARGETS]],
     ["frame-ancestors", ["'none'"]],

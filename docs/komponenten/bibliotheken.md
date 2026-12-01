@@ -304,7 +304,8 @@ keine Datenbank); Begründung je Direktive in
 - `pagePolicy({ nonce, dev, https, reportOnly })` — Richtlinie der Seiten:
   Skripte nur mit Nonce plus `'strict-dynamic'` (kein `'unsafe-inline'`,
   kein `'unsafe-eval'`), Stile mit `'unsafe-inline'` und bewusst ohne
-  Nonce, alles andere nur `'self'` bzw. `'none'`, `form-action` mit
+  Nonce, alles andere nur `'self'` bzw. `'none'` (`worker-src 'self'` für
+  den Service Worker der installierbaren App, [pwa.md](pwa.md)), `form-action` mit
   `OAUTH_FORM_TARGETS`. Dev-Server zusätzlich `'unsafe-eval'` und
   `ws:`/`wss:`; `upgrade-insecure-requests` nur bei https-Adresse und nicht
   im Report-Only-Modus.
@@ -2971,9 +2972,28 @@ Commit, sonst nur Datum — der genaue Stand geht Fremde nichts an).
 Die Schreibweise `process.env.NEXT_PUBLIC_…` muss so bleiben, sonst
 ersetzt Next.js sie nicht.
 
-**Benutzt von:** `app/layout.tsx`.
+**Benutzt von:** `app/layout.tsx`; `app/sw.js/route.ts` (Version des
+Service Workers über `swVersion` in `lib/pwa/service-worker.ts`).
 
 **Tests:** `tests/build-info.test.ts`.
+
+### lib/pwa/service-worker.ts
+**Zweck:** Quelltext des Service Workers `/sw.js` als reiner Text, damit
+die Regeln in Vitest prüfbar sind. Gesamtbild, Tabelle „was wird gecacht“
+und Versionswechsel: [pwa.md](pwa.md).
+
+**Wichtige Funktionen/Konstanten:** `serviceWorkerSource(version)` (Worker
+mit `install`/`activate`/`fetch`; speichert nur `/offline.html`,
+Navigationen immer ans Netz, `/api/`, `/_next/`, Range, Nicht-GET und
+fremde Herkunft unberührt), `swVersion(buildInfo, fallback)` (Build-Angabe
+`<Datum>-<Commit>`, sonst `APP_BUILD_ID`, sonst „dev“; nur sichere
+Zeichen), `CACHE_PREFIX` (`stammbaum-offline-`), `PRECACHE_URLS`,
+`OFFLINE_URL`, `BYPASS_PREFIXES`, `SW_REVISION` (erhöhen, wenn sich das
+Verhalten ändert).
+
+**Benutzt von:** `app/sw.js/route.ts`.
+
+**Tests:** `tests/pwa.test.ts`.
 
 ### lib/release-notes.ts
 **Zweck:** Neuigkeiten — der Versions-Changelog für Anwender aus

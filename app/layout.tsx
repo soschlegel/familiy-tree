@@ -13,15 +13,29 @@ import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { releaseNotes } from "@/lib/release-notes-data";
 import { releasesSince } from "@/lib/release-notes";
 import { FooterHelpLink } from "@/components/HelpLink";
+import { PwaRegister } from "@/components/pwa/PwaRegister";
 
 export const metadata: Metadata = {
   title: { default: "Stammbaum", template: "%s · Stammbaum" },
   description: "Familienstammbaum mit Bildarchiv",
+  // Installierbare App (Manifest app/manifest.ts, docs/komponenten/pwa.md).
+  // Name unter dem Symbol auf dem iPhone; Statusleiste „default“: Der Inhalt
+  // beginnt unter der Statusleiste, nichts rutscht unter Uhr und Akku.
+  applicationName: "Stammbaum",
+  appleWebApp: { capable: true, title: "Stammbaum", statusBarStyle: "default" },
+  // Keine automatischen Telefon-Links aus Jahreszahlen oder Kennungen (iOS).
+  formatDetection: { telephone: false },
 };
 
 // Browserleiste auf dem Telefon in der Papierfarbe (--paper in globals.css),
 // damit sie beim Ein- und Ausblenden nicht als fremder Streifen absticht.
+// viewport-fit=cover: randlos auf Geräten mit Kerbe/Home-Leiste; Kopfzeile,
+// Fußzeile und Seitenränder halten die sicheren Bereiche selbst frei
+// (--safe-* in globals.css).
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f2ea" },
     { media: "(prefers-color-scheme: dark)", color: "#12100e" },
@@ -145,8 +159,9 @@ export default async function RootLayout({
         {whatsNew.show.length > 0 && (
           <WhatsNewDialog releases={whatsNew.show} more={whatsNew.more} latestId={releases[0].id} />
         )}
-        {/* Feste Höhe (--footer-h): die Baumseite rechnet sie aus ihrer Höhe heraus. */}
-        <footer className="flex h-[var(--footer-h)] shrink-0 items-center justify-center gap-x-3 px-4 text-xs muted">
+        {/* Feste Höhe (--footer-h): die Baumseite rechnet sie aus ihrer Höhe
+            heraus. Darunter der sichere Bereich (Home-Leiste, --safe-bottom). */}
+        <footer className="flex h-[calc(var(--footer-h)+var(--safe-bottom))] shrink-0 items-center justify-center gap-x-3 px-4 pb-[var(--safe-bottom)] text-xs muted">
           <span data-testid="build-info" className="tabular-nums">
             {buildLabel(buildInfo(), Boolean(user))}
           </span>
@@ -158,6 +173,8 @@ export default async function RootLayout({
           )}
           {user && <FooterHelpLink />}
         </footer>
+        {/* Service Worker und Installationsangebot (docs/komponenten/pwa.md). */}
+        <PwaRegister />
       </body>
     </html>
   );
