@@ -7,25 +7,26 @@
  *   der letzten Anfrage), läuft im Hintergrund und blockiert nichts; Fehler
  *   landen nur im Log — Speichern scheitert nie an der Suche.
  * - `startSearchIndexer()`: beim Serverstart (instrumentation.ts) — erster
- *   Abgleich des Bestands im Hintergrund, danach alle WATCH_MS ein Blick auf
- *   den neuesten Protokolleintrag (Sicherheitsnetz für Änderungen, die
- *   keinen der Haken oben auslösen, z.B. ein langer Import, der nach dem
- *   letzten Haken noch schreibt), und spätestens alle FULL_MS ein ganzer
- *   Abgleich.
+ *   Abgleich des Bestands im Hintergrund, danach alle WATCH_MS ein billiger
+ *   Wächter (`watchSignature`: neuester Protokolleintrag, Zeilenzahlen und
+ *   letzte Änderungszeit der Tabellen mit Freitext) — Sicherheitsnetz für
+ *   Änderungen, die keinen der Haken oben auslösen (ein langer Import, der
+ *   nach dem letzten Haken noch schreibt; Skripte; das Neuaufsetzen der
+ *   Mock-Daten) —, und spätestens alle FULL_MS ein ganzer Abgleich.
  * - Höchstens ein Lauf zugleich; eine Anfrage während eines Laufs hängt
  *   genau einen Folgelauf an.
  *
  * SEARCH_INDEX_AUTO=off schaltet alles Automatische ab (Tests; der Abgleich
  * lässt sich dann nur ausdrücklich starten).
  */
-/** Umgebungsvariablen (process.env oder ein Ersatz in Tests). */
-type Env = Record<string, string | undefined>;
-
 import { prisma } from "../prisma";
 import type { SyncProgress, SyncResult } from "./sync";
 
+/** Umgebungsvariablen (process.env oder ein Ersatz in Tests). */
+type Env = Record<string, string | undefined>;
+
 const SYNC_DELAY_MS = 1500;
-const WATCH_MS = 60_000;
+const WATCH_MS = 30_000;
 const FULL_MS = 60 * 60_000;
 const START_DELAY_MS = 5000;
 
@@ -44,7 +45,7 @@ const state = globalThis as unknown as {
     again: boolean;
     status: IndexerStatus;
     started: boolean;
-    lastAuditAt: number | null;
+    lastSignature: string | null;
     lastFullAt: number;
   };
 };
@@ -56,7 +57,7 @@ function s() {
     again: false,
     status: { running: false, progress: null, lastRunAt: null, lastResult: null, lastError: null },
     started: false,
-    lastAuditAt: null,
+    lastSignature: null,
     lastFullAt: 0,
   };
   return state.__searchSched;
@@ -129,13 +130,24 @@ export function requestSearchSync(): void {
   }
 }
 
+/** Billiger Fingerabdruck „hat sich etwas getan?“ (wenige Aggregate über Indizes). */
+async function watchSignature(): Promise<string> {
+  const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
+    SELECT (SELECT max("createdAt") FROM "AuditLog") AS a,
+           (SELECT count(*) FROM "Person") AS p, (SELECT max("updatedAt") FROM "Person") AS pu,
+           (SELECT count(*) FROM "Event") AS e, (SELECT max("updatedAt") FROM "Event") AS eu,
+           (SELECT count(*) FROM "Source") AS s, (SELECT max("updatedAt") FROM "Source") AS su,
+           (SELECT count(*) FROM "Citation") AS c, (SELECT count(*) FROM "PersonName") AS n,
+           (SELECT count(*) FROM "Relationship") AS r`;
+  return JSON.stringify(rows[0], (_k, v) => (typeof v === "bigint" ? String(v) : v));
+}
+
 async function watch(): Promise<void> {
   const st = s();
   try {
-    const rows = await prisma.$queryRaw<{ at: Date | null }[]>`SELECT max("createdAt") AS at FROM "AuditLog"`;
-    const at = rows[0]?.at?.getTime() ?? 0;
-    const changed = st.lastAuditAt !== null && at !== st.lastAuditAt;
-    st.lastAuditAt = at;
+    const sig = await watchSignature();
+    const changed = st.lastSignature !== null && sig !== st.lastSignature;
+    st.lastSignature = sig;
     if (changed || Date.now() - st.lastFullAt > FULL_MS) requestSearchSync();
   } catch (err) {
     console.error("[suche] Prüfung auf Änderungen fehlgeschlagen:", (err as Error).message);
