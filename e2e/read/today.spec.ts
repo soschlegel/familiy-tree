@@ -185,7 +185,10 @@ test.describe("Startseite als Admin", () => {
     await expect(page.getByTestId("today-back")).toHaveCount(0);
     // Einstieg: der Baum ist einen Klick entfernt.
     await page.getByTestId("start-tree").click();
-    await expect(page).toHaveURL(/\/tree(\?|$)/);
+    // Die Fokus-Ansicht ergänzt nach dem Laden die Person in der Adresse.
+    // Erst danach weiterklicken: Ein Klick in genau diesem Augenblick wird
+    // von der Ergänzung überholt (bekannte Kleinigkeit, UEBERGABE).
+    await expect(page).toHaveURL(/\/tree\?.*focus=/);
     // Das Logo führt zurück zur Startseite.
     await page.getByRole("link", { name: "Stammbaum — Startseite" }).click();
     await expect(page).toHaveURL("/");
