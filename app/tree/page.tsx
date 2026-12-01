@@ -231,9 +231,11 @@ async function TreeContent({
   // Die Seite füllt genau den Bildschirm unter der Kopfzeile (55px) samt
   // Innenabstand von <main> (2 × 12px) und über der Fußzeile mit der
   // Build-Angabe (--footer-h); die Baumfläche nimmt den Rest ein, wie viele
-  // Zeilen die Werkzeugleiste auch braucht (auf dem Telefon mehrere).
+  // Zeilen die Werkzeugleiste auch braucht (auf dem Telefon mehrere). In der
+  // installierten App kommen die sicheren Bereiche oben und unten dazu
+  // (--safe-top/--safe-bottom, sonst 0).
   return (
-    <div className="flex h-[calc(100dvh-79px-var(--footer-h))] flex-col gap-3">
+    <div className="flex h-[calc(100dvh-79px-var(--footer-h)-var(--safe-top)-var(--safe-bottom))] flex-col gap-3">
       {params.denied && (
         <p role="alert" className="alert-warning">
           Für die aufgerufene Seite fehlt dir die Berechtigung. Du wurdest zum

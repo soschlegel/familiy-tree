@@ -62,7 +62,9 @@ export function NavBar({
   if (pathname === RINGS_PRINT_PATH) return null;
 
   return (
-    <header className="relative z-30 border-b border-stone-900/10 bg-surface/90 backdrop-blur dark:border-white/10">
+    // pt: sicherer Bereich oben (Statusleiste/Kerbe der installierten App,
+    // --safe-top in globals.css; sonst 0 — die 55 px bleiben).
+    <header className="relative z-30 border-b border-stone-900/10 bg-surface/90 pt-[var(--safe-top)] backdrop-blur dark:border-white/10">
       {/* Unter md ist der Menü-Knopf 44 px hoch (Tippziel); der kleinere
           Innenabstand hält die Kopfzeile bei 55 px — damit rechnet die Baumseite. */}
       <nav

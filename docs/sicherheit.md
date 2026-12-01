@@ -65,8 +65,8 @@ eigene Skript (Hydration, RSC-Daten, Chunks). Produktion, wörtlich:
 ```
 default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic';
 style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self';
-connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'none';
-base-uri 'none'; form-action 'self' https://github.com https://accounts.google.com;
+connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'self';
+manifest-src 'self'; base-uri 'none'; form-action 'self' https://github.com https://accounts.google.com;
 frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
@@ -78,7 +78,8 @@ frame-ancestors 'none'; upgrade-insecure-requests
 | `img-src 'self'` | Bilder kommen nur aus `/api/media` und den Icons; keine `data:`-/`blob:`-Bilder (am Build geprüft). |
 | `font-src 'self'` | Schriften liefert `next/font` selbst aus. |
 | `connect-src 'self'` | `fetch` nur an die eigene API und `/geo/countries.json`; keine externen Karten-Kacheln. |
-| `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'` | Keine Plugins, keine eingebetteten Seiten, keine Web-Worker in der App. |
+| `object-src 'none'`, `frame-src 'none'` | Keine Plugins, keine eingebetteten Seiten. |
+| `worker-src 'self'`, `manifest-src 'self'` | Nur der eigene Service Worker `/sw.js` und das eigene Manifest (installierbare App, [komponenten/pwa.md](komponenten/pwa.md)); keine Worker aus `blob:`, `data:` oder fremden Adressen. Vorher `worker-src 'none'` — der Service Worker speichert nur die Offline-Seite, nie Seiten, API-Antworten oder Bilder. |
 | `base-uri 'none'` | Die App nutzt kein `<base>`; ein eingeschleustes könnte sonst relative Skript-Adressen umleiten. |
 | `form-action 'self' https://github.com https://accounts.google.com` | Formulare nur an die App — und an die OAuth-Anbieter: Die Anmelde-Knöpfe sind Formulare mit Server-Action. Mit JavaScript leitet der Client per Navigation zum Anbieter (`form-action` greift nicht). Abgeschickt vor der Hydration oder ohne JavaScript ist es ein echter Formular-POST mit 303 zum Anbieter, und Chromium prüft auch Weiterleitungsziele gegen `form-action`. Ziele laut Auth.js: `github.com/login/oauth/authorize`, `accounts.google.com/o/oauth2/v2/auth`. Festgehalten in `tests/csp.test.ts`. |
 | `frame-ancestors 'none'` | Nicht in fremde Seiten einbetten (wie `X-Frame-Options: DENY`, das für ältere Browser bleibt). |

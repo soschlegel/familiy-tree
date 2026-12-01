@@ -116,6 +116,9 @@ Alle Seiten außer `/login`, `/login/email` und der Weiterleitung `/` sind
 | `/neuigkeiten` | Neuigkeiten: alle Releases aus `CHANGELOG.md` | angemeldet |
 | `/hilfe` | Anwender-Hilfe: Themenliste | angemeldet |
 | `/hilfe/[thema]` | Ein Hilfethema aus `docs/anwender/` | angemeldet; unbekanntes Thema 404 |
+| `/manifest.webmanifest` | Web-App-Manifest (`app/manifest.ts`, [pwa.md](pwa.md)) | öffentlich (keine Daten) |
+| `/sw.js` | Service Worker (`app/sw.js/route.ts`, `no-cache`, [pwa.md](pwa.md)) | öffentlich (keine Daten) |
+| `/offline.html` | Offline-Seite (`public/`, liefert der Service Worker ohne Netz) | öffentlich (keine Daten) |
 
 ## Übersicht: API-Routen
 
@@ -224,6 +227,12 @@ Dienst über den `Scope`.
   `WhatsNewDialog` („Was ist neu?“) mit höchstens drei Releases, der Zahl der
   übrigen und der neuesten Kennung. Ohne Anmeldung nie; auf `/login`
   unterdrückt es die Komponente selbst.
+- **Installierbare App** ([pwa.md](pwa.md)): Metadaten `applicationName`,
+  `appleWebApp` (Titel „Stammbaum“, Statusleiste `default`),
+  `formatDetection`; Viewport mit `viewport-fit=cover` — Kopfzeile,
+  Fußzeile (Höhe `--footer-h` plus sicherer Bereich unten) und `<body>`
+  halten die sicheren Bereiche frei. `PwaRegister` meldet auf jeder Seite
+  (auch `/login`) den Service Worker an.
 
 ### Fehler und „nicht gefunden“
 
@@ -268,9 +277,13 @@ bewusst nicht (die Kopfzeile ist voll; das Logo genügt).
   `laterBirthdays`) und „Runde Jahrestage“. Daneben (Telefon: darunter) **Einstieg** mit sechs
   Kacheln: Stammbaum, Karte, Personen, Statistik, Rekorde,
   Forschungs-Fortschritt (`start-progress`).
+- **Hinweis „Als App installieren“** unter dem Kopf (`InstallHint` aus
+  `components/pwa/InstallHint.tsx`, [pwa.md](pwa.md)): nur im Browser, mit
+  Installationsangebot (Chrome/Edge) oder auf iPhone/iPad, solange nicht
+  weggeklickt.
 - **Daten:** `getToday` (`lib/services/today.ts`), Regeln in `lib/today.ts`.
-- **Tests:** `e2e/read/today.spec.ts`; `tests/today.test.ts`,
-  `tests/today.db.test.ts`.
+- **Tests:** `e2e/read/today.spec.ts`, `e2e/read/pwa.spec.ts` (Hinweis);
+  `tests/today.test.ts`, `tests/today.db.test.ts`.
 
 ### `/login` — `app/login/page.tsx`
 

@@ -49,7 +49,9 @@ describe("pagePolicy (Produktion)", () => {
     expect(p["connect-src"]).toEqual(["'self'"]);
     expect(p["object-src"]).toEqual(["'none'"]);
     expect(p["frame-src"]).toEqual(["'none'"]);
-    expect(p["worker-src"]).toEqual(["'none'"]);
+    // Nur der eigene Service Worker /sw.js (docs/komponenten/pwa.md) — kein blob:, data:, Fremdes.
+    expect(p["worker-src"]).toEqual(["'self'"]);
+    expect(p["manifest-src"]).toEqual(["'self'"]);
     expect(p["base-uri"]).toEqual(["'none'"]);
     expect(p["frame-ancestors"]).toEqual(["'none'"]);
     expect(p["upgrade-insecure-requests"]).toEqual([]);
@@ -169,7 +171,11 @@ describe("middleware", () => {
   it("läuft in Node.js (CSP_MODE zur Laufzeit) und nicht für API, Build-Dateien, Geodaten", () => {
     expect(middlewareConfig.runtime).toBe("nodejs");
     const re = new RegExp(`^${middlewareConfig.matcher[0].source}$`);
-    for (const p of ["/", "/tree", "/login", "/people/abc", "/hilfe/01-start", "/apifoo"]) expect(re.test(p), p).toBe(true);
+    // Auch Offline-Seite, Service Worker und Manifest bekommen die Richtlinie
+    // (die Offline-Seite kommt samt Kopfzeilen aus dem Cache des Workers).
+    for (const p of ["/", "/tree", "/login", "/people/abc", "/hilfe/01-start", "/apifoo", "/offline.html", "/sw.js", "/manifest.webmanifest"]) {
+      expect(re.test(p), p).toBe(true);
+    }
     for (const p of ["/api", "/api/media/x", "/api/auth/callback/github", "/_next/static/chunks/a.js", "/favicon.ico", "/icon.svg", "/geo/countries.json"]) {
       expect(re.test(p), p).toBe(false);
     }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -10,6 +11,11 @@ const API_POLICY = "default-src 'none'; base-uri 'none'; form-action 'self'; fra
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Kennung dieses Builds, beim Bauen fest eingesetzt — Rückfall für die
+  // Version des Service Workers (/sw.js, lib/pwa/service-worker.ts), wenn das
+  // Image keine Build-Angabe (lib/build-info.ts) mitbekommt: Auch dann ist
+  // jeder Build ein neuer Worker mit eigenem Cache.
+  env: { APP_BUILD_ID: process.env.APP_BUILD_ID || randomUUID() },
   // Eigener Build-Ordner für den Mock-Server (scripts/mock.mjs), damit er
   // parallel zum normalen Dev-Server laufen kann.
   distDir: process.env.NEXT_DIST_DIR || ".next",

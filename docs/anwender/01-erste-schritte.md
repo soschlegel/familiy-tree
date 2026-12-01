@@ -30,6 +30,8 @@ Gut zu wissen:
 
 Abmelden kannst du oben rechts mit „Abmelden“ (auf dem Telefon im „Menü“).
 
+Den Stammbaum kannst du auch wie eine App auf dein Handy oder deinen Rechner holen, siehe [Als App installieren](16-als-app.md).
+
 ## Was du oben im Menü findest
 
 Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf bringt dich immer zurück zur Startseite **Heute in der Familie** ([Startseite](14-startseite.md)).

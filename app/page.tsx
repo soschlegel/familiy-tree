@@ -15,6 +15,7 @@ import {
   type CalendarDay,
 } from "@/lib/today";
 import { HelpLink } from "@/components/HelpLink";
+import { InstallHint } from "@/components/pwa/InstallHint";
 import { AnniversaryList, AnniversarySentence } from "@/components/TodayList";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
         </p>
         <HelpLink to="startseite" className="mt-1" />
       </div>
+
+      {/* Nur im Browser, solange nicht installiert und nicht weggeklickt. */}
+      <InstallHint />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

@@ -29,6 +29,7 @@ fortschreiben“).
 | [seiten-und-api.md](seiten-und-api.md) | Alle Seiten unter `app/` (Adresse, Rechte, Parameter, Daten) und alle API-Routen (Methode, Eingaben, Fehlercodes, Rechte, Dienst, Protokoll) | Bei Änderungen an Seiten oder Schnittstellen |
 | [mcp.md](mcp.md) | MCP-Server: Anmeldung, Stufen, Limits, Server-Hinweis, jedes Werkzeug, Prompts, Ressource, Tests | Bei Änderungen an der KI-Schnittstelle |
 | [oberflaeche-komponenten.md](oberflaeche-komponenten.md) | Alle React-Komponenten in `components/`, Gestaltungssystem `app/globals.css`, Zusammenspiel der Baumansichten (Fokus, Generationen, Zeitstrahl, Ringe) | Bei Änderungen an der Oberfläche |
+| [pwa.md](pwa.md) | Installierbare App: Web-Manifest, Symbole (`scripts/icons.mjs`), Service Worker `/sw.js` (cacht nur die Offline-Seite), Versionswechsel, Installationshinweis, sichere Bereiche im eigenen Fenster | Bei Änderungen an Manifest, Service Worker, Symbolen, Kopf-/Fußzeile auf dem Telefon |
 | [betrieb-und-tests.md](betrieb-und-tests.md) | Skripte, Docker, Compose, CI, Konfiguration, Mock-Umgebung, Geodaten, Umgebungsvariablen; Aufbau von `tests/` und `e2e/`, bekannte Flakes | Bei Betrieb, Ausrollen und Tests |
 | [../sicherheit.md](../sicherheit.md) | Sicherheitsprüfung: geprüfte Bereiche, behobene Befunde, akzeptierte Restrisiken, Hinweise für den Betrieb | Bei Änderungen an Anmeldung, Rechten, Schnittstellen oder Betrieb |
 
