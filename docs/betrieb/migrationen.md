@@ -33,7 +33,9 @@ betreiben —, muss sie einmalig auf Migrationen umgestellt werden
 Abhängigkeiten in den Versionen aus `package-lock.json` (unter
 `/opt/prisma-cli`, aufgerufen über `prisma`, siehe
 [docker/prisma.sh](../../docker/prisma.sh)), ohne Query-Engine, Client-Vorlage und
-WebAssembly-Engines — die Schema-Engine (Binärdatei für linux-musl) bleibt.
+WebAssembly-Engines — die Schema-Engine (Binärdatei für
+`debian-openssl-3.0.x`; bis zur Suche über die Notizen lief das Image unter
+Alpine mit `linux-musl`) bleibt.
 Nach einem Prisma-Update deshalb einmal prüfen, bevor es auf die NAS geht:
 
 ```bash

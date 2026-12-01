@@ -12,6 +12,8 @@
  *
  * Legt eigene Datensätze („test-suche-…“) an und räumt sie wieder ab.
  */
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { prisma } from "@/lib/prisma";
@@ -21,6 +23,7 @@ import { setEmbedderForTests, EMBEDDING_DIMENSIONS, type EmbedFn } from "@/lib/s
 import { syncSearchIndex } from "@/lib/search/sync";
 import { clearVectorCache } from "@/lib/search/vector-cache";
 import { fold } from "@/lib/search/text";
+import { createMcpServer } from "@/mcp/register";
 import { mockDbSkipReason } from "./db-ready";
 
 const skipReason = await mockDbSkipReason();
@@ -236,6 +239,50 @@ describe.skipIf(skipReason)("Suche über die Freitexte (Mock-DB)", () => {
     } finally {
       await prisma.personFamily.create({ data: { personId: `${P}a1`, familyId: FAM_A } });
     }
+  });
+
+  it("Träger gewechselt (wie beim Zusammenführen), Index noch alt: Treffer bleibt verborgen", async () => {
+    await prisma.event.create({ data: { id: `${P}e3`, personId: `${P}a1`, type: "CUSTOM", label: "Notiz", notes: "Kesselflickerwagen" } });
+    await syncSearchIndex();
+    expect((await searchNotes(viewerA, { q: "Kesselflickerwagen" })).hits.map((h) => h.personId)).toEqual([`${P}a1`]);
+    // Ereignis wandert zu einer für A unsichtbaren Person — ohne Abgleich.
+    await prisma.event.update({ where: { id: `${P}e3` }, data: { personId: `${P}b1` } });
+    expect((await searchNotes(viewerA, { q: "Kesselflickerwagen" })).hits).toEqual([]);
+    const res = await syncSearchIndex();
+    expect(res.changed).toBe(1);
+    expect((await searchNotes(viewerA, { q: "Kesselflickerwagen" })).hits).toEqual([]);
+    expect((await searchNotes(editorAB, { q: "Kesselflickerwagen" })).hits.map((h) => h.personId)).toEqual([`${P}b1`]);
+  });
+
+  it("MCP search_notes: gleiche Rechte, Ausgabe gegen das Schema geprüft", async () => {
+    const connect = async (sc: Scope) => {
+      const via = { channel: "MCP" as const, tokenId: null, level: "READ" as const };
+      const server = createMcpServer({
+        label: "test",
+        allowWrite: false,
+        authorize: async (need) => ({ ok: true, user: {} as never, scope: { ...sc, via }, level: need, keyId: null }),
+      });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: "vitest", version: "1.0.0" });
+      await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+      await client.listTools(); // danach prüft der Client jedes Ergebnis gegen das Ausgabeschema
+      return client;
+    };
+    const call = async (sc: Scope, args: Record<string, unknown>) => {
+      const res = (await (await connect(sc)).callTool({ name: "search_notes", arguments: args })) as {
+        isError?: boolean;
+        structuredContent?: { semantic: string; hits: { personId?: string; sourceId?: string; snippet: string; match: string }[] };
+      };
+      expect(res.isError ?? false).toBe(false);
+      return res.structuredContent!;
+    };
+    const viewer = await call(viewerA, { query: "Zuckerbäckerei" });
+    expect(viewer.hits.map((h) => h.personId)).toContain(`${P}a1`);
+    expect(JSON.stringify(viewer)).not.toContain(`${P}b1`);
+    expect(JSON.stringify(viewer)).not.toContain("Hochzeitsnotiz");
+    const sources = await call(editorAB, { query: "Zuckerbäckerei", kind: "quellen" });
+    expect(sources.hits.map((h) => h.sourceId).sort()).toEqual([`${P}s1`, `${P}s2`]);
+    expect((await call(nobody, { query: "Zuckerbäckerei" })).hits).toEqual([]);
   });
 
   it("Stand des Index nur für Administratoren", async () => {

@@ -165,29 +165,58 @@ zur Laufzeit noch im Build und wird von keinem npm-Skript aufgerufen.
 
 ### `Dockerfile` (Stufen)
 
-Ein einziges Image mit App, Migrationen und Admin-Abgleich.
+Ein einziges Image mit App, Migrationen und Admin-Abgleich. Alle Stufen
+laufen auf **Node 22 unter Debian** (`node:22-bookworm-slim`): Die sinngemäße
+Suche ([suche.md](suche.md)) rechnet mit `onnxruntime-node`, dessen
+Bibliotheken glibc brauchen — unter Alpine scheitert das Laden auch mit
+`gcompat` (geprüft: fehlendes `ld-linux-x86-64.so.2` bzw. Symbol `fcntl64`).
+Bis zur Suche lief das Image unter Alpine; Prisma erzeugt seine Engines jetzt
+für `debian-openssl-3.0.x`.
 
-1. **`deps`** — Node 22 (Alpine), `npm ci` mit `package.json`, Lockfile und
-   `prisma/` (für den postinstall der Prisma-Engines).
-2. **`builder`** — kopiert alles, setzt einen Platzhalter-`DATABASE_URL` (nur
+1. **`deps`** — `openssl` (Prisma erkennt daran die OpenSSL-Version),
+   `npm ci` mit `package.json`, Lockfile und `prisma/` (für den postinstall
+   der Prisma-Engines).
+2. **`model`** — lädt mit `docker/fetch-model.mjs` das Embedding-Modell der
+   Suche (`Xenova/multilingual-e5-small`, q8) nach `/opt/models` und rechnet
+   zur Probe ein Embedding (bricht bei falscher Dimension ab). Eigene Stufe,
+   bleibt im Cache, solange die Abhängigkeiten gleich sind. Braucht beim
+   Build Netz (Hugging Face), zur Laufzeit nie.
+3. **`builder`** — kopiert alles, setzt einen Platzhalter-`DATABASE_URL` (nur
    für `prisma generate`), nimmt die Build-Argumente `BUILD_DATE` und
    `BUILD_SHA` als `NEXT_PUBLIC_BUILD_DATE`/`NEXT_PUBLIC_BUILD_SHA` an (für
    die Fußzeile, `lib/build-info.ts`; erst hier deklariert, damit frühere
    Stufen im Cache bleiben) und führt `prisma generate` und `npm run build`
    aus.
-3. **`prisma-cli`** — stellt nur das Paket `prisma` mit seinen transitiven
+4. **`search-runtime`** — stellt `@huggingface/transformers` mit
+   `onnxruntime-node`, `sharp` und allen transitiven Abhängigkeiten in den
+   Lockfile-Versionen nach `/opt/search/node_modules` zusammen
+   (`docker/prisma-cli-closure.mjs … @huggingface/transformers`, nur
+   vorhandene Ordner). Next bündelt diese Pakete nicht
+   (`serverExternalPackages`), das Standalone-Bundle bekommt sie so
+   vollständig. Verschlankt: von `onnxruntime-node` nur die CPU-Bibliothek
+   der eigenen Architektur (keine anderen Betriebssysteme, kein
+   CUDA/TensorRT; prüft, dass die Bibliothek da ist), `onnxruntime-web` und
+   die Browser-Builds von transformers entfallen (der Node-Build enthält, was
+   er braucht).
+5. **`prisma-cli`** — stellt nur das Paket `prisma` mit seinen transitiven
    Abhängigkeiten in genau den Lockfile-Versionen nach `/opt/prisma-cli`
    zusammen (Liste von `docker/prisma-cli-closure.mjs`), prüft, dass die
-   Schema-Engine für linux-musl da ist, und entfernt, was `migrate deploy`,
-   `migrate resolve` und `db execute` nicht brauchen (Query-Engines, Vorlage
-   für `generate`, WebAssembly-Engines, Typdateien).
-4. **`runner`** — Laufzeit als Benutzer `nextjs` (uid 1001), `NODE_ENV=
-   production`, Telemetrie und Prisma-Update-Hinweise aus. Legt
-   `/data/media` an (bewusst **kein** `VOLUME`, damit kein anonymes Volume
-   entsteht) und setzt `MEDIA_DIR` darauf. Kopiert `public/`, das
-   Standalone-Bundle, statische Dateien, Schema und Migrationen, das
-   Prisma-CLI, `docker/seed-admin.mjs`, das Startskript und den
-   Prisma-Wrapper (Zeilenenden werden auf LF korrigiert). Port 3000,
+   Schema-Engine für `debian-openssl-3.0.x` da ist, und entfernt, was
+   `migrate deploy`, `migrate resolve` und `db execute` nicht brauchen
+   (Query-Engines, Vorlage für `generate`, WebAssembly-Engines, Typdateien).
+6. **`runner`** — installiert `openssl`, `ca-certificates` und `wget` (für
+   den Healthcheck im Stack; unter Alpine Teil von BusyBox). Laufzeit als
+   Benutzer `nextjs` mit derselben Identität wie zuvor unter Alpine: uid
+   1001, Hauptgruppe 65533 (`media-init` im Stack prüft genau 1001:65533),
+   dazu Gruppe `nodejs` (gid 1001) für die Programmdateien. `NODE_ENV=
+   production`, Telemetrie und Prisma-Update-Hinweise aus,
+   `TRANSFORMERS_CACHE_DIR=/opt/models`, `TRANSFORMERS_OFFLINE=1`,
+   `HF_HUB_OFFLINE=1`. Legt `/data/media` an (bewusst **kein** `VOLUME`,
+   damit kein anonymes Volume entsteht) und setzt `MEDIA_DIR` darauf.
+   Kopiert `public/`, das Standalone-Bundle, statische Dateien, die
+   Laufzeit-Pakete der Suche (über das Bundle), das Modell, Schema und
+   Migrationen, das Prisma-CLI, `docker/seed-admin.mjs`, das Startskript und
+   den Prisma-Wrapper (Zeilenenden werden auf LF korrigiert). Port 3000,
    Einstieg `docker/entrypoint.sh`, Befehl `node server.js`.
 
 `.dockerignore` hält u.a. `node_modules`, Build-Ordner, `data/`, `.env*`
@@ -221,7 +250,8 @@ zur Fehlersuche).
 
 Wird im Image als `/usr/local/bin/prisma` installiert (für das Startskript
 und Handgriffe im Container). Setzt `PRISMA_QUERY_ENGINE_LIBRARY` auf die
-Query-Engine aus dem Standalone-Bundle (das CLI hat keine eigene), arbeitet
+Query-Engine aus dem Standalone-Bundle (`libquery_engine-debian-openssl-3.0.x.so.node`;
+das CLI hat keine eigene), arbeitet
 aus `/opt/prisma-cli` (damit die `package.json` der App nicht gelesen wird)
 und hängt bei `migrate …`/`db …` das Schema des Images an, falls kein
 `--schema` angegeben ist.
@@ -229,9 +259,19 @@ und hängt bei `migrate …`/`db …` das Schema des Images an, falls kein
 ### `docker/prisma-cli-closure.mjs`
 
 Nur für den Image-Build: liest `package-lock.json`, löst die Abhängigkeiten
-von `node_modules/prisma` (inklusive optionaler) nach der Node-Auflösung im
-Lockfile auf und gibt die benötigten Ordner der obersten Ebene aus. Fehlt eine
-Pflicht-Abhängigkeit im Lockfile, bricht es ab.
+eines Pakets (Standard `prisma`, sonst das zweite Argument, z.B.
+`@huggingface/transformers` für die Stufe `search-runtime`) inklusive
+optionaler nach der Node-Auflösung im Lockfile auf und gibt die benötigten
+Ordner der obersten Ebene aus. Fehlt eine Pflicht-Abhängigkeit im Lockfile,
+bricht es ab. Optionale Pakete anderer Plattformen stehen in der Liste, fehlen
+aber auf der Platte — die Stufe `search-runtime` kopiert nur vorhandene.
+
+### `docker/fetch-model.mjs`
+
+Nur für den Image-Build (Stufe `model`): lädt `Xenova/multilingual-e5-small`
+(q8) über `@huggingface/transformers` nach `TRANSFORMERS_CACHE_DIR` und
+rechnet zur Probe ein Embedding; Exit 1 ohne Ordner oder bei einer anderen
+Dimension als 384.
 
 ### `docker/seed-admin.mjs`
 

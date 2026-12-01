@@ -1045,33 +1045,39 @@ model ImportRawRecord {
 // Ein Abschnitt eines Freitexts — abgeleitete Daten, jederzeit aus den
 // Tabellen oben neu berechenbar (Abgleich lib/search/sync.ts). Gehört zu GENAU
 // EINEM Eintrag (eine der Träger-Spalten gesetzt, `kind` sagt welche); wird
-// der Eintrag gelöscht, verschwinden seine Abschnitte mit (Cascade). Rechte
-// stehen hier bewusst NICHT: die Suche prüft sie in der Abfrage über den
-// heutigen Stand des Eintrags (lib/search/visibility.ts).
+// der Eintrag gelöscht, verschwinden seine Abschnitte mit (Cascade).
+// Rechte (lib/search/visibility.ts): `ownerPersonId`/`ownerRelationshipId`
+// = Person bzw. Beziehung, an der der Text hängt (beim Indexieren ermittelt,
+// ohne Fremdschlüssel; ändert sich der Träger, erkennt der Abgleich es am
+// Fingerabdruck) — damit wählt die Suche die sichtbaren Abschnitte über
+// schmale Indizes vor; die Treffer prüft sie danach noch einmal am heutigen
+// Stand des Eintrags. Bei Quellen bleiben beide leer.
 // `docHash` = Fingerabdruck des ganzen Texts des Eintrags (in jeder Zeile
 // gleich) — daran erkennt der Abgleich Änderungen. `tsv` = Volltext des
 // Abschnitts (Konfiguration 'simple', Umlaute gefaltet), beim Schreiben
 // berechnet. `embedding` = Vektor (384 × float32, normalisiert) oder leer,
 // solange das Modell ihn noch nicht berechnet hat.
 model SearchChunk {
-  id             Int                      @id @default(autoincrement())
+  id                  Int                      @id @default(autoincrement())
   // PERSON | PERSON_NAME | EVENT | RELATIONSHIP | SOURCE | CITATION
-  kind           String
-  personId       String?
-  personNameId   String?
-  eventId        String?
-  relationshipId String?
-  sourceId       String?
-  citationId     String?
-  position       Int                      @default(0)
-  content        String
+  kind                String
+  personId            String?
+  personNameId        String?
+  eventId             String?
+  relationshipId      String?
+  sourceId            String?
+  citationId          String?
+  position            Int                      @default(0)
+  content             String
   // Einordnung für das Einbetten („Beruf“, „Abschrift aus: <Quelle>“) — nicht angezeigt.
-  context        String?
-  docHash        String
-  tsv            Unsupported("tsvector")?
-  embedding      Bytes?
-  embeddedAt     DateTime?
-  createdAt      DateTime                 @default(now())
+  context             String?
+  docHash             String
+  ownerPersonId       String?
+  ownerRelationshipId String?
+  tsv                 Unsupported("tsvector")?
+  embedding           Bytes?
+  embeddedAt          DateTime?
+  createdAt           DateTime                 @default(now())
 
   person       Person?       @relation(fields: [personId], references: [id], onDelete: Cascade)
   personName   PersonName?   @relation(fields: [personNameId], references: [id], onDelete: Cascade)
@@ -1086,6 +1092,8 @@ model SearchChunk {
   @@index([relationshipId])
   @@index([sourceId])
   @@index([citationId])
+  @@index([ownerPersonId, kind, id])
+  @@index([ownerRelationshipId, kind, id])
   @@index([tsv], type: Gin)
 }
 

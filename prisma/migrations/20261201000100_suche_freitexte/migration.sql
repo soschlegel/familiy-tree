@@ -17,6 +17,8 @@ CREATE TABLE "SearchChunk" (
     "content" TEXT NOT NULL,
     "context" TEXT,
     "docHash" TEXT NOT NULL,
+    "ownerPersonId" TEXT,
+    "ownerRelationshipId" TEXT,
     "tsv" tsvector,
     "embedding" BYTEA,
     "embeddedAt" TIMESTAMP(3),
@@ -42,6 +44,12 @@ CREATE INDEX "SearchChunk_sourceId_idx" ON "SearchChunk"("sourceId");
 
 -- CreateIndex
 CREATE INDEX "SearchChunk_citationId_idx" ON "SearchChunk"("citationId");
+
+-- CreateIndex
+CREATE INDEX "SearchChunk_ownerPersonId_kind_id_idx" ON "SearchChunk"("ownerPersonId", "kind", "id");
+
+-- CreateIndex
+CREATE INDEX "SearchChunk_ownerRelationshipId_kind_id_idx" ON "SearchChunk"("ownerRelationshipId", "kind", "id");
 
 -- CreateIndex
 CREATE INDEX "SearchChunk_tsv_idx" ON "SearchChunk" USING GIN ("tsv");

@@ -23,7 +23,12 @@ import path from "node:path";
 
 export const EMBEDDING_MODEL = "Xenova/multilingual-e5-small";
 export const EMBEDDING_DIMENSIONS = 384;
-export const EMBED_BATCH_SIZE = 16;
+/**
+ * Abschnitte je Modellaufruf. Klein, weil die Spitze im Arbeitsspeicher mit
+ * dem Stapel wächst (gemessen: 4 → +64 MB, 16 → +236 MB über dem geladenen
+ * Modell) — bei gleicher Geschwindigkeit (~50 ms je Abschnitt).
+ */
+export const EMBED_BATCH_SIZE = 4;
 const RETRY_MS = 10 * 60_000;
 
 /** Bettet Texte ein, die das Präfix schon tragen; liefert normalisierte Vektoren. */

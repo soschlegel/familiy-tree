@@ -28,7 +28,7 @@ import { splitText, passageText } from "./chunk";
 import { KIND_COLUMN, SEARCH_KINDS, buildDocument, documentSql, signatureSql, type SearchDoc, type SearchKind } from "./documents";
 import { getEmbedder, vectorToBytes } from "./embedder";
 import { fold } from "./text";
-import { pruneVectorCache } from "./vector-cache";
+import { refreshVectorCache } from "./vector-cache";
 
 const LOCK_KEY = 74_210_301; // feste Kennung der Sperre „Suchindex schreiben“
 const DOC_BATCH = 200;
@@ -68,6 +68,8 @@ type ChunkRow = {
   content: string;
   context: string;
   docHash: string;
+  ownerPersonId: string | null;
+  ownerRelationshipId: string | null;
 };
 
 export function chunksOf(doc: SearchDoc): ChunkRow[] {
@@ -79,6 +81,8 @@ export function chunksOf(doc: SearchDoc): ChunkRow[] {
     content,
     context: doc.context,
     docHash: doc.hash,
+    ownerPersonId: doc.ownerPersonId,
+    ownerRelationshipId: doc.ownerRelationshipId,
   }));
 }
 
@@ -103,12 +107,13 @@ async function insertChunks(tx: Prisma.TransactionClient, kind: SearchKind, rows
   const col = Prisma.raw(`"${KIND_COLUMN[kind]}"`);
   // Volltext aus der gefalteten Form (text.ts, fold) — in derselben Anweisung.
   await tx.$executeRaw`
-    INSERT INTO "SearchChunk" (kind, ${col}, position, content, context, "docHash", tsv)
-    SELECT ${kind}, u.eid, u.pos, u.content, u.ctx, u.h, to_tsvector('simple', u.folded)
+    INSERT INTO "SearchChunk" (kind, ${col}, position, content, context, "docHash", "ownerPersonId", "ownerRelationshipId", tsv)
+    SELECT ${kind}, u.eid, u.pos, u.content, u.ctx, u.h, u.op, u.orl, to_tsvector('simple', u.folded)
     FROM unnest(${rows.map((r) => r.entityId)}::text[], ${rows.map((r) => r.position)}::int[],
                 ${rows.map((r) => r.content)}::text[], ${rows.map((r) => r.context)}::text[],
-                ${rows.map((r) => r.docHash)}::text[], ${rows.map((r) => fold(`${r.content}`))}::text[])
-      AS u(eid, pos, content, ctx, h, folded)
+                ${rows.map((r) => r.docHash)}::text[], ${rows.map((r) => r.ownerPersonId)}::text[],
+                ${rows.map((r) => r.ownerRelationshipId)}::text[], ${rows.map((r) => fold(r.content))}::text[])
+      AS u(eid, pos, content, ctx, h, op, orl, folded)
     WHERE EXISTS (SELECT 1 FROM ${Prisma.raw(`"${TABLE[kind]}"`)} t WHERE t.id = u.eid)`;
 }
 
@@ -227,7 +232,7 @@ export async function syncSearchIndex(opts: Options = {}): Promise<SyncResult> {
   const t0 = Date.now();
   const r = await reconcile(opts);
   const e = opts.skipEmbeddings ? { embedded: 0, skipped: true } : await embedMissing(opts);
-  await pruneVectorCache();
+  await refreshVectorCache();
   opts.onProgress?.({ phase: "fertig", done: 0, total: 0 });
   return { ...r, embedded: e.embedded, embeddingsSkipped: e.skipped, ms: Date.now() - t0 };
 }
@@ -238,7 +243,7 @@ export async function clearSearchIndex(): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
     await tx.$executeRaw`DELETE FROM "SearchChunk"`;
   });
-  await pruneVectorCache();
+  await refreshVectorCache();
 }
 
 export type IndexCounts = { chunks: number; embedded: number; entries: number };

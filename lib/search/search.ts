@@ -3,16 +3,18 @@
  * Reciprocal Rank Fusion (k = 60) — wie im Vorbild „Digital Brain“.
  *
  * - Volltext: `tsv @@ to_tsquery('simple', …)` über die gefaltete Form
- *   (text.ts), Wörter mit ODER, ab 4 Zeichen Präfix, Rang ts_rank_cd; bis zu
- *   50 Kandidaten.
+ *   (text.ts), Wörter mit ODER, ab 4 Zeichen Präfix; bis zu 50 Kandidaten.
+ *   Rang ts_rank (normalisiert nach Länge) statt ts_rank_cd wie im Vorbild:
+ *   bei häufigen Wörtern (zehntausende Treffer) gemessen 40-mal schneller.
  * - Sinngemäß: Anfrage mit `query: ` einbetten, Kosinus-Ähnlichkeit gegen die
  *   Vektoren aller für den Benutzer sichtbaren Abschnitte (Rechnung im
  *   Prozess, vector-cache.ts); nur ab SEARCH_MIN_SIMILARITY (Standard 0,80,
  *   0 = aus); bis zu 50 Kandidaten. Ohne Modell (abgeschaltet, noch nicht
  *   geladen, Fehler) oder ohne Vektoren gibt es nur Volltext.
- * - Rechte: beide Kandidatenlisten entstehen mit der Bedingung aus
- *   visibility.ts IN der Abfrage — ein unsichtbarer Abschnitt wird weder
- *   gezählt noch bewertet noch beschrieben.
+ * - Rechte: beide Kandidatenlisten entstehen nur aus den sichtbaren
+ *   Abschnitten (visibility.ts, Vorauswahl in der Abfrage) — ein
+ *   unsichtbarer Abschnitt wird weder gezählt noch bewertet noch
+ *   beschrieben; die Treffer prüft eine zweite Abfrage am heutigen Stand.
  * - Je Eintrag ein Treffer (der beste Abschnitt), mit Ausschnitt und
  *   Hervorhebung der Suchwörter, Titel und Link aus dem heutigen Stand.
  */
@@ -27,7 +29,7 @@ import { dot, getEmbedder } from "./embedder";
 import { reciprocalRankFusion } from "./rrf";
 import { makeSnippet, queryTokens, toTsQuery, type Snippet } from "./text";
 import { vectorsFor } from "./vector-cache";
-import { visibilitySql } from "./visibility";
+import { stillVisibleSql, visibleChunks } from "./visibility";
 
 /** Filter „Art“ auf der Suchseite (und im MCP-Werkzeug). */
 export const SEARCH_FILTERS = ["personen", "ereignisse", "beziehungen", "quellen", "belege"] as const;
@@ -107,13 +109,16 @@ function kindsFor(filter: SearchFilter | null | undefined): SearchKind[] {
 }
 
 async function textCandidates(scope: Scope, tsq: string, kinds: SearchKind[]): Promise<number[]> {
-  const vis = visibilitySql(scope);
+  // Rang in einer schmalen Zwischenmenge (Kennung, Rang) — sonst sortiert
+  // Postgres die ganzen Zeilen samt tsvector (gemessen: Sekunden statt ms).
+  const vis = visibleChunks(scope, kinds);
   const rows = await prisma.$queryRaw<{ id: number }[]>`
-    WITH ${vis.cte}
-    SELECT c.id FROM "SearchChunk" c, to_tsquery('simple', ${tsq}) q
-    WHERE c.tsv @@ q AND c.kind = ANY(${kinds}::text[]) AND ${vis.where}
-    ORDER BY ts_rank_cd(c.tsv, q) DESC, c.id
-    LIMIT ${CANDIDATES}`;
+    WITH ${vis.cte},
+    m AS MATERIALIZED (
+      SELECT c.id, ts_rank(c.tsv, q, 1) AS r FROM "SearchChunk" c, to_tsquery('simple', ${tsq}) q
+      WHERE c.tsv @@ q AND ${vis.cond}
+    )
+    SELECT id FROM m ORDER BY r DESC, id LIMIT ${CANDIDATES}`;
   return rows.map((r) => r.id);
 }
 
@@ -143,12 +148,13 @@ async function vectorCandidates(
   qv: Float32Array,
   kinds: SearchKind[],
 ): Promise<{ ids: number[]; sims: Map<number, number>; any: boolean }> {
-  const vis = visibilitySql(scope);
-  const rows = await prisma.$queryRaw<{ id: number }[]>`
+  // Kennungen als ein Feld statt Zeile je Abschnitt — spart bei zehntausenden die Umwandlung.
+  const vis = visibleChunks(scope, kinds);
+  const rows = await prisma.$queryRaw<{ ids: number[] }[]>`
     WITH ${vis.cte}
-    SELECT c.id FROM "SearchChunk" c
-    WHERE c."embeddedAt" IS NOT NULL AND c.kind = ANY(${kinds}::text[]) AND ${vis.where}`;
-  const vectors = await vectorsFor(rows.map((r) => r.id));
+    SELECT coalesce(array_agg(c.id), '{}') AS ids FROM "SearchChunk" c
+    WHERE c."embeddedAt" IS NOT NULL AND ${vis.cond}`;
+  const vectors = await vectorsFor(rows[0]?.ids ?? []);
   const min = minSimilarity();
   const scored: { id: number; s: number }[] = [];
   for (const [id, v] of vectors) {
@@ -183,9 +189,11 @@ export async function searchNotes(
   const fused = reciprocalRankFusion<number>([textIds, vec.ids]);
   if (fused.length === 0) return { query: q, hits: [], semantic };
 
+  // Stufe 2 der Rechte (visibility.ts): die Kandidaten am heutigen Stand der Einträge prüfen.
+  const allowed = await prisma.$queryRaw<{ id: number }[]>(stillVisibleSql(scope, fused.map((f) => f.id)));
   const chunks = await prisma.$queryRaw<ChunkInfo[]>`
     SELECT id, kind, content, "personId", "personNameId", "eventId", "relationshipId", "sourceId", "citationId"
-    FROM "SearchChunk" WHERE id = ANY(${fused.map((f) => f.id)}::int[])`;
+    FROM "SearchChunk" WHERE id = ANY(${allowed.map((a) => a.id)}::int[])`;
   const byId = new Map(chunks.map((c) => [c.id, c]));
 
   // Je Eintrag der beste Abschnitt.
