@@ -157,8 +157,9 @@ Familienänderungen wirken sofort (beide Stufen lesen `PersonFamily` live).
    `tsv` und Trägern; Einträge, die inzwischen gelöscht sind, fallen per
    `EXISTS` heraus). Geleerte Texte verlieren ihre Abschnitte; gelöschte
    Einträge verschwinden schon beim Löschen (Fremdschlüssel mit Cascade).
-3. Abschnitte ohne Vektor in Stapeln zu 32 einbetten (`passageText`), mit
-   25 ms Pause dazwischen — die App bleibt ansprechbar. Ohne Modell bleibt
+3. Abschnitte ohne Vektor in Stapeln zu 32 aus der Datenbank holen und je
+   4 auf einmal einbetten (`EMBED_BATCH_SIZE`; größere Stapel sind nicht
+   schneller, heben aber die Speicherspitze), mit 25 ms Pause dazwischen — die App bleibt ansprechbar. Ohne Modell bleibt
    es beim Volltext (`embeddingsSkipped`).
 4. `refreshVectorCache`.
 
@@ -177,10 +178,12 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
   (`runWrite`, nach jedem Schreibwerkzeug) und `lib/audit.ts` (`auditData`,
   bei jedem Protokolleintrag — deckt Importe, Zusammenführen, Skripte ab).
 - `startSearchIndexer()` — aus `instrumentation.ts` beim Serverstart (nur
-  Node-Laufzeit): nach 5 s erster Abgleich des Bestands, danach jede Minute
-  ein Blick auf den neuesten `AuditLog`-Eintrag (Sicherheitsnetz, z.B. ein
-  Import, der nach dem letzten Haken noch schreibt) und spätestens stündlich
-  ein ganzer Abgleich.
+  Node-Laufzeit): nach 5 s erster Abgleich des Bestands, danach alle 30 s
+  ein billiger Wächter (`watchSignature`: neuester `AuditLog`-Eintrag,
+  Zeilenzahlen von Person, Ereignis, Quelle, Beleg, Name, Beziehung und
+  letzte Änderungszeiten) — Sicherheitsnetz z.B. für einen Import, der nach
+  dem letzten Haken noch schreibt, für Skripte und das Neuaufsetzen der
+  Mock-Daten — und spätestens stündlich ein ganzer Abgleich.
 - Höchstens ein Lauf zugleich je Prozess; eine Anfrage während eines Laufs
   hängt genau einen Folgelauf an. `indexerStatus()` liefert Fortschritt
   (`abgleich`/`einbetten`, erledigt/gesamt), letzten Lauf und Fehler.
@@ -211,14 +214,38 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
   `SEARCH_INDEX_AUTO`, `TRANSFORMERS_CACHE_DIR` (lokal Standard
   `./data/models`, beim ersten Bedarf aus dem Netz geladen),
   `TRANSFORMERS_OFFLINE`.
-- Speicher: Modell geladen ≈ +300 MB RSS; beim Einbetten großer Stapel
-  zeitweise mehr (Messung siehe unten). Wer das auf der NAS nicht will:
+- Speicher: Modell geladen ≈ +450 MB RSS (Prozess ~520–600 MB); beim Einbetten
+  zeitweise etwas mehr (Messung siehe unten). Wer das auf der NAS nicht will:
   `SEARCH_EMBEDDINGS=off` — dann nur Volltext.
 
-**Messwerte** (Entwicklungsrechner, Postgres im Docker mit Windows-Ordner —
-deutlich langsamere Platte als die NAS; 30 000 synthetische Notizen à Ø 520
-Zeichen aus einem kleinen Wortschatz, also extrem viele Treffer je Wort):
-siehe Bericht der Umsetzung; Kurzfassung in [Tests](#tests).
+**Messwerte** (01.12.2026, Entwicklungsrechner; Postgres im Docker auf einem
+Windows-Ordner — die Platte ist deutlich langsamer als auf der NAS; 30 000
+synthetische Ereignis-Notizen à Ø 520 Zeichen aus 50 Wörtern, also extrem
+viele Treffer je Wort — ein ungünstiger Fall):
+
+| Was | Wert |
+|---|---|
+| Erster Abgleich (Volltext, 30 000 Einträge) | 36–58 s |
+| Abgleich ohne Änderung | 0,7–1,8 s |
+| Suche (Volltext + sinngemäß, Admin bzw. Betrachter, warm) | 0,10–0,26 s |
+| Alle 30 000 Vektoren in den Speicher laden | 1,2–1,4 s, +80 MB RSS |
+| Modell laden | 2,7 s (erstes Mal aus dem Netz ~14 s) |
+| Einbetten je Abschnitt (Ø 430 Zeichen, CPU) | ~50 ms → 30 000 Abschnitte ≈ 25 min im Hintergrund |
+| Anfrage einbetten | ~35 ms |
+| Arbeitsspeicher mit geladenem Modell | ~520–600 MB RSS, beim Einbetten (Stapel 4) Spitze ~660 MB |
+
+Vor den Umbauten (Bedingung je Zeile, `ts_rank_cd` über ganze Zeilen,
+Vektoren einzeln laden) dauerte dieselbe Suche 2–10 s.
+
+**Güte der sinngemäßen Suche (Stichprobe mit dem echten Modell, kurze
+Notizen):** passende Fragen erreichen 0,80–0,85 („Wer war Bäcker?“ →
+„Bäckermeister …“ 0,84; „Wer ist ausgewandert?“ → „Wanderte … nach Amerika
+aus“ 0,83), aber auch unpassende liegen bei kurzen Texten um 0,79–0,83
+(„Emigration in die USA“ → „Pflegekind seit 2016.“ 0,83;
+„Quantencomputer Raumstation“ → 0,79–0,80). Bei kurzen Notizen trennt die
+Schwelle 0,80 also nicht sauber; Wörter-Treffer stehen dank RRF meist vorn.
+Ob die Schwelle angehoben wird (`SEARCH_MIN_SIMILARITY`), sollte am echten
+Bestand entschieden werden.
 
 ## Tests
 

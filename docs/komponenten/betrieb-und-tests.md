@@ -365,7 +365,10 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   (Abschnitt „middleware.ts“ unten). `headers()` wird beim Build
   ausgewertet — Laufzeit-Schalter gehören deshalb in die Middleware. Tests:
   `tests/request-guard.test.ts`, `tests/csp.test.ts`.
-- `sharp` als externes Server-Paket (nicht gebündelt).
+- `serverExternalPackages`: `sharp` sowie `@huggingface/transformers` und
+  `onnxruntime-node` (Modell der Suche, native Bibliothek) werden nicht
+  gebündelt; im Image legt die Stufe `search-runtime` sie vollständig neben
+  das Standalone-Bundle.
 - `outputFileTracingIncludes`: `geo/gazetteer.tsv.gz` für alle API-Routen
   (`/api/**` — Admin-Seite, Vorschlag am Ortsfeld, automatische Zuordnung
   nach dem Speichern und nach Importen, MCP), `/admin/places` und die
@@ -379,6 +382,13 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   und braucht keinen Eintrag in `outputFileTracingIncludes`; im Dev-Server
   wirkt eine Änderung sofort. Gilt nur für Webpack (Turbopack ist nicht im
   Einsatz).
+
+### `instrumentation.ts`
+
+Läuft einmal beim Start des Next-Servers, nur in der Node-Laufzeit (nicht
+beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
+Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets)).
+Blockiert den Start nicht.
 
 ### `middleware.ts`
 
@@ -458,7 +468,9 @@ wie `scripts/mock.mjs`, `MOCK_DATABASE_URL` hat Vorrang). Setzt für alle Tests
 `NODE_ENV=test` — nie die normale Datenbank — und `PLACE_AUTO_ASSIGN=off`
 (die Zuordnung neuer Ortstexte im Hintergrund liefe sonst nach Testende
 gegen schon aufgeräumte Daten weiter; `tests/places-ai.db.test.ts` schaltet
-sie für sich ein). Umgebung Node, Alias `@` auf das
+sie für sich ein), `SEARCH_INDEX_AUTO=off` und `SEARCH_EMBEDDINGS=off` (kein
+Abgleich des Suchindex im Hintergrund, kein echtes Modell — die Such-Tests
+rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). Umgebung Node, Alias `@` auf das
 Projekt, nur `tests/**/*.test.ts`, Zeitgrenzen 30 s, **Dateien nacheinander**
 (die Datenbank-Tests teilen sich eine Datenbank und zählen).
 
@@ -542,6 +554,11 @@ selbst gelesen, nicht im eigenen Code.
 | `MCP_ALLOWED_ORIGINS` | weitere erlaubte `Origin`-Werte für `/api/mcp` (kommagetrennt) | `mcp/http.ts` — nur lokal (`.env.example`, auskommentiert); der Stack reicht sie bewusst nicht durch |
 | `NODE_ENV` | Produktion/Entwicklung (Dev-Login, Prisma-Logging, Client-Singleton) | `lib/dev-login.ts`, `lib/prisma.ts` |
 | `PLACE_AUTO_ASSIGN` | `off` schaltet die automatische Zuordnung neuer Ortstexte nach dem Speichern/Import ab (Standard an; `vitest.config.ts` setzt `off`) | `lib/services/places.ts` |
+| `SEARCH_EMBEDDINGS` | `off` = Modell der sinngemäßen Suche nie laden, nur Volltext (Standard an; `docker-compose.yml` reicht es durch, Standard `on`) | `lib/search/embedder.ts` |
+| `SEARCH_MIN_SIMILARITY` | Mindest-Ähnlichkeit sinngemäßer Treffer (Standard 0,80, 0 = aus, Komma oder Punkt; leer = Standard) | `lib/search/search.ts` |
+| `SEARCH_INDEX_AUTO` | `off` = kein automatischer Abgleich des Suchindex (nach Änderungen, beim Start, Wächter); Vitest setzt `off` | `lib/search/schedule.ts` |
+| `TRANSFORMERS_CACHE_DIR` | Ordner des Modells (Image: `/opt/models`, eingebacken; lokal Standard `./data/models`, beim ersten Bedarf aus dem Netz) | `lib/search/embedder.ts`, `docker/fetch-model.mjs` |
+| `TRANSFORMERS_OFFLINE` / `HF_HUB_OFFLINE` | `1` = nie aus dem Netz laden (im Image gesetzt) | `lib/search/embedder.ts` bzw. Bibliothek |
 | `NEXT_PUBLIC_BUILD_DATE` / `NEXT_PUBLIC_BUILD_SHA` | Build-Angabe in der Fußzeile, beim Build fest eingesetzt | `lib/build-info.ts` |
 | `NEXT_DIST_DIR` | eigener Build-Ordner (Mock-Dev-Server `.next-mock`, E2E-Build `.next-e2e`) | `next.config.mjs` |
 | `PORT` / `HOSTNAME` | Port und Bind-Adresse des Servers | Next.js (implizit); im Image gesetzt |
@@ -768,6 +785,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   `lib/history/origin.ts`): unbestätigt, Herkunft nach einer Änderung der
   KI, Bestätigen beim Speichern von Hand, Vermerk in der Anzeigeliste,
   Begründung und Adresse, Titelähnlichkeit, Jahre, Region, Hinweistext.
+- **`search.test.ts`** — Suche, rein ([suche.md](suche.md#tests)):
+  Vergleichsform, Suchwörter/tsquery, Ausschnitt mit Hervorhebung, RRF,
+  Zerlegung, Dokumente, Speicherform der Vektoren, Schwelle, Schalter.
 - **`settings.test.ts`** — Verzeichnis der Einstellungen (eindeutige
   Kennungen, keine Namen, die nach Geheimnissen klingen), Prüfung von
   http(s)-Adressen, Rückfall auf die Umgebungsvariable.
@@ -928,6 +948,12 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   „andere Gegend“ nur aus sichtbaren Orten, Bereich anlegen/ändern über
   Dienst und Route, Route `areas` nur für Administratoren. Legt erfundene
   Personen, Ortstexte und Zuordnungen an und räumt sie ab.
+- **`search.db.test.ts`** — Suche gegen die Mock-DB mit Ersatz-Embeddings:
+  Rechte dreier Rollen und ohne Familie (auch sinngemäß und über MCP
+  `search_notes`), Umlaute/Präfix, Filter, Schwelle, nur Volltext ohne
+  Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
+  und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
+  „test-suche-…“-Datensätze an und räumt sie ab.
 - **`settings.db.test.ts`** — Einstellungen: Vorrang App vor Umgebung,
   Rückfall nach dem Entfernen, ungültige gespeicherte Werte, Prüfung, nur
   Administratoren, Protokoll vorher → nachher samt Anzeige in der
@@ -1085,6 +1111,11 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Prozente, „Nicht freigegeben“, Umschalten Land/Region und Generation,
   kein Abschnitt ohne Eltern, Schnittstelle (400/404, keine Kennungen),
   390 px ohne Querscrollen, axe.
+- **`suche.spec.ts`** — Suche mit echtem Modell (lokal `data/models`):
+  stößt als Admin den Abgleich an und wartet, bis alles eingebettet ist;
+  Menüpunkt, leerer Zustand, wörtlicher Treffer mit Hervorhebung und Link,
+  Filter „Quellen“, sinngemäßer Treffer ohne gemeinsames Wort, Rechte für
+  Betrachter, Benutzer ohne Familie und Admin, Karte „Suchindex“.
 - **`sources-list.spec.ts`** — Quellenliste: eine Seite jenseits des Endes
   zeigt die letzte Seite mit Einträgen.
 - **`progress.spec.ts`** — Seite „Forschungs-Fortschritt“: Einstiege von

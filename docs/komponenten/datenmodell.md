@@ -26,6 +26,7 @@ Querverweise: Datumslogik `lib/dates.ts`, Rechte `lib/scope.ts` und
 | Orte (Karte) | `Place` | `PlaceSource`, `PlacePrecision` |
 | Einstellungen | `AppSetting` | — |
 | Zeitgeschichte | `HistoryEvent`, `HistoryHiddenBuiltin` | — |
+| Suche | `SearchChunk` | — |
 
 Allgemeine Konventionen:
 
@@ -745,6 +746,28 @@ Zeile = ausgeblendet (für alle Benutzer); wieder einblenden löscht die Zeile.
 Eine Kennung, die die Liste nicht mehr kennt, stört nicht. Änderungen an
 beiden Tabellen stehen im `AuditLog` (`HistoryEvent`).
 
+### `SearchChunk`
+**Bedeutung:** Suchindex der Freitexte ([suche.md](suche.md)) — ein Abschnitt
+eines Freitexts, abgeleitete Daten, jederzeit aus den übrigen Tabellen neu
+berechenbar (`lib/search/sync.ts`; „Neu aufbauen“ leert die Tabelle).
+
+**Felder:** `id` (fortlaufende Zahl — ein Abschnitt ist unveränderlich,
+eine Textänderung ersetzt ihn durch einen neuen), `kind` (`PERSON`,
+`PERSON_NAME`, `EVENT`, `RELATIONSHIP`, `SOURCE`, `CITATION`), genau eine
+Träger-Spalte `personId`/`personNameId`/`eventId`/`relationshipId`/
+`sourceId`/`citationId` (Fremdschlüssel, `ON DELETE CASCADE`), `position`,
+`content` (angezeigter Text), `context` (Einordnung fürs Einbetten),
+`docHash` (Fingerabdruck des ganzen Eintrags), `ownerPersonId`/
+`ownerRelationshipId` (Person bzw. Beziehung, an der der Text hängt — ohne
+Fremdschlüssel, für die Rechte-Vorauswahl; bei Quellen leer), `tsv`
+(`tsvector`, als `Unsupported` im Schema, beim Schreiben aus der gefalteten
+Form berechnet), `embedding` (`bytea`, 384 × float32 little-endian, leer
+bis zur Berechnung), `embeddedAt`, `createdAt`.
+
+**Indizes:** je Träger-Spalte; `(ownerPersonId, kind, id)` und
+`(ownerRelationshipId, kind, id)` (Vorauswahl ohne Tabellenzugriff); GIN auf
+`tsv`. Bewusst **kein pgvector** (Produktion auf `postgres:17-alpine`).
+
 ## Migrationen (`prisma/migrations/`)
 
 | Ordner | Inhalt |
@@ -769,6 +792,7 @@ beiden Tabellen stehen im `AuditLog` (`HistoryEvent`).
 | `20261127000100_zeitgeschichte` | Tabellen `HistoryEvent` (eigene Ereignisse der Zeitgeschichte, Index auf `yearFrom`) und `HistoryHiddenBuiltin` (ausgeblendete mitgelieferte Einträge) — nur `CREATE TABLE`/`CREATE INDEX`, keine Daten; ohne Zeilen gilt die mitgelieferte Liste. |
 | `20261127000200_zeitgeschichte_herkunft` | Enum `HistoryOrigin` (`MANUAL`, `AI`, `AI_EDITED`); an `HistoryEvent` `origin` (Standard `MANUAL`), `aiReason`, `aiSourceUrl`, `confirmedAt`, `confirmedById` (optional) mit Fremdschlüssel auf `User` (SetNull) — nur `CREATE TYPE`, `ADD COLUMN`, `ADD CONSTRAINT`, keine Daten. |
 | `20261127000300_zeitgeschichte_gebiete` | An `HistoryEvent` `areas` (`TEXT[]`, Standard leer = überall) — Geltungsbereich; nur `ADD COLUMN`, keine Daten. |
+| `20261201000100_suche_freitexte` | Tabelle `SearchChunk` (Suchindex der Freitexte) mit `tsvector`- und `bytea`-Spalte, sechs Fremdschlüsseln (Cascade), Indizes je Träger, zwei Träger-Indizes für die Rechte und GIN auf `tsv` — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten; den Bestand indexiert die App nach dem Start im Hintergrund. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 
