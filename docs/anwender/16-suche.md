@@ -1,0 +1,71 @@
+# Suche
+
+Finde Notizen, Lebensereignisse, Quellen und Belege — nach deinen Wörtern und nach ähnlicher Bedeutung. Ein Feld genügt, auch für ganze Fragen.
+
+## So kommst du hin
+
+Klicke oben im Menü auf **Suche**. Auf dem Telefon steht **Suche** im aufgeklappten **Menü**.
+
+## Suchen
+
+Tippe in das Feld **Wonach suchst du?** ein Wort oder eine Frage und drücke **Suchen** (oder die Eingabetaste). Ein paar Beispiele:
+
+- `Mühle` — alle Texte, in denen eine Mühle vorkommt, auch „Ölmühle“ oder „Mühlenbesitzer“
+- `Wer ist nach Amerika ausgewandert?` — Notizen und Ereignisse zur Auswanderung
+- `Taufpate` — Abschriften aus Kirchenbüchern, in denen Paten genannt sind
+
+Groß- und Kleinschreibung spielt keine Rolle. Umlaute darfst du auch ausschreiben: `Mueller` findet „Müller“, `Strasse` findet „Straße“ — und umgekehrt. Ab vier Buchstaben genügt der Wortanfang: `Schmied` findet auch „Schmiedemeister“.
+
+Mit **Wo** grenzt du die Suche ein: **Überall**, **Notizen zu Personen**, **Lebensereignisse**, **Beziehungen**, **Quellen** oder **Belege**.
+
+## Wörter und Bedeutung
+
+Die Suche arbeitet auf zwei Wegen zugleich und mischt die Ergebnisse:
+
+- **Nach Wörtern:** Texte, die deine Wörter enthalten. Die gefundenen Stellen sind im Ausschnitt farbig hervorgehoben.
+- **Nach Bedeutung:** Texte, die etwas Ähnliches sagen, auch mit anderen Wörtern — `Schuhmacher` kann so auch eine Notiz über einen „Schuster“ finden. Diese Treffer haben oft keine Hervorhebung.
+
+Unter jedem Treffer steht, warum er da ist: **enthält deine Wörter**, **ähnliche Bedeutung** oder **Wörter und Bedeutung**. Treffer, die auf beiden Wegen passen, stehen meist weiter oben.
+
+Die Suche nach Bedeutung zeigt nur Texte, die wirklich gut passen. Findet sie nichts Passendes, siehst du nur die Treffer nach Wörtern — oder „Keine Treffer“.
+
+> **Gut zu wissen:** Ist die Suche nach Bedeutung gerade nicht verfügbar (zum Beispiel kurz nach einem Neustart der App), steht ein Hinweis über den Treffern. Die Suche nach Wörtern funktioniert trotzdem.
+
+## Was die Treffer zeigen
+
+Jeder Treffer zeigt:
+
+- **zu wem oder was der Text gehört** — Name und Lebensjahre der Person, bei Beziehungen beide Personen, bei Quellen der Titel. Ein Klick darauf öffnet die Personenseite bzw. die Quelle.
+- **welcher Text es ist** — zum Beispiel „Notiz zur Person“, „Beruf“, „Taufe“, „Notiz zur Partnerschaft“, „Beleg“ oder „Quelle: Abschrift/Notiz“.
+- **einen Ausschnitt** aus dem Text mit den gefundenen Wörtern.
+- bei Belegen zusätzlich die **Quelle** als Link.
+
+Zu jedem Eintrag erscheint höchstens ein Treffer, auch wenn ein langer Text mehrmals passt. Die Seite zeigt die 30 besten Treffer.
+
+## Was die Suche durchsucht
+
+- **Notizen** an Personen, an weiteren Namen und an Beziehungen
+- die **Todesursache** einer Person
+- **Lebensereignisse**: was dort als Beruf, Religion, Titel, Beschreibung usw. steht, dazu Ursache, zuständige Stelle und Notiz
+- **Quellen**: die Abschrift bzw. Notiz
+- **Belege**: Fundstelle und Abschrift
+
+Namen, Daten und Orte durchsucht sie nicht. Personen nach ihrem Namen findest du unter **Personen** — die Suchseite bietet dafür unter den Treffern den Link „… unter Personen suchen“ an. Quellen nach Titel, Archiv oder Signatur findest du unter **Quellen**, Orte auf der Karte.
+
+Neue oder geänderte Texte findet die Suche nach wenigen Sekunden; die Suche nach Bedeutung kann etwas länger brauchen.
+
+## Nichts gefunden?
+
+- Versuche ein anderes oder kürzeres Wort — der Wortanfang genügt ab vier Buchstaben.
+- Hast du bei **Wo** etwas eingegrenzt, suche **Überall**.
+- Suchst du eine Person mit Namen, nimm den Link „… unter Personen suchen“.
+
+## Wer sieht was?
+
+Du findest nur Texte, die du auch sonst in der App sehen darfst. Texte an Personen aus Familien, die für dich nicht freigegeben sind, erscheinen nie — auch nicht als Zahl. Bei Beziehungen ist die Suche noch etwas vorsichtiger: Notizen, Ereignisse und Belege einer Beziehung findest du nur, wenn du **beide** Personen sehen darfst. Mehr dazu: [Datenschutz](11-datenschutz.md).
+
+## Suchindex (für Administratoren)
+
+Damit die Suche schnell ist, legt die App ein Verzeichnis aller Texte an, den **Suchindex**. Sie hält ihn selbst aktuell: nach jeder Änderung, nach Importen und Zusammenführungen und beim Start. Für die Suche nach Bedeutung berechnet sie zu jedem Text einmal einen Fingerabdruck seiner Bedeutung — beim ersten Start mit vielen Texten kann das einige Minuten dauern; die Suche nach Wörtern geht sofort.
+
+Unter **Verwaltung → Einstellungen** steht im Abschnitt **Suchindex**, wie viele Texte erfasst sind und bei wie vielen die Bedeutung schon berechnet ist. **Jetzt abgleichen** prüft sofort, ob etwas fehlt. **Neu aufbauen** legt das Verzeichnis ganz neu an — nur nötig, wenn etwas nicht stimmt; bis der Lauf fertig ist, findet die Suche weniger.

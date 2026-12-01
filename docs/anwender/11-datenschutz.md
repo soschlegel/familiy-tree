@@ -10,7 +10,7 @@ Du siehst nur Personen aus Familien, für die du ein Recht hast (siehe [Erste Sc
 
 Nicht freigegebene Personen tauchen **nirgends** auf — auch nicht versteckt:
 
-- nicht in der Suche, in Listen, Zahlen und Statistiken,
+- nicht in der Suche, in Listen, Zahlen und Statistiken — auch nicht in der [Suche](16-suche.md#wer-sieht-was) über Notizen, Quellen und Belege,
 - nicht auf der [Karte](05-karte.md), auch nicht als Zahl,
 - nicht im Verwandtschaftsgrad und nicht unter [Wie sind wir verwandt?](15-verwandtschaft.md#nicht-freigegebene-personen): Führt die Verbindung nur über eine nicht freigegebene Person, steht dort keine Angabe,
 - nicht in den [Rekorden](13-statistik.md#rekorde): Dort stehen nur Personen, die du sehen darfst,

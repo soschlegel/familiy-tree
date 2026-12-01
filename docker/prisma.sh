@@ -13,7 +13,8 @@
 #   `migrate …` und `db …` das Schema des Images, falls --schema fehlt.
 set -e
 
-export PRISMA_QUERY_ENGINE_LIBRARY="${PRISMA_QUERY_ENGINE_LIBRARY:-/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node}"
+# Debian-Image (seit der Suche, Dockerfile): debian-openssl-3.0.x.
+export PRISMA_QUERY_ENGINE_LIBRARY="${PRISMA_QUERY_ENGINE_LIBRARY:-/app/node_modules/.prisma/client/libquery_engine-debian-openssl-3.0.x.so.node}"
 cd /opt/prisma-cli
 
 case "$1" in

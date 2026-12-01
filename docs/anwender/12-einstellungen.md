@@ -33,6 +33,8 @@ Jede Änderung steht in der [Änderungsgeschichte](09-aenderungen.md) unter **Ve
 |---|---|---|
 | **Adresse des KI-Connectors** | Adresse, die man auf claude.ai beim Einrichten des Connectors „Stammbaum“ einträgt | Seite **KI-Zugang**, Anleitung „Claude auf dem Handy“ (siehe [KI-Zugang](10-ki-zugang.md#claude-auf-dem-handy-im-browser-und-in-claude-desktop)) |
 
+Unter den Einstellungen steht der Abschnitt **Suchindex** mit dem Stand der [Suche](16-suche.md#suchindex-fuer-administratoren) und den Knöpfen **Jetzt abgleichen** und **Neu aufbauen**.
+
 ## Zeitgeschichte
 
 Die App zeigt neben der Familiengeschichte, was in der Zeit allgemein geschah — Kriege, Seuchen, Auswanderungswellen, politische Einschnitte. Du siehst diese Ereignisse an drei Stellen:

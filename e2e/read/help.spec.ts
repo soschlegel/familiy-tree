@@ -22,6 +22,7 @@ const TOPICS = [
   "statistik",
   "startseite",
   "verwandtschaft",
+  "suche",
 ];
 
 test.describe("Hilfe als Betrachter", () => {
