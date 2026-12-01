@@ -1038,7 +1038,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
   eigenen Sitzung); offline die Offline-Seite; Installationshinweis
   (nachgestelltes `beforeinstallprompt`, „Nicht mehr zeigen“, iPhone);
   installierte App auf dem Telefon mit sicheren Bereichen über das
-  DevTools-Protokoll (nur Chromium).
+  DevTools-Protokoll (nur Chromium; `display-mode` per `matchMedia`
+  nachgestellt). Alle anderen Specs laufen mit aktivem Service Worker
+  (Playwright-Standard) — er fasst nur Seitenaufrufe an.
 - **`people-list.spec.ts`** — Personenliste: Suche, Familienfilter,
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder

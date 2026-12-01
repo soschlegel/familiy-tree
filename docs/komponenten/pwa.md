@@ -163,9 +163,15 @@ unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe):
   Offline-Seite, danach „Erneut versuchen“; nach dem Abmelden (eigene
   Sitzung) nichts Persönliches im Cache; Hinweis mit nachgestelltem
   `beforeinstallprompt`, „Nicht mehr zeigen“, iPhone-Anleitung; installierte
-  App auf dem Telefon (über das DevTools-Protokoll: `display-mode:
-  standalone`, sichere Bereiche 47/34 px): kein Hinweis, Kopf- und Fußzeile
+  App auf dem Telefon (sichere Bereiche 47/34 px über das DevTools-Protokoll
+  von Chromium, `Emulation.setSafeAreaInsetsOverride`; `display-mode:
+  standalone` lässt sich dort nicht nachstellen — die Abfrage per
+  `matchMedia` wird im Test beantwortet): kein Hinweis, Kopf- und Fußzeile
   frei, Menü erreichbar, Baum passt genau in den Bildschirm.
+- Installierbarkeit einmalig von Hand gegen den Produktions-Build der
+  Mock-Umgebung geprüft (Chromium, `Page.getInstallabilityErrors` und
+  `Page.getAppManifest` über das DevTools-Protokoll): keine Fehler, Worker
+  aktiv und steuernd — auf `/login` und auf `/`.
 
 **Nicht automatisch prüfbar:** echte Geräte (iPhone/iPad, Android), eine
 wirklich installierte App, die Fensterleiste im dunklen Modus, iOS mit

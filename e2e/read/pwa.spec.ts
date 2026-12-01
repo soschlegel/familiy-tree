@@ -25,10 +25,23 @@ const ANON = { cookies: [], origins: [] };
 
 /** Wartet, bis der Service Worker aktiv ist und diese Seite steuert. */
 async function waitForWorker(page: Page) {
-  await page.waitForFunction(async () => {
-    const reg = await navigator.serviceWorker.getRegistration("/");
-    return Boolean(reg?.active && navigator.serviceWorker.controller);
-  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        return Boolean(reg?.active && navigator.serviceWorker.controller);
+      }),
+    )
+    .toBe(true);
+}
+
+/**
+ * Ohne Netz meldet der Browser fehlgeschlagene Abrufe (Vorabladen der Links,
+ * Daten der clientseitigen Navigation) in der Konsole — gewollt.
+ */
+function allowOffline(guard: { allow: (re: RegExp) => void }) {
+  guard.allow(/net::ERR_INTERNET_DISCONNECTED/);
+  guard.allow(/Failed to fetch RSC payload/);
 }
 
 /** Alles, was in den Caches des Browsers liegt: „cache-name pfad“. */
@@ -108,7 +121,8 @@ test.describe("Service Worker", () => {
     expect(await cacheContents(page)).toEqual([expect.stringMatching(ONLY_OFFLINE_PAGE)]);
   });
 
-  test("ohne Netz: Offline-Seite, danach wieder die echte Seite", async ({ page, context }) => {
+  test("ohne Netz: Offline-Seite, danach wieder die echte Seite", async ({ page, context, consoleGuard }) => {
+    allowOffline(consoleGuard);
     await page.goto("/");
     await waitForWorker(page);
     await context.setOffline(true);
@@ -129,7 +143,8 @@ test.describe("Service Worker", () => {
 test.describe("Abmelden", () => {
   test.use({ storageState: ANON });
 
-  test("nach dem Abmelden liegt nichts Persönliches im Cache, offline nur die Offline-Seite", async ({ page, context }) => {
+  test("nach dem Abmelden liegt nichts Persönliches im Cache, offline nur die Offline-Seite", async ({ page, context, consoleGuard }) => {
+    allowOffline(consoleGuard);
     // Eigene Sitzung — die gespeicherten Anmeldungen der anderen Tests bleiben gültig.
     await devLogin(page, USERS.viewer);
     await waitForStartPage(page);
@@ -232,8 +247,27 @@ test.describe("Telefon", () => {
    * nachgestellt über das DevTools-Protokoll von Chromium.
    */
   async function standalone(context: BrowserContext, page: Page): Promise<CDPSession> {
+    // `display-mode` lässt sich über das Protokoll nicht nachstellen — die
+    // Abfrage per Skript (InstallHint) wird deshalb beantwortet wie im App-Fenster.
+    await page.addInitScript(() => {
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (q: string) => {
+        const m = /\(display-mode:\s*(\w+)\)/.exec(q);
+        if (!m) return original(q);
+        const noop = () => undefined;
+        return {
+          matches: m[1] === "standalone",
+          media: q,
+          onchange: null,
+          addEventListener: noop,
+          removeEventListener: noop,
+          addListener: noop,
+          removeListener: noop,
+          dispatchEvent: () => false,
+        } as MediaQueryList;
+      };
+    });
     const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
     return cdp;
   }
