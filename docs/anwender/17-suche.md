@@ -29,7 +29,7 @@ Unter jedem Treffer steht, warum er da ist: **enthält deine Wörter**, **ähnli
 
 Die Suche nach Bedeutung zeigt nur Texte, die wirklich gut passen. Findet sie nichts Passendes, siehst du nur die Treffer nach Wörtern — oder „Keine Treffer“.
 
-> **Gut zu wissen:** Ist die Suche nach Bedeutung gerade nicht verfügbar (zum Beispiel kurz nach einem Neustart der App), steht ein Hinweis über den Treffern. Die Suche nach Wörtern funktioniert trotzdem.
+> **Gut zu wissen:** Ist die Suche nach Bedeutung nicht eingeschaltet oder gerade nicht verfügbar (zum Beispiel kurz nach einem Neustart der App), steht ein Hinweis über den Treffern. Die Suche nach Wörtern funktioniert trotzdem.
 
 ## Was die Treffer zeigen
 

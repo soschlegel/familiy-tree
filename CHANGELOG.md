@@ -17,6 +17,18 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-01.1 — Suche in Notizen, Stammbaum als App
+
+- Neu im Menü: **Suche**. Ein Feld durchsucht alle Notizen und Texte — an
+  Personen, Lebensereignissen, Beziehungen, Quellen und Belegen. Die
+  Fundstelle ist im Treffer hervorgehoben, ein Klick führt zur Person oder
+  Quelle. Du findest nur, was du auch sonst sehen darfst.
+- Den Stammbaum kannst du jetzt wie eine App installieren: auf dem Handy
+  auf den Home-Bildschirm legen, am Rechner als eigenes Fenster öffnen.
+  Wie das geht, steht in der Hilfe unter „Als App installieren“.
+- Karte: Der Knopf „Abspielen“ ist jetzt immer da — auch wenn dein Gerät
+  auf weniger Bewegung eingestellt ist.
+
 ## 2026-11-27.6 — GEDCOM-Export ab einer Person
 
 - Beim GEDCOM-Export kannst du jetzt „Ab einer Person“ wählen: Die Datei

@@ -114,7 +114,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             <p className="alert-info text-sm" data-testid="search-semantic-note">
               {result.semantic === "leer"
                 ? "Die Suche nach ähnlicher Bedeutung wird gerade noch vorbereitet. Bis dahin findest du Texte, die deine Wörter enthalten."
-                : "Die Suche nach ähnlicher Bedeutung ist gerade nicht verfügbar. Du findest Texte, die deine Wörter enthalten."}
+                : "Die Suche nach ähnlicher Bedeutung ist nicht eingeschaltet oder gerade nicht verfügbar. Du findest Texte, die deine Wörter enthalten."}
             </p>
           )}
 

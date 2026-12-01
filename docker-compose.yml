@@ -191,7 +191,7 @@ services:
       # sinngemäße Suche ab (Modell wird nie geladen, spart Arbeitsspeicher;
       # es bleibt die Suche nach Wörtern). Schwelle der Ähnlichkeit, leer =
       # 0,80 (Komma oder Punkt).
-      SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-on}
+      SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-off}
       SEARCH_MIN_SIMILARITY: ${SEARCH_MIN_SIMILARITY:-}
     volumes:
       - ${DATA_ROOT}/media:/data/media
