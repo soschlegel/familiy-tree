@@ -109,6 +109,9 @@ import { HISTORY_KINDS, HISTORY_LIMITS } from "../lib/history/events";
 import { compactAreas, MAX_AREA_KEYS } from "../lib/history/areas";
 import { AI_REASON_LIMITS } from "../lib/history/origin";
 import { historyAreaLegend } from "../lib/services/history-areas";
+// Suche über die Freitexte (search_notes; Abgleich des Index nach Schreibwerkzeugen).
+import { searchNotes, SEARCH_FILTERS } from "../lib/services/search";
+import { requestSearchSync } from "../lib/search/schedule";
 
 export type ToolContext = {
   /** Wer zugreift — nur für Meldungen (E-Mail bzw. Schlüssel-Präfix). */
@@ -190,7 +193,12 @@ function runWrite<A>(ctx: ToolContext, fn: (scope: Scope, args: A) => Promise<Da
       const requested = (args as { change_set_id?: string } | undefined)?.change_set_id;
       const cs = await mcpChangeSet(scope, requested);
       if (!cs.ok) throw validationError([{ path: "change_set_id", message: cs.message }]);
-      return fn({ ...scope, changeSet: cs.handle }, args);
+      try {
+        return await fn({ ...scope, changeSet: cs.handle }, args);
+      } finally {
+        // Suchindex der Freitexte nachziehen (entprellt, im Hintergrund).
+        requestSearchSync();
+      }
     },
     "WRITE",
   );
@@ -1163,6 +1171,62 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
         offset,
         hasMore: offset + r.items.length < r.total,
         sources: r.items.map((x) => ({ ...sourceOut(x), citationCount: x.citationCount })),
+      };
+    }),
+  );
+
+  server.registerTool(
+    "search_notes",
+    {
+      title: "Notizen und Abschriften durchsuchen",
+      description:
+        "Search all free texts the user may see: research notes on persons, notes on further names, life events " +
+        "(value such as occupation or religion, cause, agency, notes), relationship notes, source transcriptions/notes " +
+        "and citations (page/entry and transcription). Hybrid: full-text (German umlauts folded, prefix match from 4 letters, " +
+        "words OR-combined) plus semantic similarity (multilingual embedding model, only matches above a similarity " +
+        "threshold), merged by reciprocal rank fusion. Natural-language questions work (\"who emigrated to America?\"). " +
+        "One hit per entry with a short snippet; `match` says whether it matched literally (text), by meaning (sinn) or both. " +
+        "`semantic`: aktiv = semantic search ran; aus = model unavailable (full-text only); leer = no embeddings yet. " +
+        "Use get_person / get_source with the returned IDs for the full record. Hidden persons and everything attached " +
+        "to them never appear.",
+      inputSchema: {
+        query: z.string().min(1).max(200).describe("Words or a question in German."),
+        kind: z
+          .enum(SEARCH_FILTERS)
+          .optional()
+          .describe("Restrict to: personen (person and name notes), ereignisse, beziehungen, quellen, belege."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      },
+      outputSchema: {
+        semantic: z.string(),
+        hits: z.array(
+          z
+            .object({
+              kind: z.string(),
+              label: z.string(),
+              title: z.string(),
+              snippet: z.string(),
+              match: z.string(),
+            })
+            .passthrough(),
+        ),
+      },
+      annotations: { title: "Notizen durchsuchen", ...READ_ONLY },
+    },
+    run(ctx, async (scope, a: { query: string; kind?: (typeof SEARCH_FILTERS)[number]; limit?: number }) => {
+      const r = await searchNotes(scope, { q: a.query, filter: a.kind ?? null, limit: a.limit ?? 20 });
+      return {
+        semantic: r.semantic,
+        hits: r.hits.map((h) => ({
+          kind: h.kind,
+          label: h.kindLabel,
+          title: h.title,
+          ...(h.personId ? { personId: h.personId } : {}),
+          ...(h.source ? { sourceId: h.source.id, sourceTitle: h.source.title } : {}),
+          snippet: h.snippet.text,
+          match: h.match,
+          ...(h.similarity !== null ? { similarity: Math.round(h.similarity * 1000) / 1000 } : {}),
+        })),
       };
     }),
   );

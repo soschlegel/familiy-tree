@@ -8,6 +8,7 @@ import { appChangeSet } from "./change-sets";
 import { ServiceError } from "./services/errors";
 import { bodyTooLarge, isCrossSiteWrite } from "./request-guard";
 import { checkApiRate } from "./rate-limit";
+import { requestSearchSync } from "./search/schedule";
 
 export type Ctx = { userId: string; role: Role; scope: Scope };
 
@@ -128,11 +129,17 @@ async function guarded<T>(
     const scope: Scope = { ...(await loadScope(session.user.id, session.user.role)), changeSet: appChangeSet() };
     const params = segment?.params ? await segment.params : ({} as T);
 
-    return await handler(
-      { userId: session.user.id, role: session.user.role, scope },
-      req,
-      params,
-    );
+    try {
+      return await handler(
+        { userId: session.user.id, role: session.user.role, scope },
+        req,
+        params,
+      );
+    } finally {
+      // Nach einer schreibenden Anfrage (Transaktionen sind jetzt beendet):
+      // Suchindex der Freitexte entprellt im Hintergrund abgleichen.
+      if (req.method !== "GET" && req.method !== "HEAD") requestSearchSync();
+    }
   } catch (err) {
     return errorResponse(err);
   }
