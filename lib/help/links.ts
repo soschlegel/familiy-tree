@@ -37,6 +37,9 @@ export const HELP_LINKS = {
   importVorschlaege: "/hilfe/import-und-export#vorschlaege-personen-die-es-schon-gibt",
   gedcomAbPerson: "/hilfe/import-und-export#gedcom-ab-einer-person",
   alsApp: "/hilfe/als-app",
+  suche: "/hilfe/suche",
+  sucheSinngemaess: "/hilfe/suche#woerter-und-bedeutung",
+  sucheVerwalten: "/hilfe/suche#suchindex-fuer-administratoren",
 } as const;
 
 export type HelpLinkKey = keyof typeof HELP_LINKS;

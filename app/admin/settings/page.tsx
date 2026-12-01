@@ -1,8 +1,9 @@
 import { requireScope } from "@/lib/session";
 import { can } from "@/lib/authz";
 import { redirect } from "next/navigation";
-import { listSettings } from "@/lib/services";
+import { listSettings, searchIndexInfo } from "@/lib/services";
 import { SettingsAdmin } from "@/components/SettingsAdmin";
+import { SearchIndexAdmin } from "@/components/SearchIndexAdmin";
 import { HelpLink } from "@/components/HelpLink";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +13,13 @@ export const metadata = { title: "Einstellungen" };
  * Einstellungen der Installation (nur Administratoren): Schlüssel → Wert aus
  * dem Verzeichnis lib/settings/registry.ts anlegen, ändern, entfernen. Je
  * Schlüssel zeigt die Seite den wirksamen Wert und seine Herkunft (in der App
- * gesetzt / aus der Server-Konfiguration / nicht gesetzt).
+ * gesetzt / aus der Server-Konfiguration / nicht gesetzt). Darunter der Stand
+ * des Suchindex mit „Jetzt abgleichen“ (components/SearchIndexAdmin.tsx).
  */
 export default async function SettingsPage() {
   const { session, scope } = await requireScope();
   if (!can(session.user.role, "setting:manage")) redirect("/tree?denied=1");
-  const settings = await listSettings(scope);
+  const [settings, searchIndex] = await Promise.all([listSettings(scope), searchIndexInfo(scope)]);
 
   return (
     <div className="space-y-5">
@@ -34,6 +36,7 @@ export default async function SettingsPage() {
         </p>
       </div>
       <SettingsAdmin settings={settings} />
+      <SearchIndexAdmin initial={searchIndex} />
     </div>
   );
 }

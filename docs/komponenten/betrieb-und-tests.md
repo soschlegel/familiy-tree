@@ -174,29 +174,58 @@ zur Laufzeit noch im Build und wird von keinem npm-Skript aufgerufen.
 
 ### `Dockerfile` (Stufen)
 
-Ein einziges Image mit App, Migrationen und Admin-Abgleich.
+Ein einziges Image mit App, Migrationen und Admin-Abgleich. Alle Stufen
+laufen auf **Node 22 unter Debian** (`node:22-bookworm-slim`): Die sinngemäße
+Suche ([suche.md](suche.md)) rechnet mit `onnxruntime-node`, dessen
+Bibliotheken glibc brauchen — unter Alpine scheitert das Laden auch mit
+`gcompat` (geprüft: fehlendes `ld-linux-x86-64.so.2` bzw. Symbol `fcntl64`).
+Bis zur Suche lief das Image unter Alpine; Prisma erzeugt seine Engines jetzt
+für `debian-openssl-3.0.x`.
 
-1. **`deps`** — Node 22 (Alpine), `npm ci` mit `package.json`, Lockfile und
-   `prisma/` (für den postinstall der Prisma-Engines).
-2. **`builder`** — kopiert alles, setzt einen Platzhalter-`DATABASE_URL` (nur
+1. **`deps`** — `openssl` (Prisma erkennt daran die OpenSSL-Version),
+   `npm ci` mit `package.json`, Lockfile und `prisma/` (für den postinstall
+   der Prisma-Engines).
+2. **`model`** — lädt mit `docker/fetch-model.mjs` das Embedding-Modell der
+   Suche (`Xenova/multilingual-e5-small`, q8) nach `/opt/models` und rechnet
+   zur Probe ein Embedding (bricht bei falscher Dimension ab). Eigene Stufe,
+   bleibt im Cache, solange die Abhängigkeiten gleich sind. Braucht beim
+   Build Netz (Hugging Face), zur Laufzeit nie.
+3. **`builder`** — kopiert alles, setzt einen Platzhalter-`DATABASE_URL` (nur
    für `prisma generate`), nimmt die Build-Argumente `BUILD_DATE` und
    `BUILD_SHA` als `NEXT_PUBLIC_BUILD_DATE`/`NEXT_PUBLIC_BUILD_SHA` an (für
    die Fußzeile, `lib/build-info.ts`; erst hier deklariert, damit frühere
    Stufen im Cache bleiben) und führt `prisma generate` und `npm run build`
    aus.
-3. **`prisma-cli`** — stellt nur das Paket `prisma` mit seinen transitiven
+4. **`search-runtime`** — stellt `@huggingface/transformers` mit
+   `onnxruntime-node`, `sharp` und allen transitiven Abhängigkeiten in den
+   Lockfile-Versionen nach `/opt/search/node_modules` zusammen
+   (`docker/prisma-cli-closure.mjs … @huggingface/transformers`, nur
+   vorhandene Ordner). Next bündelt diese Pakete nicht
+   (`serverExternalPackages`), das Standalone-Bundle bekommt sie so
+   vollständig. Verschlankt: von `onnxruntime-node` nur die CPU-Bibliothek
+   der eigenen Architektur (keine anderen Betriebssysteme, kein
+   CUDA/TensorRT; prüft, dass die Bibliothek da ist), `onnxruntime-web` und
+   die Browser-Builds von transformers entfallen (der Node-Build enthält, was
+   er braucht).
+5. **`prisma-cli`** — stellt nur das Paket `prisma` mit seinen transitiven
    Abhängigkeiten in genau den Lockfile-Versionen nach `/opt/prisma-cli`
    zusammen (Liste von `docker/prisma-cli-closure.mjs`), prüft, dass die
-   Schema-Engine für linux-musl da ist, und entfernt, was `migrate deploy`,
-   `migrate resolve` und `db execute` nicht brauchen (Query-Engines, Vorlage
-   für `generate`, WebAssembly-Engines, Typdateien).
-4. **`runner`** — Laufzeit als Benutzer `nextjs` (uid 1001), `NODE_ENV=
-   production`, Telemetrie und Prisma-Update-Hinweise aus. Legt
-   `/data/media` an (bewusst **kein** `VOLUME`, damit kein anonymes Volume
-   entsteht) und setzt `MEDIA_DIR` darauf. Kopiert `public/`, das
-   Standalone-Bundle, statische Dateien, Schema und Migrationen, das
-   Prisma-CLI, `docker/seed-admin.mjs`, das Startskript und den
-   Prisma-Wrapper (Zeilenenden werden auf LF korrigiert). Port 3000,
+   Schema-Engine für `debian-openssl-3.0.x` da ist, und entfernt, was
+   `migrate deploy`, `migrate resolve` und `db execute` nicht brauchen
+   (Query-Engines, Vorlage für `generate`, WebAssembly-Engines, Typdateien).
+6. **`runner`** — installiert `openssl`, `ca-certificates` und `wget` (für
+   den Healthcheck im Stack; unter Alpine Teil von BusyBox). Laufzeit als
+   Benutzer `nextjs` mit derselben Identität wie zuvor unter Alpine: uid
+   1001, Hauptgruppe 65533 (`media-init` im Stack prüft genau 1001:65533),
+   dazu Gruppe `nodejs` (gid 1001) für die Programmdateien. `NODE_ENV=
+   production`, Telemetrie und Prisma-Update-Hinweise aus,
+   `TRANSFORMERS_CACHE_DIR=/opt/models`, `TRANSFORMERS_OFFLINE=1`,
+   `HF_HUB_OFFLINE=1`. Legt `/data/media` an (bewusst **kein** `VOLUME`,
+   damit kein anonymes Volume entsteht) und setzt `MEDIA_DIR` darauf.
+   Kopiert `public/`, das Standalone-Bundle, statische Dateien, die
+   Laufzeit-Pakete der Suche (über das Bundle), das Modell, Schema und
+   Migrationen, das Prisma-CLI, `docker/seed-admin.mjs`, das Startskript und
+   den Prisma-Wrapper (Zeilenenden werden auf LF korrigiert). Port 3000,
    Einstieg `docker/entrypoint.sh`, Befehl `node server.js`.
 
 `.dockerignore` hält u.a. `node_modules`, Build-Ordner, `data/`, `.env*`
@@ -230,7 +259,8 @@ zur Fehlersuche).
 
 Wird im Image als `/usr/local/bin/prisma` installiert (für das Startskript
 und Handgriffe im Container). Setzt `PRISMA_QUERY_ENGINE_LIBRARY` auf die
-Query-Engine aus dem Standalone-Bundle (das CLI hat keine eigene), arbeitet
+Query-Engine aus dem Standalone-Bundle (`libquery_engine-debian-openssl-3.0.x.so.node`;
+das CLI hat keine eigene), arbeitet
 aus `/opt/prisma-cli` (damit die `package.json` der App nicht gelesen wird)
 und hängt bei `migrate …`/`db …` das Schema des Images an, falls kein
 `--schema` angegeben ist.
@@ -238,9 +268,19 @@ und hängt bei `migrate …`/`db …` das Schema des Images an, falls kein
 ### `docker/prisma-cli-closure.mjs`
 
 Nur für den Image-Build: liest `package-lock.json`, löst die Abhängigkeiten
-von `node_modules/prisma` (inklusive optionaler) nach der Node-Auflösung im
-Lockfile auf und gibt die benötigten Ordner der obersten Ebene aus. Fehlt eine
-Pflicht-Abhängigkeit im Lockfile, bricht es ab.
+eines Pakets (Standard `prisma`, sonst das zweite Argument, z.B.
+`@huggingface/transformers` für die Stufe `search-runtime`) inklusive
+optionaler nach der Node-Auflösung im Lockfile auf und gibt die benötigten
+Ordner der obersten Ebene aus. Fehlt eine Pflicht-Abhängigkeit im Lockfile,
+bricht es ab. Optionale Pakete anderer Plattformen stehen in der Liste, fehlen
+aber auf der Platte — die Stufe `search-runtime` kopiert nur vorhandene.
+
+### `docker/fetch-model.mjs`
+
+Nur für den Image-Build (Stufe `model`): lädt `Xenova/multilingual-e5-small`
+(q8) über `@huggingface/transformers` nach `TRANSFORMERS_CACHE_DIR` und
+rechnet zur Probe ein Embedding; Exit 1 ohne Ordner oder bei einer anderen
+Dimension als 384.
 
 ### `docker/seed-admin.mjs`
 
@@ -337,7 +377,10 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   (Abschnitt „middleware.ts“ unten). `headers()` wird beim Build
   ausgewertet — Laufzeit-Schalter gehören deshalb in die Middleware. Tests:
   `tests/request-guard.test.ts`, `tests/csp.test.ts`.
-- `sharp` als externes Server-Paket (nicht gebündelt).
+- `serverExternalPackages`: `sharp` sowie `@huggingface/transformers` und
+  `onnxruntime-node` (Modell der Suche, native Bibliothek) werden nicht
+  gebündelt; im Image legt die Stufe `search-runtime` sie vollständig neben
+  das Standalone-Bundle.
 - `outputFileTracingIncludes`: `geo/gazetteer.tsv.gz` für alle API-Routen
   (`/api/**` — Admin-Seite, Vorschlag am Ortsfeld, automatische Zuordnung
   nach dem Speichern und nach Importen, MCP), `/admin/places` und die
@@ -351,6 +394,13 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   und braucht keinen Eintrag in `outputFileTracingIncludes`; im Dev-Server
   wirkt eine Änderung sofort. Gilt nur für Webpack (Turbopack ist nicht im
   Einsatz).
+
+### `instrumentation.ts`
+
+Läuft einmal beim Start des Next-Servers, nur in der Node-Laufzeit (nicht
+beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
+Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets)).
+Blockiert den Start nicht.
 
 ### `middleware.ts`
 
@@ -430,7 +480,9 @@ wie `scripts/mock.mjs`, `MOCK_DATABASE_URL` hat Vorrang). Setzt für alle Tests
 `NODE_ENV=test` — nie die normale Datenbank — und `PLACE_AUTO_ASSIGN=off`
 (die Zuordnung neuer Ortstexte im Hintergrund liefe sonst nach Testende
 gegen schon aufgeräumte Daten weiter; `tests/places-ai.db.test.ts` schaltet
-sie für sich ein). Umgebung Node, Alias `@` auf das
+sie für sich ein), `SEARCH_INDEX_AUTO=off` und `SEARCH_EMBEDDINGS=off` (kein
+Abgleich des Suchindex im Hintergrund, kein echtes Modell — die Such-Tests
+rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). Umgebung Node, Alias `@` auf das
 Projekt, nur `tests/**/*.test.ts`, Zeitgrenzen 30 s, **Dateien nacheinander**
 (die Datenbank-Tests teilen sich eine Datenbank und zählen).
 
@@ -514,6 +566,11 @@ selbst gelesen, nicht im eigenen Code.
 | `MCP_ALLOWED_ORIGINS` | weitere erlaubte `Origin`-Werte für `/api/mcp` (kommagetrennt) | `mcp/http.ts` — nur lokal (`.env.example`, auskommentiert); der Stack reicht sie bewusst nicht durch |
 | `NODE_ENV` | Produktion/Entwicklung (Dev-Login, Prisma-Logging, Client-Singleton) | `lib/dev-login.ts`, `lib/prisma.ts` |
 | `PLACE_AUTO_ASSIGN` | `off` schaltet die automatische Zuordnung neuer Ortstexte nach dem Speichern/Import ab (Standard an; `vitest.config.ts` setzt `off`) | `lib/services/places.ts` |
+| `SEARCH_EMBEDDINGS` | `off` = Modell der sinngemäßen Suche nie laden, nur Volltext (Standard an; `docker-compose.yml` reicht es durch, Standard `on`) | `lib/search/embedder.ts` |
+| `SEARCH_MIN_SIMILARITY` | Mindest-Ähnlichkeit sinngemäßer Treffer (Standard 0,80, 0 = aus, Komma oder Punkt; leer = Standard) | `lib/search/search.ts` |
+| `SEARCH_INDEX_AUTO` | `off` = kein automatischer Abgleich des Suchindex (nach Änderungen, beim Start, Wächter); Vitest setzt `off` | `lib/search/schedule.ts` |
+| `TRANSFORMERS_CACHE_DIR` | Ordner des Modells (Image: `/opt/models`, eingebacken; lokal Standard `./data/models`, beim ersten Bedarf aus dem Netz) | `lib/search/embedder.ts`, `docker/fetch-model.mjs` |
+| `TRANSFORMERS_OFFLINE` / `HF_HUB_OFFLINE` | `1` = nie aus dem Netz laden (im Image gesetzt) | `lib/search/embedder.ts` bzw. Bibliothek |
 | `NEXT_PUBLIC_BUILD_DATE` / `NEXT_PUBLIC_BUILD_SHA` | Build-Angabe in der Fußzeile, beim Build fest eingesetzt | `lib/build-info.ts` |
 | `NEXT_DIST_DIR` | eigener Build-Ordner (Mock-Dev-Server `.next-mock`, E2E-Build `.next-e2e`) | `next.config.mjs` |
 | `PORT` / `HOSTNAME` | Port und Bind-Adresse des Servers | Next.js (implizit); im Image gesetzt |
@@ -745,6 +802,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   `lib/history/origin.ts`): unbestätigt, Herkunft nach einer Änderung der
   KI, Bestätigen beim Speichern von Hand, Vermerk in der Anzeigeliste,
   Begründung und Adresse, Titelähnlichkeit, Jahre, Region, Hinweistext.
+- **`search.test.ts`** — Suche, rein ([suche.md](suche.md#tests)):
+  Vergleichsform, Suchwörter/tsquery, Ausschnitt mit Hervorhebung, RRF,
+  Zerlegung, Dokumente, Speicherform der Vektoren, Schwelle, Schalter.
 - **`settings.test.ts`** — Verzeichnis der Einstellungen (eindeutige
   Kennungen, keine Namen, die nach Geheimnissen klingen), Prüfung von
   http(s)-Adressen, Rückfall auf die Umgebungsvariable.
@@ -905,6 +965,12 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   „andere Gegend“ nur aus sichtbaren Orten, Bereich anlegen/ändern über
   Dienst und Route, Route `areas` nur für Administratoren. Legt erfundene
   Personen, Ortstexte und Zuordnungen an und räumt sie ab.
+- **`search.db.test.ts`** — Suche gegen die Mock-DB mit Ersatz-Embeddings:
+  Rechte dreier Rollen und ohne Familie (auch sinngemäß und über MCP
+  `search_notes`), Umlaute/Präfix, Filter, Schwelle, nur Volltext ohne
+  Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
+  und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
+  „test-suche-…“-Datensätze an und räumt sie ab.
 - **`settings.db.test.ts`** — Einstellungen: Vorrang App vor Umgebung,
   Rückfall nach dem Entfernen, ungültige gespeicherte Werte, Prüfung, nur
   Administratoren, Protokoll vorher → nachher samt Anzeige in der
@@ -1071,6 +1137,11 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Prozente, „Nicht freigegeben“, Umschalten Land/Region und Generation,
   kein Abschnitt ohne Eltern, Schnittstelle (400/404, keine Kennungen),
   390 px ohne Querscrollen, axe.
+- **`suche.spec.ts`** — Suche mit echtem Modell (lokal `data/models`):
+  stößt als Admin den Abgleich an und wartet, bis alles eingebettet ist;
+  Menüpunkt, leerer Zustand, wörtlicher Treffer mit Hervorhebung und Link,
+  Filter „Quellen“, sinngemäßer Treffer ohne gemeinsames Wort, Rechte für
+  Betrachter, Benutzer ohne Familie und Admin, Karte „Suchindex“.
 - **`sources-list.spec.ts`** — Quellenliste: eine Seite jenseits des Endes
   zeigt die letzte Seite mit Einträgen.
 - **`progress.spec.ts`** — Seite „Forschungs-Fortschritt“: Einstiege von

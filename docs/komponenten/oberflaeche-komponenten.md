@@ -37,7 +37,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
   `FamilyAdmin`, `PlaceAdmin` (exportiert `PlaceAutoAssign` und `PlaceTable`),
-  `SettingsAdmin`, `HistoryAdmin` (mit `HistoryAreaPicker`), `AiAccessManager`, `AiConnectGuide`, `ApiTokenList`
+  `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin` (mit `HistoryAreaPicker`), `AiAccessManager`, `AiConnectGuide`, `ApiTokenList`
 
 ## Stammbaum und Karte
 
@@ -1476,7 +1476,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Kopfzeile mit Hauptnavigation, Untermenü „Verwaltung“, Benutzername und Abmelde-Knopf; dazu der Inhaltsrahmen und das Logo. Das Logo („Stammbaum — Startseite“) führt auf `/`, die Startseite „Heute in der Familie“; einen eigenen Menüpunkt dafür gibt es nicht (die Hauptzeile ist voll).
 - **Wo eingesetzt:** `app/layout.tsx` (`NavBar`, `MainContainer`, Typ `NavItem`); `BrandMark` zusätzlich in `app/login/page.tsx` und `app/tree/page.tsx`.
 - **Exporte / Props:**
-  - `NavBar`: `items` (Liste von `NavItem` = Ziel, Beschriftung, optional `group: "admin"`), `userLabel` (Anzeigename), `signOut` (fertiges Element, kommt vom Layout).
+  - `NavBar`: `items` (Liste von `NavItem` = Ziel, Beschriftung, optional `group: "admin"`; seit der Suche mit „Suche“ nach „Personen“), `userLabel` (Anzeigename), `signOut` (fertiges Element, kommt vom Layout).
   - `BrandMark`: stilisiertes Stammbaum-Zeichen als SVG, Größe über `className`, für Screenreader ausgeblendet.
   - `MainContainer`: `<main id="inhalt">` (Ziel des Sprunglinks im Layout); unter `/tree` volle Breite, sonst Lesebreite; auf der Druckansicht `/tree/print` (`RINGS_PRINT_PATH` aus `lib/rings-print-path.ts`) ohne Innenabstand. Dort zeigt `NavBar` gar nichts (das Blatt kommt ohne Kopfzeile aus); die Fußzeile des Layouts blendet `app/globals.css` über `body:has([data-print-page])` aus, im Druck alles außer `<main>`.
 - **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen (je nach Rechten). Ohne Anmeldung ist die Liste leer.
@@ -1948,6 +1948,16 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Server oder Client:** Client.
 - **Ruft auf:** `POST /api/settings`, `PATCH /api/settings/[key]`, `DELETE /api/settings/[key]` (über `apiFetch`/`jsonBody`).
 - **Tests:** `e2e/write/settings.spec.ts` (Menü, Ausgangszustand, axe hell/dunkel, anlegen mit Prüfung am Feld, ändern, entfernen, 390 px, Nicht-Admins).
+
+### components/SearchIndexAdmin.tsx
+
+- **Zweck:** Stand des Suchindex der Freitexte zeigen und einen Abgleich anstoßen ([suche.md](suche.md)).
+- **Wo eingesetzt:** `app/admin/settings/page.tsx` unter `SettingsAdmin` (Recht `setting:manage`).
+- **Exporte / Props:** `SearchIndexAdmin({ initial })` mit `SearchIndexInfo` aus `searchIndexInfo`.
+- **Verhalten:** Karte „Suchindex“ (`search-index-admin`) mit Kontexthilfe `sucheVerwalten` („Was ist das?“): Einträge mit Text, Abschnitte und davon mit berechneter Bedeutung, Status der Suche nach Bedeutung (eingeschaltet / abgeschaltet / Modell nicht geladen mit Meldung), letzter Abgleich mit Zahlen und Dauer. Läuft ein Abgleich, zeigt `search-index-progress` (`role="status"`) Phase und Fortschritt und die Karte fragt alle 2 s `GET /api/search-index` ab; letzter Fehler als `role="alert"`. Knöpfe „Jetzt abgleichen“ und „Neu aufbauen“ (mit Rückfrage), während eines Laufs gesperrt.
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET`/`POST /api/search-index` (über `apiFetch`/`jsonBody`).
+- **Tests:** `e2e/read/suche.spec.ts` (Karte für den Admin).
 
 ### components/HistoryAdmin.tsx
 

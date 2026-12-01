@@ -52,6 +52,11 @@ export default defineConfig({
       // places.ts) aus — sie liefe sonst nach Testende gegen eine schon
       // aufgeräumte Datenbank weiter. Die eigenen Tests schalten sie ein.
       PLACE_AUTO_ASSIGN: "off",
+      // Suchindex (lib/search/): kein automatischer Abgleich im Hintergrund
+      // und kein echtes Modell — die Such-Tests rufen den Abgleich selbst auf
+      // und setzen Ersatz-Embeddings (setEmbedderForTests).
+      SEARCH_INDEX_AUTO: "off",
+      SEARCH_EMBEDDINGS: "off",
     },
   },
 });

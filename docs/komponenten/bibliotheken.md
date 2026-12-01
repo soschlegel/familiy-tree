@@ -8,7 +8,8 @@ wird diese Beschreibung berichtigt (AGENTS.md, Abschnitt 1).
 **Grundmuster:** Fast alle Module hier sind **rein** (keine Datenbank, kein
 Netz, oft auch im Browser nutzbar), damit Oberfläche, Dienste, MCP-Server
 und Tests dieselben Regeln verwenden. Datenbankzugriff haben nur `prisma`,
-`auth`, `scope`, `audit`, `change-sets`, `media-scope`; Dateisystem bzw.
+`auth`, `scope`, `audit`, `change-sets`, `media-scope` und die Suche
+(`search/sync`, `search/search`, `search/vector-cache`, `search/schedule`); Dateisystem bzw.
 Netz nur `storage`, `media-processing`, `places/gazetteer-file`,
 `help/content`, `safe-fetch`, `email-login-mail` (SMTP bzw.
 Test-Briefkasten).
@@ -29,6 +30,7 @@ Test-Briefkasten).
 | Karte und Orte | `map/*`, `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
 | Einstellungen | `settings/registry` |
+| Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Sonstiges | `build-info`, `plural`, `release-notes`, `release-notes-data` |
 
 ---
@@ -264,7 +266,9 @@ Changelog-Paket, Fehlerübersetzung, Kopfzeilen der Antwort.
   inhaltlichen Routen, die selbst über den Scope prüfen. Jede Antwort
   (auch Fehler) bekommt `Cache-Control: private, no-store` — außer die
   Route setzt selbst einen Wert (Bilder) — und `X-Content-Type-Options:
-  nosniff`.
+  nosniff`. Nach jeder nicht lesenden Anfrage (nicht GET/HEAD, auch bei
+  Fehlern) stößt es entprellt den Abgleich des Suchindex an
+  (`requestSearchSync`, [suche.md](suche.md)).
 - `errorResponse(err)` — `ServiceError` → 404/403/409/400 mit Meldung,
   Prüffehlern und Details; `ForbiddenError` → 403; ungültiges JSON → 400;
   Prisma P2025 → 404, P2002 → 409 „existiert bereits“, P2003 → 409; alles
@@ -418,7 +422,9 @@ welchem Paket, welche Personen und Familien betroffen.
 - `audit(input)` — schreibt einen Eintrag; **fehlertolerant**, ein
   kaputtes Audit rollt die eigentliche Änderung nicht zurück.
 - `auditData(input, db)` — fertige Zeile für Dienste, die in ihrer eigenen
-  Transaktion schreiben (`db` sieht deren Stand).
+  Transaktion schreiben (`db` sieht deren Stand). Stößt dabei entprellt den
+  Abgleich des Suchindex an (`requestSearchSync`, wirft nie) — so lösen
+  alle protokollierten Änderungen, auch Importe und Zusammenführen, ihn aus.
 - `auditActor(scope)` — Benutzer, Kanal, Schlüssel-ID und Paket aus dem
   Scope, damit Dienste den Kanal nicht selbst kennen müssen.
 - `fieldChanges(before, patch)` — nur wirklich geänderte Felder als
@@ -2951,6 +2957,18 @@ und Dublettenschutz für die KI — reine Funktionen, auch im Browser
 `tests/history-origin.test.ts`.
 
 ---
+
+## Suche über die Freitexte (`lib/search/`)
+
+Ausführlich in [suche.md](suche.md): Vergleichsform und Ausschnitt
+(`text.ts`), Zerlegung (`chunk.ts`), Reciprocal Rank Fusion (`rrf.ts`),
+Freitextfelder je Art und Fingerabdruck (`documents.ts`), Modell und
+Speicherform der Vektoren (`embedder.ts`), Vektoren im Speicher
+(`vector-cache.ts`), Rechte in zwei Stufen (`visibility.ts`), Abgleich
+(`sync.ts`), Zeitplan ohne Worker (`schedule.ts`, gestartet aus
+`instrumentation.ts`) und die Suche selbst (`search.ts`). Haken für den
+Abgleich stehen in `lib/api.ts` (`guarded`, nach schreibenden Anfragen) und
+`lib/audit.ts` (`auditData`).
 
 ## Sonstiges
 

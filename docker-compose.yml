@@ -187,6 +187,12 @@ services:
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       # Wie lange der Start höchstens auf die Datenbank wartet (Sekunden).
       DB_WAIT_SECONDS: ${DB_WAIT_SECONDS:-60}
+      # Suche über die Notizen (docs/komponenten/suche.md): off schaltet die
+      # sinngemäße Suche ab (Modell wird nie geladen, spart Arbeitsspeicher;
+      # es bleibt die Suche nach Wörtern). Schwelle der Ähnlichkeit, leer =
+      # 0,80 (Komma oder Punkt).
+      SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-on}
+      SEARCH_MIN_SIMILARITY: ${SEARCH_MIN_SIMILARITY:-}
     volumes:
       - ${DATA_ROOT}/media:/data/media
     # Ein Port für den Reverse-Proxy der NAS. Standard: nur 127.0.0.1 — der

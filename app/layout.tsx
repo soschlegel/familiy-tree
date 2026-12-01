@@ -96,6 +96,8 @@ export default async function RootLayout({
         { href: "/tree", label: "Baum" },
         { href: "/map", label: "Karte" },
         { href: "/people", label: "Personen" },
+        // Suche über Notizen, Ereignisse, Quellen und Belege — für alle.
+        { href: "/suche", label: "Suche" },
         { href: "/research", label: "Recherche" },
         // Diagramme über den sichtbaren Teil des Stammbaums — für alle.
         { href: "/statistics", label: "Statistik" },

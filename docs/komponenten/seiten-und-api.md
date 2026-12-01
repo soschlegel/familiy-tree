@@ -90,6 +90,7 @@ Alle Seiten außer `/login`, `/login/email` und der Weiterleitung `/` sind
 | `/tree` | Stammbaum: Fokus-Ansicht, Generationen, Zeitstrahl | angemeldet |
 | `/map` | Karte „Wurzeln nach Jahr“ | angemeldet |
 | `/people` | Personenliste mit Suche und Filtern | angemeldet |
+| `/suche` | Suche über Notizen, Ereignisse, Beziehungen, Quellen und Belege (wörtlich und sinngemäß) | angemeldet; Treffer nur aus Sichtbarem |
 | `/people/new` | Person anlegen | Admin oder Bearbeiter in ≥ 1 Familie, sonst → `/tree?denied=1` |
 | `/people/[id]` | Personenseite | Person sichtbar, sonst 404 |
 | `/people/[id]/edit` | Person bearbeiten | sichtbar (sonst 404) und bearbeitbar (sonst → Personenseite) |
@@ -193,6 +194,7 @@ Dienst über den `Scope`.
 | `GET /api/places/search` | Suche im Ortsverzeichnis | `place:manage` |
 | `GET /api/places/suggest` | Vorschlag am Ortsfeld | angemeldet, Admin oder Bearbeiter |
 | `POST /api/places/choose` | Ort im Ortsfeld auswählen | wer den Eintrag bearbeiten darf |
+| `GET, POST /api/search-index` | Stand des Suchindex / Abgleich anstoßen (`rebuild` leert vorher) | `setting:manage` |
 | `GET, POST /api/settings` | Einstellungen mit Zustand / Eintrag anlegen | `setting:manage` |
 | `PATCH, DELETE /api/settings/[key]` | Wert ändern / entfernen (Rückfall auf die Umgebung) | `setting:manage` |
 | `GET, POST /api/history-events` | Zeitgeschichte: Zustand der Verwaltung / eigenes Ereignis anlegen | `history:manage` |
@@ -208,7 +210,7 @@ Dienst über den `Scope`.
 
 - Lädt die Sitzung. Für angemeldete Benutzer: Navigationsleiste
   (`NavBar`, `MainContainer` aus `components/NavBar.tsx`) mit Baum, Karte,
-  Personen, Recherche, Statistik, Quellen, Daten; im Untermenü „Verwaltung“:
+  Personen, Suche, Recherche, Statistik, Quellen, Daten; im Untermenü „Verwaltung“:
   KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln —
   dafür eine kleine Abfrage am Benutzer), Familien, Benutzer, Änderungen,
   Einstellungen (je nach globalem Recht) und für alle zuletzt „Hilfe“ (`/hilfe`) — damit
@@ -461,6 +463,25 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Lebensspanne, Geburtsname, Trefferhinweis („Rufname …“, „auch: …“, Ort bei
   Ereignis oder Ehe), Familienkennzeichen, Zahl der Beziehungen;
   Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht.
+
+### `/suche` — `app/suche/page.tsx`
+
+- **Zweck:** Suche über alle Freitexte für Familienmitglieder ohne
+  Technikwissen ([suche.md](suche.md), Hilfe `/hilfe/suche`).
+- **Rechte:** angemeldet; `searchNotes` liefert nur Sichtbares.
+- **Parameter:** `q` (Wörter oder Frage, höchstens 200 Zeichen), `art`
+  (`personen`, `ereignisse`, `beziehungen`, `quellen`, `belege`; sonst überall).
+- **Anzeige:** GET-Formular (`role="search"`) mit „Wonach suchst du?“
+  (Fokus, solange leer), Auswahl „Wo“ (`AutoSubmitSelect`), „Suchen“; Link
+  „Wie funktioniert die Suche?“. Ohne Anfrage: Hinweis mit erfundenen
+  Beispielen als Links und Verweis auf `/people`. Mit Anfrage: Zahl
+  (`search-count`), ggf. Hinweis, dass die Suche nach Bedeutung nicht lief
+  bzw. noch vorbereitet wird (`search-semantic-note`), Treffer (`search-hit`)
+  mit Titel-Link (Person bzw. Quelle), Art, Ausschnitt mit `<mark>`,
+  „enthält deine Wörter“/„ähnliche Bedeutung“/„Wörter und Bedeutung“, bei
+  Belegen Link zur Quelle. Ohne Treffer Tipps, Link „überall suchen“ (bei
+  Filter) und „… unter Personen suchen“ (`/people?q=`); unter den Treffern
+  derselbe Link und die Kontexthilfe `sucheSinngemaess`.
 
 ### `/people/new` — `app/people/new/page.tsx`
 
@@ -865,6 +886,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   wirksamer Wert und Herkunft.
 - **Anzeige:** `SettingsAdmin` (nutzt `/api/settings…`), Link zur
   Anwender-Hilfe „Einstellungen“ (`HelpLink`, Ziel `einstellungen`).
+  Darunter `SearchIndexAdmin` mit dem Stand des Suchindex
+  (`searchIndexInfo`, nutzt `/api/search-index`).
 
 ### `/admin/history` — `app/admin/history/page.tsx`
 
@@ -1278,6 +1301,15 @@ Schlüssels (`SettingStateDto`: Bezeichnung, Erklärung, `appValue`,
   ungültig 400.
 - **`DELETE /api/settings/[key]`**: in der App gesetzten Wert entfernen —
   danach gilt wieder die Umgebungsvariable; nicht gesetzt 404.
+
+### Suchindex
+
+- **`GET /api/search-index`** (`setting:manage`): `searchIndexInfo` —
+  `chunks`, `embedded`, `entries`, `indexer` (läuft, Fortschritt, letzter
+  Lauf, letzter Fehler), `embeddings` (eingeschaltet, Ladefehler).
+- **`POST /api/search-index`** (`setting:manage`, `{ rebuild?: boolean }`):
+  `startSearchIndexRun` — Abgleich im Hintergrund, Antwort 202 mit dem
+  Stand; ungültiger Körper 400.
 
 ### Zeitgeschichte
 

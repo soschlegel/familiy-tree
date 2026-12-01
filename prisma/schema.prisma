@@ -286,6 +286,8 @@ model Person {
   selfOfUsers  User[]               @relation("UserSelf")
   // Alte Kennungen, die nach einem Zusammenführen auf diese Person zeigen.
   redirectsTo  PersonRedirect[]
+  // Suchindex der Freitexte (lib/search/).
+  searchChunks SearchChunk[]
 
   @@index([familyName, givenName])
 }
@@ -333,8 +335,9 @@ model PersonName {
   sortOrder  Int            @default(0)
   createdAt  DateTime       @default(now())
 
-  person      Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
-  importLinks ImportLink[]
+  person       Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  importLinks  ImportLink[]
+  searchChunks SearchChunk[]
 
   @@index([personId])
 }
@@ -383,14 +386,15 @@ model Relationship {
   notes                String?
   createdAt            DateTime        @default(now())
 
-  fromPerson  Person              @relation("RelationFrom", fields: [fromPersonId], references: [id], onDelete: Cascade)
-  toPerson    Person              @relation("RelationTo", fields: [toPersonId], references: [id], onDelete: Cascade)
-  media       RelationshipMedia[]
-  citations   Citation[]
-  events      Event[]
-  externalIds ExternalId[]
-  rawRecords  ImportRawRecord[]
-  importLinks ImportLink[]
+  fromPerson   Person              @relation("RelationFrom", fields: [fromPersonId], references: [id], onDelete: Cascade)
+  toPerson     Person              @relation("RelationTo", fields: [toPersonId], references: [id], onDelete: Cascade)
+  media        RelationshipMedia[]
+  citations    Citation[]
+  events       Event[]
+  externalIds  ExternalId[]
+  rawRecords   ImportRawRecord[]
+  importLinks  ImportLink[]
+  searchChunks SearchChunk[]
 
   @@unique([type, fromPersonId, toPersonId])
   @@index([fromPersonId])
@@ -493,6 +497,7 @@ model Event {
   externalIds  ExternalId[]
   importLinks  ImportLink[]
   media        EventMedia[]
+  searchChunks SearchChunk[]
 
   @@index([personId])
   @@index([relationshipId])
@@ -650,13 +655,14 @@ model Source {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  media       MediaAsset?       @relation(fields: [mediaId], references: [id], onDelete: SetNull)
-  createdBy   User?             @relation("SourceCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  citations   Citation[]
-  externalIds ExternalId[]
-  rawRecords  ImportRawRecord[]
-  importLinks ImportLink[]
-  images      SourceMedia[]
+  media        MediaAsset?       @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  createdBy    User?             @relation("SourceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  citations    Citation[]
+  externalIds  ExternalId[]
+  rawRecords   ImportRawRecord[]
+  importLinks  ImportLink[]
+  images       SourceMedia[]
+  searchChunks SearchChunk[]
 
   @@index([title])
 }
@@ -702,6 +708,7 @@ model Citation {
   event        Event?          @relation(fields: [eventId], references: [id], onDelete: Cascade)
   importLinks  ImportLink[]
   media        CitationMedia[]
+  searchChunks SearchChunk[]
 
   @@index([sourceId])
   @@index([personId])
@@ -1029,6 +1036,65 @@ model ImportRawRecord {
   @@index([personId])
   @@index([relationshipId])
   @@index([sourceId])
+}
+
+// ---------------------------------------------------------------------------
+// Suche über die Freitexte (lib/search/, docs/komponenten/suche.md)
+// ---------------------------------------------------------------------------
+
+// Ein Abschnitt eines Freitexts — abgeleitete Daten, jederzeit aus den
+// Tabellen oben neu berechenbar (Abgleich lib/search/sync.ts). Gehört zu GENAU
+// EINEM Eintrag (eine der Träger-Spalten gesetzt, `kind` sagt welche); wird
+// der Eintrag gelöscht, verschwinden seine Abschnitte mit (Cascade).
+// Rechte (lib/search/visibility.ts): `ownerPersonId`/`ownerRelationshipId`
+// = Person bzw. Beziehung, an der der Text hängt (beim Indexieren ermittelt,
+// ohne Fremdschlüssel; ändert sich der Träger, erkennt der Abgleich es am
+// Fingerabdruck) — damit wählt die Suche die sichtbaren Abschnitte über
+// schmale Indizes vor; die Treffer prüft sie danach noch einmal am heutigen
+// Stand des Eintrags. Bei Quellen bleiben beide leer.
+// `docHash` = Fingerabdruck des ganzen Texts des Eintrags (in jeder Zeile
+// gleich) — daran erkennt der Abgleich Änderungen. `tsv` = Volltext des
+// Abschnitts (Konfiguration 'simple', Umlaute gefaltet), beim Schreiben
+// berechnet. `embedding` = Vektor (384 × float32, normalisiert) oder leer,
+// solange das Modell ihn noch nicht berechnet hat.
+model SearchChunk {
+  id                  Int                      @id @default(autoincrement())
+  // PERSON | PERSON_NAME | EVENT | RELATIONSHIP | SOURCE | CITATION
+  kind                String
+  personId            String?
+  personNameId        String?
+  eventId             String?
+  relationshipId      String?
+  sourceId            String?
+  citationId          String?
+  position            Int                      @default(0)
+  content             String
+  // Einordnung für das Einbetten („Beruf“, „Abschrift aus: <Quelle>“) — nicht angezeigt.
+  context             String?
+  docHash             String
+  ownerPersonId       String?
+  ownerRelationshipId String?
+  tsv                 Unsupported("tsvector")?
+  embedding           Bytes?
+  embeddedAt          DateTime?
+  createdAt           DateTime                 @default(now())
+
+  person       Person?       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  personName   PersonName?   @relation(fields: [personNameId], references: [id], onDelete: Cascade)
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  relationship Relationship? @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  source       Source?       @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  citation     Citation?     @relation(fields: [citationId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@index([personNameId])
+  @@index([eventId])
+  @@index([relationshipId])
+  @@index([sourceId])
+  @@index([citationId])
+  @@index([ownerPersonId, kind, id])
+  @@index([ownerRelationshipId, kind, id])
+  @@index([tsv], type: Gin)
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import type { Scope } from "./scope";
 import { resolveChangeSetId, type ChangeSetHandle } from "./change-sets";
 import { formatFuzzyDate, fuzzyField, type FuzzyKey } from "./dates";
+import { requestSearchSync } from "./search/schedule";
 
 export type AuditEntityType =
   | "Person"
@@ -411,6 +412,11 @@ export async function auditData(
   input: AuditInput & { id?: string },
   db: Db = prisma,
 ): Promise<Prisma.AuditLogUncheckedCreateInput> {
+  // Jede protokollierte Änderung kann Freitexte betreffen: Suchindex
+  // entprellt im Hintergrund abgleichen (lib/search/schedule.ts); wirft nie.
+  // Dauert die Transaktion länger als die Entprellung, holen der Haken nach
+  // der Anfrage (lib/api.ts) bzw. der Wächter auf das Protokoll es nach.
+  requestSearchSync();
   const refs = await auditRefs(input, db);
   const changeSetId = input.changeSet
     ? await resolveChangeSetId(

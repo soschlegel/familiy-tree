@@ -165,7 +165,10 @@ sagt sinngemäß:
   Namen und Bezeichnungen sind deutsch.
 - Einstieg über `search_persons` (Personen-IDs), Überblick mit
   `get_statistics`; `get_person` liefert den vollen Datensatz,
-  `get_kinship` die deutsche Verwandtschaftsbezeichnung. Für
+  `get_kinship` die deutsche Verwandtschaftsbezeichnung. `search_notes`
+  durchsucht die Freitexte (Notizen, Ereignistexte, Abschriften, Belege)
+  nach Wörtern oder Sinn — für Fragen, die Namen, Daten und Orte nicht
+  beantworten; die Treffer danach mit `get_person`/`get_source` laden. Für
   Rechercheansätze `find_data_gaps`, `check_consistency`,
   `find_possible_duplicates`, `get_timeline`.
 - Als „Nicht freigegeben“ markierte Personen existieren, sind aber
@@ -250,6 +253,7 @@ sagt sinngemäß:
 | `check_consistency` | Widersprüche zwischen Daten (`findInconsistencies`) | `kinds` (Prüfarten aus `lib/consistency.ts`), `person_id`, `limit` (Standard 30) | `total`, `counts`, `items` (Art, Schwere, Meldung, Personen, Beziehungs-IDs, ggf. `eventIds`); Fehler vor Warnungen |
 | `get_timeline` | Zeitleiste **einer** Person oder **einer** Familie (`getPersonTimeline` / `getFamilyTimeline`) | genau eines von `person_id`/`family_id` (sonst Validierungsfehler), `from_year`/`to_year` (nach Ankerjahr), `limit` (Standard 100), `offset` | `subject`, `total`, `hasMore`, `events` (Datum, Art, Bezeichnung, Personen, Ort, Rolle, Alter ggf. ungefähr), bei Personen `missing` (fehlende Daten) |
 | `list_events` | Alle Lebensereignisse einer Person oder einer Beziehung mit allen Feldern (`listPersonEvents` / `listRelationshipEvents`) | genau eines von `person_id`/`relationship_id` | `events` chronologisch, undatierte zuletzt, mit `sortOrder` und `canEdit`; dazu `places` wie bei `get_person` |
+| `search_notes` | Freitexte durchsuchen — Volltext und sinngemäß, per RRF zusammengeführt (`searchNotes`, [suche.md](suche.md)); gleiche Rechte wie die Seite `/suche` (Beziehungstexte nur, wenn beide Personen sichtbar sind) | `query` (1–200 Zeichen, Wörter oder Frage), `kind` (`personen`, `ereignisse`, `beziehungen`, `quellen`, `belege`), `limit` (Standard 20, höchstens 50) | `semantic` (`aktiv`/`aus`/`leer`), `hits` je mit `kind`, `label` (z.B. „Beruf“, „Beleg zu „Taufe““), `title` (Name mit Lebensjahren bzw. Quellentitel), `personId` (Person bzw. bei Beziehungen die erste), `sourceId`/`sourceTitle` bei Quellen und Belegen, `snippet` (Ausschnitt, ohne Markierung), `match` (`text`/`sinn`/`beides`), `similarity` bei sinngemäßen Treffern. Jeder Eintrag höchstens einmal |
 | `search_sources` | Quellen suchen (`listSources`) | `query` (Titel, Verfasser, Archiv, Signatur), `kind`, `limit` (Standard 20, höchstens 100), `offset` | `total`, `offset`, `hasMore`, `sources` mit Zahl der sichtbaren Belege |
 | `suggest_place` | Kandidaten für einen Ortstext (`suggestPlaces`) — für jeden Lesezugang, liest nur das mitgelieferte Verzeichnis und eigene Orte | `text` (wie in den Daten) | `text`, `recommended` (Wahl der automatischen Zuordnung bzw. passender eigener Ort), `ambiguous`, `candidates` je mit `source` (`directory`/`own` = eigener Ort), `gazetteerId`, `label` (heutiger Name, alter Name in Klammern), `kind` (Ort, Region, historische Landschaft, Land, eigener Ort), Genauigkeit, Koordinaten, Land, Einwohnerzahl, `matchedName` und `nameKind` (`historic` = früherer/deutscher Name, `alternate`, `official`), `distanceKm` zur Empfehlung; ohne Treffer Präfixtreffer. Nur für Admins `current` (vorhandene Zuordnung mit Status) |
 | `get_place` | Ein Ort wie auf seiner Seite (`getPlacePage`) — gleiche Sichtbarkeit | genau eines von `place_id` (aus `places` von `get_person`/`list_events`) oder `text`; `page` | `placeId`, Anzeigename, Name, Region, Land, Koordinaten, Art, Herkunft, weitere Namen, Freitexte mit Anzahl, `entries` (Person, Art, Jahr, Text), `total`; Begründungen nur für Admins |

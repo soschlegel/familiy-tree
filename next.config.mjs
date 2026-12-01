@@ -48,8 +48,11 @@ const nextConfig = {
       },
     ];
   },
-  // sharp läuft im Route-Handler und darf nicht mitgebundelt werden.
-  serverExternalPackages: ["sharp"],
+  // sharp läuft im Route-Handler und darf nicht mitgebundelt werden; ebenso
+  // das Modell der Suche (lib/search/embedder.ts) mit seiner nativen
+  // Bibliothek — im Image legt die Stufe search-runtime sie vollständig neben
+  // das Standalone-Bundle (Dockerfile).
+  serverExternalPackages: ["sharp", "@huggingface/transformers", "onnxruntime-node"],
   // Das Ortsverzeichnis wird zur Laufzeit von der Platte gelesen
   // (lib/places/gazetteer-file.ts) und muss deshalb ins Standalone-Image —
   // für alle API-Routen: neben /api/places/** (Admin-Seite, Vorschlag am

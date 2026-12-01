@@ -60,6 +60,7 @@ const READ_TOOLS = [
   "list_history_events",
   "list_places",
   "preview_person_merge",
+  "search_notes",
   "search_persons",
   "search_sources",
   "suggest_place",

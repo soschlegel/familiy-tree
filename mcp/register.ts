@@ -17,6 +17,7 @@ export const INSTRUCTIONS = `Family-tree database for genealogical research (Ger
 
 - Start with search_persons (name words, family, birth-year range, place) to get person IDs; get_statistics gives an overview.
 - get_person returns the full record incl. research notes and relatives; get_kinship names the relationship between two persons in German.
+- search_notes searches the free texts (research notes, event descriptions and notes, relationship notes, source transcriptions, citations) by words or by meaning — use it for questions like "who emigrated?" or "where is the farm mentioned?" that names, dates and places cannot answer; then load the hits with get_person / get_source.
 - For research leads use find_data_gaps (missing data), check_consistency (contradicting dates), find_possible_duplicates and get_timeline.
 - Persons shown as {"name":"Nicht freigegeben","restricted":true} exist but are hidden from this user. Do not guess about them.
 - Person IDs stay valid after a merge in the app: if a person was merged into another, every tool silently uses the remaining person and reports "resolvedFrom" (old ID → current ID). Continue with the current ID. IDs of merged relationships and events are not redirected.

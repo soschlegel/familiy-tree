@@ -1,0 +1,268 @@
+# Suche über die Freitexte (`lib/search/`)
+
+**Zweck:** Alle Freitexte des Stammbaums durchsuchbar machen — hybrid aus
+Volltext und sinngemäßer Suche, zusammengeführt per Reciprocal Rank Fusion,
+nach dem Vorbild der App „Digital Brain“ desselben Eigentümers. Auslöser:
+Familienmitglieder ohne Technikwissen vermissten eine Suche; deshalb ein
+Feld, gut erreichbar im Menü, freundliche leere Zustände. Anwender-Hilfe:
+[docs/anwender/17-suche.md](../anwender/17-suche.md).
+
+Bausteine: Tabelle `SearchChunk` ([datenmodell.md](datenmodell.md#searchchunk)),
+Module unter `lib/search/`, Dienst `lib/services/search.ts`, Seite `/suche`,
+Abschnitt „Suchindex“ auf `/admin/settings` mit `/api/search-index`,
+MCP-Werkzeug `search_notes` ([mcp.md](mcp.md)).
+
+## Was durchsucht wird (`lib/search/documents.ts`)
+
+Je Eintrag ein „Dokument“ aus seinen Freitextfeldern:
+
+| Art (`kind`) | Felder | Einordnung fürs Einbetten |
+|---|---|---|
+| `PERSON` | `notes`, `deathCause` („Todesursache: …“) | „Notiz zur Person“ |
+| `PERSON_NAME` | `notes` | „Notiz zum Namen (Ehename: …)“ |
+| `EVENT` | `value`, `cause` („Ursache: …“), `agency` („Stelle: …“), `notes` — an Personen und Beziehungen | Art bzw. Bezeichnung („Beruf“) |
+| `RELATIONSHIP` | `notes` | „Notiz zur Partnerschaft“ bzw. „… Eltern-Kind-Beziehung“ |
+| `SOURCE` | `notes` (Abschrift/Notiz) | „Abschrift/Notiz der Quelle: <Titel>“ |
+| `CITATION` | `detail` („Fundstelle: …“), `text` | „Beleg aus: <Titel der Quelle>“ |
+
+HTML aus älteren Importen wird mit `plainText` (`lib/source-classify.ts`) zu
+Text. **Bewusst nicht** aufgenommen: Namen, Daten, Ortsfelder (Personensuche,
+Karte, Ortsseiten); Bildunterschriften (eigene Rechte über
+`lib/media-scope.ts` — mögliche Erweiterung); Zeitgeschichte (allgemeines
+Wissen); Verwaltungstexte nur für Administratoren (Import-Notizen,
+`Place.note`, KI-Begründungen, Dubletten-Urteile) und Rohdaten aus Importen.
+
+Fingerabdruck je Eintrag: `md5` in SQL über alle Felder, die Inhalt,
+Einordnung oder Träger bestimmen, plus `DOC_VERSION` (erhöhen, wenn sich
+Aufbau oder Zerlegung ändert — dann wird alles neu indexiert).
+
+## Zerlegung und Volltext
+
+- `lib/search/chunk.ts` (`splitText`, aus dem Vorbild): Abschnitte ~1200,
+  höchstens 1600 Zeichen, an Absätzen/Sätzen, 200 Zeichen Überlappung.
+  Notizen sind fast immer ein einziger Abschnitt. Eingebettet wird
+  `passage: <Einordnung>\n<Inhalt>`; gespeichert und angezeigt nur der Inhalt.
+- `lib/search/text.ts`: `fold` = Vergleichsform (klein; ä/ö/ü → ae/oe/ue,
+  ß → ss, übrige Akzente weg). Der Volltext `tsv` entsteht beim Schreiben als
+  `to_tsvector('simple', fold(content))`, die Anfrage ebenso gefaltet —
+  „Mueller“ findet „Müller“ und umgekehrt, ohne Postgres-Erweiterung.
+  Konfiguration `simple` wie im Vorbild: keine Stammformbildung (die bei
+  alten Schreibweisen, Namen und Orten eher falsch zusammenlegt); Wortformen
+  deckt die Präfixsuche ab 4 Zeichen ab (`PREFIX_MIN`).
+- `queryTokens`: Wörter aus Buchstaben/Ziffern, ohne Füllwörter (deutsch und
+  englisch, gefaltet), höchstens 24; `toTsQuery` verknüpft mit ODER — tsquery-
+  Operatoren lassen sich so nicht einschleusen, der Text geht trotzdem als
+  Parameter an Postgres.
+- `makeSnippet`: Ausschnitt (~280 Zeichen) um die erste Fundstelle, ganze
+  Wörter, die ein Suchwort treffen, als `mark` (über `foldWithMap` auch bei
+  Umlauten an der richtigen Stelle). Sinngemäße Treffer ohne gemeinsames Wort
+  zeigen den Anfang ohne Markierung.
+
+## Sinngemäße Suche (`lib/search/embedder.ts`, `vector-cache.ts`)
+
+- Modell `Xenova/multilingual-e5-small`, q8, 384 Dimensionen, normalisiert,
+  über `@huggingface/transformers` (onnxruntime-node). Ein Modell je Prozess,
+  erst beim ersten Bedarf geladen; schlägt das Laden fehl, bleibt es beim
+  Volltext und ein neuer Versuch folgt frühestens nach 10 Minuten.
+  `SEARCH_EMBEDDINGS=off` lädt es nie.
+- **Kein pgvector** (Produktion läuft auf `postgres:17-alpine`): Vektoren
+  liegen als `bytea` (384 × float32, little-endian) in `SearchChunk.embedding`.
+  Die Kosinus-Ähnlichkeit (= Skalarprodukt) rechnet die App selbst, nur über
+  die für den Benutzer sichtbaren Abschnitte.
+- `vector-cache.ts`: Kennung → `Float32Array` im Speicher des App-Prozesses
+  (30 000 Abschnitte ≈ 46 MB). Ohne Invalidierung korrekt, weil ein Abschnitt
+  unveränderlich ist (Textänderung = neue Zeile mit neuer Kennung, Vektor wird
+  genau einmal gesetzt). Fehlende Kennungen werden nachgeladen — stapelweise
+  als ein zusammenhängendes `bytea` (`string_agg`), weil Prisma tausende
+  kleine `bytea`-Felder sehr langsam umwandelt; `refreshVectorCache` räumt nach
+  jedem Abgleich gelöschte Kennungen weg und lädt neue vorab.
+- Schwelle `SEARCH_MIN_SIMILARITY` (Standard **0,80**, wie im Vorbild
+  gemessen; 0 = aus, Komma oder Punkt): Ohne Schwelle liefert die Vektorsuche
+  für jede Anfrage die nächsten Nachbarn — auch für völlig unpassende.
+  Eigene Stichprobe mit dem echten Modell: „Wer war Schuhmacher?“ gegen
+  „Er arbeitete als Schuster …“ 0,79 — knapp darunter; solche Grenzfälle
+  findet die Suche nur, wenn auch ein Wort passt. Die Schwelle ist eine
+  Abwägung, keine Garantie.
+
+## Suche (`lib/search/search.ts`, `searchNotes`)
+
+`searchNotes(scope, { q, filter?, limit = 30 })` → `{ query, hits, semantic }`.
+
+1. Anfrage: Leerraum zusammengezogen, höchstens 200 Zeichen.
+2. **Volltext:** bis zu 50 Kandidaten, `tsv @@ to_tsquery('simple', …)`,
+   Rang `ts_rank(tsv, q, 1)` (nach Länge normalisiert). Bewusst nicht
+   `ts_rank_cd` wie im Vorbild: Bei häufigen Wörtern mit zehntausenden
+   Treffern gemessen 1,8 s statt 0,05 s.
+3. **Sinngemäß:** Anfrage als `query: …` einbetten (wartet höchstens 4 s auf
+   das Modell, sonst nur Volltext), Kennungen aller sichtbaren Abschnitte mit
+   Vektor als ein Feld (`array_agg`) holen, Skalarprodukt, Schwelle, bis zu 50
+   Kandidaten.
+4. **Reciprocal Rank Fusion** (`lib/search/rrf.ts`, k = 60): Wer in beiden
+   Listen steht, gewinnt; Gleichstand nach Zahl der Listen, bestem Rang, Kennung.
+5. **Zweite Rechteprüfung** der Kandidaten am heutigen Stand (siehe unten).
+6. Je Eintrag ein Treffer (der beste Abschnitt), höchstens `limit` (≤ 50).
+7. Beschreibung aus dem heutigen Stand: Titel (Name mit Lebensjahren, bei
+   Beziehungen beide Namen, bei Quellen der Titel), `kindLabel` („Notiz zur
+   Person“, „Beruf“, „Beleg zu „Taufe““ …), `href` (`/people/<id>` bzw.
+   `/sources/<id>`; Beziehungen führen zur ersten Person), `personId`,
+   `source` (bei Quellen und Belegen), `snippet`, `match` (`text`, `sinn`,
+   `beides`), `similarity`.
+
+`semantic`: `aktiv` (lief mit), `aus` (abgeschaltet/kein Modell/leere
+Anfrage), `leer` (Modell da, aber noch kein Abschnitt mit Vektor).
+
+Filter „Art“ (`SEARCH_FILTERS`): `personen` (PERSON + PERSON_NAME),
+`ereignisse`, `beziehungen`, `quellen`, `belege`.
+
+## Rechte (`lib/search/visibility.ts`)
+
+Hart und in SQL — ein unsichtbarer Abschnitt wird weder gezählt noch
+bewertet noch beschrieben:
+
+- Person, weiterer Name, Ereignis bzw. Beleg an einer Person: die Person ist
+  sichtbar (`lib/scope.ts`: gemeinsame Familie; Administratoren alles).
+- **Beziehung und alles daran (Notiz, Ereignis, Beleg): BEIDE Personen
+  sichtbar.** Strenger als die Personenseite (dort genügt eine Seite, die
+  andere erscheint maskiert): Ein Suchtreffer zeigt Text, der die verborgene
+  Seite betreffen kann. Vorsichtige Wahl, Entscheidung des Eigentümers offen.
+- Quelle: Administrator, Ersteller oder mindestens ein sichtbarer Beleg
+  (mit der strengeren Beziehungsregel) — wie `lib/services/sources.ts`.
+
+Zwei Stufen:
+
+1. `visibleChunks` (Vorauswahl in beiden Kandidaten-Abfragen): CTEs `vp`
+   (sichtbare Personen, live aus `PersonFamily`), `vr` (Beziehungen mit zwei
+   sichtbaren Seiten) und `vc` (Abschnitte, deren Träger
+   `ownerPersonId`/`ownerRelationshipId` darin liegt; Quellen live über ihre
+   Belege). Die Träger-Spalten setzt der Abgleich beim Indexieren; die Indizes
+   `(ownerPersonId, kind, id)` und `(ownerRelationshipId, kind, id)` machen
+   die Vorauswahl schnell, ohne die breiten Tabellen zu lesen.
+2. `stillVisibleSql` (vor der Anzeige, nur die ≤ 100 Kandidaten): prüft jeden
+   Abschnitt am heutigen Stand seines Eintrags (Ereignis → heutige Person
+   bzw. Beziehung usw.). Ein im Index noch alter Träger — etwa Sekunden nach
+   einem Zusammenführen — kann so nie etwas freigeben, höchstens einen
+   Treffer bis zum nächsten Abgleich verbergen.
+
+Familienänderungen wirken sofort (beide Stufen lesen `PersonFamily` live).
+
+## Abgleich (`lib/search/sync.ts`) und Zeitplan (`lib/search/schedule.ts`)
+
+**`syncSearchIndex()`** — ein zentraler Abgleich statt Einzelaufrufen:
+
+1. Je Art die Fingerabdrücke aller Einträge mit Freitext in SQL berechnen
+   und mit dem Index vergleichen (`indexedHashes`: Fingerabdruck des ersten
+   Abschnitts je Eintrag).
+2. Geänderte/neue Einträge in Stapeln zu 200 laden, zerlegen und ihre
+   Abschnitte in einer Transaktion ersetzen (Löschen + `INSERT … unnest`, mit
+   `tsv` und Trägern; Einträge, die inzwischen gelöscht sind, fallen per
+   `EXISTS` heraus). Geleerte Texte verlieren ihre Abschnitte; gelöschte
+   Einträge verschwinden schon beim Löschen (Fremdschlüssel mit Cascade).
+3. Abschnitte ohne Vektor in Stapeln zu 32 aus der Datenbank holen und je
+   4 auf einmal einbetten (`EMBED_BATCH_SIZE`; größere Stapel sind nicht
+   schneller, heben aber die Speicherspitze), mit 25 ms Pause dazwischen — die App bleibt ansprechbar. Ohne Modell bleibt
+   es beim Volltext (`embeddingsSkipped`).
+4. `refreshVectorCache`.
+
+Schreibstapel laufen unter `pg_advisory_xact_lock` (eine feste Kennung) —
+zwei Prozesse (z.B. App und MCP über stdio) schreiben nie zugleich. Ein Lauf
+ohne Änderungen kostet nur die Fingerabdruck-Abfragen (30 000 Einträge: ~1 s
+auf dem Entwicklungsrechner). Weitere Exporte: `clearSearchIndex` (alles
+leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
+
+**Zeitplan (ohne Worker, im App-Prozess):**
+
+- `requestSearchSync()` — entprellt (1,5 s nach der letzten Anfrage), im
+  Hintergrund, wirft nie; Fehler nur ins Log, Speichern scheitert nie an der
+  Suche. Aufgerufen von `lib/api.ts` (`guarded`, nach jeder nicht lesenden
+  Anfrage — dann sind deren Transaktionen beendet), `mcp/tools.ts`
+  (`runWrite`, nach jedem Schreibwerkzeug) und `lib/audit.ts` (`auditData`,
+  bei jedem Protokolleintrag — deckt Importe, Zusammenführen, Skripte ab).
+- `startSearchIndexer()` — aus `instrumentation.ts` beim Serverstart (nur
+  Node-Laufzeit): nach 5 s erster Abgleich des Bestands, danach alle 30 s
+  ein billiger Wächter (`watchSignature`: neuester `AuditLog`-Eintrag,
+  Zeilenzahlen von Person, Ereignis, Quelle, Beleg, Name, Beziehung und
+  letzte Änderungszeiten) — Sicherheitsnetz z.B. für einen Import, der nach
+  dem letzten Haken noch schreibt, für Skripte und das Neuaufsetzen der
+  Mock-Daten — und spätestens stündlich ein ganzer Abgleich.
+- Höchstens ein Lauf zugleich je Prozess; eine Anfrage während eines Laufs
+  hängt genau einen Folgelauf an. `indexerStatus()` liefert Fortschritt
+  (`abgleich`/`einbetten`, erledigt/gesamt), letzten Lauf und Fehler.
+- `SEARCH_INDEX_AUTO=off` schaltet alles Automatische ab (Vitest).
+
+## Dienst, Seite, API
+
+- `lib/services/search.ts`: `searchNotes(scope, …)`, `parseSearchFilter`,
+  `searchIndexInfo(scope)` und `startSearchIndexRun(scope, { rebuild })` (nur
+  Administratoren, sonst `FORBIDDEN`; `rebuild` leert vorher den Index).
+- `/suche` ([seiten-und-api.md](seiten-und-api.md)): GET-Formular `q`,
+  `art`; Treffer mit Titel-Link, Art, Ausschnitt mit `<mark>`, „enthält
+  deine Wörter“/„ähnliche Bedeutung“/„Wörter und Bedeutung“, bei Belegen
+  Link zur Quelle; Hinweis, wenn die sinngemäße Suche nicht lief; leerer
+  Zustand mit erfundenen Beispielen; ohne Treffer Tipps und Link zur
+  Personensuche (`/people?q=`).
+- `/api/search-index` (GET Stand, POST `{ rebuild? }` → 202), Recht
+  `setting:manage`; Oberfläche `components/SearchIndexAdmin.tsx` auf
+  `/admin/settings`.
+- MCP `search_notes` (lesend, gleiche Rechte), siehe [mcp.md](mcp.md).
+
+## Betrieb
+
+- Image: Debian statt Alpine (onnxruntime-node braucht glibc), Modell
+  eingebacken unter `/opt/models`, Laufzeit-Pakete neben dem
+  Standalone-Bundle — [betrieb-und-tests.md](betrieb-und-tests.md#dockerfile-stufen).
+- Umgebungsvariablen: `SEARCH_EMBEDDINGS`, `SEARCH_MIN_SIMILARITY`,
+  `SEARCH_INDEX_AUTO`, `TRANSFORMERS_CACHE_DIR` (lokal Standard
+  `./data/models`, beim ersten Bedarf aus dem Netz geladen),
+  `TRANSFORMERS_OFFLINE`.
+- Speicher: Modell geladen ≈ +450 MB RSS (Prozess ~520–600 MB); beim Einbetten
+  zeitweise etwas mehr (Messung siehe unten). Wer das auf der NAS nicht will:
+  `SEARCH_EMBEDDINGS=off` — dann nur Volltext.
+
+**Messwerte** (01.12.2026, Entwicklungsrechner; Postgres im Docker auf einem
+Windows-Ordner — die Platte ist deutlich langsamer als auf der NAS; 30 000
+synthetische Ereignis-Notizen à Ø 520 Zeichen aus 50 Wörtern, also extrem
+viele Treffer je Wort — ein ungünstiger Fall):
+
+| Was | Wert |
+|---|---|
+| Erster Abgleich (Volltext, 30 000 Einträge) | 36–58 s |
+| Abgleich ohne Änderung | 0,7–1,8 s |
+| Suche (Volltext + sinngemäß, Admin bzw. Betrachter, warm) | 0,10–0,26 s |
+| Alle 30 000 Vektoren in den Speicher laden | 1,2–1,4 s, +80 MB RSS |
+| Modell laden | 2,7 s (erstes Mal aus dem Netz ~14 s) |
+| Einbetten je Abschnitt (Ø 430 Zeichen, CPU) | ~50 ms → 30 000 Abschnitte ≈ 25 min im Hintergrund |
+| Anfrage einbetten | ~35 ms |
+| Arbeitsspeicher mit geladenem Modell | ~520–600 MB RSS, beim Einbetten (Stapel 4) Spitze ~660 MB |
+
+Vor den Umbauten (Bedingung je Zeile, `ts_rank_cd` über ganze Zeilen,
+Vektoren einzeln laden) dauerte dieselbe Suche 2–10 s.
+
+**Güte der sinngemäßen Suche (Stichprobe mit dem echten Modell, kurze
+Notizen):** passende Fragen erreichen 0,80–0,85 („Wer war Bäcker?“ →
+„Bäckermeister …“ 0,84; „Wer ist ausgewandert?“ → „Wanderte … nach Amerika
+aus“ 0,83), aber auch unpassende liegen bei kurzen Texten um 0,79–0,83
+(„Emigration in die USA“ → „Pflegekind seit 2016.“ 0,83;
+„Quantencomputer Raumstation“ → 0,79–0,80). Bei kurzen Notizen trennt die
+Schwelle 0,80 also nicht sauber; Wörter-Treffer stehen dank RRF meist vorn.
+Ob die Schwelle angehoben wird (`SEARCH_MIN_SIMILARITY`), sollte am echten
+Bestand entschieden werden.
+
+## Tests
+
+- `tests/search.test.ts` — rein: `fold`, Suchwörter/tsquery (keine
+  Operatoren einschleusbar), Ausschnitt und Hervorhebung, RRF, Zerlegung,
+  Dokumentaufbau, Speicherform der Vektoren, Schwelle, Schalter.
+- `tests/search.db.test.ts` — Mock-DB mit Ersatz-Embeddings (Wortsack mit
+  Synonymen): Admin findet alles, Betrachter A nur A (nichts von B, nichts
+  ohne Familie, keine halb sichtbare Beziehung, keine Quelle nur mit
+  unsichtbaren Belegen), Bearbeiter A+B sieht die Beziehung, ohne Familie
+  nichts (auch nicht sinngemäß); Umlaute/Präfix/Hervorhebung; Filter;
+  sinngemäßer Treffer ohne gemeinsames Wort, Schwelle; ohne Modell nur
+  Volltext; Abgleich (geändert, geleert, gelöscht, nichts doppelt, zweiter
+  Lauf ohne Arbeit); Familie entzogen wirkt sofort; Trägerwechsel ohne
+  Abgleich bleibt verborgen; Stand nur für Administratoren.
+- `tests/mcp.db.test.ts`, `tests/mcp-http.db.test.ts` — `search_notes` in der
+  Werkzeugliste.
+- `e2e/read/suche.spec.ts` — echtes Modell im Produktions-Build:
+  Menüpunkt, leerer Zustand, wörtlicher Treffer mit Hervorhebung und Link,
+  sinngemäßer Treffer, Filter, keine Treffer, Rechte zweier Rollen.

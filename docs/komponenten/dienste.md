@@ -140,6 +140,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
 | `settings.ts` | Einstellungen der Installation: wirksamen Wert lesen (App vor Umgebung), pflegen (nur Admin) |
 | `history.ts` | Zeitgeschichte: mitgelieferte Liste plus eigene Ereignisse lesen (alle), Zeile für den Lebenslauf, pflegen, mitgelieferte ausblenden und KI-Einträge bestätigen (nur Admin); Lesen und Pflegen für die KI (MCP) mit Herkunft „von KI“ |
+| `search.ts` | Suche über die Freitexte: `searchNotes` (nur Sichtbares), Stand und Abgleich des Suchindex (nur Admin) — Hülle um `lib/search/`, siehe [suche.md](suche.md) |
 
 ---
 
@@ -2568,6 +2569,28 @@ Regionsschlüssel.
 **Tests:** `tests/history-areas.db.test.ts`, `tests/history-ai.db.test.ts`.
 
 ---
+
+## Suche
+
+### lib/services/search.ts
+
+**Zweck:** Dünne Dienst-Hülle um `lib/search/` (ausführlich in
+[suche.md](suche.md)) für Seite `/suche`, `/api/search-index`,
+`/admin/settings` und das MCP-Werkzeug `search_notes`.
+
+- `searchNotes(scope, { q, filter?, limit? })` — Freitexte durchsuchen, nur
+  was der Benutzer sehen darf (Rechte in der Abfrage, Beziehungstexte nur bei
+  zwei sichtbaren Seiten). Ohne Protokoll (lesend).
+- `parseSearchFilter(v)` — Filter aus der Adresse (`personen`,
+  `ereignisse`, `beziehungen`, `quellen`, `belege`), sonst `null`.
+- `searchIndexInfo(scope)` — Abschnitte, davon mit Vektor, Einträge,
+  Zustand des Abgleichs (`indexerStatus`), Modellstatus. Nur Administratoren,
+  sonst `FORBIDDEN`.
+- `startSearchIndexRun(scope, { rebuild? })` — Abgleich anstoßen, ohne auf
+  das Ende zu warten; `rebuild` leert vorher den Index. Nur Administratoren.
+  Kein Audit-Eintrag: der Index ist abgeleitet und ändert keine Daten.
+
+**Tests:** `tests/search.db.test.ts`.
 
 ## Import
 
