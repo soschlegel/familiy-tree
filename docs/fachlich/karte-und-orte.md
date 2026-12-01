@@ -36,8 +36,9 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   spätestes Ende, höchstens das laufende Jahr) mit Balken „Lebende je Jahr“,
   Schiebefeld (Pfeile ±1, Bild-auf/-ab ±10, Pos1/Ende), Knöpfen ±1/±10,
   Feld „Gehe zu“ (auf die Spanne begrenzt) und „Abspielen“ mit
-  Pause/Weiter und drei Tempi; bei „Bewegung reduzieren“ kein Abspielen,
-  nur Schritte. Daneben die Liste **„Wer lebte J?“**: genau die Lebenden
+  Pause/Weiter und drei Tempi. Abspielen startet nur auf Knopfdruck, nie
+  von selbst — deshalb gibt es den Knopf auch bei „Bewegung reduzieren“
+  (früher dort ausgeblendet; Anwender vermissten ihn). Daneben die Liste **„Wer lebte J?“**: genau die Lebenden
   der Zählzeile, mit Alter, Ort (wie die Karte) und Link; nach Ort
   gruppiert (Standard), nach Name oder Alter; ein gewählter Kreis bzw. Ort
   filtert sie. **Alter** = J − Geburtsjahr, ersatzweise Taufjahr; „etwa“

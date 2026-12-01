@@ -48,7 +48,7 @@ Ungenaue Daten zählen mit ihrem Jahr: „um 1850“, „vor 1850“ und „nach
 - mit der Tastatur auf dem Regler: Pfeiltasten ein Jahr, Bild-auf/Bild-ab zehn Jahre, Pos1/Ende an den Anfang bzw. das Ende,
 - unter **Gehe zu** eine Jahreszahl eintippen und die Eingabetaste drücken.
 
-**Abspielen** läuft Jahr für Jahr weiter; **Pause** hält an, **Weiter** setzt fort, unter **Tempo** wählst du langsam, normal oder schnell. Hast du auf deinem Gerät „Bewegung reduzieren“ eingestellt, läuft nichts von selbst — dann gehst du mit den Knöpfen Schritt für Schritt. Das Jahr steht in der Adresse der Seite: Schickst du den Link weiter, öffnet sich die Karte im selben Jahr.
+**Abspielen** läuft Jahr für Jahr weiter; **Pause** hält an, **Weiter** setzt fort, unter **Tempo** wählst du langsam, normal oder schnell. Von selbst läuft nichts los — erst, wenn du auf **Abspielen** tippst. Das Jahr steht in der Adresse der Seite: Schickst du den Link weiter, öffnet sich die Karte im selben Jahr.
 
 Neben der Karte (auf dem Telefon darunter) steht die Liste **„Wer lebte 1850?“**: alle Personen deiner Auswahl, die in diesem Jahr lebten, mit Alter und Ort und einem Link zur Personenseite. Oben steht die Zahl („23 Personen lebten 1850“). Unter **Ordnen** wählst du **nach Ort** (Standard, je Ort eine Überschrift), **nach Name** oder **nach Alter** (die Ältesten zuerst). Tippst du einen Kreis auf der Karte oder einen Ort an, zeigt die Liste nur die Personen dort; **Alle Orte zeigen** hebt das wieder auf.
 

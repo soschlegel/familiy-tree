@@ -53,24 +53,12 @@ import { areaOfKey, bestMatch, type AreaOfPlace } from "@/lib/history/areas";
  *
  * Zeitreise: Zeitstrahl-Regler über die ganze Spanne (normales Schiebefeld,
  * dazu Bild-auf/-ab ±10), Schritt-Knöpfe ±1/±10, Jahreseingabe, „Abspielen“
- * (Pause/Weiter; bei „Bewegung reduzieren“ nur Schritte). Daneben die Liste
+ * (Pause/Weiter; startet nur auf Knopfdruck, deshalb auch bei „Bewegung
+ * reduzieren“ vorhanden). Daneben die Liste
  * „Wer lebte …?“ (Alter, Ort, nach Ort gruppiert oder sortiert; ein gewählter
  * Ort filtert sie) und die Zeile „In diesem Jahr“ (Geburten, Hochzeiten,
  * Todesfälle) — alles aus denselben, einmal geladenen Daten.
  */
-
-/** Bewegung reduzieren (Betriebssystem bzw. Browser). */
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setReduced(m.matches);
-    on();
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return reduced;
-}
 
 /** So viele Zeilen zeigt „Wer lebte …?“ zunächst. */
 const LIST_LIMIT = 100;
@@ -112,7 +100,6 @@ export function MapExplorer({
   // Angehalten mitten im Abspielen: der Knopf heißt dann „Weiter“.
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const reducedMotion = usePrefersReducedMotion();
   const [yearDraft, setYearDraft] = useState(String(year));
   const [sort, setSort] = useState<LivedSort>("place");
   const [showAllLived, setShowAllLived] = useState(false);
@@ -126,10 +113,6 @@ export function MapExplorer({
     [yearMin, yearMax],
   );
   useEffect(() => setYearDraft(String(year)), [year]);
-  // Bei „Bewegung reduzieren“ nicht automatisch weiterlaufen.
-  useEffect(() => {
-    if (reducedMotion) setPlaying(false);
-  }, [reducedMotion]);
   const [selection, setSelection] = useState<Selection>(null);
   const [countries, setCountries] = useState<Country[] | null>(null);
   const [size, setSize] = useState({ w: 960, h: 600 });
@@ -239,7 +222,6 @@ export function MapExplorer({
   }, [history, listYear, lived, payload.places]);
 
   const togglePlay = () => {
-    if (reducedMotion) return;
     if (playing) {
       setPlaying(false);
       setPaused(true);
@@ -434,35 +416,29 @@ export function MapExplorer({
               {year}
             </output>
           </div>
-          {reducedMotion ? (
-            <p className="max-w-xs text-xs muted" data-testid="map-play-reduced">
-              Abspielen ist aus, weil dein Gerät „Bewegung reduzieren“ eingestellt hat — die Schritt-Knöpfe gehen weiter.
-            </p>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn-secondary min-w-11"
-                onClick={togglePlay}
-                aria-pressed={playing}
-                disabled={empty}
-                data-testid="map-play"
-              >
-                <span aria-hidden>{playing ? "❚❚" : "▶"}</span>
-                {playing ? "Pause" : paused ? "Weiter" : "Abspielen"}
-              </button>
-              <label className="flex items-center gap-2 text-sm">
-                <span className="muted">Tempo</span>
-                <select className="field py-1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                  {SPEEDS.map((s, i) => (
-                    <option key={s.label} value={i}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
+          {/* Läuft nie von selbst an, nur auf Knopfdruck — deshalb auch bei
+              „Bewegung reduzieren“ vorhanden. */}
+          <button
+            type="button"
+            className="btn-secondary min-w-11"
+            onClick={togglePlay}
+            aria-pressed={playing}
+            disabled={empty}
+            data-testid="map-play"
+          >
+            <span aria-hidden>{playing ? "❚❚" : "▶"}</span>
+            {playing ? "Pause" : paused ? "Weiter" : "Abspielen"}
+          </button>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="muted">Tempo</span>
+            <select className="field py-1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+              {SPEEDS.map((s, i) => (
+                <option key={s.label} value={i}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {history.length > 0 && <HistoryToggle on={historyOn} onChange={setHistoryOn} testId="map-history-toggle" className="text-sm" />}
           <form
             className="flex items-center gap-2 text-sm sm:ml-auto"

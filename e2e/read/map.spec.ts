@@ -117,7 +117,7 @@ test.describe("Karte als Bearbeiter", () => {
     await expect(panel.getByRole("heading")).toHaveText("Wer lebte 1875?");
   });
 
-  test("Abspielen: Pause und Weiter; bei „Bewegung reduzieren“ nur Schritte", async ({ page, browser }) => {
+  test("Abspielen: Pause und Weiter; auch bei „Bewegung reduzieren“ auf Knopfdruck", async ({ page, browser }) => {
     await page.goto("/map?mode=alle&jahr=1900");
     const play = page.getByTestId("map-play");
     await expect(play).toHaveText(/Abspielen/);
@@ -134,10 +134,14 @@ test.describe("Karte als Bearbeiter", () => {
     const ctx = await browser.newContext({ storageState: authFile("editor"), reducedMotion: "reduce" });
     const calm = await ctx.newPage();
     await calm.goto("/map?mode=alle&jahr=1900");
-    await expect(calm.getByTestId("map-play-reduced")).toBeVisible();
-    await expect(calm.getByTestId("map-play")).toHaveCount(0);
+    // Der Knopf ist da, aber nichts läuft von selbst an.
+    const calmPlay = calm.getByTestId("map-play");
+    await expect(calmPlay).toHaveAttribute("aria-pressed", "false");
     await calm.getByTestId("map-step-plus10").click();
     await expect(calm.getByTestId("map-year")).toHaveText("1910");
+    await calmPlay.click();
+    await expect(calmPlay).toHaveText(/Pause/);
+    await expect(calm.getByTestId("map-year")).not.toHaveText("1910");
     await ctx.close();
   });
 
