@@ -3,6 +3,7 @@ import { placeKey } from "../places/normalize";
 import { prisma } from "../prisma";
 import { canViewPerson, personVisibilityFilter, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
+import { deceasedWithoutDeathDate } from "../life-status";
 import { computeStatistics, type StatisticsResult, type StatPerson, type StatRelationship } from "../statistics";
 import { listFamilies } from "./families";
 import { placeAreasFor } from "./place-areas";
@@ -76,6 +77,8 @@ export async function getFamilyStatistics(scope: Scope, opts: StatisticsOptions 
         deathDateToPrecision: true,
         deathDatePhrase: true,
         deathPlace: true,
+        deathCause: true,
+        deceased: true,
         families: { select: { familyId: true } },
       },
     }),
@@ -130,7 +133,7 @@ export async function getFamilyStatistics(scope: Scope, opts: StatisticsOptions 
     gender: r.gender,
     birth: fuzzyField(r, "birthDate"),
     death: fuzzyField(r, "deathDate"),
-    deathWithoutDate: !r.deathDate && Boolean(r.deathDatePhrase?.trim() || r.deathPlace?.trim()),
+    deathWithoutDate: deceasedWithoutDeathDate(r),
     place: placeOf.get(r.id) ?? null,
   }));
   const relationships: StatRelationship[] = [];

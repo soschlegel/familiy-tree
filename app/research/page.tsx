@@ -28,6 +28,10 @@ const GAP_LABEL: Record<DataGapKind, { title: string; hint: string }> = {
     title: "Vermutlich verstorben, ohne Sterbedatum",
     hint: "Über 100 Jahre alt laut Geburtsdatum",
   },
+  deceasedWithoutDeathDate: {
+    title: "Verstorben, ohne Sterbedatum",
+    hint: "Als verstorben markiert — Sterbedatum und -ort noch suchen",
+  },
   deathPlaceWithoutDeathDate: { title: "Sterbeort ohne Sterbedatum", hint: "Angaben passen nicht zusammen" },
   implausibleParentAge: { title: "Unplausibles Elternalter", hint: "Meist ein Tippfehler im Jahr" },
   isolated: { title: "Ohne jede Beziehung", hint: "Noch nicht mit dem Baum verbunden" },

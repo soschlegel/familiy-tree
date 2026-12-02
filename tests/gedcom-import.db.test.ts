@@ -453,6 +453,43 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Import (Testdatenbank)", () => {
     expect(vCouple.children).toHaveLength(1);
   });
 
+  it("Verstorben ohne Daten: „1 DEAT Y“ wird Häkchen, Rundlauf, erneuter Import unverändert, Häkchen von Hand", async () => {
+    const v = newVariant();
+    const text = gedcom(v).replace("1 NAME Otto /Probe/", `1 NAME Otto /Probe/${CRLF}1 DEAT Y`);
+    const plan = await startGedcomImport(admin, { fileName: `test-${v.guid}.ged`, bytes: Buffer.from(text) });
+    trees.push(plan.sourceTreeId);
+    await applyGedcomImport(admin, plan.batchId, {});
+    const otto = await personByUid(`${v.uid}03`);
+    const hans = await personByUid(`${v.uid}01`);
+    expect(otto).toMatchObject({ deceased: true, deathDate: null, deathPlace: null });
+    expect(hans.deceased).toBe(false);
+
+    // Derselbe Stand noch einmal: nichts geändert (Fingerabdruck stabil).
+    const again = await startGedcomImport(admin, { fileName: `test-${v.guid}.ged`, bytes: Buffer.from(text) });
+    trees.push(again.sourceTreeId);
+    expect(persons(again).changed + persons(again).edited).toBe(0);
+
+    // Export: „1 DEAT Y“ für Otto; Hans erst nach dem Häkchen von Hand.
+    const uidOf = (p: { externalIds: { type: string; value: string }[] }) => p.externalIds.find((x) => x.type === "UID")?.value;
+    const deathOf = async (uid: string) => {
+      const doc = parseGedcom((await buildGedcomExport(admin)).bytes).document;
+      return doc.persons.find((p) => uidOf(p) === uid)!.events.find((e) => e.type === "DEATH");
+    };
+    expect(await deathOf(`${v.uid}03`)).toMatchObject({ value: "Y" });
+    expect(await deathOf(`${v.uid}01`)).toBeUndefined();
+    await updatePerson(admin, hans.id, { deceased: true });
+    const hansDeath = await deathOf(`${v.uid}01`);
+    expect(hansDeath).toMatchObject({ value: "Y" });
+    expect(hansDeath?.date).toBeUndefined();
+
+    // Häkchen von Hand gilt als Änderung in der App; ein Import nimmt es nicht zurück.
+    const third = await startGedcomImport(admin, { fileName: `test-${v.guid}.ged`, bytes: Buffer.from(text) });
+    trees.push(third.sourceTreeId);
+    expect(persons(third).edited).toBe(1);
+    await applyGedcomImport(admin, third.batchId, { edited: { default: "file" } });
+    expect((await prisma.person.findUnique({ where: { id: hans.id } }))!.deceased).toBe(true);
+  });
+
   it("Fotos: nur auf Wunsch, über den SSRF-Schutz, verarbeitet, Hauptbild, kein zweites Mal", async () => {
     const sharp = (await import("sharp")).default;
     const png = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#884422" } }).png().toBuffer();

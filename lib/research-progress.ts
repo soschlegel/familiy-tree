@@ -15,7 +15,7 @@
  */
 
 import { assignRingSlots, slotLine, type RingParent } from "./ancestor-rings";
-import { PRESUMED_LIFESPAN } from "./consistency";
+import { bornOverLifespanAgo } from "./life-status";
 import { dateBounds, formatFuzzyYear, isPreciseDate, type FuzzyDate } from "./dates";
 import type { Sex } from "./kinship";
 import { LINE_CODE, LINE_KEYS, LINE_LABEL, type LineKey } from "./reference";
@@ -56,6 +56,11 @@ export type ProgressPerson = {
   death: FuzzyDate | null;
   deathPhrase: boolean;
   deathPlace: string | null;
+  /**
+   * Als verstorben erfasst — Häkchen „verstorben“ oder irgendeine
+   * Sterbeangabe (lib/life-status.ts, isRecordedDeceased).
+   */
+  deceased: boolean;
 };
 
 /**
@@ -97,7 +102,7 @@ export type QualityKey =
 export type QualityCheck = { key: QualityKey; points: number; max: number };
 
 export type PersonQuality = {
-  /** Verstorben laut Sterbeangabe oder vermutlich (älter als 100 Jahre). */
+  /** Als verstorben erfasst (Häkchen oder Sterbeangabe) oder vermutlich (älter als 100 Jahre). */
   mortal: boolean;
   /** Ohne Sterbeangabe, aber laut Geburt (eigener oder eines Nachkommen in der Linie) über 100 Jahre. */
   presumedDead: boolean;
@@ -124,7 +129,10 @@ export const QUALITY_POINTS: Record<QualityKey, number> = {
 export const hasBirthDate = (p: ProgressPerson) => Boolean(p.birth) || p.birthPhrase;
 export const hasDeathDate = (p: ProgressPerson) => Boolean(p.death) || p.deathPhrase;
 const hasText = (s: string | null) => Boolean(s?.trim());
-/** Geburt bzw. Tod überhaupt erfasst (Datum, Wortlaut oder Ort) — erst dann lässt sie sich belegen. */
+/**
+ * Geburt bzw. Tod mit Angaben erfasst (Datum, Wortlaut oder Ort) — erst dann
+ * lässt sie sich belegen. Ob jemand verstorben ist, sagt `deceased`.
+ */
 export const birthRecorded = (p: ProgressPerson) => hasBirthDate(p) || hasText(p.birthPlace);
 export const deathRecorded = (p: ProgressPerson) => hasDeathDate(p) || hasText(p.deathPlace);
 
@@ -135,10 +143,9 @@ function latest(f: FuzzyDate | null): number {
   return Number.isFinite(end) ? end : Infinity;
 }
 
-/** Älter als PRESUMED_LIFESPAN Jahre, wenn spätestens zum Zeitpunkt `bornBy` geboren. */
+/** Älter als PRESUMED_LIFESPAN Jahre, wenn spätestens zum Zeitpunkt `bornBy` geboren (lib/life-status.ts). */
 export function olderThanLifespan(bornBy: number, now: Date): boolean {
-  if (!Number.isFinite(bornBy)) return false;
-  return now.getUTCFullYear() - new Date(bornBy - 1).getUTCFullYear() > PRESUMED_LIFESPAN;
+  return bornOverLifespanAgo(bornBy, now.getUTCFullYear());
 }
 
 /**
@@ -146,7 +153,7 @@ export function olderThanLifespan(bornBy: number, now: Date): boolean {
  * - Geburtsdatum: 2 genau (Tag ohne Zusatz), 1 ungenau (nur Jahr/Monat,
  *   „um“, „vor“, Zeitraum, nur Wortlaut), 0 fehlt.
  * - Geburtsort, beide Eltern erfasst, Geburt belegt: je 1.
- * - Nur bei Verstorbenen bzw. vermutlich Verstorbenen: Sterbedatum (auch
+ * - Nur bei Verstorbenen (Häkchen oder Sterbeangabe) bzw. vermutlich Verstorbenen: Sterbedatum (auch
  *   ungenau), Sterbeort, Tod belegt: je 1.
  * „Belegt“ heißt: Zitat einer Quelle, die kein fremder Stammbaum ist.
  * `bornBy`: spätester Geburtszeitpunkt laut eigener Geburt oder der eines
@@ -157,7 +164,7 @@ export function personQuality(
   p: ProgressPerson,
   ctx: { parentCount: number; bornBy: number; now: Date; birthEvidence: Evidence; deathEvidence: Evidence },
 ): PersonQuality {
-  const deceased = deathRecorded(p);
+  const deceased = p.deceased || deathRecorded(p);
   const presumedDead = !deceased && olderThanLifespan(Math.min(ctx.bornBy, latest(p.birth)), ctx.now);
   const mortal = deceased || presumedDead;
   const check = (key: QualityKey, points: number): QualityCheck => ({ key, points, max: QUALITY_POINTS[key] });

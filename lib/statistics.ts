@@ -21,8 +21,9 @@
 import type { Gender } from "@prisma/client";
 
 import { groupAreaSlices, roundPercentages, type AreaSlice } from "./chart-slices";
-import { MAX_LIFESPAN, PRESUMED_LIFESPAN } from "./consistency";
+import { MAX_LIFESPAN } from "./consistency";
 import { dateBounds, YEAR_MS, yearsBetween, type FuzzyDate } from "./dates";
+import { presumedDeadByBirth } from "./life-status";
 import type { AreaLevel, PlaceArea } from "./places/area";
 
 /** Unter so vielen Personen wird kein Durchschnitt gezeigt. */
@@ -49,7 +50,10 @@ export type StatPerson = {
   gender: Gender;
   birth: FuzzyDate | null;
   death: FuzzyDate | null;
-  /** Sterbeangabe ohne Datum (Ort, Wortlaut) — die Person ist verstorben. */
+  /**
+   * Verstorben ohne Sterbedatum (Häkchen „verstorben“, Wortlaut, Ort,
+   * Ursache — deceasedWithoutDeathDate aus lib/life-status.ts).
+   */
   deathWithoutDate: boolean;
   /** Geburtsort, sonst Ort der Taufe (der Dienst wählt), getrimmt. */
   place: string | null;
@@ -158,12 +162,12 @@ export function completedYears(from: Date, to: Date): number {
   return years;
 }
 
-/** Ohne Sterbeangabe, aber sicher älter als PRESUMED_LIFESPAN (wie getStatistics; auch für lib/records.ts). */
+/**
+ * Laut Geburt sicher älter als PRESUMED_LIFESPAN (wie getStatistics; auch
+ * für lib/records.ts) — lib/life-status.ts, presumedDeadByBirth.
+ */
 export function presumedDead(birth: FuzzyDate | null, now: Date): boolean {
-  if (!birth) return false;
-  const latest = dateBounds(birth).end;
-  if (!Number.isFinite(latest)) return false;
-  return now.getUTCFullYear() - new Date(latest - 1).getUTCFullYear() > PRESUMED_LIFESPAN;
+  return presumedDeadByBirth(birth, now.getUTCFullYear());
 }
 
 /** „1800–1899“ für ein Jahr; Schlüssel = erstes Jahr. */

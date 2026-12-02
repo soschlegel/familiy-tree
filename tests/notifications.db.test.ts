@@ -42,6 +42,7 @@ const P = {
   c: "vitest-push-c", // Familie C (Bearbeiter und Leser ohne Zugang)
   none: "vitest-push-none", // ohne Familie (nur Admin)
   dead: "vitest-push-dead", // Familie A, verstorben
+  marked: "vitest-push-marked", // Familie A, nur als verstorben markiert (ohne Sterbedaten)
 };
 const ALL = Object.values(P);
 const EP = "https://push.example.test/vitest-";
@@ -97,6 +98,7 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
     await makePerson(P.c, "1960-06-01", ["mock-family-c"]);
     await makePerson(P.none, "1950-06-01", []);
     await makePerson(P.dead, "1940-06-01", ["mock-family-a"], { deathDate: new Date("2020-01-01T00:00:00Z") });
+    await makePerson(P.marked, "1940-06-01", ["mock-family-a"], { deceased: true });
   });
 
   afterEach(async () => {
@@ -218,7 +220,7 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
         now: NOW,
         config,
         timing: { timeZone: "Europe/Berlin", hour: 8 },
-        loadCandidates: candidates({ [VIEWER]: [P.a, P.a7, P.b, P.c, P.none, P.dead], [EDITOR]: [P.b] }),
+        loadCandidates: candidates({ [VIEWER]: [P.a, P.a7, P.b, P.c, P.none, P.dead, P.marked], [EDITOR]: [P.b] }),
       });
       expect(r).toMatchObject({ skipped: null, day: DAY, messages: 3, delivered: 5, alreadySent: 0, released: 0 });
       const forViewer = calls.filter((c) => c.endpoint.includes("viewer"));
@@ -231,7 +233,7 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
       const today = forViewer.find((c) => c.payload.title === "Heute Geburtstag")!.payload;
       expect(today).toEqual({ title: "Heute Geburtstag", body: "Vitest Push a wird heute 41", url: `/people/${P.a}`, tag: `birthday-today-${DAY}` });
       // Nichts über Familie B, C, ohne Familie oder Verstorbene an den Leser.
-      expect(JSON.stringify(forViewer)).not.toMatch(/Push (b|c|none|dead)/);
+      expect(JSON.stringify(forViewer)).not.toMatch(/Push (b|c|none|dead|marked)/);
       const forEditor = calls.filter((c) => c.endpoint.endsWith("editor"));
       expect(forEditor.map((c) => c.payload.body)).toEqual(["Vitest Push b wird heute 61"]);
 

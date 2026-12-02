@@ -91,6 +91,11 @@ export type ConsistencyPerson = {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: Date | null;
   deathDateToPrecision?: DatePrecision;
+  /**
+   * Als verstorben erfasst, auch ohne Sterbedatum (Häkchen oder
+   * Sterbeangabe, lib/life-status.ts). Dann kein „heute N Jahre alt“.
+   */
+  deceased?: boolean;
   /** Lebensereignisse der Person (ohne Angabe: keine Prüfung). */
   events?: ConsistencyEvent[];
 };
@@ -180,7 +185,8 @@ export function findConsistencyIssues(
         message: `${name(p)}: Sterbedatum ${day(death)} liegt vor dem Geburtsdatum ${day(birth)}`,
       });
     }
-    if (birth) {
+    // Verstorben ohne Sterbedatum: das Lebensalter ist unbekannt, kein Widerspruch.
+    if (birth && (death || !p.deceased)) {
       const age = death ? yearsBetween(birth, death) : yearsBetween(birth, now);
       if (age.min > MAX_LIFESPAN) {
         issues.push({

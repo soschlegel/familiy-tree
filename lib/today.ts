@@ -12,15 +12,16 @@
  * - Der Tag ist ein Kalendertag (Jahr, Monat, Tag) — welcher Tag „heute“
  *   ist, bestimmt calendarDayIn nach Europe/Berlin, nicht nach UTC.
  * - Ein 29. Februar wird in Nicht-Schaltjahren am 28. Februar begangen.
- * - Lebend ist, wer weder Sterbedatum noch Sterbeangabe (Ort, Wortlaut) hat
- *   und laut Geburtsdatum nicht über PRESUMED_LIFESPAN Jahre alt wäre — wie
- *   auf der Seite „Statistik“ (lib/statistics.ts).
+ * - Lebend ist, wer nicht als verstorben erfasst ist (Sterbedatum, sonst
+ *   `deathWithoutDate`: Häkchen „verstorben“, Wortlaut, Ort oder Ursache)
+ *   und laut Geburtsdatum nicht über PRESUMED_LIFESPAN Jahre alt wäre — die
+ *   zentrale Regel aus lib/life-status.ts.
  * - Nur Personen mit `visible` zählen (der Dienst reicht ohnehin nur
  *   sichtbare herein); eine Partnerschaft nur, wenn beide Partner sichtbar
  *   sind.
  */
-import { PRESUMED_LIFESPAN } from "./consistency";
-import { dateBounds, isPreciseDate, MONTH_NAMES, type FuzzyDate } from "./dates";
+import { isPreciseDate, MONTH_NAMES, type FuzzyDate } from "./dates";
+import { isLivingPerson } from "./life-status";
 
 /** Zeitzone, nach der „heute“ gilt. */
 export const TODAY_TIME_ZONE = "Europe/Berlin";
@@ -139,7 +140,10 @@ export type TodayPerson = {
   visible: boolean;
   birth: FuzzyDate | null;
   death: FuzzyDate | null;
-  /** Sterbeangabe ohne Datum (Ort, Wortlaut) — die Person ist verstorben. */
+  /**
+   * Verstorben ohne Sterbedatum (Häkchen „verstorben“, Wortlaut, Ort,
+   * Ursache — deceasedWithoutDeathDate aus lib/life-status.ts).
+   */
   deathWithoutDate: boolean;
 };
 
@@ -248,16 +252,13 @@ export function preciseDay(f: FuzzyDate | null | undefined): CalendarDay | null 
 }
 
 /**
- * Lebt die Person am Tag `day`? Nein bei Sterbedatum oder Sterbeangabe und
- * wenn sie laut Geburtsdatum über PRESUMED_LIFESPAN Jahre alt wäre (bei
- * ungenauem Geburtsdatum zählt der späteste mögliche Zeitpunkt).
+ * Lebt die Person am Tag `day`? Nein, wenn sie als verstorben erfasst ist
+ * (Sterbedatum oder `deathWithoutDate`) und wenn sie laut Geburtsdatum über
+ * PRESUMED_LIFESPAN Jahre alt wäre (bei ungenauem Geburtsdatum zählt der
+ * späteste mögliche Zeitpunkt) — lib/life-status.ts, isLivingPerson.
  */
 export function isLiving(p: Pick<TodayPerson, "birth" | "death" | "deathWithoutDate">, day: CalendarDay): boolean {
-  if (p.death || p.deathWithoutDate) return false;
-  if (!p.birth) return true;
-  const latest = dateBounds(p.birth).end;
-  if (!Number.isFinite(latest)) return true;
-  return day.year - new Date(latest - 1).getUTCFullYear() <= PRESUMED_LIFESPAN;
+  return isLivingPerson(Boolean(p.death) || p.deathWithoutDate, p.birth, day.year);
 }
 
 /** Nächstes Begehen (am Tag `from` oder danach) eines Ereignisses vom Tag `origin`. */

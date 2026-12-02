@@ -20,7 +20,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `events`, `event-labels`, `validation`, `consistency`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -695,13 +695,16 @@ Grenzwerte `MIN_PARENT_AGE` (12), `MAX_FATHER_AGE` (70), `MAX_MOTHER_AGE`
 (50), `MAX_LIFESPAN` (110, Prüfgrenze: darüber ist es ein Widerspruch),
 `MIN_PARTNERSHIP_AGE` (14). Dazu `PRESUMED_LIFESPAN` (100): die Annahme
 bei unbekanntem Lebensende — nach 100 Jahren gilt jemand als verstorben.
-Genutzt von der Karte (geschätztes Lebensende), der Statistik „vermutlich
-verstorben“ (`lib/services/research.ts`) und `recentWithoutDeath` im
+Genutzt über `lib/life-status.ts` („vermutlich verstorben“ überall), von
+der Karte (geschätztes Lebensende) und `recentWithoutDeath` im
 GEDCOM-Import. Bewusst zwei Werte: eine Schätzung ist keine Prüfgrenze.
 
 **Regeln:** Fehlt ein Datum, gibt es keine Meldung; ungenaue Daten zählen
 mit ihrem ganzen Zeitraum. Arten: Tod vor Geburt (Fehler); Lebensdauer
-über 110 (Fehler mit Todesdatum, sonst Warnung); Beerdigung vor Tod;
+über 110 (Fehler mit Todesdatum, sonst Warnung — nicht bei Personen, die
+ohne Sterbedatum als verstorben erfasst sind: Feld `deceased` der
+Eingabe, aus `isRecordedDeceased`; ihr Lebensalter ist unbekannt, kein
+Widerspruch); Beerdigung vor Tod;
 Ereignis vor Geburt (Fehler); Ereignis nach Tod (Warnung, außer
 Beerdigung/Einäscherung/Testamentseröffnung); Elternteil zu jung (nur
 leibliche Eltern; Fehler, wenn sicher negativ) bzw. zu alt (Warnung);
@@ -715,6 +718,47 @@ werden ignoriert. Sortiert nach Schwere.
 `mcp/tools.ts`.
 
 **Tests:** `tests/consistency.test.ts`, `tests/genealogy.test.ts`.
+
+### lib/life-status.ts
+**Zweck:** Die **eine zentrale Regel „lebt noch / verstorben“**. Rein, auch
+im Browser genutzt. Alle Stellen, die danach unterscheiden, leiten es von
+hier ab (Startseite und Geburtstage, Favoriten-Geburtstage, Statistik,
+Rekorde, Lebenslauf und Zeitgeschichte, Forschungs-Fortschritt,
+Datenlücken, Konsistenzprüfung, Lebensspanne in App und MCP, Baumkarte,
+Karte, Suchfilter `deceased`, Zusammenführen, GEDCOM).
+
+**Regeln:**
+- **Als verstorben erfasst** (`isRecordedDeceased`): Häkchen
+  „verstorben“ (`Person.deceased`) **oder** irgendeine Sterbeangabe —
+  Sterbedatum, Wortlaut des Sterbedatums, Sterbeort, Todesursache
+  (`hasDeathDetails`; leere Texte zählen nicht). Das Häkchen erlaubt,
+  jemanden als verstorben zu markieren, ohne ein Datum zu erfinden.
+  Bestandsdaten ohne Häkchen verhalten sich wie bisher; neu als
+  „verstorben“ zählen nur Personen, die allein eine Todesursache haben.
+- `deceasedWithoutDeathDate`: verstorben, aber ohne Sterbedatum — die
+  Eingabe `deathWithoutDate` der reinen Auswertungen (`lib/today.ts`,
+  `lib/statistics.ts`, `lib/records.ts`), von den Diensten gefüllt.
+- **Vermutlich verstorben** (`presumedDeadByBirth`,
+  `bornOverLifespanAgo`): laut spätestem möglichem Geburtszeitpunkt über
+  `PRESUMED_LIFESPAN` (100) Jahre alt.
+- **Lebend** (`isLivingPerson`): weder erfasst noch vermutlich verstorben.
+- Gespeichert wird das Häkchen nur dort, wo es etwas aussagt: Die Dienste
+  setzen es ohne Sterbeangabe (siehe `createPerson`/`updatePerson` in
+  [dienste.md](dienste.md)); mit Sterbeangabe ist die Person unabhängig
+  vom gespeicherten Wert verstorben. Ausgaben (`PersonSummary.deceased`,
+  `PersonBrief.deceased`, `GraphPerson.deceased`, MCP `deceased`)
+  liefern immer den Wert nach dieser Regel.
+
+**Benutzt von:** `lib/today.ts`, `lib/statistics.ts`, `lib/records.ts`,
+`lib/research-progress.ts`, `lib/biography.ts`, `lib/tree-layout.ts`,
+`lib/merge-rules.ts`, `lib/gedcom-import/mapping.ts`, `mcp/format.ts`,
+`components/PersonNode.tsx` und den Diensten (`dto`, `graph-data`,
+`persons`, `research`, `today`, `favorites`, `statistics`, `records`,
+`research-progress`).
+
+**Tests:** `tests/life-status.test.ts` (Regel und ihre Wirkung in allen
+reinen Auswertungen), `tests/mcp.db.test.ts`, `tests/gedcom-import.db.test.ts`,
+`tests/merge.db.test.ts`, `e2e/write/deceased.spec.ts`.
 
 ### lib/partner-labels.ts
 **Zweck:** Deutsche Wortwahl rund um Partnerschaften. „Hochzeit“ und „Ehe“
@@ -1041,8 +1085,11 @@ Regeln, ohne KI, ohne etwas zu erfinden. Rein; Eingabe aus
   bzw. Tagen; offene Angaben oder großer Spielraum → kein Alter. Die
   Geschwisterstellung nur, wenn jedes Geschwister sicher vor oder nach der
   Person geboren ist (`certainlyBefore`).
-- **Lebend / verstorben:** verstorben bei Sterbedatum, -ort, -wortlaut,
-  -ursache oder Beerdigung/Einäscherung/Testamentseröffnung. Lebend nur mit
+- **Lebend / verstorben:** verstorben, wenn als verstorben erfasst
+  (`isRecordedDeceased` aus `lib/life-status.ts`: Häkchen „verstorben“,
+  Sterbedatum, -ort, -wortlaut, -ursache) oder mit
+  Beerdigung/Einäscherung/Testamentseröffnung. Ein Partner, der ohne Datum
+  als verstorben erfasst ist, beendet die „heutige“ Ehe. Lebend nur mit
   Geburtsdatum innerhalb `PRESUMED_LIFESPAN` (wie `isLiving` in
   `lib/today.ts`): dann Präsens („Sie ist mit … verheiratet; die Hochzeit
   war …“, „Er hat einen Sohn …“, „Als Beruf ist … erfasst.“), kein
@@ -1128,8 +1175,9 @@ Durchschnittszeilen (`AverageRow`).
   beide Seiten gezählt werden — Kinder, Partner und Ehen nicht sichtbarer
   Personen fließen nirgends ein. Das Ergebnis enthält keine Kennungen und
   keine einzelnen Personen, nur Summen, Namen und Gebiete.
-- **Lebend/verstorben:** verstorben mit Sterbedatum oder Sterbeangabe ohne
-  Datum (Ort, Wortlaut); ohne Sterbeangabe „vermutlich verstorben“, wenn der
+- **Lebend/verstorben:** verstorben mit Sterbedatum oder ohne Datum als
+  verstorben erfasst (`deathWithoutDate`: Häkchen „verstorben“, Ort,
+  Wortlaut, Ursache — `lib/life-status.ts`); sonst „vermutlich verstorben“, wenn der
   späteste mögliche Geburtstag über `PRESUMED_LIFESPAN` (100) Jahre zurückliegt
   (gleiche Regel wie `getStatistics`, dort aber nur gemeldet); lebend ist der
   Rest. Die Seite nennt die Zahl der vermutlich Verstorbenen eigens.
@@ -1184,7 +1232,7 @@ Beziehungen; Laden, Rechte und Familienfilter in `lib/services/records.ts`.
 
 **Wichtige Funktionen/Typen:** `computeRecords` (Eingabe: Personen mit
 Anzeigename, Lebensjahren, Vorname, Geschlecht, ungenauem Geburts-/Sterbedatum,
-Sterbeangabe ohne Datum und `visible`; Beziehungen mit Art, Unterart, Beginn
+„verstorben ohne Datum“ (`deathWithoutDate`, `lib/life-status.ts`) und `visible`; Beziehungen mit Art, Unterart, Beginn
 und Ende; Stichtag) → `RecordsResult` (je Rekord eine `RecordCard` mit Plätzen
 `RecordPlace` aus Einträgen `RecordEntry`, dazu die Vornamen je Jahrhundert);
 Hilfen `recordYears`, `recordInstant`, `isLiving`, `rankPlaces`; Liste
@@ -1291,7 +1339,11 @@ Liste von Vorschlägen. Rein; Laden und Rechte in
 - **Linien:** Plätze ab Generation 2, aufgeteilt nach `slotLine` (VV, VM,
   MV, MM — Platz, nicht Geschlecht: bei unbekanntem Geschlecht entscheidet
   wie bei den Ringen die stabile Reihenfolge); je Linie 2^(n−1) − 1 Plätze.
-- **Verstorben:** Sterbedatum, Wortlaut oder Sterbeort. **Vermutlich
+- **Verstorben:** als verstorben erfasst (Eingabe `deceased`:
+  Häkchen „verstorben“, Sterbedatum, Wortlaut, Sterbeort, Todesursache —
+  `lib/life-status.ts`); dann gibt es Punkte und Vorschläge zum Tod, ohne
+  Sterbedatum also „Sterbedatum … fehlt“. Belegen lässt sich der Tod nur,
+  wenn Datum, Wortlaut oder Ort erfasst sind (`deathRecorded`). **Vermutlich
   verstorben:** spätester möglicher Geburtszeitpunkt mehr als 100 Jahre
   (`PRESUMED_LIFESPAN`) zurück — eigener oder der eines Nachkommen auf dem
   Weg zur Ausgangsperson (wer ein vor über 100 Jahren geborenes Kind hat,
@@ -1365,8 +1417,10 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 - **Tag:** Kalendertag, „heute“ nach Europe/Berlin (`calendarDayIn`). Ein
   29. Februar wird in Nicht-Schaltjahren am 28. Februar begangen. Jahrestage
   erst ab dem ersten Jahr (kein „vor 0 Jahren“).
-- **Lebend:** ohne Sterbedatum, ohne Sterbeangabe und nicht über
-  `PRESUMED_LIFESPAN` (100) Jahre laut spätestem möglichem Geburtstag — wie
+- **Lebend:** nicht als verstorben erfasst (Sterbedatum bzw.
+  `deathWithoutDate`: Häkchen „verstorben“, Wortlaut, Ort, Ursache) und nicht über
+  `PRESUMED_LIFESPAN` (100) Jahre laut spätestem möglichem Geburtstag
+  (`isLivingPerson` aus `lib/life-status.ts`) — wie
   `lib/statistics.ts`. Geburten Lebender sind Geburtstage („Anna Beispiel
   wird heute 34“), sonst „Heute vor 120 Jahren wurde … geboren“.
 - **Rund:** Jahrestage bei Vielfachen von 25, Geburtstage Lebender bei
@@ -1430,7 +1484,9 @@ Ansatzpunkt an Doppelkarten, Korridorpunkte), `MarriageInfo`,
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
 `displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
-auf 24 Zeichen gekürzt).
+auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
+Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
+„† ?“). `TreePerson.deceased` trägt das Merkmal in den Baum.
 
 **Benutzt von:** Personen-, Quellen- und Rechercheseiten, `FamilyTree`,
 `PersonNode`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `PersonPicker`,
@@ -1840,6 +1896,12 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
   außer, sie stecken schon im Ergebnis oder einer vorhandenen Variante.
   Nur ein abweichendes Geschlecht lässt sich nicht ablegen und steht unter
   „verworfen“.
+- **Verstorben** (Feld `deceased`, Anzeige „ja“) ist keine Wahl: Die
+  Person ist verstorben, wenn eine der beiden es ist
+  (`lib/life-status.ts`). Das Häkchen wird gesetzt, wenn eine Seite es
+  hat oder das Ergebnis keine Sterbeangabe mehr trägt (etwa wenn das
+  einzige Sterbedatum als Zweitangabe abgelegt wird). In der Vorschau
+  erscheint die Zeile, weicht aber nie ab.
 - **Beziehungen:** Zwei gleiche Beziehungen werden eine; genauere Art
   gewinnt (Partner: geschieden > verheiratet > unverheiratet > unbekannt;
   Eltern: Adoptiv/Stief/Pflege vor leiblich); fehlende Daten/Orte ergänzt,
@@ -1916,7 +1978,7 @@ und `lib/services/merge-followups.ts` (`evidenceSentence`, `relaxedMatch`),
 **Zweck:** Austauschformat (JSON/ZIP) für Export **und** Import in einer
 Datei, damit beide Richtungen nicht auseinanderlaufen.
 
-**Wichtige Funktionen/Typen:** `EXCHANGE_VERSION` (5), `placeSchema`, Zod-Schemata für
+**Wichtige Funktionen/Typen:** `EXCHANGE_VERSION` (6), `placeSchema`, Zod-Schemata für
 Medien, Personen, Beziehungen, Quellen, Belege, Ereignisse, Namen,
 Fremdkennungen, Rohdaten und die ganze Datei (`exchangeSchema`), Typen
 `Exchange…`, `exchangeDateColumns` (Datumsspalten aus der Datei; ältere
@@ -1928,7 +1990,8 @@ Kollision mit ID-Endung).
 Wortlaut, Namensteile, Ereignisse, Namen, Fremdkennungen, Rohdaten; 4
 Bilder an Quellen, Ereignissen und Belegen; 5 Ortszuordnungen (`places`:
 je Ortstext Herkunft, Koordinaten, Bezeichnung, Verzeichniskennung; der
-Freitext an Personen, Beziehungen und Ereignissen bleibt). Neue Felder sind optional —
+Freitext an Personen, Beziehungen und Ereignissen bleibt); 6 Häkchen
+„verstorben“ an Personen (`deceased`, fehlt = nicht angehakt). Neue Felder sind optional —
 ältere Dateien bleiben importierbar. Importläufe und Herkunftsangaben
 (`ImportLink`) gehören zur Instanz und werden nicht exportiert.
 
@@ -2016,12 +2079,13 @@ wurde.
 
 **Wichtige Funktionen/Typen:** `IMPORT_ENTITIES`, `FINGERPRINT_FIELDS` (je
 Art genau die Spalten, die ein Import schreibt), `OPTIONAL_FINGERPRINT_FIELDS`
-(später hinzugekommen: `Source.provider`, `Citation.url`),
-`importFingerprint`.
+(später hinzugekommen: `Source.provider`, `Citation.url`,
+`Person.deceased`), `optionalFieldValue`, `importFingerprint`.
 
 **Regeln:** SHA-256 über Versionsnummer, Art und Werte in fester
 Reihenfolge und kanonischer Form (Datum als ISO, fehlend = `null`).
-Optionale Felder gehen nur ein, wenn gesetzt — so bleiben ältere
+Optionale Felder gehen nur ein, wenn gesetzt (`false` zählt wie nicht
+gesetzt — ein nicht angehaktes „verstorben“) — so bleiben ältere
 Fingerabdrücke gültig, und ein neuer Wert aus der Datei gilt als „in der
 Datei geändert“. Ändert sich die Feldliste, gelten alle älteren Importe
 als geändert (sicher: nichts wird überschrieben).
@@ -2029,7 +2093,9 @@ als geändert (sicher: nichts wird überschrieben).
 **Benutzt von:** Dienste `gedcom-import`, `gedcom-photos`, `import-apply`,
 `imports`, `merge`.
 
-**Tests:** `tests/genealogy.test.ts`, `tests/import-sources.db.test.ts`.
+**Tests:** `tests/genealogy.test.ts`, `tests/import-sources.db.test.ts`,
+`tests/life-status.test.ts`, `tests/gedcom-import.db.test.ts` (Häkchen:
+erneuter Import unverändert).
 
 ### lib/gedcom/ (GEDCOM-Bibliothek)
 Reine TypeScript-Bibliothek ohne Datenbank und App-Abhängigkeiten: GEDCOM
@@ -2248,6 +2314,10 @@ Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
   `<Träger>/<Art>#<n>`; Belege `…/SOUR#n`.
 - Hauptangabe je Art: bevorzugte (`_PRIM Y`), sonst die erste; weitere
   Geburts-/Todes-/Heiratsangaben werden Zweitangaben.
+- Tod ohne Datum, Wortlaut, Ort und Ursache (`1 DEAT Y`, `DEAT` nur mit
+  Beleg oder Notiz) wird das Häkchen „verstorben“ (`MappedPerson.deceased`,
+  nur dann gesetzt — sonst ergibt es sich aus den Sterbeangaben, und die
+  Fingerabdrücke älterer Importe bleiben gültig).
 - Namen: `familyName` = heutiger Name (`_MARNM` bzw. NAME TYPE married),
   `birthName` nur bei Abweichung.
 - Art passt nicht zum Träger → frei benanntes Ereignis (Hinweis
@@ -2398,7 +2468,8 @@ Stationen als Jahr/Ortsindex-Paare; für die Zeitreise nur bei Bedarf
 `b` Geburtsjahr fürs Alter, wenn ≠ Beginn, `ba` ungenau, `bt` aus der Taufe,
 `nb` ohne Geburts- und Taufjahr), `MapPayload` (dazu `mar`: Hochzeiten als
 flache Liste Jahr/Index/Partnerindex oder −1, nach Jahr sortiert),
-`MapPersonInput` (mit `baptism`, früheste Taufe), `MapFactInput`,
+`MapPersonInput` (mit `baptism`, früheste Taufe, und `deceased`: als
+verstorben erfasst, `lib/life-status.ts`), `MapFactInput`,
 `MapMarriageInput`, `pickMarriages`, `CoordsLookup`.
 
 **Regeln (Lebend-Regel der Karte):**
@@ -2408,7 +2479,9 @@ flache Liste Jahr/Index/Partnerindex oder −1, nach Jahr sortiert),
   früheste datierte Ereignis bzw. Todesjahr. Ende = Todesjahr, sonst
   frühestes Beerdigungs-/Einäscherungsjahr, sonst geschätzt: Beginn + 100
   Jahre, mindestens das letzte datierte Ereignis, höchstens das laufende
-  Jahr (`est`). Personen ganz ohne Datum zählen nur als „ohne Lebensdaten“.
+  Jahr (`est`) — bei als verstorben erfassten Personen ohne Todesjahr
+  höchstens das Vorjahr (sie leben heute nicht mehr; wann sie starben, ist
+  unbekannt). Personen ganz ohne Datum zählen nur als „ohne Lebensdaten“.
 - **Ort im Jahr J:** zuletzt bekannter Ort bis einschließlich J — Geburt
   (ohne Datum ab Beginn), datierte Ereignisse/Heirat/Scheidung mit Ort
   (auf Beginn…Ende geklemmt), Tod. Im selben Jahr zählt die letzte Angabe
@@ -2903,7 +2976,8 @@ Verwaltung).
   und darf höchstens `MAX_SPREAD` (10) Jahre umfassen; es zählt das späteste
   mögliche Geburtsjahr (ohne die Toleranz von „um“).
 - Mit Sterbedatum dieselbe Prüfung, es zählt das früheste mögliche
-  Sterbejahr; nicht brauchbar → keine Zeile. Verstorben ohne Sterbedatum →
+  Sterbejahr; nicht brauchbar → keine Zeile. Verstorben ohne Sterbedatum
+  (`isDeceased` aus `lib/biography.ts`, auch das Häkchen „verstorben“) →
   keine Zeile (Ende unbekannt).
 - Lebend: bis zum laufenden Jahr, aber nur bis `PRESUMED_LIFESPAN` Jahre
   nach der Geburt (wie „lebend“ überall in der App).

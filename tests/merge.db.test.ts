@@ -220,6 +220,18 @@ describe.skipIf(Boolean(skipReason))("Dubletten zusammenführen (Testdatenbank)"
     expect(await prisma.person.findUnique({ where: { id: a2.id } })).toBeNull();
   });
 
+  it("verstorben, wenn eine der beiden es ist (Häkchen ohne Sterbedaten); in der Vorschau sichtbar", async () => {
+    const keep = await createPerson(admin, { givenName: "Tot", familyName: "Probe", birthDate: "1920", familyIds: [FAMILY_A] });
+    const other = await createPerson(admin, { givenName: "Tot", familyName: "Probe", birthDate: "1920", deceased: true, familyIds: [FAMILY_A] });
+    persons.push(keep.id, other.id);
+    expect(keep.deceased).toBe(false);
+    expect(other.deceased).toBe(true);
+    const p = await previewPersonMerge(admin, keep.id, other.id);
+    expect(p.fields.find((f) => f.field === "deceased")).toMatchObject({ keep: "", other: "ja", differs: false });
+    await mergePersons(admin, { keepId: keep.id, mergeId: other.id, expectedToken: p.token });
+    expect((await prisma.person.findUnique({ where: { id: keep.id } }))!.deceased).toBe(true);
+  });
+
   it("kein stiller Datenverlust: jedes Teil ist danach an der bleibenden Person, aufgegangen oder als verworfen benannt", async () => {
     const f = await fixture();
     const before = { keep: await attached(f.K), other: await attached(f.X) };

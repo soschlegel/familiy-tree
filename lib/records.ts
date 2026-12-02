@@ -25,7 +25,8 @@ import type { Gender } from "@prisma/client";
 
 import { MAX_LIFESPAN } from "./consistency";
 import { dateBounds, isPreciseDate, YEAR_MS, yearsBetween, type FuzzyDate } from "./dates";
-import { centuryOf, completedYears, firstGivenName, presumedDead, usableYear } from "./statistics";
+import { centuryOf, completedYears, firstGivenName, usableYear } from "./statistics";
+import { isLivingPerson } from "./life-status";
 
 /** Gezeigt werden die Plätze 1 bis TOP_PLACES. */
 export const TOP_PLACES = 5;
@@ -65,7 +66,10 @@ export type RecordPerson = {
   gender: Gender;
   birth: FuzzyDate | null;
   death: FuzzyDate | null;
-  /** Sterbeangabe ohne Datum (Ort, Wortlaut) — die Person ist verstorben. */
+  /**
+   * Verstorben ohne Sterbedatum (Häkchen „verstorben“, Wortlaut, Ort,
+   * Ursache — deceasedWithoutDeathDate aus lib/life-status.ts).
+   */
   deathWithoutDate: boolean;
 };
 
@@ -183,9 +187,9 @@ export function recordInstant(f: FuzzyDate | null | undefined): number | null {
   return (start + end) / 2;
 }
 
-/** Lebt laut Daten: keine Sterbeangabe und nicht „vermutlich verstorben“ (wie lib/statistics.ts). */
+/** Lebt laut Daten: nicht als verstorben erfasst und nicht „vermutlich verstorben“ (lib/life-status.ts). */
 export function isLiving(p: Pick<RecordPerson, "birth" | "death" | "deathWithoutDate">, now: Date): boolean {
-  return !p.death && !p.deathWithoutDate && !presumedDead(p.birth, now);
+  return isLivingPerson(Boolean(p.death) || p.deathWithoutDate, p.birth, now.getUTCFullYear());
 }
 
 // ---------------------------------------------------------------------------

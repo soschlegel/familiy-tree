@@ -531,7 +531,9 @@ export async function buildGedcomExport(
       const date = appDateToGedcom(p, key);
       const cites = citationsBy("personId", p.id).filter((c) => !c.eventId && c.fact === fact);
       const main = idx?.main[type];
-      if (!date && !p[place] && !(type === "DEATH" && p.deathCause) && !cites.length && !main) continue;
+      // Verstorben ohne Sterbeangaben (Häkchen): „1 DEAT Y“.
+      const deceasedOnly = type === "DEATH" && p.deceased === true;
+      if (!date && !p[place] && !(type === "DEATH" && p.deathCause) && !deceasedOnly && !cites.length && !main) continue;
       const g = ev(type);
       if (date) g.date = date;
       if (p[place]) g.place = gedPlace(String(p[place]));

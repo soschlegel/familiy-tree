@@ -270,7 +270,10 @@ Orten, Hauptbild) und berechnet je Person `visible`.
 - `loadGraph(scope)` — liefert `persons` (Map), `relationships` und einen
   Index (`buildGraphIndex` aus `lib/graph.ts`) für Eltern/Kinder/Partner.
 
-**Regeln und Entscheidungen:** Bewusst ein einziger Ladevorgang statt vieler
+**Regeln und Entscheidungen:** Je Person steht `deceased` als wirksamer Wert
+bereit (Häkchen oder Sterbeangabe, `isRecordedDeceased` aus
+`lib/life-status.ts`), dazu der Sterbe-Wortlaut — Lebensjahre wie „1925 – ?“
+lassen sich so ohne weitere Abfrage bilden. Bewusst ein einziger Ladevorgang statt vieler
 Einzelabfragen — bei Familienstammbäumen (bis rund 1000 Personen) schneller
 und einfacher korrekt zu halten. Die Grenze dieses Ansatzes beschreibt das
 `docs/fachlich/fokus-ansicht.md` („Grenzen“).
@@ -341,7 +344,10 @@ einschließlich Familienzuordnung.
   vorkommen; Ort sucht in Geburts-/Sterbeort, Ereignisorten, Heirats-/
   Scheidungsorten und Ereignisorten der Beziehungen. Sortierung nach Name,
   Geburt auf-/absteigend oder zuletzt geändert; höchstens 1000 je Seite
-  (`MAX_PAGE_SIZE`). Ergebnis: Liste mit Beziehungszahl und Gesamtzahl.
+  (`MAX_PAGE_SIZE`). `deceased` filtert nach der Regel aus
+  `lib/life-status.ts` (Häkchen „verstorben“ oder Sterbedatum, -wortlaut,
+  -ort bzw. Todesursache). Ergebnis: Liste mit Beziehungszahl und
+  Gesamtzahl; jede Zeile trägt `deceased` als wirksamen Wert.
 - `getPersonDetail(scope, id)` — Person mit Familien, Bildern, Beziehungen
   (Eltern, Kinder, Partner, auch als Gesamtliste), Geschwistern (voll/halb,
   über die Eltern ermittelt, ohne den ganzen Graphen), Belegen
@@ -367,6 +373,15 @@ einschließlich Familienzuordnung.
 - **Ändern:** Die Datumsregeln (`personDateIssues`, z.B. Tod nicht vor Geburt)
   werden auf dem zusammengeführten Stand geprüft — sonst ließe sich ein
   Sterbedatum vor dem Geburtsdatum in zwei Schritten eintragen.
+- **Häkchen „verstorben“ (`deceased`):** gespeichert wird es nur, wo es
+  etwas aussagt — ohne Sterbedaten. Beim Anlegen nur `true`, wenn keine
+  Sterbeangabe dabei ist (sonst gilt die Person ohnehin als verstorben). Beim
+  Ändern, sobald das Häkchen oder eine Sterbeangabe berührt wird: bleibt eine
+  Sterbeangabe stehen, bleibt die Spalte unverändert (ein `false` wird dann
+  ignoriert — die Person ist verstorben); bleibt keine, gilt der übergebene
+  Wert, sonst der bisherige wirksame Stand. Eine Sterbeangabe zu löschen
+  macht eine Person also nie wieder lebendig. Ausgaben (Detail,
+  Suchergebnis, Auswahlliste) liefern immer den wirksamen Wert.
 - **Löschen:** Hat die Person Beziehungen, ist `force` nötig (sonst
   `CONFLICT` mit der Zahl der Beziehungen), weil das Löschen per Cascade alle
   Beziehungen mitnähme. Bilder der Person, ihrer Beziehungen, Ereignisse und
@@ -797,15 +812,22 @@ Statistik, Datenlücken, mögliche Dubletten.
   `listDuplicateCandidates` (`duplicates.ts`), höchstens 500.
 
 **Regeln und Entscheidungen:**
+- „Verstorben“ in der Statistik und alle Lücken folgen der zentralen Regel
+  aus `lib/life-status.ts` (Häkchen oder Sterbeangabe).
+- „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
+  verstorben erfasst (Häkchen oder Todesursache), aber weder Sterbedatum noch
+  -wortlaut noch -ort — die Lücke „Sterbedatum fehlt“ bleibt so sichtbar.
 - „Vermutlich verstorben“: ohne Sterbedatum und sicher älter als 100 Jahre;
+  Personen der vorigen Liste erscheinen hier nicht noch einmal;
   bei ungenauem Geburtsdatum zählt der späteste mögliche Zeitpunkt („nach
   1900“ also nie).
 - Unplausibles Elternalter: leiblicher Elternteil bei der Geburt unter 14 oder
   über 70; bei ungenauen Daten nur, wenn es für jede Lesart gilt.
 - „Ohne Beleg“: Geburt bzw. Tod erfasst (Datum oder Ort), aber kein Beleg mit
   genau dieser Angabe.
-- `DataGapKind` ist Schlüssel fester Tabellen (Recherche-Seite, MCP) und
-  bleibt deshalb unverändert; Beziehungslücken stehen in einem eigenen
+- `DataGapKind` ist Schlüssel fester Tabellen (Recherche-Seite, MCP);
+  bestehende Schlüssel bleiben unverändert, neue (zuletzt
+  `deceasedWithoutDeathDate`) werden nur ergänzt; Beziehungslücken stehen in einem eigenen
   Abschnitt.
 
 **Rechte/Datenschutz:** Ausgangspersonen müssen sichtbar sein, sonst `null`;
@@ -949,7 +971,9 @@ Umweg, Übereinstimmung mit der Bezugsperson für jedes Paar, Abgleich mit
   1000).
 
 **Regeln und Entscheidungen:** Abweichende Zweitangaben und undatierte
-Ereignisse erscheinen nicht. Alter: bei ungenauen Daten als Näherungswert
+Ereignisse erscheinen nicht. Ist die Person als verstorben erfasst, aber ohne
+Sterbedatum, nennt die Liste fehlender Angaben „Sterbedatum (als verstorben
+erfasst)“. Alter: bei ungenauen Daten als Näherungswert
 markiert, bei offenen Angaben („vor“/„nach“) keines; Ereignisse nach dem
 eigenen Tod (z.B. Tod eines Kindes) bleiben, aber ohne Alter. Doppelte
 Beziehungsereignisse werden entfernt.
@@ -1136,6 +1160,10 @@ Hauptangaben in `lib/merge-rules.ts`.
   ohne Duplikat, wenn jemand beide markiert hatte). Gleiches fällt zusammen (Ereignisse, Namen, Belege nach
   Schlüssel aus `lib/merge-rules.ts`; Bilder gleich­fallender Belege bzw.
   Ereignisse ziehen mit).
+- **Verstorben:** Die bleibende Person gilt als verstorben, wenn eine der
+  beiden es ist (Häkchen oder Sterbeangabe) — unabhängig von der Feldwahl;
+  die Vorschau zeigt das als Feld „Verstorben“. Gespeichert wird das Häkchen
+  nur, wenn das Ergebnis keine Sterbeangabe hat.
 - **Beziehungen** werden umgehängt; zwei gleiche (dieselben zwei Personen,
   gleicher Typ) fallen zu einer zusammen — mit der genaueren bzw. gewählten
   Art, ergänzten Daten und Orten, abweichender Heirat/Scheidung als
@@ -1948,8 +1976,9 @@ Prisma-Bedingung für die Personen (gemeinsam mit `lib/services/records.ts`).
   nicht benutzt: es lädt Notizen und Bilder mit.
 - **Ort:** Geburtsort, sonst Ort der frühesten Taufe (`BAPTISM`,
   `CHRISTENING`, keine Zweitangabe) — wie „Wurzeln“.
-- **Verstorben ohne Datum:** Sterbeort oder Wortlaut ohne Datum zählt als
-  verstorben.
+- **Verstorben ohne Datum:** Häkchen „verstorben“, Sterbeort, Wortlaut oder
+  Todesursache ohne Datum zählt als verstorben (`deceasedWithoutDeathDate`
+  aus `lib/life-status.ts`).
 - **Stufe:** `region` oder sonst `country` (unbekannte Werte aus der Adresse
   gelten als Land, kein Fehler).
 
@@ -1991,8 +2020,9 @@ Familie oder `null`).
   nicht benutzt (lädt Notizen und Bilder).
 - **Anzeigename** „Vorname Nachname“, Lebensjahre über `lifeSpan`
   (wie „Wie sind wir verwandt?“).
-- **Verstorben ohne Datum:** Sterbeort oder Wortlaut ohne Datum zählt als
-  verstorben (nicht lebend, aber ohne Alter).
+- **Verstorben ohne Datum:** Häkchen „verstorben“, Sterbeort, Wortlaut oder
+  Todesursache ohne Datum zählt als verstorben (nicht lebend, aber ohne
+  Alter; `deceasedWithoutDeathDate` aus `lib/life-status.ts`).
 
 **Rechte/Datenschutz:** Genannt und gezählt wird nur, wer sichtbar ist —
 Datenbankfilter und zusätzlich `canViewPerson` je Person. Beziehungen nur
@@ -2076,7 +2106,8 @@ Ohne `day` gilt der heutige Tag nach Europe/Berlin (`calendarDayIn(now)`);
 Datenbank auf sichtbare Personen (`personVisibilityFilter`) und
 tagesgenaue, sichere Daten (Genauigkeit Tag, Zusatz „genau“) eingegrenzt:
 Personen mit solchem Geburts- oder Sterbedatum (nur Name, Daten,
-Sterbeangabe, Familien); Partnerschaften der gezählten Unterarten mit
+Sterbeangabe samt Häkchen „verstorben“ und Todesursache, Familien —
+daraus `deathWithoutDate` über `deceasedWithoutDeathDate`); Partnerschaften der gezählten Unterarten mit
 solchem Beginn, beide Partner sichtbar, samt Name und Familien beider
 Partner; Lebensereignisse der gezählten Arten mit solchem Datum, ohne
 Zweitangaben, samt Name und Familien der Person. Bei rund 12 000 Personen
@@ -2753,6 +2784,10 @@ Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen und Rohdaten in
   Personen: mit der vorhandenen Person verknüpfen, siehe unten). Gleiche
   Werte → `unchanged`, nur die Herkunft wird fortgeschrieben. **Gelöscht
   wird nie.**
+- **Häkchen „verstorben“:** ein Personeneintrag mit `deceased: true` setzt
+  es; ein Import nimmt es nie zurück (fehlt es, bleibt der App-Wert). Im
+  Fingerabdruck zählt `false` wie „nicht angegeben“, ältere Fingerabdrücke
+  bleiben gültig.
 - **Verknüpfen (`enrich`)** — vom Administrator in der Importvorschau
   einzeln gewählt: anreichern nach den Vorgaben des Zusammenführens
   (`resolvePersonMerge` aus `lib/merge-rules.ts` mit vorhandener Person als
@@ -3265,6 +3300,8 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
+- Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
+  auch der Import wieder als Häkchen.
 
 **Rechte/Datenschutz:** wie `buildExport` (sichtbarer Bestand).
 

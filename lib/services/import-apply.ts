@@ -13,7 +13,13 @@ import {
   type FuzzyDate,
 } from "../dates";
 import { EVENT_TYPES, PERSON_NAME_TYPES, eventIssues, type EventTypeName } from "../events";
-import { FINGERPRINT_FIELDS, OPTIONAL_FINGERPRINT_FIELDS, importFingerprint, type ImportEntity } from "../import-fingerprint";
+import {
+  FINGERPRINT_FIELDS,
+  OPTIONAL_FINGERPRINT_FIELDS,
+  importFingerprint,
+  optionalFieldValue,
+  type ImportEntity,
+} from "../import-fingerprint";
 import { MAX_URL_LENGTH, safeHttpUrl } from "../source-classify";
 
 /** Vergleichsform eines Feldes (wie im Fingerabdruck). */
@@ -186,6 +192,11 @@ const personItem = z.object({
   death: bulkDateSchema,
   deathPlace: txt(),
   deathCause: txt(),
+  /**
+   * Verstorben, auch ohne Sterbedaten (GEDCOM „1 DEAT Y“). Nur `true` wird
+   * geschrieben — ein Import nimmt das Häkchen nie zurück.
+   */
+  deceased: z.boolean().optional(),
   notes: longTxt,
   /** Familien neuer Personen; ohne Angabe die des Aufrufs. */
   familyIds: z.array(z.string().min(1)).max(50).optional(),
@@ -554,6 +565,7 @@ async function applyInTx(
       deathDatePhrase: death.phrase,
       deathPlace: p.deathPlace,
       deathCause: p.deathCause,
+      ...(p.deceased ? { deceased: true } : {}),
       notes: p.notes,
     };
     queue("persons", p, row, personCreates, personUpdates);
@@ -879,9 +891,11 @@ async function applyInTx(
         counts[section].skipped++;
         continue;
       }
-      const fields = [...FINGERPRINT_FIELDS[entity], ...(OPTIONAL_FINGERPRINT_FIELDS[entity] ?? [])].filter(
-        (f) => canonicalValue(current[f]) !== canonicalValue(u.row[f]),
-      );
+      const optional = OPTIONAL_FINGERPRINT_FIELDS[entity] ?? [];
+      const fields = [
+        ...FINGERPRINT_FIELDS[entity].filter((f) => canonicalValue(current[f]) !== canonicalValue(u.row[f])),
+        ...optional.filter((f) => optionalFieldValue(current[f]) !== optionalFieldValue(u.row[f])),
+      ];
       changes[section][u.item.ref] = { fields, fileChangedSinceImport: !link || link.importHash !== u.hash };
       if (u.item.action === "updateIfUnchanged" && (!link || link.importHash !== currentHash)) {
         outcomes[section][u.item.ref] = "skippedEdited";

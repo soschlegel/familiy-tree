@@ -15,6 +15,7 @@ import {
   formatFuzzyDate,
   type FuzzyDate,
 } from "../lib/dates";
+import { isRecordedDeceased } from "../lib/life-status";
 
 export type PersonLike = {
   id: string;
@@ -31,6 +32,11 @@ export type PersonLike = {
   birthDateToPrecision?: string | null;
   deathDateTo?: string | null;
   deathDateToPrecision?: string | null;
+  /** Als verstorben erfasst (Häkchen bzw. Sterbeangabe, lib/life-status.ts). */
+  deceased?: boolean | null;
+  deathDatePhrase?: string | null;
+  deathPlace?: string | null;
+  deathCause?: string | null;
   restricted: boolean;
 };
 
@@ -92,16 +98,34 @@ export function displayName(p: Pick<PersonLike, "givenName" | "familyName" | "bi
   return p.birthName && p.birthName !== p.familyName ? `${base} (geb. ${p.birthName})` : base;
 }
 
-/** "1890-03-12 – 1965-07-01", "um 1850 – vor 1920", "1890 –", "? – 1965-07-01", "?". */
+/**
+ * "1890-03-12 – 1965-07-01", "um 1850 – vor 1920", "1890 –" (lebt bzw.
+ * unbekannt), "1890 – ?" (verstorben, Sterbedatum unbekannt —
+ * lib/life-status.ts), "? – 1965-07-01", "?".
+ */
 export function lifespan(
   p: Pick<
     PersonLike,
     "birthDate" | "deathDate" | "birthDatePrecision" | "birthDateQualifier" | "deathDatePrecision" | "deathDateQualifier"
   > &
-    Partial<Pick<PersonLike, "birthDateTo" | "birthDateToPrecision" | "deathDateTo" | "deathDateToPrecision">>,
+    Partial<
+      Pick<
+        PersonLike,
+        | "birthDateTo"
+        | "birthDateToPrecision"
+        | "deathDateTo"
+        | "deathDateToPrecision"
+        | "deceased"
+        | "deathDatePhrase"
+        | "deathPlace"
+        | "deathCause"
+      >
+    >,
 ): string {
   const born = dateToken(toFuzzyDate(p.birthDate, p.birthDatePrecision, p.birthDateQualifier, p.birthDateTo, p.birthDateToPrecision));
-  const died = dateToken(toFuzzyDate(p.deathDate, p.deathDatePrecision, p.deathDateQualifier, p.deathDateTo, p.deathDateToPrecision));
+  const died =
+    dateToken(toFuzzyDate(p.deathDate, p.deathDatePrecision, p.deathDateQualifier, p.deathDateTo, p.deathDateToPrecision)) ??
+    (isRecordedDeceased(p) ? "?" : null);
   if (!born && !died) return "?";
   return `${born ?? "?"} –${died ? ` ${died}` : ""}`;
 }

@@ -79,6 +79,7 @@ export async function loadMapView(
       birthPlace: p.birthPlace,
       death: fuzzyField(p, "deathDate"),
       deathPlace: p.deathPlace,
+      deceased: p.deceased,
       lines: ref?.relatives.get(id)?.lines ?? [],
     };
   });

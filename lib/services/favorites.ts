@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { canViewPerson, personVisibilityFilter, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
+import { deceasedWithoutDeathDate } from "../life-status";
 import { calendarDayIn, daysBetween, nextBirthdays, type Anniversary, type CalendarDay } from "../today";
 import { ServiceError } from "./errors";
 
@@ -130,6 +131,8 @@ export async function favoriteBirthdays(
       deathDateToPrecision: true,
       deathDatePhrase: true,
       deathPlace: true,
+      deathCause: true,
+      deceased: true,
       families: { select: { familyId: true } },
     },
   });
@@ -140,7 +143,7 @@ export async function favoriteBirthdays(
       visible: canViewPerson(scope, r.families.map((f) => f.familyId)),
       birth: fuzzyField(r, "birthDate"),
       death: fuzzyField(r, "deathDate"),
-      deathWithoutDate: !r.deathDate && Boolean(r.deathDatePhrase?.trim() || r.deathPlace?.trim()),
+      deathWithoutDate: deceasedWithoutDeathDate(r),
     }))
     .filter((p) => p.visible);
   return {

@@ -187,7 +187,7 @@ describe.skipIf(Boolean(skipReason))("Ortsseiten, Ortsverweise, Auswahl, Export 
   it("Austauschformat: Freitext bleibt, Zuordnungen reisen mit (Notizen nur für Admins)", async () => {
     const editor = await scope("editor@example.test");
     const { data } = await buildExport(editor, { familyIds: ["mock-family-a"], withoutFamily: false });
-    expect(data.version).toBe(5);
+    expect(data.version).toBe(6);
     expect(data.persons.find((p) => p.id === personA)?.birthPlace).toBe(T.breslauA);
     const pl = data.places.find((p) => placeKey(p.text) === placeKey(T.breslauA));
     expect(pl).toMatchObject({ source: "MANUAL", gazetteerId: GAZ_BRESLAU });

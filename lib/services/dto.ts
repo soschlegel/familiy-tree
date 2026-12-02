@@ -1,6 +1,7 @@
 import type { Person, Relationship } from "@prisma/client";
 
 import type { DatePrecision, DateQualifier } from "../dates";
+import { isRecordedDeceased } from "../life-status";
 import { maskPerson, visibleFamilyIds, type MaskedPerson, type Scope } from "../scope";
 
 /**
@@ -53,6 +54,11 @@ export type PersonSummary = LifeDatePrecision &
   deathDate: string | null;
   deathPlace: string | null;
   deathCause: string | null;
+  /**
+   * Als verstorben erfasst (Häkchen „verstorben“ oder Sterbeangabe,
+   * lib/life-status.ts) — auch ohne Sterbedatum.
+   */
+  deceased: boolean;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -77,6 +83,8 @@ export type PersonBrief = LifeDatePrecision & {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: string;
   deathDateToPrecision?: DatePrecision;
+  /** Nur gesetzt, wenn verstorben (lib/life-status.ts) — auch ohne Sterbedatum. */
+  deceased?: true;
   restricted: false;
 };
 
@@ -139,6 +147,7 @@ export function toPersonSummary(
     deathDate: iso(p.deathDate),
     deathPlace: p.deathPlace,
     deathCause: p.deathCause,
+    deceased: isRecordedDeceased(p),
     ...lifeDatePrecision(p),
     birthDateTo: iso(p.birthDateTo),
     birthDateToPrecision: p.birthDateToPrecision,
@@ -169,6 +178,11 @@ export function toPersonBrief(
     birthDateToPrecision?: DatePrecision;
     deathDateTo?: Date | string | null;
     deathDateToPrecision?: DatePrecision;
+    /** Als verstorben erfasst (GraphPerson) bzw. Häkchen und Sterbeangaben eines Datensatzes. */
+    deceased?: boolean | null;
+    deathDatePhrase?: string | null;
+    deathPlace?: string | null;
+    deathCause?: string | null;
   } & Partial<LifeDatePrecision>,
 ): PersonBrief {
   const s = (d: Date | string | null) =>
@@ -187,6 +201,7 @@ export function toPersonBrief(
     ...lifeDatePrecision(p),
     ...(birthTo ? { birthDateTo: birthTo, birthDateToPrecision: p.birthDateToPrecision ?? "DAY" } : {}),
     ...(deathTo ? { deathDateTo: deathTo, deathDateToPrecision: p.deathDateToPrecision ?? "DAY" } : {}),
+    ...(isRecordedDeceased(p) ? { deceased: true as const } : {}),
     restricted: false,
   };
 }

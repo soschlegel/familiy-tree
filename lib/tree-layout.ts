@@ -8,6 +8,7 @@ import {
   type DateQualifier,
   type FuzzyKey,
 } from "./dates";
+import { isRecordedDeceased } from "./life-status";
 
 export type TreePerson = {
   id: string;
@@ -26,6 +27,8 @@ export type TreePerson = {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: string | null;
   deathDateToPrecision?: DatePrecision;
+  /** Als verstorben erfasst (lib/life-status.ts) — auch ohne Sterbedatum. */
+  deceased?: boolean;
   primaryMediaId: string | null;
   /** Anonymer Platzhalter: der Benutzer darf diese Person nicht sehen. */
   restricted?: boolean;
@@ -231,6 +234,8 @@ const shortPhrase = (v: unknown): string => {
  * „1850 – 1912“, „um 1850 – vor 1920“, „zw. 1850 u. 1855 – 1912“, „* um
  * 1850“, „† 1912“. Bereichsenden (`…To`) und — ohne Datum — der Wortlaut
  * (`…Phrase`, gekürzt) zählen mit, wenn das Objekt sie mitbringt.
+ * Verstorben ohne Sterbedatum (Häkchen, Sterbeort, Todesursache —
+ * lib/life-status.ts): „1850 – ?“ bzw. „† ?“.
  */
 export function lifeSpan(p: {
   birthDate: string | null;
@@ -245,6 +250,9 @@ export function lifeSpan(p: {
   deathDateToPrecision?: DatePrecision | string | null;
   birthDatePhrase?: string | null;
   deathDatePhrase?: string | null;
+  deceased?: boolean | null;
+  deathPlace?: string | null;
+  deathCause?: string | null;
 }): string {
   const b =
     formatFuzzyYear(
@@ -253,7 +261,7 @@ export function lifeSpan(p: {
   const d =
     formatFuzzyYear(
       toFuzzyDate(p.deathDate, p.deathDatePrecision, p.deathDateQualifier, p.deathDateTo, p.deathDateToPrecision),
-    ) || shortPhrase(p.deathDatePhrase);
+    ) || shortPhrase(p.deathDatePhrase) || (isRecordedDeceased(p) ? "?" : "");
   if (!b && !d) return "";
   if (b && d) return `${b} – ${d}`;
   if (b) return `* ${b}`;

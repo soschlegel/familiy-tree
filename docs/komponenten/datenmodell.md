@@ -284,6 +284,12 @@ Zugriff eines Benutzers auf eine Familie mit `role` (`FamilyRole`, Standard
 - `gender` (Standard `UNKNOWN`).
 - Geburt: Datumsgruppe `birthDate…` (siehe oben) und `birthPlace`.
 - Tod: Datumsgruppe `deathDate…`, `deathPlace`, `deathCause`.
+- `deceased` (Standard `false`): Häkchen „verstorben“ — verstorben auch
+  ohne Sterbedaten. Wer eine Sterbeangabe hat, gilt unabhängig davon als
+  verstorben; die Regel steht zentral in `lib/life-status.ts`
+  ([bibliotheken.md](bibliotheken.md#liblife-statusts)). Gesetzt wird es
+  vor allem dort, wo es etwas aussagt (ohne Sterbeangabe); Bestandsdaten
+  wurden nicht nachgeführt.
 - `notes` (Forschungsnotizen), `createdAt`, `updatedAt`.
 
 Orte sind Freitext; Koordinaten kommen über `Place` (normalisierter Text).
@@ -846,6 +852,7 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
 | `20261201000100_suche_freitexte` | Tabelle `SearchChunk` (Suchindex der Freitexte) mit `tsvector`- und `bytea`-Spalte, sechs Fremdschlüsseln (Cascade), Indizes je Träger, zwei Träger-Indizes für die Rechte und GIN auf `tsv` — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten; den Bestand indexiert die App nach dem Start im Hintergrund. |
 | `20261202000100_favoriten` | Tabelle `PersonFavorite` (Favoriten je Benutzer) mit zusammengesetztem Primärschlüssel, Index auf `personId` und zwei Fremdschlüsseln (Benutzer und Person, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 | `20261202000200_push_benachrichtigungen` | Tabellen `PushSubscription` (Geräte für Web-Push, eindeutige Adresse) und `NotificationLog` (Versandprotokoll, eindeutig je Benutzer/Art/Person/Stichtag), je Index und Fremdschlüssel auf `User` (Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
+| `20261202000300_verstorben` | Spalte `Person.deceased` (`BOOLEAN NOT NULL DEFAULT false`, Häkchen „verstorben“ ohne Sterbedaten) — nur `ADD COLUMN` mit Standardwert, keine Datennachführung. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 

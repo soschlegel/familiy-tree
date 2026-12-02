@@ -19,6 +19,9 @@
  * schon im Ergebnis (Nachname oder Geburtsname) oder in einer vorhandenen
  * Variante. Nur das Geschlecht lässt sich nicht als Zweitangabe ablegen; ein
  * abweichendes, nicht gewähltes Geschlecht steht im Ergebnis unter „dropped“.
+ *
+ * „Verstorben“ (Häkchen, lib/life-status.ts) ist keine Wahl: Die
+ * zusammengeführte Person ist verstorben, wenn eine der beiden es ist.
  */
 import {
   dateBounds,
@@ -28,6 +31,7 @@ import {
   type FuzzyDate,
   type FuzzyKey,
 } from "./dates";
+import { hasDeathDetails, isRecordedDeceased as recordedDeceased, type DeathFacts } from "./life-status";
 import { editDistance, nameKey, samePlace } from "./name-keys";
 
 export type MergeSide = "keep" | "other";
@@ -46,6 +50,7 @@ export const MERGE_FIELDS = [
   "deathDate",
   "deathPlace",
   "deathCause",
+  "deceased",
   "notes",
 ] as const;
 export type MergeField = (typeof MERGE_FIELDS)[number];
@@ -63,6 +68,7 @@ export const MERGE_FIELD_LABEL: Record<MergeField, string> = {
   deathDate: "Sterbedatum",
   deathPlace: "Sterbeort",
   deathCause: "Todesursache",
+  deceased: "Verstorben",
   notes: "Notizen",
 };
 
@@ -88,6 +94,7 @@ export const MERGE_COLUMNS: string[] = MERGE_FIELDS.flatMap(fieldColumns);
 export type PersonValues = Record<string, unknown> & { givenName: string };
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const isRecordedDeceased = (p: Record<string, unknown>) => recordedDeceased(p as DeathFacts);
 
 function dateOf(p: PersonValues, field: "birthDate" | "deathDate"): FuzzyDate | null {
   return fuzzyField(p, field as FuzzyKey);
@@ -96,6 +103,7 @@ function dateOf(p: PersonValues, field: "birthDate" | "deathDate"): FuzzyDate | 
 /** Feld leer? (Geschlecht UNKNOWN zählt als leer.) */
 export function fieldEmpty(p: PersonValues, field: MergeField): boolean {
   if (field === "gender") return !p.gender || p.gender === "UNKNOWN";
+  if (field === "deceased") return !isRecordedDeceased(p);
   if (field === "birthDate" || field === "deathDate") return !dateOf(p, field) && !str(p[`${field}Phrase`]);
   return !str(p[field]);
 }
@@ -106,12 +114,14 @@ export function fieldEqual(a: PersonValues, b: PersonValues, field: MergeField):
     return sameFuzzyDate(dateOf(a, field), dateOf(b, field)) && str(a[`${field}Phrase`]) === str(b[`${field}Phrase`]);
   }
   if (field === "gender") return (a.gender ?? "UNKNOWN") === (b.gender ?? "UNKNOWN");
+  if (field === "deceased") return isRecordedDeceased(a) === isRecordedDeceased(b);
   return str(a[field]) === str(b[field]);
 }
 
 /** Anzeige eines Feldes (deutsch). */
 export function fieldText(p: PersonValues, field: MergeField): string {
   if (field === "gender") return GENDER_LABEL[String(p.gender ?? "UNKNOWN")] ?? String(p.gender);
+  if (field === "deceased") return isRecordedDeceased(p) ? "ja" : "";
   if (field === "birthDate" || field === "deathDate") return formatDateWithPhrase(dateOf(p, field), str(p[`${field}Phrase`]) || null);
   return str(p[field]);
 }
@@ -183,6 +193,9 @@ export function compareFields(keep: PersonValues, other: PersonValues): FieldCom
     } else if (marriedFromKeep && field === "familyName") {
       choice = "keep";
       why = "Der Nachname des anderen Eintrags ist der Geburtsname des bleibenden";
+    } else if (field === "deceased" && kEmpty && !oEmpty) {
+      choice = "other";
+      why = "Verstorben, weil der andere Eintrag es ist";
     } else if (kEmpty && !oEmpty) {
       choice = "other";
       why = "Nur beim anderen Eintrag vorhanden";
@@ -316,6 +329,13 @@ export function resolvePersonMerge(
     for (const col of fieldColumns(field)) columns[col] = src[col] ?? null;
   }
   if (!str(columns.givenName)) columns.givenName = keep.givenName;
+  // Verstorben, wenn eine der beiden es ist — unabhängig von der Wahl. Das
+  // Häkchen wird gesetzt, wenn eine Seite es hat oder das Ergebnis keine
+  // Sterbeangabe mehr trägt (sonst ergibt es sich aus ihr).
+  columns.deceased =
+    keep.deceased === true ||
+    other.deceased === true ||
+    ((isRecordedDeceased(keep) || isRecordedDeceased(other)) && !hasDeathDetails(columns as DeathFacts));
 
   const result = columns as PersonValues;
   const alternates: AlternateFact[] = [];

@@ -154,6 +154,7 @@ const FIELDS: Record<string, Record<string, string>> = {
     deathDatePhrase: "Tod (Wortlaut)",
     deathPlace: "Sterbeort",
     deathCause: "Todesursache",
+    deceased: "Verstorben",
     families: "Familien",
     familyIds: "Familien",
   },

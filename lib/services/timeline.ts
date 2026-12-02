@@ -252,6 +252,7 @@ export async function getPersonTimeline(
   if (!selfBirth) missing.push("Geburtsdatum");
   else if (!isPreciseDate(selfBirth)) missing.push(`genaues Geburtsdatum (bisher: ${formatFuzzyDate(selfBirth)})`);
   if (!selfDeath && self.deathPlace) missing.push("Sterbedatum (Sterbeort ist bekannt)");
+  else if (!selfDeath && self.deceased && !self.deathDatePhrase?.trim()) missing.push("Sterbedatum (als verstorben erfasst)");
   else if (selfDeath && !isPreciseDate(selfDeath)) missing.push(`genaues Sterbedatum (bisher: ${formatFuzzyDate(selfDeath)})`);
 
   const relById = new Map(graph.relationships.map((r) => [r.id, r]));

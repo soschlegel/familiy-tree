@@ -107,6 +107,7 @@ function maskTree(scope: Scope, graph: LoadedGraph): TreeData {
       birthDateToPrecision: p.birthDateToPrecision,
       deathDateTo: iso(p.deathDateTo),
       deathDateToPrecision: p.deathDateToPrecision,
+      ...(p.deceased ? { deceased: true } : {}),
       primaryMediaId: p.primaryMediaId,
       restricted: false as const,
       familyIds: visibleFamilyIds(scope, p.familyIds),

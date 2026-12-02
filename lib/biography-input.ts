@@ -31,6 +31,7 @@ const refOf = (p: PersonRef): BioRef | null =>
         gender: p.gender,
         birth: fuzzyField(p, "birthDate"),
         death: fuzzyField(p, "deathDate"),
+        ...(p.deceased ? { deceased: true } : {}),
       };
 
 const eventOf = (e: EventDto): BioEvent => ({
@@ -123,6 +124,7 @@ export function biographyInputOf(detail: PersonDetail, edges: ParentEdge[], toda
       deathPhrase: p.deathDatePhrase,
       deathPlace: p.deathPlace,
       deathCause: p.deathCause,
+      deceased: p.deceased,
     },
     otherNames: detail.names.map((n) => ({ type: n.type, text: n.display })),
     parents: detail.parents.flatMap((r) => {

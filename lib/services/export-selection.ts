@@ -130,6 +130,7 @@ export async function exportStartPersonCard(scope: Scope, id: string | null | un
       deathDateQualifier: true,
       deathDateTo: true,
       deathDateToPrecision: true,
+      deceased: true,
     },
   });
   if (!p) return null;

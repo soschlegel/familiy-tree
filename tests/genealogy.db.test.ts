@@ -176,8 +176,9 @@ describe.skipIf(Boolean(skipReason))("Genealogie-Erweiterung (Mock-Datenbank)", 
       expect(noPlace).not.toContain(G.marriageWithPlace);
       expect(G.unknownStatus.length).toBeGreaterThan(0);
       expect(gaps.relationshipGaps.items.partnershipUnknownStatus.map((i) => i.relationshipId).sort()).toEqual([...G.unknownStatus].sort());
-      // Bisherige Lückenarten unverändert.
-      expect(Object.keys(gaps.counts)).toHaveLength(10);
+      // Bisherige Lückenarten unverändert, dazu „verstorben ohne Sterbedatum“.
+      expect(Object.keys(gaps.counts)).toHaveLength(11);
+      expect(gaps.counts).toHaveProperty("deceasedWithoutDeathDate");
 
       const viewer = await scope("viewer@example.test");
       const vg = await findDataGaps(viewer, { limit: 1000 });

@@ -4,6 +4,7 @@ import { prisma } from "../prisma";
 import { canViewPerson, type Scope } from "../scope";
 import { buildGraphIndex, type GraphEdge, type GraphIndex } from "../graph";
 import type { DatePrecision, DateQualifier } from "../dates";
+import { isRecordedDeceased } from "../life-status";
 
 /**
  * Lädt den kompletten Graphen samt Sichtbarkeit je Person.
@@ -27,6 +28,12 @@ export type GraphPerson = {
   birthPlace: string | null;
   deathDate: Date | null;
   deathPlace: string | null;
+  deathDatePhrase: string | null;
+  /**
+   * Als verstorben erfasst: Häkchen „verstorben“ oder irgendeine
+   * Sterbeangabe (lib/life-status.ts, isRecordedDeceased).
+   */
+  deceased: boolean;
   birthDatePrecision: DatePrecision;
   birthDateQualifier: DateQualifier;
   deathDatePrecision: DatePrecision;
@@ -77,6 +84,9 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
         birthPlace: true,
         deathDate: true,
         deathPlace: true,
+        deathDatePhrase: true,
+        deathCause: true,
+        deceased: true,
         birthDatePrecision: true,
         birthDateQualifier: true,
         deathDatePrecision: true,
@@ -128,6 +138,8 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
       birthPlace: p.birthPlace,
       deathDate: p.deathDate,
       deathPlace: p.deathPlace,
+      deathDatePhrase: p.deathDatePhrase,
+      deceased: isRecordedDeceased(p),
       birthDatePrecision: p.birthDatePrecision,
       birthDateQualifier: p.birthDateQualifier,
       deathDatePrecision: p.deathDatePrecision,

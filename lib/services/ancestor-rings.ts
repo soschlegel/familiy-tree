@@ -94,6 +94,7 @@ export const RING_PERSON_SELECT = {
   deathDateTo: true,
   deathDateToPrecision: true,
   deathDatePhrase: true,
+  deceased: true,
   birthPlace: true,
   families: { select: { familyId: true } },
 } as const;
@@ -115,6 +116,7 @@ export type RingPersonRow = {
   deathDateTo: Date | null;
   deathDateToPrecision: string;
   deathDatePhrase: string | null;
+  deceased: boolean;
   birthPlace: string | null;
 };
 
@@ -137,6 +139,7 @@ export function toRingPersonDto(p: RingPersonRow): RingPersonDto {
       deathDateTo: iso(p.deathDateTo),
       deathDateToPrecision: p.deathDateToPrecision,
       deathDatePhrase: p.deathDatePhrase,
+      deceased: p.deceased,
     }),
     born: formatDateOf(p, "birthDate"),
     died: formatDateOf(p, "deathDate"),

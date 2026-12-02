@@ -156,6 +156,7 @@ const personSelect = {
   birthDate: true,
   birthPlace: true,
   deathDate: true,
+  deceased: true,
   birthDatePrecision: true,
   birthDateQualifier: true,
   deathDatePrecision: true,

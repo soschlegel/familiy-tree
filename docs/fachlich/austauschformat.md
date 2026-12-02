@@ -39,3 +39,8 @@ Belegen (`citations[].media`), je `{ mediaId, sortOrder }` mit Verweis auf
 `media`. Sie reisen mit, wenn ihr Eintrag exportiert wird (bei der
 Familienauswahl also nur an Exportiertem); der Import hängt sie ergänzend
 wieder an. Dateien der Versionen 1–3 lassen sich weiter importieren.
+
+Formatversion 6 enthält zusätzlich je Person `deceased` (Häkchen
+„verstorben“ ohne Sterbedaten; nur `true` wird geschrieben). Beim Einspielen
+setzt `true` das Häkchen; ein fehlender Wert nimmt es nie zurück. Dateien
+älterer Versionen lassen sich weiter importieren.

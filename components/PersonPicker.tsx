@@ -21,6 +21,8 @@ export type PickerPerson = {
   birthDateToPrecision?: string;
   deathDateTo?: string | null;
   deathDateToPrecision?: string;
+  /** Als verstorben erfasst, auch ohne Sterbedatum. */
+  deceased?: boolean;
 };
 
 function label(p: PickerPerson): string {

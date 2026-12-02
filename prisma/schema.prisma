@@ -311,6 +311,9 @@ model Person {
   deathDatePhrase      String?
   deathPlace           String?
   deathCause           String?
+  // Verstorben, auch ohne Sterbedaten (Häkchen „verstorben“). Wer eine
+  // Sterbeangabe hat, gilt ohnehin als verstorben (lib/life-status.ts).
+  deceased             Boolean       @default(false)
   notes                String?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt

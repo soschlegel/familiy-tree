@@ -541,7 +541,7 @@ export default async function PersonPage({
   };
   const birth = fact("birthDate", person.birthPlace);
   const death = fact("deathDate", person.deathPlace);
-  const deceased = Boolean(person.deathDate || person.deathDatePhrase);
+  const deceased = person.deceased;
 
   return (
     <div className="space-y-8">
@@ -625,7 +625,7 @@ export default async function PersonPage({
           <div>
             <dt className="eyebrow">Gestorben</dt>
             <dd className="mt-1">
-              <span data-testid="person-death">{death || "—"}</span>
+              <span data-testid="person-death">{death || (deceased ? "Datum und Ort unbekannt" : "—")}</span>
               {person.deathCause && (
                 <span className="mt-0.5 block text-xs muted" data-testid="person-death-cause">
                   Ursache: {person.deathCause}

@@ -10,6 +10,7 @@
  */
 import { prisma } from "../prisma";
 import { fuzzyField } from "../dates";
+import { deceasedWithoutDeathDate } from "../life-status";
 import { canViewPerson, loadScope, personVisibilityFilter, type Scope } from "../scope";
 import type { BirthdayPerson } from "./birthdays";
 
@@ -48,6 +49,8 @@ const PERSON_SELECT = {
   deathDateToPrecision: true,
   deathDatePhrase: true,
   deathPlace: true,
+  deathCause: true,
+  deceased: true,
   families: { select: { familyId: true } },
 } as const;
 
@@ -72,7 +75,7 @@ export async function loadBirthdayPersons(scope: Scope, personIds: readonly stri
       ),
       birth: fuzzyField(r, "birthDate"),
       death: fuzzyField(r, "deathDate"),
-      deathWithoutDate: !r.deathDate && Boolean(r.deathDatePhrase?.trim() || r.deathPlace?.trim()),
+      deathWithoutDate: deceasedWithoutDeathDate(r),
     }))
     .filter((p) => p.visible);
 }

@@ -158,6 +158,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       ...exportDateFields("deathDate", p),
       deathPlace: p.deathPlace,
       deathCause: p.deathCause,
+      deceased: p.deceased,
       notes: p.notes,
       media: p.media.map((m) => ({
         mediaId: m.mediaId,

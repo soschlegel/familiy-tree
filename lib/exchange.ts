@@ -35,8 +35,11 @@ import { EVENT_TYPES, PERSON_NAME_TYPES } from "./events";
  * Version 5: Ortszuordnungen (`places`) zusätzlich zum Freitext — je
  * Ortstext Koordinaten, Bezeichnung, Herkunft (lib/services/place-export.ts).
  * Beim Einspielen werden nur Texte ohne vorhandene Zuordnung übernommen.
+ *
+ * Version 6: Häkchen „verstorben“ an Personen (`deceased`, auch ohne
+ * Sterbedaten). Fehlt es (ältere Dateien), gilt „nicht angehakt“.
  */
-export const EXCHANGE_VERSION = 5;
+export const EXCHANGE_VERSION = 6;
 
 /** Verweis auf ein Bild in `media` (ab Version 4 an Quellen, Ereignissen, Belegen). */
 const mediaLinks = z
@@ -89,6 +92,7 @@ export const personSchema = z.object({
   ...dateExtras("deathDate"),
   deathPlace: text,
   deathCause: text,
+  deceased: z.boolean().optional(),
   notes: text,
   media: z
     .array(z.object({ mediaId: z.string(), isPrimary: z.boolean().default(false) }))
