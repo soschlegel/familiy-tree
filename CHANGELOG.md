@@ -17,7 +17,7 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
-## 2026-12-01.1 — Suche in Notizen, Stammbaum als App
+## 2026-12-02.1 — Suche in Notizen, Stammbaum als App
 
 - Neu im Menü: **Suche**. Ein Feld durchsucht alle Notizen und Texte — an
   Personen, Lebensereignissen, Beziehungen, Quellen und Belegen. Die

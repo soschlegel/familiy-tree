@@ -1,4 +1,4 @@
-# Übergabe (Stand 27.11.2026)
+# Übergabe (Stand 02.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,8 +13,14 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-11-27.6** (GEDCOM-Export „Ab einer Person“ mit
-  wählbaren Verwandten). Davor am selben Tag .5 (Startseite: Geburtstage
+- Letztes Release: **2026-12-02.1** (Suche über alle Freitexte `/suche`
+  mit MCP-Werkzeug `search_notes`, Stammbaum als App installierbar,
+  Karte: „Abspielen“ immer vorhanden). App-Image seitdem Debian statt
+  Alpine. Auf dem Server läuft die Suche zunächst **nur nach Wörtern**
+  (`SEARCH_EMBEDDINGS` im Stack Standard `off`, Entscheidung des
+  Eigentümers wegen des Arbeitsspeichers; Einschalten mit `on`).
+  Davor **2026-11-27.6** (GEDCOM-Export „Ab einer Person“ mit
+  wählbaren Verwandten), am selben Tag .5 (Startseite: Geburtstage
   Lebender zuerst; Zeitgeschichte mit Geltungsbereich und regionaler
   Reihenfolge), .4 (Zeitgeschichte über MCP lesen und pflegen,
   Vermerk „von KI, ungeprüft“ bis zur Bestätigung) und **.3** (Startseite „Heute in der Familie“,
@@ -28,13 +34,14 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Beziehungseinträgen der Änderungsgeschichte, Content-Security-Policy mit
   Not-Schalter `CSP_MODE`), am selben Tag .2 (Verlauf aufgegangener
   Personen, verschlankte Doku) und .1 (Seite „Einstellungen“). Neueste
-  Migration: `20261127000300_zeitgeschichte_gebiete` (Liste aller
+  Migration: `20261201000100_suche_freitexte` (Liste aller
   Migrationen:
   [datenmodell.md](docs/komponenten/datenmodell.md#migrationen-prismamigrations)).
-- Prüfstand dieses Releases: Migrationen ↔ Schema ohne Abweichung, keine
-  neue Migration, Typecheck, Lint, Vitest 1427/1427;
+- Prüfstand dieses Releases: Migrationen ↔ Schema ohne Abweichung, neue
+  Migration rein ergänzend, Typecheck, Lint, Vitest 1474/1474, Image lokal
+  gebaut (Modell und sharp im Container geprüft);
   `npm run test:e2e` (Produktions-Build, strenger Hydration-Wächter,
-  CSP-Wächter): 483
+  CSP-Wächter): 503
   bestanden, 1 übersprungen.
 - Git-Verlauf am 23.11. umgeschrieben (alle Zweige neu hochgeladen). Ältere
   Klone und Worktrees passen nicht mehr dazu — neu klonen statt
@@ -118,6 +125,21 @@ Anleitungen: [docs/entwicklung/tests.md](docs/entwicklung/tests.md),
 - Nach `main` nur abgeschlossene, geprüfte Stände.
 
 ## Offene Punkte
+
+- **Suche nach Bedeutung auf dem Server einschalten** (`SEARCH_EMBEDDINGS=on`,
+  rund 450 MB mehr Arbeitsspeicher) und dann die Schwelle
+  `SEARCH_MIN_SIMILARITY` am echten Bestand einstellen: Bei kurzen Notizen
+  trennt 0,80 passende und unpassende Anfragen nicht sauber.
+- **Als App installiert:** auf echtem iPhone/iPad/Android ungeprüft —
+  besonders die Anmeldung (E-Mail-Link öffnet sich in Safari, die
+  Home-Bildschirm-App hat einen eigenen Anmeldezustand) und Downloads.
+  Kein eigener Zurück-Knopf im App-Fenster.
+- **Baum, Fokus-Ansicht:** Ein Klick auf einen Menüpunkt in dem Augenblick,
+  in dem die Ansicht die Person in der Adresse ergänzt
+  (`FamilyTree.tsx`, `replaceState`), wird überholt — man bleibt im Baum.
+  `e2e/read/today.spec.ts` wartet deshalb auf die ergänzte Adresse.
+- **Lokaler Dev-Postgres:** unter Last (Docker-Build + viele Schreibzugriffe)
+  einmal mit WAL-Fehler abgestürzt und selbst erholt (Windows-Bind-Mount).
 
 - **Umleitung alter Kennungen** mit echten Daten prüfen: eine alte Adresse
   aufrufen und im Server-Log `[umleitungen] … nachgetragen` suchen.
