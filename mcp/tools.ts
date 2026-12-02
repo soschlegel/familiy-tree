@@ -404,6 +404,7 @@ function personDetailOut(d: PersonDetail): Data {
       }),
       deathPlace: p.deathPlace,
       ...(p.deathCause ? { deathCause: p.deathCause } : {}),
+      deceased: p.deceased,
       notes: p.notes,
       updatedAt: isoDay(p.updatedAt),
     },
@@ -545,6 +546,7 @@ const GAP_KINDS = [
   "missingParents",
   "missingGender",
   "probablyDeceasedWithoutDeathDate",
+  "deceasedWithoutDeathDate",
   "deathPlaceWithoutDeathDate",
   "implausibleParentAge",
   "isolated",
@@ -581,7 +583,13 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
               "residence, burial …), or of one of their marriages/divorces and partnership events, e.g. 'Hannover'.",
           ),
         gender: z.enum(GENDER).optional(),
-        deceased: z.boolean().optional().describe("true = only with death date, false = only without."),
+        deceased: z
+          .boolean()
+          .optional()
+          .describe(
+            "true = only persons recorded as deceased (death date, place, cause or the 'deceased' mark), false = only the others " +
+              "(persons merely presumed dead by age count as not recorded).",
+          ),
         sort: z.enum(["name", "birth_date", "birth_date_desc", "updated_at"]).optional().describe("Default: name."),
         limit: z.number().int().min(1).max(100).optional().describe("Default 20."),
         offset: z.number().int().min(0).optional(),
@@ -624,6 +632,7 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
           gender: p.gender,
           ...(p.birthPlace ? { birthPlace: p.birthPlace } : {}),
           ...(p.deathPlace ? { deathPlace: p.deathPlace } : {}),
+          deceased: p.deceased,
           familyIds: p.familyIds,
           relationCount: p.relationCount,
           hasNotes: Boolean(p.notes),
@@ -878,7 +887,8 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
       title: "Datenlücken",
       description:
         "Research starting points: persons with missing or implausible data. Kinds: missingBirthDate, missingBirthPlace, " +
-        "missingParents, missingGender, probablyDeceasedWithoutDeathDate (born > 100 years ago), deathPlaceWithoutDeathDate, " +
+        "missingParents, missingGender, probablyDeceasedWithoutDeathDate (born > 100 years ago, not recorded as deceased), " +
+        "deceasedWithoutDeathDate (marked deceased, but no death date, wording or place), deathPlaceWithoutDeathDate, " +
         "implausibleParentAge (biological parent < 14 or > 70 by birth year), isolated (no relations), withoutFamily (admins only), " +
         "unsourced (birth or death recorded but no citation for that fact — good targets for cite_source). " +
         "Partnership gaps (in `relationshipGaps`, items are pairs with relationshipId): marriageWithoutPlace (married/" +
@@ -1294,6 +1304,13 @@ const personFieldsInput = {
   death_date: dateInput.nullable().optional(),
   death_place: z.string().max(200).nullable().optional(),
   death_cause: z.string().max(2000).nullable().optional(),
+  deceased: z
+    .boolean()
+    .optional()
+    .describe(
+      "Mark as deceased when the person is known to be dead but date and place are unknown — never invent a death date. " +
+        "Implied (always true) once a death date, place or cause is recorded; false only takes effect when none of them exists.",
+    ),
   nickname: z.string().max(200).nullable().optional().describe("Call name / nickname (Rufname)."),
   name_prefix: z.string().max(200).nullable().optional().describe("Title or prefix before the name, e.g. 'Dr.', 'Freiherr'."),
   name_suffix: z.string().max(200).nullable().optional().describe("Suffix after the name, e.g. 'jun.', 'III.'."),
@@ -1310,12 +1327,14 @@ function personFields(a: {
   death_date?: string | null;
   death_place?: string | null;
   death_cause?: string | null;
+  deceased?: boolean;
   nickname?: string | null;
   name_prefix?: string | null;
   name_suffix?: string | null;
 }) {
   const fields: Record<string, unknown> = {
     deathCause: a.death_cause,
+    deceased: a.deceased,
     nickname: a.nickname,
     namePrefix: a.name_prefix,
     nameSuffix: a.name_suffix,
@@ -1350,6 +1369,7 @@ const summaryOut = (p: PersonLike & Record<string, unknown>) => ({
   }),
   deathPlace: p.deathPlace ?? null,
   ...(p.deathCause ? { deathCause: p.deathCause } : {}),
+  deceased: p.deceased === true,
   ...(p.nickname ? { nickname: p.nickname } : {}),
   ...(p.namePrefix ? { namePrefix: p.namePrefix } : {}),
   ...(p.nameSuffix ? { nameSuffix: p.nameSuffix } : {}),

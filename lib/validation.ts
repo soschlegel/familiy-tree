@@ -253,6 +253,12 @@ const personFields = z.object({
   deathDatePhrase: optionalPhrase,
   deathPlace: optionalText,
   deathCause: optionalText,
+  /**
+   * Häkchen „verstorben“ — auch ohne Sterbedaten. Mit einer Sterbeangabe
+   * setzt der Dienst es ohnehin (lib/life-status.ts); ohne Angabe beim
+   * Anlegen: nein.
+   */
+  deceased: z.boolean().optional(),
   notes: z
     .string()
     .trim()

@@ -81,14 +81,22 @@ export const FINGERPRINT_FIELDS: Record<ImportEntity, readonly string[]> = {
 
 /**
  * Später hinzugekommene Felder: gehen nur in den Fingerabdruck ein, wenn sie
- * gesetzt sind. So bleiben die Fingerabdrücke älterer Importe gültig (kein
+ * gesetzt sind (`false` zählt wie nicht gesetzt — Häkchen „verstorben“).
+ * So bleiben die Fingerabdrücke älterer Importe gültig (kein
  * Massen-„in der App geändert“ nach einem Update), und ein neuer Wert aus
  * der Datei gilt als „in der Datei geändert“.
  */
 export const OPTIONAL_FINGERPRINT_FIELDS: Partial<Record<ImportEntity, readonly string[]>> = {
   SOURCE: ["provider"],
   CITATION: ["url"],
+  PERSON: ["deceased"],
 };
+
+/** Wert eines später hinzugekommenen Felds: leer und `false` gelten als nicht gesetzt (null). */
+export function optionalFieldValue(v: unknown): unknown {
+  const c = canonical(v);
+  return c === false ? null : c;
+}
 
 function canonical(v: unknown): unknown {
   if (v === undefined || v === null) return null;
@@ -100,7 +108,7 @@ function canonical(v: unknown): unknown {
 export function importFingerprint(entity: ImportEntity, row: Record<string, unknown>): string {
   const values = FINGERPRINT_FIELDS[entity].map((f) => canonical(row[f]));
   for (const f of OPTIONAL_FINGERPRINT_FIELDS[entity] ?? []) {
-    const v = canonical(row[f]);
+    const v = optionalFieldValue(row[f]);
     if (v !== null) values.push([f, v]);
   }
   return createHash("sha256")

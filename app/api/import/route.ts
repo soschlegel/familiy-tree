@@ -349,6 +349,7 @@ export const POST = route("data:import", async (ctx, req) => {
       ...dates("deathDate", p),
       deathPlace: p.deathPlace ?? null,
       deathCause: p.deathCause ?? null,
+      deceased: p.deceased ?? false,
       notes: p.notes ?? null,
     } as Prisma.PersonUncheckedCreateInput;
     await prisma.person.upsert({

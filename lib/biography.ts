@@ -20,6 +20,7 @@
  */
 import { dateBounds, MONTH_NAMES, certainlyBefore, type DateEnd, type FuzzyDate } from "./dates";
 import type { EventTypeName, PersonNameTypeName } from "./events";
+import { isRecordedDeceased } from "./life-status";
 import { isLiving, type CalendarDay } from "./today";
 
 // ---------------------------------------------------------------------------
@@ -37,6 +38,8 @@ export type BioRef = {
   gender: BioGender;
   birth: FuzzyDate | null;
   death: FuzzyDate | null;
+  /** Als verstorben erfasst, auch ohne Sterbedatum (lib/life-status.ts). */
+  deceased?: boolean;
 };
 
 export type BioEvent = {
@@ -79,6 +82,8 @@ export type BiographyInput = {
     deathPhrase: string | null;
     deathPlace: string | null;
     deathCause: string | null;
+    /** Häkchen „verstorben“ (auch ohne Sterbedaten). */
+    deceased?: boolean;
   };
   /** Weitere Namen (PersonName), Anzeigeform. */
   otherNames: { type: PersonNameTypeName; text: string }[];
@@ -990,11 +995,15 @@ function deathSentences(n: Narrator): Seg[][] {
 // Gesamttext
 // ---------------------------------------------------------------------------
 
-/** Ist die Person verstorben (Sterbeangabe, Beerdigung …)? */
+/**
+ * Ist die Person verstorben? Als verstorben erfasst (Häkchen oder
+ * Sterbeangabe, lib/life-status.ts) oder mit Beerdigung, Testamentseröffnung …
+ */
 export function isDeceased(input: BiographyInput): boolean {
   const p = input.person;
-  return Boolean(
-    p.death || p.deathPhrase?.trim() || p.deathPlace?.trim() || p.deathCause?.trim() || input.events.some((e) => POSTHUMOUS_TYPES.includes(e.type)),
+  return (
+    isRecordedDeceased({ deceased: p.deceased, deathDate: p.death, deathDatePhrase: p.deathPhrase, deathPlace: p.deathPlace, deathCause: p.deathCause }) ||
+    input.events.some((e) => POSTHUMOUS_TYPES.includes(e.type))
   );
 }
 
@@ -1035,10 +1044,10 @@ export function buildBiography(input: BiographyInput): Biography | null {
   // 2. Leben: datierte Ereignisse und Partnerschaften nach Datum; dann
   // undatierte Ereignisse, Merkmale, undatierte Partnerschaften, Kinder.
   const marriedOpen = input.partnerships.filter(
-    (ps) => ps.subtype === "MARRIED" && !ps.end && !ps.endPhrase && !ps.endPlace && !ps.partner.death,
+    (ps) => ps.subtype === "MARRIED" && !ps.end && !ps.endPhrase && !ps.endPlace && !ps.partner.death && !ps.partner.deceased,
   );
   const unmarriedOpen = input.partnerships.filter(
-    (ps) => !isMarriage(ps.subtype) && !ps.end && !ps.endPhrase && !ps.endPlace && !ps.partner.death,
+    (ps) => !isMarriage(ps.subtype) && !ps.end && !ps.endPhrase && !ps.endPlace && !ps.partner.death && !ps.partner.deceased,
   );
   const isCurrent = (ps: BioPartnership) =>
     living && input.partnerships.length > 0 && (marriedOpen.length === 1 ? ps === marriedOpen[0] : marriedOpen.length === 0 && unmarriedOpen.length === 1 && ps === unmarriedOpen[0]);

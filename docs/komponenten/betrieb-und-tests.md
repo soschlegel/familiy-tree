@@ -745,6 +745,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Verbindung, Abgleich mit `findBloodRelation`, 12 000 Personen.
 - **`layout.test.ts`** — Generationen- und Zeitstrahl-Layout, auch mit
   Hochzeiten.
+- **`life-status.test.ts`** — zentrale Regel lebend/verstorben
+  (`lib/life-status.ts`): Häkchen allein, jede einzelne Sterbeangabe,
+  „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum; dazu
+  die Auswirkung auf Geburtstage, Lebensjahre „1925 – ?“, Statistik,
+  Rekorde, Lebenslauf und Widersprüche.
 - **`map.test.ts`** — Lebend- und Ortsregel der Karte, Auswertung eines
   Jahres, Zeitreise (Spanne des Reglers, Alter, wer lebte, Gruppen und
   Sortierung, In diesem Jahr, Hochzeiten), Projektion, Laufzeit bei vielen
@@ -1196,6 +1201,10 @@ zum nächsten Setup).
   Admin-Übersicht mit einem KI-Paket.
 - **`connect.spec.ts`** — „Importe verbinden“ als Admin bis zum Folge-
   Abgleich; Bearbeiter sieht die Seite nicht.
+- **`deceased.spec.ts`** — Häkchen „verstorben“ im Personenformular:
+  ohne Datum und Ort anhaken → „1925 – ? · verstorben“ und „Datum und Ort
+  unbekannt“; mit Sterbeort bzw. -datum angehakt und gesperrt; ohne
+  Sterbeangabe wieder abwählbar.
 - **`dates.spec.ts`** — ungenaue Daten über das Formular eingeben, prüfen,
   anzeigen, zurück ins Formular.
 - **`email-login.spec.ts`** — Anmeldung per E-Mail-Link über den

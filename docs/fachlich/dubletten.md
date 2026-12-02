@@ -61,7 +61,10 @@ Widerspruch gilt der Wert des bleibenden Eintrags, und der andere bleibt
 erhalten — eine abweichende Geburts- oder Todesangabe als Zweitangabe
 (Ereignis mit `isAlternative`), ein anderer Name als Namensvariante, sofern
 er nicht schon im Ergebnis steckt. Nur ein abweichendes Geschlecht lässt sich
-nicht aufbewahren; das steht dann ausdrücklich in der Zusammenfassung. Wer
+nicht aufbewahren; das steht dann ausdrücklich in der Zusammenfassung. Ist
+einer der beiden als verstorben erfasst (Häkchen oder Sterbeangabe), gilt
+auch die bleibende Person als verstorben — der Vergleich zeigt das als
+„Verstorben“. Wer
 will, klappt **„Angaben einzeln ansehen und wählen“** auf (beide Einträge
 nebeneinander, Abweichungen markiert, je Angabe wählbar); „Seiten tauschen“
 bestimmt, welcher Eintrag bleibt.

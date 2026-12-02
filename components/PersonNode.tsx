@@ -23,6 +23,7 @@ import { LineCodes, LineStripe, lineTint, linesText, ReferenceContext } from "./
 import { entryMap, OriginChips, originListText, TreeOriginContext } from "./OriginChips";
 import { MANUAL_KEY, type OriginEntry } from "@/lib/origin";
 import { GENDER_INITIALS_BG, GENDER_RING } from "./gender-style";
+import { isRecordedDeceased } from "@/lib/life-status";
 import { plural } from "@/lib/plural";
 import { StarIcon } from "./FavoriteButton";
 
@@ -133,7 +134,7 @@ function Card({
   const originKeys = originState.origin?.byPerson[person.id];
   const dimmed = dimmedBySearch || (originState.highlight !== null && !originKeys?.includes(originState.highlight));
   const span = lifeSpan(person);
-  const deceased = Boolean(person.deathDate);
+  const deceased = isRecordedDeceased(person);
 
   // Gesperrte Person: Platzhalter ohne Verweis. Der Baum bleibt zusammenhängend,
   // aber es gibt weder Namen noch eine Seite, die sich öffnen ließe — und sie

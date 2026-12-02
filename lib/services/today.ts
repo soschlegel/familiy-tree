@@ -1,6 +1,7 @@
 import { prisma } from "../prisma";
 import { canViewPerson, personVisibilityFilter, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
+import { deceasedWithoutDeathDate } from "../life-status";
 import { eventTitle, type EventTypeName } from "../events";
 import {
   ANNIVERSARY_EVENT_TYPES,
@@ -50,6 +51,8 @@ const PERSON_BRIEF = {
   deathDateToPrecision: true,
   deathDatePhrase: true,
   deathPlace: true,
+  deathCause: true,
+  deceased: true,
   families: { select: { familyId: true } },
 } as const;
 
@@ -147,7 +150,7 @@ export async function getToday(scope: Scope, opts: TodayOptions = {}): Promise<T
       visible: canViewPerson(scope, r.families.map((f) => f.familyId)),
       birth: fuzzyField(r, "birthDate"),
       death: fuzzyField(r, "deathDate"),
-      deathWithoutDate: !r.deathDate && Boolean(r.deathDatePhrase?.trim() || r.deathPlace?.trim()),
+      deathWithoutDate: deceasedWithoutDeathDate(r),
     });
   };
   for (const r of personRows) add(r);

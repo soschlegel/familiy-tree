@@ -13,7 +13,8 @@
  *   früheste datierte Ereignis (Taufe, Heirat, Wohnort …). Ende = Todesjahr,
  *   sonst das Jahr der Beerdigung, sonst geschätzt: Beginn + PRESUMED_LIFESPAN
  *   Jahre (mindestens das letzte datierte Ereignis, höchstens das laufende
- *   Jahr). Personen ganz ohne Datum erscheinen nicht auf der Karte, nur in
+ *   Jahr; bei als verstorben erfassten Personen ohne Todesjahr höchstens
+ *   das Vorjahr — sie leben im laufenden Jahr nicht mehr). Personen ganz ohne Datum erscheinen nicht auf der Karte, nur in
  *   der Zahl „ohne Lebensdaten“.
  * - Ort im Jahr J: der zuletzt bekannte Ort bis einschließlich J — Geburt,
  *   Ereignisse mit Ort und Datum (Taufe, Wohnort, Volkszählung, Beruf,
@@ -105,6 +106,11 @@ export type MapPersonInput = {
   birthPlace: string | null;
   death: FuzzyDate | null;
   deathPlace: string | null;
+  /**
+   * Als verstorben erfasst, auch ohne Sterbedatum (lib/life-status.ts) —
+   * dann endet das geschätzte Leben spätestens im Vorjahr.
+   */
+  deceased?: boolean;
   lines: LineKey[];
   /** Früheste Taufe (auch ohne Ort): ersetzt für Beginn und Alter die fehlende Geburt. */
   baptism?: FuzzyDate | null;
@@ -210,7 +216,7 @@ export function buildMapData(input: {
     else if (burials.length) y1 = Math.min(...burials);
     else {
       est = true;
-      y1 = Math.min(currentYear, Math.max(y0 + PRESUMED_LIFESPAN, ...datedYears));
+      y1 = Math.min(p.deceased ? currentYear - 1 : currentYear, Math.max(y0 + PRESUMED_LIFESPAN, ...datedYears));
     }
     if (y1 < y0) y1 = y0;
 

@@ -18,6 +18,7 @@ import {
   personPatch,
 } from "../validation";
 import { buildGraphIndex, siblingsOf } from "../graph";
+import { hasDeathDetails, isRecordedDeceased } from "../life-status";
 import {
   fuzzyColumns,
   fuzzyField,
@@ -77,7 +78,10 @@ export type SearchPersonsOptions = {
    */
   place?: string;
   gender?: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
-  /** true: nur mit Sterbedatum, false: nur ohne. */
+  /**
+   * true: nur als verstorben erfasste (Häkchen oder Sterbeangabe), false:
+   * nur die übrigen (lib/life-status.ts, ohne „vermutlich verstorben“).
+   */
   deceased?: boolean;
   /** Nur Favoriten des angemeldeten Benutzers (`scope.userId`, favorites.ts). */
   onlyFavorites?: boolean;
@@ -164,8 +168,19 @@ function searchWhere(
   }
 
   if (gender) and.push({ gender });
-  if (deceased === true) and.push({ deathDate: { not: null } });
-  if (deceased === false) and.push({ deathDate: null });
+  // Als verstorben erfasst — dieselbe Regel wie isRecordedDeceased
+  // (lib/life-status.ts); „vermutlich verstorben“ zählt hier nicht.
+  const recordedDeceased: Prisma.PersonWhereInput = {
+    OR: [
+      { deceased: true },
+      { deathDate: { not: null } },
+      { deathDatePhrase: { not: null } },
+      { deathPlace: { not: null } },
+      { deathCause: { not: null } },
+    ],
+  };
+  if (deceased === true) and.push(recordedDeceased);
+  if (deceased === false) and.push({ NOT: recordedDeceased });
   // Favoriten sind je Benutzer — immer die eigenen, nie die eines anderen.
   if (onlyFavorites) and.push(favoritePersonFilter(scope));
 
@@ -314,6 +329,11 @@ export async function getPersonDetail(
     birthDate: true,
     birthPlace: true,
     deathDate: true,
+    // Für „verstorben“ auch ohne Sterbedatum (lib/life-status.ts).
+    deceased: true,
+    deathDatePhrase: true,
+    deathPlace: true,
+    deathCause: true,
     birthDatePrecision: true,
     birthDateQualifier: true,
     deathDatePrecision: true,
@@ -572,6 +592,8 @@ export async function listPickablePersons(
     birthDateToPrecision: DatePrecision;
     deathDateTo: string | null;
     deathDateToPrecision: DatePrecision;
+    /** Häkchen „verstorben“ (Lebensspanne „1850 – ?“ ohne Sterbedatum). */
+    deceased: boolean;
   }[]
 > {
   const rows = await prisma.person.findMany({
@@ -596,6 +618,7 @@ export async function listPickablePersons(
       birthDateToPrecision: true,
       deathDateTo: true,
       deathDateToPrecision: true,
+      deceased: true,
     },
   });
   return rows.map((p) => ({
@@ -699,7 +722,10 @@ export async function createPerson(
     }
   }
 
-  const columns = personColumns(data);
+  // Häkchen „verstorben“ nur ohne Sterbeangabe speichern — mit einer ist
+  // die Person ohnehin verstorben (lib/life-status.ts), ein „nein“ ändert
+  // daran nichts.
+  const columns = { ...personColumns(data), deceased: data.deceased === true && !hasDeathDetails(data) };
   const person = await prisma.person.create({
     data: {
       ...columns,
@@ -748,11 +774,29 @@ export async function updatePerson(
   if (issues.length > 0) throw validationError(issues);
 
   const { birthDatePhrase: _bp, deathDatePhrase: _dp, ...withoutPhrases } = data;
-  const columns = {
+  const columns: Record<string, unknown> = {
     ...personColumns(withoutPhrases),
     ...phraseColumns(existing, data, ["birthDate", "deathDate"]),
   };
-  await prisma.person.update({ where: { id }, data: columns });
+  // Häkchen „verstorben“ (lib/life-status.ts), wenn die Änderung es oder
+  // eine Sterbeangabe betrifft:
+  // - Bleibt eine Sterbeangabe, ist die Person ohnehin verstorben — der
+  //   gespeicherte Wert bleibt, wie er ist (ein „nein“ wird nicht
+  //   übernommen, so ist kein widersprüchlicher Stand speicherbar; kein
+  //   Umschreiben von Bestandsdaten bei jedem Speichern).
+  // - Ohne Sterbeangabe zählt das Häkchen; ohne ausdrückliche Angabe bleibt,
+  //   wer bisher als verstorben galt, verstorben (Entfernen eines Datums
+  //   macht niemanden lebendig).
+  const deathKeys = ["deceased", "deathDate", "deathDatePhrase", "deathPlace", "deathCause"] as const;
+  if (deathKeys.some((k) => columns[k] !== undefined)) {
+    const after = { ...existing, ...columns };
+    if (hasDeathDetails(after)) {
+      delete columns.deceased;
+    } else {
+      columns.deceased = data.deceased !== undefined ? data.deceased : isRecordedDeceased(existing);
+    }
+  }
+  await prisma.person.update({ where: { id }, data: columns as Prisma.PersonUncheckedUpdateInput });
 
   const changes = fieldChanges(existing, columns);
   if (Object.keys(changes).length > 0) {

@@ -104,6 +104,7 @@ const FIELD_LABEL: Record<string, string> = {
   deathDate: "Sterbedatum",
   deathPlace: "Sterbeort",
   deathCause: "Todesursache",
+  deceased: "Verstorben",
   notes: "Notizen",
   subtype: "Art",
   startDate: "Beginn",

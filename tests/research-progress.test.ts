@@ -35,6 +35,7 @@ function person(id: string, over: Partial<ProgressPerson> = {}): ProgressPerson 
     death: null,
     deathPhrase: false,
     deathPlace: null,
+    deceased: false,
     ...over,
   };
 }

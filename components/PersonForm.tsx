@@ -22,6 +22,11 @@ export type PersonFormValues = {
   deathDate: string | null;
   deathPlace: string | null;
   deathCause: string | null;
+  /**
+   * Häkchen „verstorben“ — auch ohne Sterbedatum und -ort. Mit einer
+   * Sterbeangabe immer gesetzt (lib/life-status.ts).
+   */
+  deceased?: boolean;
   nickname: string | null;
   namePrefix: string | null;
   nameSuffix: string | null;
@@ -52,7 +57,7 @@ const EMPTY: PersonFormValues = {
 
 type TextKey = Exclude<
   keyof PersonFormValues,
-  "id" | "gender" | "birthDateAsPhrase" | "deathDateAsPhrase" | "birthDatePhrase" | "deathDatePhrase"
+  "id" | "gender" | "deceased" | "birthDateAsPhrase" | "deathDateAsPhrase" | "birthDatePhrase" | "deathDatePhrase"
 >;
 
 /** Felder unter „Weitere Angaben“ — aufgeklappt, sobald eines davon belegt ist. */
@@ -125,7 +130,7 @@ export function PersonForm({
 
     // Leere Felder als null schicken, damit sie beim Bearbeiten wirklich
     // geleert werden.
-    const skip = new Set(["id", "birthDate", "deathDate", "birthDateAsPhrase", "deathDateAsPhrase", "birthDatePhrase", "deathDatePhrase"]);
+    const skip = new Set(["id", "deceased", "birthDate", "deathDate", "birthDateAsPhrase", "deathDateAsPhrase", "birthDatePhrase", "deathDatePhrase"]);
     const payload = {
       ...Object.fromEntries(
         Object.entries(values)
@@ -134,6 +139,7 @@ export function PersonForm({
       ),
       ...datePayload("birthDate", values.birthDate ?? "", values.birthDateAsPhrase),
       ...datePayload("deathDate", values.deathDate ?? "", values.deathDateAsPhrase),
+      deceased,
     };
 
     const res = await apiFetch<{ id: string }>(
@@ -155,6 +161,12 @@ export function PersonForm({
     router.push(`/people/${res.data.id}`);
     router.refresh();
   }
+
+  // Mit Sterbedatum, -ort oder Todesursache gilt die Person ohnehin als
+  // verstorben: Häkchen dann gesetzt und nicht abwählbar (der Server setzt
+  // es ebenso, lib/life-status.ts).
+  const deathRecorded = [values.deathDate, values.deathPlace, values.deathCause].some((v) => Boolean(v?.trim()));
+  const deceased = deathRecorded || Boolean(values.deceased);
 
   const date = (key: "birthDate" | "deathDate", label: string) => (
     <DateInput
@@ -250,6 +262,25 @@ export function PersonForm({
           {text("birthPlace", "Geburtsort", { place: true })}
           {date("deathDate", "Sterbedatum")}
           {text("deathPlace", "Sterbeort", { place: true })}
+          <div className="sm:col-span-2">
+            <label className="inline-flex items-center gap-2 text-sm font-medium max-md:min-h-11">
+              <input
+                type="checkbox"
+                id="person-deceased"
+                data-testid="person-deceased"
+                checked={deceased}
+                disabled={deathRecorded}
+                aria-describedby="person-deceased-hint"
+                onChange={(e) => set("deceased", e.target.checked)}
+              />
+              verstorben
+            </label>
+            <p id="person-deceased-hint" className="text-xs muted">
+              {deathRecorded
+                ? "Mit Sterbedatum, Sterbeort oder Todesursache gilt die Person ohnehin als verstorben."
+                : "Für Verstorbene ohne bekannte Sterbedaten — Datum und Ort können leer bleiben."}
+            </p>
+          </div>
         </div>
       </fieldset>
 

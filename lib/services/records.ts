@@ -1,6 +1,7 @@
 import { prisma } from "../prisma";
 import { canViewPerson, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
+import { deceasedWithoutDeathDate } from "../life-status";
 import { computeRecords, type RecordPerson, type RecordRelationship, type RecordsResult } from "../records";
 import { lifeSpan } from "../tree-layout";
 import { toPersonBrief } from "./dto";
@@ -56,6 +57,8 @@ export async function getFamilyRecords(scope: Scope, opts: RecordsOptions = {}):
         deathDateToPrecision: true,
         deathDatePhrase: true,
         deathPlace: true,
+        deathCause: true,
+        deceased: true,
         families: { select: { familyId: true } },
       },
     }),
@@ -94,7 +97,7 @@ export async function getFamilyRecords(scope: Scope, opts: RecordsOptions = {}):
     gender: r.gender,
     birth: fuzzyField(r, "birthDate"),
     death: fuzzyField(r, "deathDate"),
-    deathWithoutDate: !r.deathDate && Boolean(r.deathDatePhrase?.trim() || r.deathPlace?.trim()),
+    deathWithoutDate: deceasedWithoutDeathDate(r),
   }));
   const relationships: RecordRelationship[] = [];
   for (const r of relRows) {

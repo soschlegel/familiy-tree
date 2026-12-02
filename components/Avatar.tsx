@@ -20,6 +20,8 @@ export function Avatar({
     gender: Gender;
     primaryMediaId: string | null;
     deathDate?: string | null;
+    /** Als verstorben erfasst (lib/life-status.ts) — auch ohne Sterbedatum. */
+    deceased?: boolean;
   };
   size?: keyof typeof SIZE;
 }) {
@@ -32,7 +34,7 @@ export function Avatar({
         alt=""
         loading="lazy"
         decoding="async"
-        className={`${base} object-cover ${person.deathDate ? "grayscale-[40%] sepia-[15%]" : ""}`}
+        className={`${base} object-cover ${person.deathDate || person.deceased ? "grayscale-[40%] sepia-[15%]" : ""}`}
       />
     );
   }

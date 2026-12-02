@@ -34,6 +34,7 @@ import type {
 } from "../gedcom/types";
 import { certainlyBefore } from "../dates";
 import { PRESUMED_LIFESPAN } from "../consistency";
+import { hasDeathDetails } from "../life-status";
 import { bulkToFuzzy, convertEventDate, convertLifeDates, type BulkDateValue, type DateConversion } from "./dates";
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,12 @@ export type MappedPerson = Common & {
   death: BulkDateValue | null;
   deathPlace: string | null;
   deathCause: string | null;
+  /**
+   * Tod ohne Datum, Wortlaut, Ort und Ursache („1 DEAT Y“, „1 DEAT“ mit nur
+   * Beleg oder Notiz): nur dann gesetzt — sonst ergibt sich „verstorben“
+   * ohnehin aus den Sterbeangaben (lib/life-status.ts).
+   */
+  deceased?: true;
   notes: string | null;
 };
 
@@ -735,6 +742,17 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
       deathCause: clean(mainDeath?.cause),
       notes: noteText(p.notes),
     };
+    if (
+      mainDeath &&
+      !hasDeathDetails({
+        deathDate: person.death?.date,
+        deathDatePhrase: person.death?.phrase,
+        deathPlace: person.deathPlace,
+        deathCause: person.deathCause,
+      })
+    ) {
+      person.deceased = true;
+    }
     out.persons.push(person);
     const birthYear = person.birth?.date ? Number(person.birth.date.slice(0, 4)) : null;
     const privacyMarked = p.privacy.restrictions.length > 0 || p.privacy.livingMarked || p.privacy.placeholderName;

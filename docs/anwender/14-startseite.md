@@ -29,7 +29,7 @@ Den Stammbaum selbst erreichst du jederzeit über **Baum** im Menü oder den Ver
 ## Wie wird gezählt?
 
 - **Nur genaue Daten:** Es zählen nur Daten, die auf den Tag genau bekannt sind. Steht nur ein Jahr oder ein Monat da, „um 1850“, „vor 1900“, „zwischen 1850 und 1855“ oder ein geschätztes Datum, erscheint der Jahrestag nicht. Abweichende Zweitangaben zählen ebenfalls nicht.
-- **Lebend oder verstorben:** Wie bei der [Statistik](13-statistik.md#wie-wird-gezaehlt): Verstorben ist, wer ein Sterbedatum oder einen Sterbeort hat. Wer keine Sterbeangabe hat, laut Geburtsdatum aber über 100 Jahre alt wäre, gilt als vermutlich verstorben. Bei Lebenden heißt es „wird heute 34“, bei Verstorbenen „Heute vor 120 Jahren wurde … geboren“.
+- **Lebend oder verstorben:** Wie bei der [Statistik](13-statistik.md#wie-wird-gezaehlt): Verstorben ist, wer ein Sterbedatum, einen Sterbeort oder eine Todesursache hat oder bei wem das Häkchen **verstorben** gesetzt ist ([Personen](02-personen.md#verstorben-aber-ohne-sterbedatum)). Wer keine Sterbeangabe hat, laut Geburtsdatum aber über 100 Jahre alt wäre, gilt als vermutlich verstorben. Bei Lebenden heißt es „wird heute 34“, bei Verstorbenen „Heute vor 120 Jahren wurde … geboren“.
 - **Hochzeiten:** Es zählt der Beginn einer Ehe oder Partnerschaft. Geschiedene Ehen erscheinen nicht.
 - **29. Februar:** Wer an einem 29. Februar geboren ist, erscheint in Jahren ohne Schalttag am 28. Februar.
 - **Welcher Tag ist heute?** Die Seite rechnet nach deutscher Zeit — der Tag wechselt um Mitternacht.

@@ -13,6 +13,15 @@ Unter **Weitere Angaben** stehen Rufname/Spitzname, Namenszusätze (vorn z.B. �
 
 Ändern kannst du später alles mit **Bearbeiten** auf der Personenseite.
 
+## Verstorben, aber ohne Sterbedatum
+
+Oft weißt du, dass jemand gestorben ist, aber nicht wann und wo. Dann setz unter den Sterbeangaben das Häkchen **verstorben** und lass Sterbedatum und Sterbeort leer. Erfinde kein Datum.
+
+- Die Lebensdaten zeigen dann zum Beispiel **„1925 – ?“** statt „1925 –“, beim Feld „Gestorben“ steht „Datum und Ort unbekannt“.
+- Die Person bekommt keine Geburtstags-Erinnerung mehr und zählt in Statistik, Rekorden und Lebenslauf als verstorben.
+- Unter **Recherche** steht sie bei den Datenlücken unter „Verstorben, ohne Sterbedatum“ — damit du das Datum später nachtragen kannst.
+- Trägst du ein Sterbedatum, einen Sterbeort oder eine Todesursache ein, ist das Häkchen automatisch gesetzt und lässt sich nicht abwählen: Die Person gilt dann ohnehin als verstorben. Erst wenn diese Felder wieder leer sind, kannst du das Häkchen entfernen.
+
 ## Ungenaue Daten
 
 Alte Quellen nennen oft kein genaues Datum. Trag ein Datum deshalb **so genau ein, wie du es weißt** — die App erfindet keinen 1. Januar dazu. Unter dem Feld steht beim Tippen, wie die Eingabe verstanden wird („Verstanden als: um 1850“).
@@ -59,7 +68,7 @@ Was du darüber wissen solltest:
 - **Nur, was erfasst ist.** Der Text erzählt Geburt, Eltern, Partnerschaften, Kinder, Lebensereignisse (Taufe, Beruf, Wohnort, Auswanderung …) und den Tod. Fehlt etwas, fehlt es auch im Text. **Notizen** und **Quellen** erzählt er nicht nach, **abweichende Angaben** nimmt er nicht.
 - **Unsicheres bleibt unsicher.** Steht ein Datum als „um 1850“ oder „vor 1900“ da, steht es auch im Text so. Ist nur das Jahr bekannt, sagt der Text beim Alter zum Beispiel „im Alter von 70 oder 71 Jahren“.
 - **„Als drittes von sieben Kindern“** steht nur da, wenn die App die Reihenfolge sicher kennt: beide Eltern und alle ihre gemeinsamen Kinder sind erfasst, und die Geburtsdaten lassen keinen Zweifel. Sonst heißt es „als eines von sieben Kindern“ oder nur „als Tochter von …“.
-- **Lebende Personen** stehen in der Gegenwart („Sie ist mit Paul Beispiel verheiratet“), ohne Sterbesatz.
+- **Lebende Personen** — ohne Häkchen „verstorben“, ohne Sterbeangabe und nicht älter als 100 Jahre — stehen in der Gegenwart („Sie ist mit Paul Beispiel verheiratet“), ohne Sterbesatz.
 - **Nur, was du sehen darfst.** Personen aus Familien ohne Freigabe für dich nennt der Text nicht und zählt sie auch nicht mit.
 - Namen anderer Personen sind Links zu deren Seite. Mit **Text kopieren** legst du den Text (ohne Links) in die Zwischenablage, etwa für einen Brief oder eine Chronik.
 

@@ -1,5 +1,6 @@
 import type { RingParent } from "../ancestor-rings";
 import { fuzzyField } from "../dates";
+import { isRecordedDeceased } from "../life-status";
 import type { Sex } from "../kinship";
 import { prisma } from "../prisma";
 import { REFERENCE_ID_PATTERN, REFERENCE_SELF, type ReferenceSource } from "../reference";
@@ -55,6 +56,8 @@ const PERSON_SELECT = {
   deathDateToPrecision: true,
   deathDatePhrase: true,
   deathPlace: true,
+  deathCause: true,
+  deceased: true,
   families: { select: { familyId: true } },
 } as const;
 
@@ -77,6 +80,8 @@ type PersonRow = {
   deathDateToPrecision: string;
   deathDatePhrase: string | null;
   deathPlace: string | null;
+  deathCause: string | null;
+  deceased: boolean;
   families: { familyId: string }[];
 };
 
@@ -94,6 +99,7 @@ function toProgressPerson(p: PersonRow): ProgressPerson {
     death: fuzzyField(p, "deathDate"),
     deathPhrase: Boolean(p.deathDatePhrase?.trim()),
     deathPlace: p.deathPlace,
+    deceased: isRecordedDeceased(p),
   };
 }
 
@@ -111,6 +117,9 @@ function lifeSpanOf(p: PersonRow): string {
     deathDateTo: iso(p.deathDateTo),
     deathDateToPrecision: p.deathDateToPrecision,
     deathDatePhrase: p.deathDatePhrase,
+    deathPlace: p.deathPlace,
+    deathCause: p.deathCause,
+    deceased: p.deceased,
   });
 }
 

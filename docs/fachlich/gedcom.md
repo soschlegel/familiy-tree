@@ -137,6 +137,10 @@ der Datei“ angeboten.
   Partnerschaft wird abgelehnt.
 - Unplausible Daten (vor dem Jahr 1000, in der Zukunft, Tod vor Geburt)
   kommen nur als Wortlaut, damit die Person nicht ausfällt.
+- Ein Tod ohne jede Angabe (`1 DEAT Y` oder `DEAT` ohne Datum, Ort und
+  Ursache) setzt das Häkchen „verstorben“; der Export schreibt eine so
+  erfasste Person wieder als `1 DEAT Y`. Ein späterer Import nimmt das
+  Häkchen nie zurück.
 
 **Wo die Dateien liegen:** Die Originaldatei jedes Laufs und der Plan der
 Vorschau liegen unter `MEDIA_DIR/imports/` — im Betrieb also in
@@ -195,7 +199,7 @@ er sehen darf — verborgene Personen fehlen samt aller Verweise auf sie:
   `NOTE Originaltext: Breslau`. Nicht zugeordnete Orte bleiben Freitext. Der
   eigene GEDCOM-Import liest den Originaltext zurück; eine wieder
   eingespielte eigene Datei ändert die Ortsangaben deshalb nicht. Das
-  Austauschformat (JSON/ZIP, Version 5) behält den Freitext und nimmt die
+  Austauschformat (JSON/ZIP, ab Version 5) behält den Freitext und nimmt die
   Zuordnungen zusätzlich mit; beim Einspielen werden nur Ortstexte ohne
   vorhandene Zuordnung übernommen.
 

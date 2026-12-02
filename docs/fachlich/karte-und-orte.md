@@ -18,8 +18,9 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
 - **Lebend** im Jahr J: Beginn ≤ J ≤ Ende. Beginn = Geburtsjahr, sonst das
   früheste datierte Ereignis (Taufe — auch ohne Ort —, Heirat …). Ende = Todesjahr, sonst das
   Jahr der Beerdigung/Einäscherung, sonst geschätzt: Beginn + 100 Jahre
-  (mindestens das letzte datierte Ereignis, höchstens das laufende Jahr).
-  Personen ganz ohne Datum stehen nur in der Zahl „ohne Lebensdaten“.
+  (mindestens das letzte datierte Ereignis, höchstens das laufende Jahr;
+  bei als verstorben markierten Personen ohne Todesjahr höchstens das
+  Vorjahr). Personen ganz ohne Datum stehen nur in der Zahl „ohne Lebensdaten“.
 - **Ort** im Jahr J: der zuletzt bekannte bis einschließlich J — Geburt,
   Ereignisse mit Ort und Datum (Wohnort, Volkszählung, Beruf, Auswanderung …),
   Heirat und Scheidung (Ort an der Beziehung, für beide Partner), Tod. Ein

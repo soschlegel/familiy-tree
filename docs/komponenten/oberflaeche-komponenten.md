@@ -278,7 +278,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Verhalten:**
 
-- *Karte:* Porträt (Vorschaubild, verstorbene leicht entsättigt) oder Initialen, Ring/Farbe nach Geschlecht (`gender-style.ts`), Vor- und Familienname, Lebensdaten (mit † bei Verstorbenen ohne Todesdatum am Anfang).
+- *Karte:* Porträt (Vorschaubild, verstorbene leicht entsättigt) oder Initialen, Ring/Farbe nach Geschlecht (`gender-style.ts`), Vor- und Familienname, Lebensdaten (mit † bei Verstorbenen ohne Todesdatum am Anfang, „1925 – ?“ bzw. „† ?“ bei Verstorbenen ganz ohne Sterbeangabe). Verstorben heißt hier wie überall: Häkchen „verstorben“ oder eine Sterbeangabe (`isRecordedDeceased`, `lib/life-status.ts`).
 - *Klickverhalten:* Im ganzen Baum führt die Karte zur Personenseite, das Ecksymbol in die Fokus-Ansicht. In der Fokus-Ansicht stellt die Karte die Person in den Mittelpunkt, das Ecksymbol öffnet die Personenseite; die Fokuskarte selbst öffnet die Personenseite und trägt das Abzeichen „Im Fokus“.
 - *Randhinweise* (Fokus-Ansicht): „▲ Vorfahren“ oben bzw. „▼ +n Kinder“ unten, wenn Verwandte außerhalb des Ausschnitts liegen.
 - *Bezugsperson:* Verwandtschaftsbegriff als Plakette unter der Karte, Bezugsperson gestrichelt umrandet; bei „Linien“ Tönung, Streifen und Kurzzeichen.
@@ -526,7 +526,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Wo eingesetzt:** `app/people/page.tsx` (Personenliste) und `app/people/[id]/page.tsx` (Kopf der Personenseite groß, zusätzlich mittelgroß an anderer Stelle der Seite).
 
-**Props/Daten:** Person (Vor-/Familienname, Geschlecht, Porträt-ID, optional Todesdatum), Größe `md`/`lg`. Geladen wird immer die Vorschau (`?variant=thumb`).
+**Props/Daten:** Person (Vor-/Familienname, Geschlecht, Porträt-ID, optional Todesdatum und `deceased` — entsättigt wird bei einem von beiden), Größe `md`/`lg`. Geladen wird immer die Vorschau (`?variant=thumb`).
 
 **Verhalten:** Bild mit leerem `alt` (dekorativ, der Name steht daneben), verzögert geladen; Initialen sind `aria-hidden`. Große Größe wächst ab `sm`. Ringe und Initialfarben kommen wie bei `PersonNode` aus `components/gender-style.ts` (`GENDER_RING`, `GENDER_INITIALS_BG`).
 
@@ -640,6 +640,12 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
   Geburts-/Sterbeort mit `PlaceHint` darunter), aufklappbare „Weitere Angaben“ (Rufname,
   Namenszusätze vorn/hinten, Todesursache – automatisch offen, wenn eines
   davon belegt ist oder einen Fehler hat), Notizen.
+- Häkchen „verstorben“ (`person-deceased`) unter den Sterbeangaben, mit
+  Hinweis darunter: für Verstorbene ohne bekannte Sterbedaten. Steht ein
+  Sterbedatum, Sterbeort oder eine Todesursache im Formular, ist es
+  angehakt und gesperrt (die Person gilt ohnehin als verstorben); werden
+  diese Felder wieder geleert, ist es abwählbar. Gesendet wird `deceased`;
+  der Server speichert es nur ohne Sterbeangabe (`updatePerson`).
 - Vorabprüfung im Browser mit denselben Regeln wie der Server: Vorname
   gesetzt, Datumstext lesbar (oder bewusst Wortlaut), Datumslogik über
   `personDateIssues` (z. B. Tod vor Geburt). Fehler stehen am Feld
@@ -656,7 +662,7 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
 
 **Ruft auf:** `POST /api/persons` (mit `familyIds`), `PATCH /api/persons/<id>`.
 
-**Tests:** `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
+**Tests:** `e2e/write/deceased.spec.ts` (Häkchen „verstorben“), `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
 Deutsch am Feld“, „bearbeiten“), `e2e/write/dates.spec.ts` (Datumshinweise,
 Rundreise durch das Bearbeitungsformular), `e2e/write/genealogy.spec.ts`
 (Rufname, Zusätze, Todesursache über `person-more`),

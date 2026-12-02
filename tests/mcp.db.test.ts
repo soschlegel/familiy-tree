@@ -388,6 +388,50 @@ describe.skipIf(Boolean(skipReason))("MCP-Server (stdio, Mock-Datenbank)", () =>
   );
 
   it(
+    "Verstorben ohne Sterbedaten: setzen, ausgeben, suchen, nie widersprüchlich, mit Audit",
+    async () => {
+      const s = await connect("editor@example.test", true);
+      const created = await s.call("create_person", {
+        given_name: "MCP-Verstorben",
+        family_name: "Vitest-MCP",
+        birth_date: "1925",
+        deceased: true,
+      });
+      expect(created.isError, created.text).toBe(false);
+      const id = created.data.person.id as string;
+      createdPersons.push(id);
+      expect(created.data.person).toMatchObject({ deceased: true, lifespan: "1925 – ?", deathDate: null });
+
+      const got = await s.call("get_person", { person_id: id });
+      expect(got.data.person).toMatchObject({ deceased: true, lifespan: "1925 – ?" });
+      const found = await s.call("search_persons", { query: "MCP-Verstorben", deceased: true });
+      expect(found.data.persons.map((p: { id: string }) => p.id)).toContain(id);
+      expect(found.data.persons.find((p: { id: string }) => p.id === id)).toMatchObject({ deceased: true });
+      const notFound = await s.call("search_persons", { query: "MCP-Verstorben", deceased: false });
+      expect(notFound.data.persons.map((p: { id: string }) => p.id)).not.toContain(id);
+
+      // Mit Sterbeort: verstorben; ein „nein“ ändert daran nichts.
+      const place = await s.call("update_person", { person_id: id, death_place: "Musterstadt", deceased: false });
+      expect(place.isError, place.text).toBe(false);
+      expect(place.data.person.deceased).toBe(true);
+      // Ort wieder weg, ohne Angabe zum Häkchen: bleibt verstorben.
+      const noPlace = await s.call("update_person", { person_id: id, death_place: null });
+      expect(noPlace.data.person).toMatchObject({ deceased: true, lifespan: "1925 – ?" });
+      // Ausdrücklich zurücknehmen geht nur ohne Sterbeangabe.
+      const undo = await s.call("update_person", { person_id: id, deceased: false });
+      expect(undo.data.person).toMatchObject({ deceased: false, lifespan: "1925 –" });
+      expect(undo.data.changed).toEqual(["deceased"]);
+
+      const audits = await prisma.auditLog.findMany({ where: { entityType: "Person", entityId: id, action: "UPDATE" }, orderBy: { createdAt: "asc" } });
+      const changes = audits.map((a) => (a.diff as { changes: Record<string, { from: unknown; to: unknown }> }).changes);
+      expect(changes.at(-1)).toEqual({ deceased: { from: true, to: false } });
+      const create = await prisma.auditLog.findFirst({ where: { entityType: "Person", entityId: id, action: "CREATE" } });
+      expect((create!.diff as Record<string, unknown>).deceased).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "Editor mit MCP_ALLOW_WRITE=true: Schreibwerkzeuge mit Audit",
     async () => {
       const startedAt = new Date();

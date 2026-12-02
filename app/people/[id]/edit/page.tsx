@@ -68,6 +68,7 @@ export default async function EditPersonPage({
           deathDatePhrase: person.deathDatePhrase,
           deathPlace: person.deathPlace,
           deathCause: person.deathCause,
+          deceased: person.deceased,
           nickname: person.nickname,
           namePrefix: person.namePrefix,
           nameSuffix: person.nameSuffix,

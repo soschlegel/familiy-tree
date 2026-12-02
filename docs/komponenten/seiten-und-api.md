@@ -535,7 +535,9 @@ Die Personenseite.
   (Zeitgeschichte der Lebenszeit; parallel dazu), dazu das Cookie
   `zeitgeschichte`.
 - **Anzeige (Komponenten):** `DuplicateBanner` (nur Bearbeiter), Kopf mit
-  `Avatar`, Lebensdaten samt abweichender Zweitangaben, Knöpfe
+  `Avatar`, Lebensdaten samt abweichender Zweitangaben (verstorben ohne
+  Sterbeangabe: Lebensjahre „1925 – ?“, beim Feld „Gestorben“ „Datum und Ort
+  unbekannt“), Knöpfe
   „Bearbeiten“, „Im Stammbaum zeigen“ (`/tree?focus=…`), „Favorit“ (Stern zum An- und Abwählen, `FavoriteButton`, für
   alle Rollen; Zustand aus `isFavorite`, parallel zu `getPersonRoots`)
   sowie „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater- bzw. Mutterlinie
@@ -591,7 +593,7 @@ Die Personenseite.
   `research-progress-link`); Zeile mit Knopf „Wie sind wir verwandt?“
   (`/kinship`, `research-kinship`); Kennzahlen (Personen, Beziehungen, Zeitraum, Bilder),
   Personen je Familie (Link `/people?family=…`), Datenlücken je Art
-  aufklappbar (Beziehungslücken mit Link `/people/<id>?rel=<Beziehung>`),
+  aufklappbar (darunter „Verstorben, ohne Sterbedatum“; Beziehungslücken mit Link `/people/<id>?rel=<Beziehung>`),
   mögliche Dubletten (`DuplicateList`, Link „alle prüfen“), Widersprüche
   je Art. Für Administratoren zusätzlich der Hinweis auf „Importe
   verbinden“.
