@@ -12,7 +12,7 @@ Gut zu wissen:
 
 - Die App braucht eine Internetverbindung. Ohne Verbindung zeigt sie die Seite **Keine Verbindung** — tippe auf **Erneut versuchen**, sobald du wieder Netz hast.
 - Die App speichert keine Personen, Bilder oder Seiten auf deinem Gerät. Auch nach dem **Abmelden** bleibt dort nichts aus dem Stammbaum liegen.
-- Du bekommst keine Mitteilungen von der App.
+- Mitteilungen bekommst du nur, wenn du sie selbst einschaltest — für Geburtstage deiner Favoriten, siehe [Benachrichtigungen](19-benachrichtigungen.md).
 
 ## Hinweis auf der Startseite
 

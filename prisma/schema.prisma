@@ -51,18 +51,69 @@ model User {
   accounts Account[]
   sessions Session[]
 
-  uploadedMedia    MediaAsset[]         @relation("MediaUploader")
-  auditLogs        AuditLog[]
-  changeSets       ChangeSet[]
-  families         UserFamily[]
-  createdSources   Source[]             @relation("SourceCreator")
-  apiTokens        ApiToken[]
-  importBatches    ImportBatch[]        @relation("ImportUser")
-  dismissals       DuplicateDismissal[]
-  dupReviews       DuplicateReview[]
-  historyConfirmed HistoryEvent[]       @relation("HistoryConfirmedBy")
+  uploadedMedia     MediaAsset[]         @relation("MediaUploader")
+  auditLogs         AuditLog[]
+  changeSets        ChangeSet[]
+  families          UserFamily[]
+  createdSources    Source[]             @relation("SourceCreator")
+  apiTokens         ApiToken[]
+  importBatches     ImportBatch[]        @relation("ImportUser")
+  dismissals        DuplicateDismissal[]
+  dupReviews        DuplicateReview[]
+  historyConfirmed  HistoryEvent[]       @relation("HistoryConfirmedBy")
+  pushSubscriptions PushSubscription[]
+  notificationLogs  NotificationLog[]
 
   @@index([personId])
+}
+
+// ---------------------------------------------------------------------------
+// Push-Benachrichtigungen (docs/komponenten/benachrichtigungen.md)
+// ---------------------------------------------------------------------------
+
+// Ein Gerät (Browser bzw. installierte App) eines Benutzers, das Web-Push
+// empfängt. `endpoint` ist die Adresse beim Push-Dienst des Browsers —
+// eindeutig je Gerät; meldet sich dasselbe Gerät erneut an, wird der Eintrag
+// übernommen. Antwortet der Push-Dienst mit 404/410, ist das Abo abgelaufen
+// und wird gelöscht (lib/notifications/push.ts).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  endpoint      String    @unique
+  // Schlüssel des Browsers zum Verschlüsseln der Mitteilung (base64url).
+  p256dh        String
+  auth          String
+  // Kurzer Gerätename aus dem User-Agent („Android · Chrome“), nur zur Anzeige.
+  deviceLabel   String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+  // Fehlversuche in Folge (außer 404/410); ein Erfolg setzt ihn zurück.
+  failureCount  Int       @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Versandprotokoll gegen Doppelversand: je Benutzer, Art, Person und Stichtag
+// höchstens ein Eintrag (Unique). Der Zeitplan beansprucht einen Eintrag vor
+// dem Versand; ein Neustart oder eine zweite App-Instanz findet ihn vor und
+// schickt nichts doppelt. `personId` bewusst ohne Fremdschlüssel — der Eintrag
+// ist nur ein Merkzeichen und darf eine gelöschte Person überdauern.
+model NotificationLog {
+  id       String   @id @default(cuid())
+  userId   String
+  // „birthday-7d“ (in einer Woche) oder „birthday-today“ (heute).
+  kind     String
+  personId String
+  // Kalendertag des Versands („2026-03-14“, Zeitzone NOTIFY_TIMEZONE).
+  day      String
+  sentAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, personId, day])
+  @@index([day])
 }
 
 // ---------------------------------------------------------------------------

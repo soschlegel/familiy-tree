@@ -24,6 +24,7 @@ const TOPICS = [
   "verwandtschaft",
   "als-app",
   "suche",
+  "benachrichtigungen",
 ];
 
 test.describe("Hilfe als Betrachter", () => {

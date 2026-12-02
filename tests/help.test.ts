@@ -94,6 +94,7 @@ describe("Anwender-Hilfe: Inhalte in docs/anwender/", () => {
       "verwandtschaft",
       "als-app",
       "suche",
+      "benachrichtigungen",
     ]);
     for (const t of topics) {
       expect(t.title, t.file).not.toBe("Hilfe");

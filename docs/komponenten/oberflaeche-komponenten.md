@@ -27,7 +27,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `SelfPersonButton`, `SourceForm`, `DeleteSourceButton`
-- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `PageLoading`,
+- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint` (mit `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
@@ -37,7 +37,8 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
   `FamilyAdmin`, `PlaceAdmin` (exportiert `PlaceAutoAssign` und `PlaceTable`),
-  `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin` (mit `HistoryAreaPicker`), `AiAccessManager`, `AiConnectGuide`, `ApiTokenList`
+  `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin` (mit `HistoryAreaPicker`), `AiAccessManager`, `AiConnectGuide`, `ApiTokenList`,
+  `PushSettings`
 
 ## Stammbaum und Karte
 
@@ -1505,6 +1506,11 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Server oder Client:** Client.
 - **Tests:** `e2e/read/pwa.spec.ts` (Installieren, Nicht mehr zeigen, iPhone, installierte App).
 
+### components/pwa/platform.ts
+
+- **Zweck:** `isStandalone()` (installierte App: `display-mode: standalone`/`fullscreen` oder `navigator.standalone`) und `isIos()` (iPhone/iPad, iPadOS als Mac mit Touch). Nur clientseitig aufrufen.
+- **Wo eingesetzt:** `InstallHint`, `PushSettings`.
+
 ### components/PageLoading.tsx
 
 - **Zweck:** Platzhalter, solange eine Seite lädt: ruhig pulsierende Balken und Kärtchen statt eines Spinners.
@@ -2058,6 +2064,20 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Tests:** `e2e/write/ai-access.spec.ts` (Info, Anlegen, `ai-secret`, Limit, Widerrufen, wirksame Stufe). Serverregeln: `tests/ai-access.test.ts`, `tests/ai-access.db.test.ts`, `tests/mcp-http.db.test.ts`. Die Kopierknöpfe testet kein Test.
 
 **Ergänzung (22.11.):** Eigene Schlüssel löschen (`DELETE …?endgueltig=1`, Rückfrage, Meldung „Schlüssel „…“ gelöscht.“); nach einem Widerruf Hinweis „Er steht jetzt im ausgeblendeten Verlauf.“, solange der Verlauf aus ist. Die Seite reicht `?verlauf=1` als `initialShowHistory` durch.
+
+### components/PushSettings.tsx
+
+- **Zweck:** Seite „Benachrichtigungen“: Geburtstags-Erinnerungen per Push auf diesem Gerät ein-/ausschalten, eigene Geräte mit „Entfernen“, „Testmitteilung senden“ ([benachrichtigungen.md](benachrichtigungen.md)).
+- **Wo eingesetzt:** `app/benachrichtigungen/page.tsx`.
+- **Props:** `initial` — `{ enabled, publicKey, devices }` aus `pushStatus`.
+- **Verhalten:**
+  - Zustand dieses Geräts erst nach dem Laden (anfangs „Wird geprüft …“, gleich auf Server und Client), als `data-state` an `push-device`: `server-off`, `ios-install` (iPhone/iPad nicht im eigenen Fenster, Link `HELP_LINKS.alsApp`), `unsupported`, `denied`, `no-worker` (kein aktiver Worker binnen 4 s), `off`/`on`.
+  - Schalter (`push-toggle`): Einschalten fragt erst jetzt die Erlaubnis an, abonniert mit dem öffentlichen Schlüssel und meldet beim Server an (bei Fehler wird das Browser-Abo beendet); Ausschalten meldet ab und beendet das Abo.
+  - Geräteliste mit Name, Anmeldedatum, letztem Erfolg, Fehlerzähler; „(dieses Gerät)“ über `localStorage` (`stammbaum-push-geraet`). Entfernen mit Rückfrage; trifft es dieses Gerät, endet auch das Browser-Abo.
+  - Testmitteilung: Ergebnis als Meldung, „nichts erreicht“ als Fehler. Meldungen `aria-live`.
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/push`, `POST`/`DELETE /api/push/subscriptions`, `DELETE /api/push/subscriptions/[id]`, `POST /api/push/test`.
+- **Tests:** `e2e/read/notifications.spec.ts` (Zustände), `e2e/write/notifications.spec.ts` (Ein-/Ausschalten, Liste, Test, Entfernen).
 
 ### components/AiConnectGuide.tsx
 

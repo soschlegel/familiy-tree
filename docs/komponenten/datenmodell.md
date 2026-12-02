@@ -27,6 +27,7 @@ Querverweise: Datumslogik `lib/dates.ts`, Rechte `lib/scope.ts` und
 | Einstellungen | `AppSetting` | — |
 | Zeitgeschichte | `HistoryEvent`, `HistoryHiddenBuiltin` | — |
 | Suche | `SearchChunk` | — |
+| Push-Benachrichtigungen | `PushSubscription`, `NotificationLog` | — |
 
 Allgemeine Konventionen:
 
@@ -43,8 +44,8 @@ Allgemeine Konventionen:
   erhalten bleiben.
 - Einige Verweise sind **bewusst ohne Fremdschlüssel**: `AuditLog.apiTokenId`,
   `ChangeSet.apiTokenId`, `ImportLink.mergedFromId`,
-  `ImportLink.missingSinceBatchId`; `Place` hängt nur über den
-  normalisierten Ortstext an den Daten.
+  `ImportLink.missingSinceBatchId`, `NotificationLog.personId`; `Place`
+  hängt nur über den normalisierten Ortstext an den Daten.
 
 ## Ungenaue Datumsangaben (Muster für alle Datumsfelder)
 
@@ -199,10 +200,12 @@ nicht in der Datenbank.
 **Beziehungen:** Konten (`Account`), Sitzungen (`Session`), hochgeladene
 Medien, Audit-Einträge, Pakete (`ChangeSet`), Familienmitgliedschaften
 (`UserFamily`), angelegte Quellen, Schlüssel (`ApiToken`), Importläufe,
-„kein Duplikat“-Markierungen; `person` über die Relation `UserSelf`.
+„kein Duplikat“-Markierungen, Push-Geräte (`PushSubscription`) und
+Versandprotokoll (`NotificationLog`); `person` über die Relation `UserSelf`.
 
-**Löschverhalten:** `Account`, `Session`, `UserFamily`, `ApiToken` werden
-mit dem Benutzer gelöscht (Cascade). Medien, Quellen, Importläufe, Audit,
+**Löschverhalten:** `Account`, `Session`, `UserFamily`, `ApiToken`,
+`PushSubscription`, `NotificationLog` werden mit dem Benutzer gelöscht
+(Cascade). Medien, Quellen, Importläufe, Audit,
 Pakete und Markierungen behalten ihren Inhalt, der Verweis wird `NULL`.
 Wird die Bezugsperson gelöscht, wird `personId` `NULL` (SetNull); beim
 Zusammenführen hängt der Dienst `lib/services/merge.ts` den Verweis auf die
@@ -768,6 +771,35 @@ bis zur Berechnung), `embeddedAt`, `createdAt`.
 `(ownerRelationshipId, kind, id)` (Vorauswahl ohne Tabellenzugriff); GIN auf
 `tsv`. Bewusst **kein pgvector** (Produktion auf `postgres:17-alpine`).
 
+### `PushSubscription`
+**Bedeutung:** ein Gerät (Browser bzw. installierte App) eines Benutzers,
+das Web-Push empfängt ([benachrichtigungen.md](benachrichtigungen.md)).
+
+**Felder:** `userId`, `endpoint` (Adresse beim Push-Dienst, eindeutig),
+`p256dh`, `auth` (Schlüssel des Browsers, base64url), `deviceLabel`
+(„Android · Chrome“, optional), `createdAt`, `lastSuccessAt` (optional),
+`failureCount` (Fehlversuche in Folge, Standard 0).
+
+**Löschverhalten:** Cascade mit dem Benutzer; der Versand löscht ein Abo,
+wenn der Push-Dienst 404/410 meldet. Meldet sich dieselbe Adresse erneut
+an (auch durch einen anderen Benutzer), wird der Eintrag übernommen.
+
+**Indizes:** eindeutig `endpoint`; `userId`.
+
+### `NotificationLog`
+**Bedeutung:** Versandprotokoll der Geburtstags-Erinnerungen gegen
+Doppelversand — ein Lauf beansprucht den Eintrag **vor** dem Versand.
+
+**Felder:** `userId`, `kind` (`birthday-7d`, `birthday-today`), `personId`
+(bewusst **ohne** Fremdschlüssel — Merkzeichen, darf eine gelöschte oder
+zusammengeführte Person überdauern), `day` (Stichtag „JJJJ-MM-TT“ in der
+Versand-Zeitzone), `sentAt`.
+
+**Löschverhalten:** Cascade mit dem Benutzer. Kein automatisches Aufräumen
+alter Einträge (wenige Zeilen je Jahr und Benutzer).
+
+**Indizes:** eindeutig `(userId, kind, personId, day)`; `day`.
+
 ## Migrationen (`prisma/migrations/`)
 
 | Ordner | Inhalt |
@@ -793,6 +825,7 @@ bis zur Berechnung), `embeddedAt`, `createdAt`.
 | `20261127000200_zeitgeschichte_herkunft` | Enum `HistoryOrigin` (`MANUAL`, `AI`, `AI_EDITED`); an `HistoryEvent` `origin` (Standard `MANUAL`), `aiReason`, `aiSourceUrl`, `confirmedAt`, `confirmedById` (optional) mit Fremdschlüssel auf `User` (SetNull) — nur `CREATE TYPE`, `ADD COLUMN`, `ADD CONSTRAINT`, keine Daten. |
 | `20261127000300_zeitgeschichte_gebiete` | An `HistoryEvent` `areas` (`TEXT[]`, Standard leer = überall) — Geltungsbereich; nur `ADD COLUMN`, keine Daten. |
 | `20261201000100_suche_freitexte` | Tabelle `SearchChunk` (Suchindex der Freitexte) mit `tsvector`- und `bytea`-Spalte, sechs Fremdschlüsseln (Cascade), Indizes je Träger, zwei Träger-Indizes für die Rechte und GIN auf `tsv` — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten; den Bestand indexiert die App nach dem Start im Hintergrund. |
+| `20261202000200_push_benachrichtigungen` | Tabellen `PushSubscription` (Geräte für Web-Push, eindeutige Adresse) und `NotificationLog` (Versandprotokoll, eindeutig je Benutzer/Art/Person/Stichtag), je Index und Fremdschlüssel auf `User` (Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 
