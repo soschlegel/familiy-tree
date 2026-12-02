@@ -56,6 +56,8 @@ import { PersonRoots } from "@/components/PersonRoots";
 import { gedcomPersonHref } from "@/lib/export-selection";
 import { PersonBiography } from "@/components/PersonBiography";
 import { getPersonBiography } from "@/lib/services/biography";
+import { isFavorite } from "@/lib/services/favorites";
+import { FavoriteButton } from "@/components/FavoriteButton";
 import { getLifetimeHistory } from "@/lib/services/history";
 import { HISTORY_COOKIE, historyEnabled } from "@/lib/history/events";
 import {
@@ -350,12 +352,14 @@ export default async function PersonPage({
   // Lebenslauf: Text aus den schon geladenen Daten (nur Sichtbares), dazu
   // eine Abfrage der Eltern-Kind-Kanten (lib/services/biography.ts).
   // Zeitgeschichte zur Lebenszeit (lib/history/lifetime.ts) — nur Zusatz unter dem Lebenslauf.
-  const [origin, roots, lifePath, biography, lifetimeHistory] = await Promise.all([
+  // Favorit: persönliche Markierung des Benutzers (lib/services/favorites.ts).
+  const [origin, roots, lifePath, biography, lifetimeHistory, favorite] = await Promise.all([
     canEdit ? getPersonOrigin(scope, id) : null,
     getPersonRoots(scope, id),
     lifePathEntry(scope, id),
     getPersonBiography(detail),
     getLifetimeHistory(detail),
+    isFavorite(scope, id),
   ]);
 
   // Lebensereignisse: die der Person und die ihrer Beziehungen in einer
@@ -597,7 +601,7 @@ export default async function PersonPage({
             <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
               Im Stammbaum zeigen
             </Link>
-            {lifePath && (
+            <FavoriteButton personId={person.id} personName={name(person)} initial={favorite} />            {lifePath && (
               <Link
                 href={`/map?person=${person.id}&mode=lebensweg${lifePath === "person" ? "" : `&art=${lifePath === "father" ? "vaterlinie" : "mutterlinie"}`}`}
                 className="btn-secondary"

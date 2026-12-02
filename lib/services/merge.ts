@@ -1053,6 +1053,18 @@ async function executePlan(db: Db, scope: Scope, plan: MergePlan, input: z.infer
   // nach dem Löschen ohne eigene Person da (ON DELETE SET NULL).
   await db.user.updateMany({ where: { personId: X }, data: { personId: K } });
 
+  // 8c. Favoriten der aufgehenden Person wandern auf die bleibende — ohne
+  // Duplikat: Hatte ein Benutzer beide markiert, bleibt seine Markierung an
+  // der bleibenden Person unverändert. Sonst fielen sie mit X weg (Cascade).
+  const favorites = await db.personFavorite.findMany({ where: { personId: X }, select: { userId: true, createdAt: true } });
+  if (favorites.length) {
+    await db.personFavorite.createMany({
+      data: favorites.map((f) => ({ userId: f.userId, personId: K, createdAt: f.createdAt })),
+      skipDuplicates: true,
+    });
+    await db.personFavorite.deleteMany({ where: { personId: X } });
+  }
+
   // 9. Aufgehende Person löschen — es darf nichts mehr an ihr hängen.
   const leftovers = await Promise.all([
     db.event.count({ where: { personId: X } }),

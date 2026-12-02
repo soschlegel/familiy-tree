@@ -31,6 +31,7 @@ import { FULLSCREEN_BUTTON_CLASS, FullscreenIcon, TreeViewSwitch } from "./TreeV
 import {
   FocusIcon,
   LockIcon,
+  FavoritesContext,
   OpenIcon,
   PersonNode,
   TreeNavContext,
@@ -38,6 +39,7 @@ import {
   type PersonNodeData,
   type TreeNav,
 } from "./PersonNode";
+import { StarIcon } from "./FavoriteButton";
 import {
   MarriageNode,
   JunctionNode,
@@ -195,6 +197,8 @@ export function FamilyTree(props: {
   history?: HistoryEvent[] | null;
   /** Schalter „Zeitgeschichte“ beim Laden (Cookie, Standard an). */
   initialHistory?: boolean;
+  /** Favoriten des Benutzers unter den gezeigten Personen (nur sichtbare; Stern an der Karte). */
+  favoriteIds?: string[];
 }) {
   return (
     <ReactFlowProvider>
@@ -214,6 +218,7 @@ function TreeCanvas({
   origin = null,
   history = null,
   initialHistory = true,
+  favoriteIds,
 }: {
   data: TreeData | FocusTreeData;
   view: TreeView;
@@ -225,7 +230,10 @@ function TreeCanvas({
   origin?: TreeOrigin | null;
   history?: HistoryEvent[] | null;
   initialHistory?: boolean;
+  favoriteIds?: string[];
 }) {
+  // Als Menge über einen Kontext (wie die Bezugsperson) — die Knoten bleiben unverändert.
+  const favoriteSet = useMemo<ReadonlySet<string>>(() => new Set(favoriteIds ?? []), [favoriteIds]);
   const focusData = view === "focus" && "members" in data ? data : null;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -1082,6 +1090,7 @@ function TreeCanvas({
     <TreeNavContext.Provider value={nav}>
     <ReferenceContext.Provider value={referenceCtx}>
     <TreeOriginContext.Provider value={originState}>
+    <FavoritesContext.Provider value={favoriteSet}>
     <div
       ref={overlayRef}
       data-testid="tree-shell"
@@ -1526,6 +1535,7 @@ function TreeCanvas({
         />
       </div>
     </div>
+    </FavoritesContext.Provider>
     </TreeOriginContext.Provider>
     </ReferenceContext.Provider>
     </TreeNavContext.Provider>
@@ -1666,6 +1676,13 @@ function Legend({
           <li className="flex items-center gap-2">
             <span aria-hidden className="inline-flex w-7 justify-center"><LockIcon className="h-3.5 w-3.5" /></span>
             nicht freigegeben
+          </li>
+          <li className="flex items-center gap-2" data-testid="legend-favorite">
+            <span aria-hidden className="inline-flex w-7 justify-center text-brass-600 dark:text-brass-300">
+              <StarIcon filled className="h-3.5 w-3.5" />
+            </span>
+            <span>dein Favorit</span>
+            <HelpLink to="favoriten" compact label="Wie funktionieren Favoriten?" />
           </li>
           <li className="flex items-center gap-2">
             <span aria-hidden className="inline-flex w-7 justify-center gap-0.5">

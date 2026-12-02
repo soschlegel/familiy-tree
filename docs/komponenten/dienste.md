@@ -138,6 +138,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
+| `favorites.ts` | Favoriten je Benutzer: markieren (nur Sichtbares), Kennungen lesen, Filter für die Personenliste, „Geburtstage deiner Favoriten“ |
 | `settings.ts` | Einstellungen der Installation: wirksamen Wert lesen (App vor Umgebung), pflegen (nur Admin) |
 | `history.ts` | Zeitgeschichte: mitgelieferte Liste plus eigene Ereignisse lesen (alle), Zeile für den Lebenslauf, pflegen, mitgelieferte ausblenden und KI-Einträge bestätigen (nur Admin); Lesen und Pflegen für die KI (MCP) mit Herkunft „von KI“ |
 | `search.ts` | Suche über die Freitexte: `searchNotes` (nur Sichtbares), Stand und Abgleich des Suchindex (nur Admin) — Hülle um `lib/search/`, siehe [suche.md](suche.md) |
@@ -334,7 +335,8 @@ einschließlich Familienzuordnung.
 
 **Wichtige Funktionen:**
 - `searchPersons(scope, {q, familyId, bornFrom, bornTo, place, gender,
-  deceased, sort, limit, offset})` — sichtbare Personen; jedes Wort (höchstens
+  deceased, onlyFavorites, sort, limit, offset})` — sichtbare Personen
+  (`onlyFavorites`: nur Favoriten des angemeldeten Benutzers, `favorites.ts`); jedes Wort (höchstens
   8) muss in Vor-, Nach-, Geburts- oder Rufname bzw. einem weiteren Namen
   vorkommen; Ort sucht in Geburts-/Sterbeort, Ereignisorten, Heirats-/
   Scheidungsorten und Ereignisorten der Beziehungen. Sortierung nach Name,
@@ -1130,7 +1132,8 @@ Hauptangaben in `lib/merge-rules.ts`.
   Bilder (ein Hauptbild, kein doppelter Verweis), Familien (Vereinigung),
   Fremdkennungen, Rohdaten, Herkunft (`ImportLink` mit `mergedFromId`/
   `mergedAt`), „kein Duplikat“-Markierungen und „das bin ich“
-  (`User.personId`). Gleiches fällt zusammen (Ereignisse, Namen, Belege nach
+  (`User.personId`) sowie die Favoriten aller Benutzer (`PersonFavorite`,
+  ohne Duplikat, wenn jemand beide markiert hatte). Gleiches fällt zusammen (Ereignisse, Namen, Belege nach
   Schlüssel aus `lib/merge-rules.ts`; Bilder gleich­fallender Belege bzw.
   Ereignisse ziehen mit).
 - **Beziehungen** werden umgehängt; zwei gleiche (dieselben zwei Personen,
@@ -1200,7 +1203,7 @@ zusammengeführt (erst die Eltern)“ und enthält je Paar einen `MERGE`-Eintrag
 `app/api/persons/merge/route.ts`; `merge-bulk.ts`, `import-linking.ts`;
 Typen in `components/MergeView.tsx`.
 
-**Tests:** `tests/merge.db.test.ts`, `tests/changelog.db.test.ts`,
+**Tests:** `tests/merge.db.test.ts`, `tests/changelog.db.test.ts`, `tests/favorites.db.test.ts` (Favoriten ziehen mit),
 `tests/reference.db.test.ts` (Regeln: `tests/merge-rules.test.ts`), `tests/merge-followups.db.test.ts`
 (Eltern zuerst), `tests/person-redirect.db.test.ts` (Umleitung);
 `e2e/write/merge.spec.ts`, `e2e/write/merge-comfort.spec.ts`.
@@ -2335,6 +2338,67 @@ Datenstand.
 
 **Tests:** `tests/release-notes.db.test.ts`; `e2e/read/neuigkeiten.spec.ts`,
 `e2e/write/whats-new.spec.ts`.
+
+---
+
+## Favoriten
+
+### lib/services/favorites.ts
+
+**Zweck:** Favoriten („nahe Verwandtschaft“): Personen, die ein Benutzer für
+sich mit einem Stern markiert (Tabelle `PersonFavorite`). Jeder Benutzer hat
+seine eigenen; andere sehen sie nicht.
+
+**Wichtige Funktionen:**
+- `setFavorite(scope, personId, on)` → `{ personId, favorite }` — markieren
+  bzw. entfernen, immer für `scope.userId`.
+- `favoritePersonIds(scope)` → `Set<string>` — Kennungen aller Favoriten,
+  die der Benutzer (noch) sehen darf.
+- `isFavorite(scope, personId)` — für die Personenseite; unsichtbar → `false`.
+- `favoritePersonFilter(scope)` — Prisma-Filter „nur eigene Favoriten“ für
+  Personenabfragen (`searchPersons` mit `onlyFavorites`); prüft die
+  Sichtbarkeit nicht und steht deshalb immer neben
+  `personVisibilityFilter`.
+- `favoriteBirthdays(scope, {day?, now?, limit?})` → `day`, `isRealToday`,
+  `favoriteCount` (sichtbare Favoriten), `birthdays` — die nächsten
+  Geburtstage lebender Favoriten ab dem gewählten Tag (`nextBirthdays` in
+  `lib/today.ts`, siehe bibliotheken.md), eine Abfrage.
+
+**Regeln und Entscheidungen:**
+- **Nur Sichtbares markieren:** eine Person, die es nicht gibt oder die der
+  Benutzer nicht sehen darf, ergibt `NOT_FOUND`. Lesen genügt — auch
+  Betrachter haben Favoriten. Doppeltes Markieren ändert nichts.
+- **Entfernen geht immer** (auch nach verlorener Sicht) und verrät nichts:
+  Das Ergebnis ist gleich, ob es die Person gibt oder nicht.
+- **Lesen immer über die Sichtbarkeit:** Verliert der Benutzer die Sicht
+  auf eine Person (Familie entzogen, Person umgehängt), bleibt seine Zeile
+  stehen, erscheint aber nirgends — nicht in der Liste, nicht im Baum,
+  nicht bei den Geburtstagen, auch nicht als Zahl. Mit der Sicht kehrt der
+  Stern zurück.
+- **Zusammenführen:** Favoriten der aufgehenden Person wandern auf die
+  bleibende (`mergePersons`, ohne Duplikat). Löschen einer Person oder eines
+  Benutzers löscht seine Favoriten mit (Cascade).
+- **Signatur:** Die Funktionen nehmen wie alle Dienste den `Scope` (nicht nur
+  die Benutzerkennung), weil Lesen und Markieren die Sichtbarkeit brauchen;
+  für einen Benutzer außerhalb einer Anfrage liefert `scopeForEmail`
+  (`context.ts`) bzw. `loadScope` (`lib/scope.ts`) den Scope.
+
+**Rechte/Datenschutz:** Immer nur der angemeldete Benutzer selbst; weder
+Dienst noch Route nehmen eine fremde Benutzerkennung an. Andere Benutzer —
+auch Administratoren — sehen fremde Favoriten in der App nicht.
+
+**Protokoll:** keins — persönliche Einstellung wie die Lesemarke der
+Neuigkeiten, kein Stammbaum-Datenstand. Kein MCP-Werkzeug (Entscheidung des
+Eigentümers).
+
+**Benutzt von:** `app/api/me/favorites/route.ts`; `app/page.tsx`
+(Geburtstage), `app/people/page.tsx` (Sterne, Filter), `app/people/[id]/page.tsx`
+(Stern), `app/tree/page.tsx` (Stern an der Karte); `persons.ts`
+(`favoritePersonFilter`).
+
+**Tests:** `tests/favorites.db.test.ts` (Rechte, eigene je Benutzer, Sicht
+verloren, Filter, Zusammenführen, Geburtstage), `tests/favorites.test.ts`
+(`nextBirthdays`); `e2e/write/favorites.spec.ts`.
 
 ---
 

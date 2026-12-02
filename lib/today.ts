@@ -405,6 +405,28 @@ export function computeToday(input: TodayInput): TodayResult {
   };
 }
 
+/** Höchstzahl im Abschnitt „Geburtstage deiner Favoriten“. */
+export const FAVORITE_BIRTHDAY_LIMIT = 5;
+
+/**
+ * Die nächsten Geburtstage Lebender ab dem Tag `day` (an diesem Tag
+ * eingeschlossen), nach Datum — für „Geburtstage deiner Favoriten“ auf der
+ * Startseite. Dieselben Regeln wie oben: nur sichtbare Personen, nur
+ * tagesgenaue, sichere Geburtsdaten, „lebend“ nach `isLiving`, der 29.
+ * Februar am 28. in Nicht-Schaltjahren. Höchstens `limit` Einträge, alle
+ * innerhalb eines Jahres.
+ */
+export function nextBirthdays(
+  day: CalendarDay,
+  persons: readonly TodayPerson[],
+  limit: number = FAVORITE_BIRTHDAY_LIMIT,
+): Anniversary[] {
+  return collect({ day, persons, partnerships: [], events: [] })
+    .filter((a) => a.birthday)
+    .sort(compareBirthdays)
+    .slice(0, Math.max(0, limit));
+}
+
 // ---------------------------------------------------------------------------
 // Sätze
 // ---------------------------------------------------------------------------

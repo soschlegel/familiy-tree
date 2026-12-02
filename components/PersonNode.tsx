@@ -24,6 +24,7 @@ import { entryMap, OriginChips, originListText, TreeOriginContext } from "./Orig
 import { MANUAL_KEY, type OriginEntry } from "@/lib/origin";
 import { GENDER_INITIALS_BG, GENDER_RING } from "./gender-style";
 import { plural } from "@/lib/plural";
+import { StarIcon } from "./FavoriteButton";
 
 /** Was jenseits des Ausschnitts liegt (nur Fokus-Ansicht). */
 export type HiddenKin = { parents: number; children: number };
@@ -63,6 +64,13 @@ export const TreeNavContext = createContext<TreeNav>({
   focusHref: (id) => `/tree?focus=${encodeURIComponent(id)}`,
   onFocusClick: () => {},
 });
+
+/**
+ * Favoriten des Benutzers (lib/services/favorites.ts) — nur sichtbare
+ * Personen. Als Kontext wie die Bezugsperson, damit Knotendaten unverändert
+ * bleiben; die Karte zeigt dann einen kleinen Stern am Porträt.
+ */
+export const FavoritesContext = createContext<ReadonlySet<string>>(new Set());
 
 export function FocusIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return (
@@ -121,6 +129,7 @@ function Card({
   // Herkunft (Schalter „Herkunft“): Importe dieser Person als Chips; ist in
   // der Legende ein Import hervorgehoben, treten alle anderen Karten zurück.
   const originState = useContext(TreeOriginContext);
+  const favorite = useContext(FavoritesContext).has(person.id) && !person.restricted;
   const originKeys = originState.origin?.byPerson[person.id];
   const dimmed = dimmedBySearch || (originState.highlight !== null && !originKeys?.includes(originState.highlight));
   const span = lifeSpan(person);
@@ -216,6 +225,7 @@ function Card({
       data-kinship={relative?.term ?? undefined}
       data-origin={originKeys ? originKeys.join(" ") : undefined}
       data-connecting={connecting ? "true" : undefined}
+      data-favorite={favorite ? "true" : undefined}
     >
     {connecting && (
       // Dezenter zweiter Rand um die Karte — außerhalb von Fokus-Ring und
@@ -297,6 +307,7 @@ function Card({
 
       {/* Für Screenreader: was der Klick tut und was jenseits des Ausschnitts liegt. */}
       <span className="sr-only">
+        {favorite ? " — Favorit" : ""}
         {refocus ? " — in den Mittelpunkt stellen" : isFocus ? " — im Mittelpunkt; Personenseite öffnen" : ""}
         {beyond.length > 0 ? ` (${beyond.join(", ")})` : ""}
         {kinship ? ` — ${isRef ? kinship : `für ${refView!.name}: ${kinship}`}` : ""}
@@ -330,6 +341,18 @@ function Card({
           className="absolute -bottom-2.5 left-3 rounded-full bg-surface px-1.5 py-px text-[10px] font-medium leading-4 text-stone-600 shadow-sm ring-1 ring-stone-300 dark:text-stone-300 dark:ring-stone-600"
         >
           ▼ +{plural(hiddenChildren, "Kind", "Kinder")}
+        </span>
+      )}
+      {favorite && (
+        // Kleiner Stern unten rechts am Porträt — belegt keine Stelle, die
+        // Linien, Herkunft oder Randhinweise schon nutzen.
+        <span
+          aria-hidden
+          data-testid="tree-favorite"
+          title="Favorit"
+          className="absolute left-[44px] top-1/2 mt-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-surface text-brass-600 shadow-sm ring-1 ring-brass-300 dark:text-brass-300 dark:ring-brass-700"
+        >
+          <StarIcon filled className="h-3 w-3" />
         </span>
       )}
       <LineCodes lines={lines} className="absolute -top-2.5 right-8" />

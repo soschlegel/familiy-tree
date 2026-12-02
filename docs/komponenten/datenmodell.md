@@ -27,6 +27,7 @@ Querverweise: Datumslogik `lib/dates.ts`, Rechte `lib/scope.ts` und
 | Einstellungen | `AppSetting` | — |
 | Zeitgeschichte | `HistoryEvent`, `HistoryHiddenBuiltin` | — |
 | Suche | `SearchChunk` | — |
+| Persönliche Markierungen | `PersonFavorite` | — |
 
 Allgemeine Konventionen:
 
@@ -594,6 +595,24 @@ bestehende Einträge auf die neue bleibende Person um.
 
 **Löschverhalten:** Cascade mit der bleibenden Person (`toId`).
 
+### `PersonFavorite`
+**Bedeutung:** Favorit eines Benutzers („nahe Verwandtschaft“) — jeder
+Benutzer hat seine eigenen, andere sehen sie nicht
+(`lib/services/favorites.ts`). Kein Stammbaum-Datenstand, deshalb ohne
+Audit.
+
+**Felder:** `userId`, `personId`, `createdAt`. Primärschlüssel
+`(userId, personId)` — eine Person ist je Benutzer höchstens einmal
+Favorit; Index auf `personId`.
+
+**Regeln:** Markieren nur sichtbarer Personen. Gelesen wird immer zusammen
+mit der Sichtbarkeit der Person: Verliert der Benutzer die Sicht, bleibt die
+Zeile stehen, gibt aber nichts preis; mit der Sicht kehrt der Stern zurück.
+Beim Zusammenführen wandern die Zeilen der aufgehenden Person auf die
+bleibende (`lib/services/merge.ts`, doppelte fallen weg).
+
+**Löschverhalten:** Cascade mit dem Benutzer und mit der Person.
+
 ### `AuditLog`
 **Bedeutung:** Protokoll jeder Änderung (`lib/audit.ts`). Schreibfehler im
 Audit rollen die eigentliche Änderung nicht zurück (`audit` fängt Fehler ab).
@@ -793,6 +812,7 @@ bis zur Berechnung), `embeddedAt`, `createdAt`.
 | `20261127000200_zeitgeschichte_herkunft` | Enum `HistoryOrigin` (`MANUAL`, `AI`, `AI_EDITED`); an `HistoryEvent` `origin` (Standard `MANUAL`), `aiReason`, `aiSourceUrl`, `confirmedAt`, `confirmedById` (optional) mit Fremdschlüssel auf `User` (SetNull) — nur `CREATE TYPE`, `ADD COLUMN`, `ADD CONSTRAINT`, keine Daten. |
 | `20261127000300_zeitgeschichte_gebiete` | An `HistoryEvent` `areas` (`TEXT[]`, Standard leer = überall) — Geltungsbereich; nur `ADD COLUMN`, keine Daten. |
 | `20261201000100_suche_freitexte` | Tabelle `SearchChunk` (Suchindex der Freitexte) mit `tsvector`- und `bytea`-Spalte, sechs Fremdschlüsseln (Cascade), Indizes je Träger, zwei Träger-Indizes für die Rechte und GIN auf `tsv` — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten; den Bestand indexiert die App nach dem Start im Hintergrund. |
+| `20261202000100_favoriten` | Tabelle `PersonFavorite` (Favoriten je Benutzer) mit zusammengesetztem Primärschlüssel, Index auf `personId` und zwei Fremdschlüsseln (Benutzer und Person, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 

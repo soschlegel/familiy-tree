@@ -39,6 +39,7 @@ import {
 import { listPersonCitations, type PersonCitation } from "./sources";
 import { removeOrphanedMedia } from "./media";
 import { queuePlaceAutoAssign } from "./places";
+import { favoritePersonFilter } from "./favorites";
 import {
   iso,
   toPersonRef,
@@ -78,6 +79,8 @@ export type SearchPersonsOptions = {
   gender?: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
   /** true: nur mit Sterbedatum, false: nur ohne. */
   deceased?: boolean;
+  /** Nur Favoriten des angemeldeten Benutzers (`scope.userId`, favorites.ts). */
+  onlyFavorites?: boolean;
 };
 
 export type PersonListItem = PersonSummary & { relationCount: number };
@@ -94,6 +97,7 @@ function searchWhere(
     place,
     gender,
     deceased,
+    onlyFavorites,
   }: Omit<SearchPersonsOptions, "limit" | "offset" | "sort">,
 ): Prisma.PersonWhereInput {
   const words = (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -162,6 +166,8 @@ function searchWhere(
   if (gender) and.push({ gender });
   if (deceased === true) and.push({ deathDate: { not: null } });
   if (deceased === false) and.push({ deathDate: null });
+  // Favoriten sind je Benutzer — immer die eigenen, nie die eines anderen.
+  if (onlyFavorites) and.push(favoritePersonFilter(scope));
 
   return { AND: and };
 }

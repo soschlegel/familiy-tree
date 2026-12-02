@@ -15,3 +15,21 @@ export function AutoSubmitSelect(props: React.SelectHTMLAttributes<HTMLSelectEle
     />
   );
 }
+
+/**
+ * Kontrollkästchen, das sein Formular beim Umschalten sofort abschickt
+ * (z.B. „Nur Favoriten“ in der Personenliste). Ohne JavaScript bleibt der
+ * Absenden-Knopf des Formulars der Weg.
+ */
+export function AutoSubmitCheckbox(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  return (
+    <input
+      {...props}
+      type="checkbox"
+      onChange={(e) => {
+        props.onChange?.(e);
+        e.currentTarget.form?.requestSubmit();
+      }}
+    />
+  );
+}

@@ -1391,6 +1391,14 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
     Datum.
   - `next` nur bei leerem `today`: der nächste Jahrestag bis ein Jahr
     voraus, ohne Geburtstage Lebender (die haben ihre eigene Karte).
+- **Geburtstage deiner Favoriten:** `nextBirthdays(day, persons, limit)`
+  liefert mit denselben Regeln (sichtbar, tagesgenau und sicher, lebend,
+  29. Februar) die nächsten Geburtstage Lebender ab dem gewählten Tag (an
+  ihm eingeschlossen), nach Datum wie `birthdays`, höchstens `limit`
+  (Standard `FAVORITE_BIRTHDAY_LIMIT` = 5) — ohne festes Fenster, also bis
+  knapp ein Jahr voraus. Am Tag der Geburt selbst entsteht kein Eintrag
+  (kein „0 Jahre“). Laden und Rechte: `favoriteBirthdays` in
+  `lib/services/favorites.ts`.
 - **Sätze:** „Heute“/„Morgen“ nur, wenn der gewählte Tag der wirkliche
   heutige ist, sonst „Am 14. März“; Einträge des gewählten Tages selbst
   ohne Zeitangabe („Vor 75 Jahren starb …“, „… wird 50“), weil die

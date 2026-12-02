@@ -172,6 +172,7 @@ Dienst über den `Scope`.
 | `DELETE /api/ai-tokens/[id]` | Schlüssel widerrufen; mit `?endgueltig=1` endgültig löschen | eigener oder Admin |
 | `PUT /api/me/person` | „Das bin ich“ setzen | angemeldet, Person sichtbar |
 | `PUT /api/me/release-seen` | Neuigkeiten: Release als gesehen merken | angemeldet (nur sich selbst) |
+| `PUT /api/me/favorites` | Favorit setzen bzw. entfernen | angemeldet (nur sich selbst), Person sichtbar |
 | `GET /api/changes` | Änderungspakete | `audit:read` |
 | `GET /api/changes/[key]` | Einträge eines Pakets | `audit:read` |
 | `GET /api/export` | Export JSON/ZIP/GEDCOM | angemeldet (nur Sichtbares) |
@@ -271,6 +272,12 @@ bewusst nicht (die Kopfzeile ist voll; das Logo genügt).
   mit `markToday`: der Tag selbst hinterlegt und mit „heute“ bzw. „an
   diesem Tag“ markiert; höchstens zehn, der Rest hinter „Weitere …
   anzeigen“); leer: kurzer Satz, die Karte bleibt stehen. Danach die Karte
+  **Geburtstage deiner Favoriten** (`favorite-birthdays-section`): die
+  nächsten fünf Geburtstage lebender eigener Favoriten ab dem gewählten Tag
+  (`favoriteBirthdays`, `AnniversaryList` mit `markToday`, Kontexthilfe
+  `/hilfe/favoriten#geburtstage-deiner-favoriten`); ohne Favoriten ein
+  Hinweis mit Link zur Personenliste, mit Favoriten ohne bekannten
+  Geburtstag ein kurzer Satz. Dann die Karte
   **Jahrestage** („was heute vor Jahren geschah“) mit den übrigen
   Jahrestagen des Tages (`today`, ohne Geburtstage Lebender); leer:
   freundlicher Hinweis („sonst kein Jahrestag“, wenn oben ein Geburtstag
@@ -283,9 +290,12 @@ bewusst nicht (die Kopfzeile ist voll; das Logo genügt).
   `components/pwa/InstallHint.tsx`, [pwa.md](pwa.md)): nur im Browser, mit
   Installationsangebot (Chrome/Edge) oder auf iPhone/iPad, solange nicht
   weggeklickt.
-- **Daten:** `getToday` (`lib/services/today.ts`), Regeln in `lib/today.ts`.
-- **Tests:** `e2e/read/today.spec.ts`, `e2e/read/pwa.spec.ts` (Hinweis);
-  `tests/today.test.ts`, `tests/today.db.test.ts`.
+- **Daten:** `getToday` (`lib/services/today.ts`) und parallel
+  `favoriteBirthdays` (`lib/services/favorites.ts`), Regeln in `lib/today.ts`.
+- **Tests:** `e2e/read/today.spec.ts`, `e2e/read/pwa.spec.ts` (Hinweis),
+  `e2e/write/favorites.spec.ts` (Favoriten-Geburtstage);
+  `tests/today.test.ts`, `tests/today.db.test.ts`, `tests/favorites.test.ts`,
+  `tests/favorites.db.test.ts`.
 
 ### `/login` — `app/login/page.tsx`
 
@@ -362,7 +372,10 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
   (`0` = Zeitgeschichte aus; gilt auch für Karte und Lebenslauf).
 - **Daten:** `loadGraph` (ein Graph für Baum und Bezugsperson),
   `resolveReference` (Vorrang Adresse vor Cookie vor eigener Person; nur
-  sichtbare Personen), `listFamilies`. Fokus-Ansicht: `loadFocusTree` mit
+  sichtbare Personen), `listFamilies`, `favoritePersonIds` (eigene
+  Favoriten, nur sichtbare; an `FamilyTree` gehen nur die Kennungen, die im
+  gezeigten Baum bzw. Ausschnitt vorkommen — Stern an der Karte; die Ringe
+  laden keine). Fokus-Ansicht: `loadFocusTree` mit
   Mittelpunkt aus `focus`, sonst `bezug`, sonst Cookie, sonst
   Bezugsperson; eine angefragte, aber unbekannte oder gesperrte Person
   ergibt den Hinweis „Person nicht gefunden“ (gemerkte Personen dürfen
@@ -452,16 +465,21 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
 - **Rechte:** angemeldet; Liste enthält nur sichtbare Personen.
 - **Suchparameter:** `q` (Namenswörter), `place` (Ort), `family` (nur
   sichtbare Familien werden übernommen), `sort` (`name`, `birthDate`,
-  `birthDateDesc`, `updatedAt`), `page` (40 je Seite), `deleted` (Name
+  `birthDateDesc`, `updatedAt`), `favoriten=1` (nur eigene Favoriten,
+  verlinkbar), `page` (40 je Seite), `deleted` (Name
   einer eben gelöschten Person für die Erfolgsmeldung).
-- **Daten:** `listFamilies`, `searchPersons`; für Trefferhinweise zusätzlich
+- **Daten:** `listFamilies`, `searchPersons` (mit `onlyFavorites`),
+  `favoritePersonIds` (Sterne); für Trefferhinweise zusätzlich
   die weiteren Namen der Treffer direkt aus der Datenbank. Eine Seitenzahl
   jenseits des Endes zeigt die letzte Seite — mit denselben Filtern (auch
   `place`).
 - **Anzeige:** Suchformular (Familienauswahl nur bei mehr als einer
   Familie, `AutoSubmitSelect`), Karten je Person mit `Avatar`,
   Lebensspanne, Geburtsname, Trefferhinweis („Rufname …“, „auch: …“, Ort bei
-  Ereignis oder Ehe), Familienkennzeichen, Zahl der Beziehungen;
+  Ereignis oder Ehe), Familienkennzeichen, Zahl der Beziehungen, Stern
+  (`FavoriteButton` als Symbol, neben dem Link der Karte, nicht darin);
+  Kästchen „Nur Favoriten“ (`AutoSubmitCheckbox`) mit Kontexthilfe; leer
+  mit Filter und ohne Favoriten: Hinweis, wie man welche markiert;
   Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht.
 
 ### `/suche` — `app/suche/page.tsx`
@@ -518,8 +536,9 @@ Die Personenseite.
   `zeitgeschichte`.
 - **Anzeige (Komponenten):** `DuplicateBanner` (nur Bearbeiter), Kopf mit
   `Avatar`, Lebensdaten samt abweichender Zweitangaben, Knöpfe
-  „Bearbeiten“, „Im Stammbaum zeigen“ (`/tree?focus=…`), „Lebensweg auf der
-  Karte“ (nur wenn der eigene Weg oder sonst die Vater- bzw. Mutterlinie
+  „Bearbeiten“, „Im Stammbaum zeigen“ (`/tree?focus=…`), „Favorit“ (Stern zum An- und Abwählen, `FavoriteButton`, für
+  alle Rollen; Zustand aus `isFavorite`, parallel zu `getPersonRoots`)
+  sowie „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater- bzw. Mutterlinie
   mindestens zwei Punkte auf der Karte hat; führt zu
   `/map?person=…&mode=lebensweg` samt passender `art`) und — nur
   Bearbeiter — „Zusammenführen …“ (`MergeDialog`);
@@ -1143,6 +1162,11 @@ Fehlercodes aus den Grundregeln.
   → 400): `markReleaseSeen` für den angemeldeten Benutzer; nur Kennungen aus
   `CHANGELOG.md`, sonst 400; ohne Anmeldung 401. Antwort
   `{ lastSeenReleaseId }`. Kein Audit-Eintrag.
+- **`PUT /api/me/favorites`** (`personId`, `favorite` true/false, sonst
+  nichts — weitere Felder wie eine Benutzerkennung → 400): `setFavorite`
+  für den angemeldeten Benutzer. Markieren nur sichtbarer Personen, sonst
+  404; Entfernen immer. Antwort `{ personId, favorite }`. Kein Audit-Eintrag
+  (persönliche Einstellung, `lib/services/favorites.ts`).
 
 ### KI-Schlüssel
 
@@ -1368,4 +1392,5 @@ Route `areas`).
 | Export, Import | `e2e/read/export.spec.ts`, `gedcom-export-dialog.spec.ts`; `e2e/write/import.spec.ts`, `gedcom-import.spec.ts` |
 | Verwaltung, KI-Zugang, Änderungen, Einstellungen | `e2e/write/admin.spec.ts`, `ai-access.spec.ts`, `changelog.spec.ts`, `settings.spec.ts`; `e2e/read/mcp-http.spec.ts` |
 | Anwender-Hilfe, Kontexthilfe | `e2e/read/help.spec.ts`; Unit: `tests/help.test.ts` |
+| Favoriten (Stern, Filter, Baum, Startseite) | `e2e/write/favorites.spec.ts`; Unit: `tests/favorites.test.ts`, `tests/favorites.db.test.ts` |
 | Zeitgeschichte (Zeitstrahl, Karte, Lebenslauf, Verwaltung) | `e2e/read/history.spec.ts`; `e2e/write/history.spec.ts` (auch KI-Einträge, Vermerk, Bestätigen); Unit: `tests/history.test.ts`, `tests/history-origin.test.ts`, `tests/history.db.test.ts`, `tests/history-ai.db.test.ts` |

@@ -61,6 +61,7 @@ model User {
   dismissals       DuplicateDismissal[]
   dupReviews       DuplicateReview[]
   historyConfirmed HistoryEvent[]       @relation("HistoryConfirmedBy")
+  favorites        PersonFavorite[]
 
   @@index([personId])
 }
@@ -288,6 +289,8 @@ model Person {
   redirectsTo  PersonRedirect[]
   // Suchindex der Freitexte (lib/search/).
   searchChunks SearchChunk[]
+  // Benutzer, die diese Person als Favorit markiert haben.
+  favoredBy    PersonFavorite[]
 
   @@index([familyName, givenName])
 }
@@ -306,6 +309,23 @@ model PersonRedirect {
   to Person @relation(fields: [toId], references: [id], onDelete: Cascade)
 
   @@index([toId])
+}
+
+// Favorit („nahe Verwandtschaft“) eines Benutzers — jeder hat seine eigenen,
+// andere sehen sie nicht (lib/services/favorites.ts). Gelesen wird immer über
+// die Sichtbarkeit der Person: verliert der Benutzer die Sicht, bleibt die
+// Zeile, gibt aber nichts mehr preis. Beim Zusammenführen wandert sie auf die
+// bleibende Person (lib/services/merge.ts).
+model PersonFavorite {
+  userId    String
+  personId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([userId, personId])
+  @@index([personId])
 }
 
 // Weitere Namen einer Person — der Hauptname bleibt in Person

@@ -3,10 +3,12 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
-import { listFamilies, searchPersons, type PersonSort } from "@/lib/services";
+import { favoritePersonIds, listFamilies, searchPersons, type PersonSort } from "@/lib/services";
 import { lifeSpan } from "@/lib/tree-layout";
 import { Avatar } from "@/components/Avatar";
-import { AutoSubmitSelect } from "@/components/AutoSubmit";
+import { AutoSubmitCheckbox, AutoSubmitSelect } from "@/components/AutoSubmit";
+import { FavoriteButton, StarIcon } from "@/components/FavoriteButton";
+import { HelpLink } from "@/components/HelpLink";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Personen" };
@@ -20,7 +22,10 @@ const SORTS: { value: PersonSort; label: string }[] = [
   { value: "updatedAt", label: "Zuletzt geändert" },
 ];
 
-type Params = { q?: string; place?: string; sort?: string; family?: string; page?: string; deleted?: string };
+type Params = { q?: string; place?: string; sort?: string; family?: string; favoriten?: string; page?: string; deleted?: string };
+
+/** Filter „Nur Favoriten“ in der Adresse (`?favoriten=1`), damit verlinkbar. */
+const FAVORITES_PARAM = "favoriten";
 
 const has = (text: string | null | undefined, word: string) =>
   Boolean(text) && text!.toLocaleLowerCase("de").includes(word.toLocaleLowerCase("de"));
@@ -41,9 +46,10 @@ export default async function PeoplePage({
   const familyId = families.some((f) => f.id === params.family) ? params.family : undefined;
   const requestedPage = Math.max(1, Math.floor(Number(params.page) || 1));
   const canCreate = scope.isAdmin || editableFamilyIds(scope).length > 0;
+  const onlyFavorites = params[FAVORITES_PARAM] === "1";
 
   // Dieselben Filter für beide Abfragen — auch beim Nachladen der letzten Seite.
-  const query = { q: needle, place: placeNeedle, familyId, sort, limit: PAGE_SIZE };
+  const query = { q: needle, place: placeNeedle, familyId, onlyFavorites, sort, limit: PAGE_SIZE };
   let { items: persons, total } = await searchPersons(scope, {
     ...query,
     offset: (requestedPage - 1) * PAGE_SIZE,
@@ -65,11 +71,14 @@ export default async function PeoplePage({
     if (placeNeedle) sp.set("place", placeNeedle);
     if (sort !== "name") sp.set("sort", sort);
     if (familyId) sp.set("family", familyId);
+    if (onlyFavorites) sp.set(FAVORITES_PARAM, "1");
     if (p > 1) sp.set("page", String(p));
     const s = sp.toString();
     return s ? `/people?${s}` : "/people";
   };
-  const filtered = Boolean(needle || placeNeedle || familyId);
+  const filtered = Boolean(needle || placeNeedle || familyId || onlyFavorites);
+  // Sterne der gezeigten Personen: eigene Favoriten, nur Sichtbares.
+  const favorites = await favoritePersonIds(scope);
 
   // Warum passt ein Treffer, wenn es nicht am sichtbaren Namen bzw. Ort liegt?
   // (Rufname, weiterer Name, Ort eines Ereignisses oder einer Ehe.)
@@ -192,6 +201,21 @@ export default async function PeoplePage({
             ))}
           </AutoSubmitSelect>
         </div>
+        <div className="flex min-h-11 items-center gap-2 self-end md:min-h-9">
+          <AutoSubmitCheckbox
+            id="people-favorites"
+            name={FAVORITES_PARAM}
+            value="1"
+            defaultChecked={onlyFavorites}
+            data-testid="people-only-favorites"
+            className="h-4 w-4 accent-accent-700"
+          />
+          <label htmlFor="people-favorites" className="inline-flex items-center gap-1 text-sm">
+            <StarIcon filled className="h-4 w-4 text-brass-600 dark:text-brass-300" />
+            Nur Favoriten
+          </label>
+          <HelpLink to="favoriten" compact label="Wie funktionieren Favoriten?" />
+        </div>
         <button className="btn-secondary">Suchen</button>
         {filtered && (
           <Link href="/people" className="btn-link self-center">
@@ -203,10 +227,12 @@ export default async function PeoplePage({
       {persons.length === 0 ? (
         <div className="card px-6 py-10 text-center">
           <p className="font-serif text-lg">Keine Person gefunden.</p>
-          <p className="mt-1 text-sm muted">
-            {filtered
-              ? "Andere Schreibweise versuchen oder den Filter zurücksetzen."
-              : "Noch keine Personen erfasst."}
+          <p className="mt-1 text-sm muted" data-testid="people-empty-hint">
+            {onlyFavorites && favorites.size === 0
+              ? "Du hast noch keine Favoriten. Markiere Personen mit dem Stern — hier in der Liste oder auf ihrer Personenseite."
+              : filtered
+                ? "Andere Schreibweise versuchen oder den Filter zurücksetzen."
+                : "Noch keine Personen erfasst."}
           </p>
         </div>
       ) : (
@@ -216,10 +242,10 @@ export default async function PeoplePage({
           data-testid="people-list"
         >
           {persons.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="relative" data-testid="people-item" data-person-id={p.id}>
               <Link
                 href={`/people/${p.id}`}
-                className="card group flex h-full items-center gap-3 p-3 transition hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-lift dark:hover:border-accent-700"
+                className="card group flex h-full items-center gap-3 p-3 pr-10 transition max-md:pr-12 hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-lift dark:hover:border-accent-700"
               >
                 <Avatar person={p} size="md" />
                 <span className="min-w-0 flex-1">
@@ -247,6 +273,14 @@ export default async function PeoplePage({
                   </span>
                 </span>
               </Link>
+              {/* Neben dem Link statt darin — ein Knopf in einem Link wäre ungültig. */}
+              <FavoriteButton
+                variant="icon"
+                personId={p.id}
+                personName={[p.givenName, p.familyName].filter(Boolean).join(" ")}
+                initial={favorites.has(p.id)}
+                className="absolute right-1.5 top-1.5"
+              />
             </li>
           ))}
         </ul>

@@ -40,6 +40,8 @@ export const HELP_LINKS = {
   suche: "/hilfe/suche",
   sucheSinngemaess: "/hilfe/suche#woerter-und-bedeutung",
   sucheVerwalten: "/hilfe/suche#suchindex-fuer-administratoren",
+  favoriten: "/hilfe/favoriten",
+  favoritenGeburtstage: "/hilfe/favoriten#geburtstage-deiner-favoriten",
 } as const;
 
 export type HelpLinkKey = keyof typeof HELP_LINKS;

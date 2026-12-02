@@ -26,7 +26,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   — `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
-  `DeletePersonButton`, `SelfPersonButton`, `SourceForm`, `DeleteSourceButton`
+  `DeletePersonButton`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
@@ -94,6 +94,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 **Referenzpersonen und Referenzlinien**
 
 - Die Bezugsperson wird über `ReferenceContext` (aus `ReferenceLines.tsx`) an alle Karten verteilt, nicht über Knotendaten — so muss React Flow beim Umschalten der Linien keine Knoten neu anlegen.
+- Favoriten des Benutzers (nur sichtbare, nur die im gezeigten Baum) kommen als Kennungsliste `favoriteIds` vom Server und werden über `FavoritesContext` (aus `PersonNode.tsx`) verteilt — ebenfalls ohne Knotendaten. Die Karte trägt dann einen kleinen Stern unten rechts am Porträt (`tree-favorite`, `data-favorite`); er belegt keine Stelle, die Linien (oben, links), Herkunft (unten rechts) oder Randhinweise (oben/unten links) nutzen, und wird mit der Karte gedimmt. Die Ringe zeigen keine Sterne (eigene SVG-Ansicht ohne Karten).
 - Jede sichtbare Karte zeigt darunter den Verwandtschaftsbegriff zur Bezugsperson; die Bezugsperson selbst ist gestrichelt umrandet („Bezugsperson“ bzw. „ich · Bezugsperson“).
 - Mit „Linien“ tragen Vorfahren Tönung, Randstreifen und Kurzzeichen ihrer Großeltern-Linie; die Legende nennt die vier Großeltern (`LineLegend`).
 - Oben auf der Seite zeigt `ReferenceChip`, aus wessen Sicht der Baum gerade gezeigt wird.
@@ -123,7 +124,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *„Ehen zeigen“:* aus = Partnerbeziehungen entfernt, Paare werden getrennt und Generationen richten sich nur nach Abstammung; in der Fokus-Ansicht blendet es Partner ohne gemeinsames Kind im Ausschnitt aus (Logik in `layoutFocus`).
 - *„Linien“* (nur mit Bezugsperson): färbt Ahnenketten, merkt sich den Zustand im Cookie und klappt die Legende auf.
 - *„Herkunft“* (nur mit `canOrigin`): Kontrollkästchen, das zur Adresse mit bzw. ohne `herkunft=1` navigiert — der Haken folgt der Adresse, wechselt also erst, wenn der Server die Zuordnung geladen hat. An klappt auf breiten Bildschirmen die Legende auf; hervorgehobener Import nur im Speicher der Seite.
-- *Legende* (unten links, aufklappbar): Arten der Elternschaft, Partnerschaftsarten, „nicht freigegeben“, Geschlechtsfarben, Klickverhalten je Ansicht; bei aktiver Herkunft zuerst die Herkunfts-Legende, bei aktiven Linien die Großeltern-Legende. Auf dem Telefon bleibt bei Linien oder Herkunft nur deren Legende; sind beide an, entfällt die allgemeine Liste auch auf breiten Bildschirmen. Anfangs offen nur auf breiten Bildschirmen und nicht in der Fokus-Ansicht (außer Linien sind beim Laden an).
+- *Legende* (unten links, aufklappbar): Arten der Elternschaft, Partnerschaftsarten, „nicht freigegeben“, „dein Favorit“ (Stern, mit Kontexthilfe `/hilfe/favoriten`, `legend-favorite`), Geschlechtsfarben, Klickverhalten je Ansicht; bei aktiver Herkunft zuerst die Herkunfts-Legende, bei aktiven Linien die Großeltern-Legende. Auf dem Telefon bleibt bei Linien oder Herkunft nur deren Legende; sind beide an, entfällt die allgemeine Liste auch auf breiten Bildschirmen. Anfangs offen nur auf breiten Bildschirmen und nicht in der Fokus-Ansicht (außer Linien sind beim Laden an).
 - *Anfangsausschnitt im ganzen Baum:* passt der Baum lesbar hinein, wird eingepasst; sonst beginnt die Ansicht lesbar bei der obersten Generation mit einer sichtbaren Person. Verschieben ist auf den Baum plus Rand begrenzt.
 - *Zeitstrahl:* Jahresachse als feste Leiste links, die beim Verschieben stehen bleibt und Zoom/Verschiebung direkt aus dem React-Flow-Speicher liest. Darüber die Zeitgeschichte (`TimelineHistory`), ein- und ausschaltbar mit dem Kästchen „Zeitgeschichte“ (`HistoryToggle`, nur in dieser Ansicht in der Werkzeugleiste); bei eingeschalteter Zeitgeschichte nennt die Legende die Marken („Zeitgeschichte an der Jahresachse“, Kontexthilfe `zeitgeschichteBaum`).
 - *Leistung:* Knotenobjekte werden zwischengespeichert, solange sich ihr Zustand nicht ändert; Kanten hängen nur davon ab, *ob* gesucht wird. Im ganzen Baum werden nur sichtbare Elemente gezeichnet, in der Fokus-Ansicht alle (damit Tab alle Karten erreicht).
@@ -269,7 +270,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 **Tests:** `e2e/read/mobile.spec.ts` („Vollbild ein und aus …“), `e2e/read/tree-whole.spec.ts` („Adresse mit vollbild=1 …“).
 ### components/PersonNode.tsx
 
-**Zweck:** React-Flow-Knoten für eine Person oder eine Doppelkarte (Paar mit Verbindungsstück). Exportiert außerdem `TreeNavContext` (Klickverhalten), die Symbole `FocusIcon`, `OpenIcon`, `LockIcon` sowie die Typen `PersonNodeData` und `HiddenKin`.
+**Zweck:** React-Flow-Knoten für eine Person oder eine Doppelkarte (Paar mit Verbindungsstück). Exportiert außerdem `TreeNavContext` (Klickverhalten), `FavoritesContext` (Favoriten des Benutzers als Menge), die Symbole `FocusIcon`, `OpenIcon`, `LockIcon` sowie die Typen `PersonNodeData` und `HiddenKin`.
 
 **Wo eingesetzt:** als Knotentyp `person` in `FamilyTree`; `LockIcon` zusätzlich auf `app/people/[id]/page.tsx` und `app/sources/[id]/page.tsx`.
 
@@ -281,6 +282,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Klickverhalten:* Im ganzen Baum führt die Karte zur Personenseite, das Ecksymbol in die Fokus-Ansicht. In der Fokus-Ansicht stellt die Karte die Person in den Mittelpunkt, das Ecksymbol öffnet die Personenseite; die Fokuskarte selbst öffnet die Personenseite und trägt das Abzeichen „Im Fokus“.
 - *Randhinweise* (Fokus-Ansicht): „▲ Vorfahren“ oben bzw. „▼ +n Kinder“ unten, wenn Verwandte außerhalb des Ausschnitts liegen.
 - *Bezugsperson:* Verwandtschaftsbegriff als Plakette unter der Karte, Bezugsperson gestrichelt umrandet; bei „Linien“ Tönung, Streifen und Kurzzeichen.
+- *Favorit* (aus `FavoritesContext`): kleiner Stern unten rechts am Porträt (`tree-favorite`, nur dekorativ), `data-favorite` an der Karte, im versteckten Text „— Favorit“; nie an gesperrten Platzhaltern.
 - *Herkunft* (aus `TreeOriginContext`): Chips (höchstens drei, dann „+n“) unten rechts an der Karte, doppelter Rand außen bei Verbindungspersonen (`data-connecting`), Kennungen als `data-origin` an der Karte; bei einem hervorgehobenen Import treten Karten ohne ihn zurück (wie bei der Suche). Die Chips sind für Screenreader verborgen, stattdessen nennt der versteckte Text „Herkunft: Import A: … (Verbindungsperson)“.
 - *Gesperrte Person:* Platzhalter „Nicht freigegeben / keine Angaben“ mit Schloss, ohne Link, ohne Randhinweise, nicht fokussierbar.
 - *Ehe-Verbindungsstück* (`MarriageLink`): Hochzeitsbild oder Symbol je Partnerschaftsart, Linienbild und Kurzjahr; Link auf die Personenseite mit `?rel=<Beziehung>`.
@@ -291,7 +293,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** keine API per fetch; Bilder über `/api/media/<id>?variant=thumb`.
 
-**Tests:** `e2e/read/tree-focus.spec.ts` (Fokus-Klick, `tree-person-open`, Randhinweise, Platzhalter), `e2e/read/tree-whole.spec.ts` (`tree-person-focus`, Doppelkarten), `e2e/read/reference.spec.ts` (`tree-kinship`, Kurzzeichen, `data-reference`), `e2e/read/dates.spec.ts` (Datumsanzeige auf der Baumkarte), `e2e/write/media.spec.ts` (Porträt auf der Baumkarte), `e2e/read/origin.spec.ts`, `e2e/write/origin.spec.ts` (Chips, Ring, Hervorheben), `e2e/read/permissions.spec.ts`, `e2e/read/mobile.spec.ts`.
+**Tests:** `e2e/read/tree-focus.spec.ts` (Fokus-Klick, `tree-person-open`, Randhinweise, Platzhalter), `e2e/read/tree-whole.spec.ts` (`tree-person-focus`, Doppelkarten), `e2e/read/reference.spec.ts` (`tree-kinship`, Kurzzeichen, `data-reference`), `e2e/read/dates.spec.ts` (Datumsanzeige auf der Baumkarte), `e2e/write/media.spec.ts` (Porträt auf der Baumkarte), `e2e/read/origin.spec.ts`, `e2e/write/origin.spec.ts` (Chips, Ring, Hervorheben), `e2e/read/permissions.spec.ts`, `e2e/read/mobile.spec.ts`, `e2e/write/favorites.spec.ts` (Stern, `data-favorite`, Legende).
 
 ### components/OriginChips.tsx
 
@@ -1185,7 +1187,7 @@ Tippflächen, axe).
 Jahrestage als Sätze in Anwendersprache, die Personen darin als Links auf
 ihre Personenseite.
 
-**Wo eingesetzt:** `app/page.tsx`.
+**Wo eingesetzt:** `app/page.tsx` (Karten „Geburtstage“, „Geburtstage deiner Favoriten“, „Jahrestage“, „Demnächst“).
 
 **Props/Daten:** `AnniversaryList` (`items` = `Anniversary`-Einträge aus
 `lib/today.ts`, `isRealToday` für „heute“/„morgen“, `testId`, `label` als
@@ -1408,6 +1410,39 @@ Personenseite …; wieder aufheben“, API nur für sichtbare Personen),
 `e2e/read/reference.spec.ts`. Unit (Dienst): `tests/reference.test.ts`,
 `tests/reference.db.test.ts`.
 
+### components/FavoriteButton.tsx
+
+**Zweck:** Stern zum An- und Abwählen eines Favoriten (persönliche
+Markierung „nahe Verwandtschaft“, `lib/services/favorites.ts`). Exportiert
+außerdem `StarIcon` (gefüllt bzw. Umriss), den auch Baumkarte, Legende und
+Personenliste verwenden.
+
+**Wo eingesetzt:** `app/people/[id]/page.tsx` (Knopf „Favorit“ bei den
+Aktionen im Kopf), `app/people/page.tsx` (Symbol oben rechts an jeder
+Karte — neben dem Link der Karte, nicht darin, weil ein Knopf in einem Link
+ungültig wäre).
+
+**Props/Daten:** `personId`, `personName`, `initial` (Zustand vom Server),
+`variant` (`button` mit Text „Favorit“ bzw. `icon` nur mit Stern),
+`className`.
+
+**Verhalten:** Umschalter mit `aria-pressed`; der zugängliche Name bleibt
+fest („Favorit“ bzw. „Favorit: Name“), der Zustand steckt in
+`aria-pressed`, dazu `data-favorite` und `title`. Der Stern wechselt sofort;
+während des Speicherns ist der Knopf gesperrt, danach `router.refresh()`
+(Filter, Startseite und Baum lesen den Stand beim Server). Schlägt das
+Speichern fehl, springt der Stern zurück: beim Knopf eine Meldung
+`role="alert"` in voller Breite, beim Symbol ein roter Ring, die Meldung
+als Titel und für Screenreader. Symbol auf dem Telefon ≥ 44 × 44 px.
+Testid `favorite-toggle`.
+
+**Server oder Client:** Client.
+
+**Ruft auf:** `PUT /api/me/favorites` (`personId`, `favorite`).
+
+**Tests:** `e2e/write/favorites.spec.ts` (Personenseite, Liste, Tippfläche,
+axe); Dienst: `tests/favorites.db.test.ts`.
+
 ### components/SourceForm.tsx
 
 **Zweck:** Quelle anlegen oder bearbeiten (Titel, Art, Datum, Verfasser,
@@ -1541,9 +1576,9 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/AutoSubmit.tsx
 
-- **Zweck:** `AutoSubmitSelect` ist ein Auswahlfeld, das sein Formular beim Ändern sofort abschickt (über `requestSubmit`). Ohne JavaScript bleibt der Absenden-Knopf des Formulars der Weg.
-- **Wo eingesetzt:** `app/people/page.tsx` (Felder Familie und Sortierung), `app/sources/page.tsx` (Feld Art der Quelle).
-- **Props:** alle Attribute eines `<select>`. Ein mitgegebenes `onChange` wird zuerst aufgerufen.
+- **Zweck:** `AutoSubmitSelect` ist ein Auswahlfeld, das sein Formular beim Ändern sofort abschickt (über `requestSubmit`); `AutoSubmitCheckbox` dasselbe für ein Kontrollkästchen. Ohne JavaScript bleibt der Absenden-Knopf des Formulars der Weg.
+- **Wo eingesetzt:** `app/people/page.tsx` (Felder Familie und Sortierung, Kästchen „Nur Favoriten“), `app/sources/page.tsx` (Feld Art der Quelle).
+- **Props:** alle Attribute eines `<select>` bzw. eines `<input>` (ohne `type`, immer `checkbox`). Ein mitgegebenes `onChange` wird zuerst aufgerufen.
 - **Verhalten:** Die Bedienung per Tastatur ist die eines normalen `<select>`. Jede Änderung schickt das Formular ab, auch beim Durchblättern mit den Pfeiltasten, sofern der Browser dabei `change` auslöst.
 - **Server oder Client:** Client.
 - **Ruft auf:** nichts direkt. Die GET-Formulare der Seiten laden mit neuen Suchparametern.
