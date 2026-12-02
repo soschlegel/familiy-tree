@@ -129,6 +129,9 @@ const e2eEnv = {
   RATE_LIMIT: "off",
   // Kein Zeitplan der Geburtstags-Erinnerungen während der Tests.
   NOTIFY_AUTO: "off",
+  // Die Tests melden Geräte mit einer Push-Adresse unter example.test an
+  // (lib/notifications/subscriptions.ts lässt sonst nur echte Push-Dienste zu).
+  PUSH_ALLOWED_HOSTS: "push.example.test",
 };
 delete e2eEnv.NODE_ENV; // setzt next build/start selbst
 

@@ -20,7 +20,7 @@ import { loadScope } from "@/lib/scope";
 import { favoriteBirthdayCandidates, loadBirthdayPersons, type UserBirthdayCandidates } from "@/lib/notifications/candidates";
 import { pushConfig, setPushSenderForTests, type PushSender } from "@/lib/notifications/push";
 import { runBirthdayNotifications } from "@/lib/notifications/run";
-import { subscribe, unsubscribe } from "@/lib/notifications/subscriptions";
+import { isAllowedPushEndpoint, subscribe, unsubscribe } from "@/lib/notifications/subscriptions";
 import { GET as statusGet } from "@/app/api/push/route";
 import { POST as subPost, DELETE as subDelete } from "@/app/api/push/subscriptions/route";
 import { DELETE as subIdDelete } from "@/app/api/push/subscriptions/[id]/route";
@@ -45,6 +45,8 @@ const P = {
 };
 const ALL = Object.values(P);
 const EP = "https://push.example.test/vitest-";
+// Sonst sind nur die Push-Dienste der Browser-Hersteller erlaubt.
+process.env.PUSH_ALLOWED_HOSTS = "push.example.test";
 
 /** Stichtag 1.6.2031, 12 Uhr in Berlin. */
 const NOW = new Date("2031-06-01T10:00:00Z");
@@ -120,6 +122,14 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
 
     it("prüft die Eingabe (nur https, Schlüssel in base64url)", async () => {
       await expect(subscribe(VIEWER, { endpoint: "http://push.example.test/x", keys: KEYS }, null)).rejects.toMatchObject({ code: "VALIDATION" });
+      // Nur bekannte Push-Dienste — keine beliebigen (internen) Adressen.
+      for (const endpoint of ["https://intern.example.test/x", "https://localhost/x", "https://10.0.0.5/x", "https://push.example.test:8443/x", "https://fcm.googleapis.com.fremd.example.test/x"]) {
+        await expect(subscribe(VIEWER, { endpoint, keys: KEYS }, null)).rejects.toMatchObject({ code: "VALIDATION" });
+      }
+      expect(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc", {})).toBe(true);
+      expect(isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/abc", {})).toBe(true);
+      expect(isAllowedPushEndpoint("https://web.push.apple.com/abc", {})).toBe(true);
+      expect(isAllowedPushEndpoint("https://push.example.test/x", {})).toBe(false);
       await expect(subscribe(VIEWER, { ...sub("x"), keys: { p256dh: "<script>", auth: "x" } }, null)).rejects.toMatchObject({ code: "VALIDATION" });
       await expect(subscribe(VIEWER, {}, null)).rejects.toMatchObject({ code: "VALIDATION" });
     });

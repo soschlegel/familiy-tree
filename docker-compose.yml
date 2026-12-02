@@ -202,6 +202,7 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       NOTIFY_TIMEZONE: ${NOTIFY_TIMEZONE:-}
       NOTIFY_HOUR: ${NOTIFY_HOUR:-}
+      PUSH_ALLOWED_HOSTS: ${PUSH_ALLOWED_HOSTS:-}
     volumes:
       - ${DATA_ROOT}/media:/data/media
     # Ein Port für den Reverse-Proxy der NAS. Standard: nur 127.0.0.1 — der

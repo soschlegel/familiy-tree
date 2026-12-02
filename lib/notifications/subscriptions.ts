@@ -11,18 +11,43 @@ import { parseOrThrow, ServiceError } from "../services/errors";
 
 const base64url = /^[A-Za-z0-9_-]+={0,2}$/;
 
+/**
+ * Push-Dienste der Browser-Hersteller. Der Server schickt Mitteilungen an die
+ * Adresse, die der Browser beim Anmelden nennt — ohne diese Liste könnte ein
+ * angemeldeter Benutzer den Server Anfragen an beliebige (auch interne)
+ * Adressen schicken lassen. Erlaubt ist der Host selbst oder eine Subdomain.
+ * `PUSH_ALLOWED_HOSTS` (Komma-Liste) ergänzt weitere Hosts — für Tests und
+ * für Browser mit eigenem Push-Dienst.
+ */
+const PUSH_SERVICE_HOSTS = [
+  "fcm.googleapis.com", // Chrome, Edge (Android), Samsung Internet
+  "push.services.mozilla.com", // Firefox
+  "push.apple.com", // Safari, iPhone/iPad
+  "notify.windows.com", // Edge unter Windows
+];
+
+export function isAllowedPushEndpoint(value: string, env: Record<string, string | undefined> = process.env): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
+  const host = url.hostname.toLowerCase();
+  const extra = (env.PUSH_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  return [...PUSH_SERVICE_HOSTS, ...extra].some((h) => host === h || host.endsWith(`.${h}`));
+}
+
 /** Abo, wie `PushSubscription.toJSON()` im Browser es liefert. */
 export const subscriptionInput = z.object({
   endpoint: z
     .string()
     .max(2048)
-    .refine((v) => {
-      try {
-        return new URL(v).protocol === "https:";
-      } catch {
-        return false;
-      }
-    }, "Ungültige Push-Adresse"),
+    .refine((v) => isAllowedPushEndpoint(v), "Ungültige Push-Adresse"),
   keys: z.object({
     p256dh: z.string().min(16).max(256).regex(base64url),
     auth: z.string().min(8).max(64).regex(base64url),

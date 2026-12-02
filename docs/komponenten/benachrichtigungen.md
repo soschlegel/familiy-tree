@@ -62,7 +62,11 @@ schaltet das je Gerät selbst ein. Anwender-Hilfe:
 ## Geräte an- und abmelden
 
 - **Anmelden** (`subscribe`): Eingabe wie `PushSubscription.toJSON()` des
-  Browsers; geprüft wird `endpoint` (https, höchstens 2048 Zeichen) und die
+  Browsers; geprüft wird `endpoint` (https ohne Zugangsdaten und Sonder-Port, höchstens
+  2048 Zeichen, **nur Hosts bekannter Push-Dienste** — Google, Mozilla, Apple,
+  Microsoft, je samt Subdomains; `isAllowedPushEndpoint`, weitere Hosts über
+  `PUSH_ALLOWED_HOSTS` — damit niemand den Server Anfragen an beliebige,
+  auch interne Adressen schicken lassen kann) und die
   Schlüssel (base64url, Längen). Ist die Adresse schon bekannt — dasselbe
   Gerät erneut oder vorher ein anderer Benutzer auf diesem Gerät —, wird der
   Eintrag übernommen (neuer Benutzer, neue Schlüssel, Fehlerzähler 0): Ein
