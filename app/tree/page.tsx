@@ -7,6 +7,7 @@ import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
 import {
   canSeeOrigin,
+  favoritePersonIds,
   listFamilies,
   listHistoryEvents,
   listHistoryEventsForTree,
@@ -142,6 +143,11 @@ async function TreeContent({
   const familyList = noAccess || rings ? [] : await listFamilies(scope);
   // Nur Familien zur Auswahl anbieten, die der Benutzer auch sehen darf.
   const families = familyList.map(({ id, name }) => ({ id, name }));
+  // Favoriten (Stern an der Karte): nur eigene, nur sichtbare — und nur die,
+  // die im gezeigten Baum vorkommen (unten je Ansicht eingegrenzt).
+  const favorites = noAccess || rings ? new Set<string>() : await favoritePersonIds(scope);
+  const favoritesIn = (persons: { id: string; restricted?: boolean }[]) =>
+    persons.filter((p) => !p.restricted && favorites.has(p.id)).map((p) => p.id);
 
   if (!noAccess && rings) {
     const direction = parseRingsDirection(params[RINGS_DIRECTION_PARAM]);
@@ -193,6 +199,7 @@ async function TreeContent({
           initialLines={initialLines}
           canOrigin={canOrigin}
           origin={origin}
+          favoriteIds={favoritesIn(result.tree.persons)}
         />
       );
     }
@@ -223,6 +230,7 @@ async function TreeContent({
           initialLines={initialLines}
           canOrigin={canOrigin}
           origin={origin}
+          favoriteIds={favoritesIn(data.persons)}
         />
       );
     }

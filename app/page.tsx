@@ -2,9 +2,11 @@ import Link from "next/link";
 
 import { requireScope } from "@/lib/session";
 import { getToday } from "@/lib/services/today";
+import { favoriteBirthdays } from "@/lib/services/favorites";
 import {
   addDays,
   BIRTHDAY_WINDOW_DAYS,
+  FAVORITE_BIRTHDAY_LIMIT,
   calendarDayIn,
   daysBetween,
   formatDayMonth,
@@ -58,7 +60,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const params = await searchParams;
   const now = new Date();
   const realToday = calendarDayIn(now);
-  const data = await getToday(scope, { day: parseIsoDay(params.datum), now });
+  const chosenDay = parseIsoDay(params.datum);
+  const [data, favorites] = await Promise.all([
+    getToday(scope, { day: chosenDay, now }),
+    favoriteBirthdays(scope, { day: chosenDay, now }),
+  ]);
   const { day, isRealToday } = data;
   const hasFamily = scope.isAdmin || scope.families.size > 0;
   const dayName = isRealToday ? "Heute" : `Am ${formatDayMonth(day)}`;
@@ -133,6 +139,51 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
                   <p className="mt-3 rounded-lg bg-stone-50 px-4 py-4 text-sm dark:bg-stone-800/40" data-testid="birthdays-empty">
                     {windowText.charAt(0).toUpperCase() + windowText.slice(1)} hat niemand Geburtstag.{" "}
                     <span className="muted">Gezählt werden Lebende, deren Geburtstag auf den Tag genau bekannt ist.</span>
+                  </p>
+                )}
+              </section>
+
+              <section aria-labelledby="favorite-birthdays-h" className="card p-4 sm:p-5" data-testid="favorite-birthdays-section">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 id="favorite-birthdays-h" className="section-title">
+                      Geburtstage deiner Favoriten
+                    </h2>
+                    <p className="text-xs muted">
+                      {isRealToday ? "heute und demnächst" : `ab dem ${formatDayMonth(day)}`}, die nächsten {FAVORITE_BIRTHDAY_LIMIT}
+                    </p>
+                  </div>
+                  <HelpLink to="favoritenGeburtstage" compact label="Wie funktionieren Favoriten?" />
+                </div>
+                {favorites.birthdays.length > 0 ? (
+                  <div className="mt-2">
+                    <AnniversaryList
+                      items={favorites.birthdays}
+                      isRealToday={isRealToday}
+                      testId="favorite-birthdays-list"
+                      label="Geburtstage deiner Favoriten"
+                      markToday
+                    />
+                  </div>
+                ) : (
+                  <p className="mt-3 rounded-lg bg-stone-50 px-4 py-4 text-sm dark:bg-stone-800/40" data-testid="favorite-birthdays-empty">
+                    {favorites.favoriteCount === 0 ? (
+                      <>
+                        Du hast noch keine Favoriten.{" "}
+                        <span className="muted">
+                          Markiere nahe Verwandte mit dem Stern — auf ihrer Personenseite oder in der{" "}
+                          <Link href="/people" className="btn-link">
+                            Personenliste
+                          </Link>
+                          . Dann stehen ihre Geburtstage hier.
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        Keiner deiner Favoriten hat einen bekannten Geburtstag.{" "}
+                        <span className="muted">Gezählt werden Lebende, deren Geburtstag auf den Tag genau bekannt ist.</span>
+                      </>
+                    )}
                   </p>
                 )}
               </section>

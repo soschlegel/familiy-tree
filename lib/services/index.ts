@@ -46,3 +46,4 @@ export * from "./origin";
 export * from "./settings";
 export * from "./history";
 export * from "./search";
+export * from "./favorites";

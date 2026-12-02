@@ -831,6 +831,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   ihre Kinder/Partner zählen nicht), Geburtsorte, Geburten je Zeitraum,
   Lebensalter mit kleiner Grundlage, Kinderzahl, Heiratsalter,
   Geburtsmonate, `groupAreaSlices`.
+- **`favorites.test.ts`** — `nextBirthdays` (`lib/today.ts`): Reihenfolge
+  und Grenze, nur Lebende mit sicherem Tagesdatum, 29. Februar, kein
+  „0 Jahre“.
 - **`today.test.ts`** — Startseite „Heute in der Familie“ (`lib/today.ts`):
   Tag nach Europe/Berlin statt UTC, strenges `?datum=`, 29. Februar,
   nur tagesgenaue sichere Daten (auch keine Zweitangaben, keine
@@ -924,6 +927,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Gesperrten), der Administrator sieht sie; Seite und Personenseite stimmen
   für die eigene Person überein; nicht sichtbare Auswahl gilt als nicht gefunden, angeheiratet, keine
   Verbindung, dieselbe Person.
+- **`favorites.db.test.ts`** — Favoriten: nur Sichtbares markieren, je
+  Benutzer eigene, Sicht verloren (nichts preisgeben, Zeile bleibt), Filter
+  der Personenliste, Mitwandern beim Zusammenführen ohne Duplikat,
+  „Geburtstage deiner Favoriten“ an festem Tag (mit eigenem Testbenutzer).
 - **`person-redirect.db.test.ts`** — alte Kennung als Umleitung: Anlegen,
   Kette, Sichtbarkeit, gelöschtes Ziel, Rückfüllung aus dem Audit (einzeln,
   gesammelt, Kette, „Importe verbinden“, unbrauchbare Einträge), KI-Zugang.
@@ -1201,6 +1208,12 @@ zum nächsten Setup).
   Link; Telefon im dunklen Farbschema mit axe.
 - **`duplicate-banner.spec.ts`** — Dubletten-Hinweis mit eigenen Datensätzen,
   Begrenzung, „kein Duplikat“.
+- **`favorites.spec.ts`** — Favoriten des Betrachters: Stern auf der
+  Personenseite und in der Liste, Filter „Nur Favoriten“, nur eigene
+  (Bearbeiter sieht sie nicht), Stern an der Baumkarte und in der Legende,
+  „Geburtstage deiner Favoriten“ an einem Geburtstag, Schnittstelle (404
+  für Gesperrtes, 400 für fremde Felder), Tippfläche bei 390 px, axe;
+  entfernt seine Favoriten am Anfang und am Ende.
 - **`gedcom-import.spec.ts`** — GEDCOM-Import und -Export über die Oberfläche
   mit im Test erzeugten Dateien, Wiederholungsimport, Rechte, kein Abruf nach
   außen ohne Foto-Haken.

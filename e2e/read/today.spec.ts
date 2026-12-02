@@ -108,7 +108,7 @@ test.describe("Startseite als Admin", () => {
     const exp = expected(null, BUSY);
     await page.goto(url(BUSY));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Der \d+\. \S+ in der Familie$/);
-    await expect(page.getByTestId("help-link")).toHaveAttribute("href", "/hilfe/startseite#wie-wird-gezaehlt");
+    await expect(page.getByTestId("help-link").first()).toHaveAttribute("href", "/hilfe/startseite#wie-wird-gezaehlt");
     const items = page.getByTestId("today-list").getByTestId("today-item");
     await expect(items).toHaveCount(Math.min(exp.today.length, SECTION_LIMIT));
     for (const [i, a] of exp.today.slice(0, SECTION_LIMIT).entries()) {

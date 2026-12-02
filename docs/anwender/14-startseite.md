@@ -7,6 +7,7 @@ Wer heute oder bald Geburtstag hat, wer vor 100 Jahren geheiratet hat und welche
 Nach dem Anmelden — und immer, wenn du oben links auf **Stammbaum** (das Zeichen mit dem Namen) tippst — landest du auf **Heute in der Familie**. Dort stehen diese Bereiche:
 
 - **Geburtstage** — ganz oben: wer von den Lebenden heute oder in den nächsten 14 Tagen Geburtstag hat, nach Datum und mit dem Alter, das er oder sie erreicht, etwa „Karl Muster wird heute 34“ oder „Am 3. Mai wird Anna Beispiel 40“. Wer heute Geburtstag hat, steht zuerst, ist farbig hinterlegt und mit **heute** markiert. Hat in dieser Zeit niemand Geburtstag, steht dort ein kurzer Satz.
+- **Geburtstage deiner Favoriten** — die nächsten fünf Geburtstage der Personen, die du mit dem Stern als Favorit markiert hast, auch wenn sie erst in einigen Monaten sind. Wie du Favoriten markierst, steht unter [Favoriten](18-favoriten.md#geburtstage-deiner-favoriten).
 - **Jahrestage** — was heute vor Jahren geschah, zum Beispiel „Heute vor 120 Jahren wurde Anna Beispiel geboren“ oder „Heute vor 75 Jahren heirateten Erna Muster und Karl Muster“. Auch Taufen, Auswanderungen und andere Lebensereignisse mit genauem Datum erscheinen hier. Einträge von Personen, die noch leben, stehen zuerst. Die heutigen Geburtstage findest du oben unter **Geburtstage** — hier werden sie nicht noch einmal genannt.
 - **Demnächst** — was in den nächsten 30 Tagen ansteht:
   - **Weitere Geburtstage**: Geburtstage von Lebenden, die nach den 14 Tagen oben folgen.

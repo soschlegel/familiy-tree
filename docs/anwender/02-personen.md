@@ -89,6 +89,10 @@ Ganz unten auf der Personenseite, im Bereich **Verwaltung**, steht der Beziehung
 
 Die App passt auf: höchstens zwei leibliche Eltern, niemand ist sein eigener Vorfahre, keine Partnerschaft zwischen Elternteil und Kind.
 
+## Als Favorit markieren
+
+Mit dem Knopf **Favorit** oben auf der Personenseite markierst du nahe Verwandte mit einem Stern — nur für dich. Mehr dazu unter [Favoriten](18-favoriten.md).
+
 ## Bilder
 
 Im Abschnitt **Bilder** der Personenseite lädst du Fotos hoch (**Bilder hinzufügen**). Eines davon wählst du **Als Porträt** — es erscheint im Stammbaum. Hochzeitsbilder hängen an der Ehe (bei der Partnerkarte unter „Bilder zur Ehe“). Scans von Urkunden gehören besser an Ereignisse, Belege oder Quellen, siehe [Belegbilder](03-quellen-und-belege.md#belegbilder-wo-erscheint-welches-bild).
