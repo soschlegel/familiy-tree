@@ -27,6 +27,8 @@ Im Stammbaum — in der Fokus-Ansicht, bei **Generationen** und im **Zeitstrahl*
 
 Auf der [Startseite](14-startseite.md) steht unter **Geburtstage** ein eigener Abschnitt **Geburtstage deiner Favoriten**. Er nennt die nächsten fünf Geburtstage deiner Favoriten — heute eingeschlossen, auch wenn der nächste erst in einigen Monaten ist. Wer heute Geburtstag hat, ist mit **heute** markiert, zum Beispiel „Karl Muster wird heute 34“.
 
+Auf Wunsch erinnert dich der Stammbaum auch mit einer Mitteilung auf dem Handy an diese Geburtstage — eine Woche vorher und am Tag selbst. Wie du das einschaltest, steht unter [Benachrichtigungen](19-benachrichtigungen.md).
+
 Gezählt wird wie auf der übrigen Startseite (siehe [Wie wird gezählt?](14-startseite.md#wie-wird-gezaehlt)):
 
 - nur Favoriten, die noch leben,

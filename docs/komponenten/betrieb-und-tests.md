@@ -66,7 +66,11 @@ der `.env`.
 - **Umgebung für Kindprozesse:** setzt `DATABASE_URL`, `MEDIA_DIR`,
   `AUTH_URL` (localhost mit Mock-Port), `AUTH_TRUST_HOST`, ein Ersatz-
   `AUTH_SECRET` (wenn keins oder der Platzhalter aus `.env.example` gesetzt
-  ist), `ENABLE_DEV_LOGIN=true`, `NEXT_DIST_DIR=.next-mock` und `PORT`.
+  ist), `ENABLE_DEV_LOGIN=true`, `NEXT_DIST_DIR=.next-mock`, `PORT` und ein
+  bei jedem Aufruf neu erzeugtes VAPID-Schlüsselpaar (`VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — nie die Werte aus der `.env`;
+  Push ist in der Mock-Umgebung also eingerichtet,
+  [benachrichtigungen.md](benachrichtigungen.md)).
 - **Befehle:**
   - `setup` — Mock-Datenbank über die Wartungsdatenbank `postgres` anlegen,
     falls sie fehlt; `prisma db push --accept-data-loss` dagegen; dann `seed`.
@@ -87,7 +91,8 @@ der `.env`.
     (eng begrenzte Freigabe des Dev-Logins im Produktionsmodus, siehe
     `lib/dev-login.ts` in [bibliotheken.md](bibliotheken.md)) sowie
     `RATE_LIMIT=off` (viele parallele Testläufer teilen sich wenige
-    Testbenutzer; die Grenzen prüft Vitest). Warnt, wenn
+    Testbenutzer; die Grenzen prüft Vitest) und `NOTIFY_AUTO=off` (kein
+    Zeitplan der Geburtstags-Erinnerungen). Warnt, wenn
     die Quellen neuer sind als der Build. Die Warnung von Next.js, `next
     start` passe nicht zu `output: "standalone"`, ist hier harmlos: der
     Server läuft; nur das Image nimmt `server.js`.
@@ -126,6 +131,15 @@ nacheinander — Setup ohne Filter, gefilterte lesende Tests, gefilterte
 folgen die weiteren nicht. Der HTML-Bericht enthält danach nur den letzten
 Schritt. Zur Erkennung eines Filters kennt das Skript, welche
 Playwright-Optionen einen Wert verbrauchen.
+
+### `scripts/vapid-keys.mjs`
+
+Erzeugt ein VAPID-Schlüsselpaar für die Push-Benachrichtigungen
+(`web-push`, [benachrichtigungen.md](benachrichtigungen.md)) und gibt die
+drei Zeilen `VAPID_PUBLIC_KEY=…`, `VAPID_PRIVATE_KEY=…`, `VAPID_SUBJECT=…`
+für `.env` bzw. Stack aus. Aufruf `node scripts/vapid-keys.mjs
+[mailto:…|https://…]` (ohne Argument ein Platzhalter-Kontakt). Einmal
+erzeugen und behalten; nicht im Image.
 
 ### `scripts/backup.sh`
 
@@ -319,7 +333,9 @@ dauerhaften Daten liegen als Bind-Mounts unter `DATA_ROOT`. Dienste:
   Port nur an `APP_BIND` (Standard localhost) und `APP_PORT`. Healthcheck auf
   `/api/health` mit großzügiger Startphase (Migrationen). Dev-Login fest aus.
   `CSP_MODE` wird durchgereicht (Standard `enforce`; Not-Schalter der
-  Content-Security-Policy, wirkt ohne neues Image).
+  Content-Security-Policy, wirkt ohne neues Image), ebenso die Werte der
+  Push-Benachrichtigungen (`VAPID_*`, `NOTIFY_TIMEZONE`, `NOTIFY_HOUR`;
+  leer = Push aus bzw. Standard).
 - **`proxy`** (optional, Profil `caddy`) — eigener Reverse-Proxy mit inline
   erzeugter Caddy-Konfiguration (`CADDY_*`), Standard „tls internal“.
 
@@ -399,7 +415,10 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
 
 Läuft einmal beim Start des Next-Servers, nur in der Node-Laufzeit (nicht
 beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
-Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets)).
+Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets))
+und den Zeitplan der Geburtstags-Erinnerungen per Push
+(`startNotificationScheduler`, nur mit VAPID-Schlüsseln und ohne
+`NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
 Blockiert den Start nicht.
 
 ### `middleware.ts`
@@ -569,6 +588,9 @@ selbst gelesen, nicht im eigenen Code.
 | `SEARCH_EMBEDDINGS` | `off` = Modell der sinngemäßen Suche nie laden, nur Volltext (in der App Standard an; `docker-compose.yml` reicht es durch und setzt für den Server Standard `off` — Entscheidung des Eigentümers zum ersten Ausrollen wegen des Arbeitsspeichers, Einschalten mit `SEARCH_EMBEDDINGS=on` im Stack) | `lib/search/embedder.ts` |
 | `SEARCH_MIN_SIMILARITY` | Mindest-Ähnlichkeit sinngemäßer Treffer (Standard 0,80, 0 = aus, Komma oder Punkt; leer = Standard) | `lib/search/search.ts` |
 | `SEARCH_INDEX_AUTO` | `off` = kein automatischer Abgleich des Suchindex (nach Änderungen, beim Start, Wächter); Vitest setzt `off` | `lib/search/schedule.ts` |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web-Push (Geburtstags-Erinnerungen): Schlüsselpaar base64url und Kontakt `mailto:…`/`https://…`; fehlt einer oder ist er unbrauchbar, ist Push aus. Erzeugen mit `node scripts/vapid-keys.mjs`; privater Schlüssel geheim. `docker-compose.yml` reicht sie durch; die Mock-Umgebung erzeugt eigene ([benachrichtigungen.md](benachrichtigungen.md)) | `lib/notifications/push.ts` (`pushConfig`) |
+| `NOTIFY_TIMEZONE` / `NOTIFY_HOUR` | Zeitzone (Standard `Europe/Berlin`) und Stunde 0–23 (Standard 8) des täglichen Versands; Ungültiges oder leer = Standard | `lib/notifications/birthdays.ts` (`notifyTiming`) |
+| `NOTIFY_AUTO` | `off` = kein Zeitplan der Geburtstags-Erinnerungen; `scripts/mock.mjs start` setzt `off` für die E2E-Tests | `lib/notifications/schedule.ts` |
 | `TRANSFORMERS_CACHE_DIR` | Ordner des Modells (Image: `/opt/models`, eingebacken; lokal Standard `./data/models`, beim ersten Bedarf aus dem Netz) | `lib/search/embedder.ts`, `docker/fetch-model.mjs` |
 | `TRANSFORMERS_OFFLINE` / `HF_HUB_OFFLINE` | `1` = nie aus dem Netz laden (im Image gesetzt) | `lib/search/embedder.ts` bzw. Bibliothek |
 | `NEXT_PUBLIC_BUILD_DATE` / `NEXT_PUBLIC_BUILD_SHA` | Build-Angabe in der Fußzeile, beim Build fest eingesetzt | `lib/build-info.ts` |
@@ -674,6 +696,16 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Offline-Seite, nie Seiten/API/Bilder, alte Caches beim Versionswechsel
   weg, `/api`, `/_next`, Range, POST und fremde Herkunft unberührt
   ([pwa.md](pwa.md)).
+- **`pwa-push.test.ts`** — Push-Handler des Service Workers: Mitteilung
+  zeigen, nur Ziele dieser App, Fenster fokussieren/navigieren/öffnen,
+  erneuertes Abo an- und abmelden.
+- **`notifications-birthdays.test.ts`** — Geburtstags-Erinnerungen: 7 Tage
+  vorher und am Tag, Jahreswechsel, 29. Februar, Lebende, Sichtbarkeit,
+  Zeitzone/Sommerzeit/Versandstunde, Text und Zusammenfassung
+  ([benachrichtigungen.md](benachrichtigungen.md)).
+- **`notifications-push.test.ts`** — VAPID aus der Umgebung, Aufruf von
+  `web-push` (gemockt, samt Prisma), 410 löscht, Zeitplan abschaltbar,
+  Gerätenamen.
 - **`consistency.test.ts`** — Plausibilitätsprüfung, auch mit ungenauen
   Daten.
 - **`dates.test.ts`** — Einlesen ungenauer Daten, Anzeige und Rundlauf,
@@ -978,6 +1010,13 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
   und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
   „test-suche-…“-Datensätze an und räumt sie ab.
+- **`notifications.db.test.ts`** — Push-Benachrichtigungen (Versand
+  ersetzt): Geräte an-/abmelden und übernehmen, nur eigene, Cascade;
+  Kandidaten nur sichtbar, nur aktive Benutzer mit Abo; Lauf mit
+  Versandprotokoll, kein Doppelversand (auch zwei Läufe zugleich), 410/404
+  löscht, Freigabe und Nachholen nach gescheiterter Zustellung; API mit und
+  ohne VAPID. Legt „vitest-push-…“-Personen und Abos unter
+  `https://push.example.test/vitest-…` an und räumt sie ab.
 - **`settings.db.test.ts`** — Einstellungen: Vorrang App vor Umgebung,
   Rückfall nach dem Entfernen, ungültige gespeicherte Werte, Prüfung, nur
   Administratoren, Protokoll vorher → nachher samt Anzeige in der
@@ -1114,6 +1153,12 @@ Benutzer bekommt keinen gespeicherten Zustand.
   DevTools-Protokoll (nur Chromium; `display-mode` per `matchMedia`
   nachgestellt). Alle anderen Specs laufen mit aktivem Service Worker
   (Playwright-Standard) — er fasst nur Seitenaufrufe an.
+- **`notifications.spec.ts`** — Seite „Benachrichtigungen“
+  ([benachrichtigungen.md](benachrichtigungen.md)): Menü, Kontexthilfe,
+  Zustände aus / iPhone im Browser / blockiert / nicht unterstützt;
+  Push-Nachricht über das DevTools-Protokoll
+  (`ServiceWorker.deliverPushMessage`, nur Chromium) → Mitteilung mit
+  Titel, Text und Ziel.
 - **`people-list.spec.ts`** — Personenliste: Suche, Familienfilter,
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder
@@ -1241,6 +1286,12 @@ zum nächsten Setup).
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
   automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
   Ausgangszustand wieder her.
+- **`notifications.spec.ts`** — Benachrichtigungen als Bearbeiter:
+  einschalten (Browser-Abo nachgebildet, Erlaubnis echt erteilt), Gerät in
+  der Liste „(dieses Gerät)“, Schalter nach Neuladen, Testmitteilung an die
+  nicht erreichbare Adresse → Meldung und Fehlerzähler, ausschalten;
+  Entfernen aus der Liste schaltet das Gerät aus. Entfernt alle Geräte des
+  Bearbeiters vor und nach jedem Test.
 - **`settings.spec.ts`** — Einstellungen: Menüpunkt, Ausgangszustand, axe
   hell/dunkel, Adresse des KI-Connectors anlegen (Prüfung am Feld), auf
   „KI-Zugang“ sichtbar, ändern (auch in der Änderungsübersicht), 390 px,

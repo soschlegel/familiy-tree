@@ -3,27 +3,13 @@
 import { useEffect, useState } from "react";
 
 import { HelpLink } from "@/components/HelpLink";
+import { isIos, isStandalone } from "./platform";
 import { INSTALL_PROMPT_EVENT } from "./PwaRegister";
 
 /** Merkt „Nicht mehr zeigen“ in diesem Browser (localStorage). */
 export const INSTALL_HINT_KEY = "stammbaum-installieren-hinweis";
 
 type Mode = "hidden" | "prompt" | "ios";
-
-/** Läuft die Seite schon als installierte App (eigenes Fenster)? */
-function isStandalone(): boolean {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.matchMedia("(display-mode: fullscreen)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-/** iPhone/iPad (iPadOS meldet sich als Mac — mit Touch). */
-function isIos(): boolean {
-  const ua = navigator.userAgent;
-  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-}
 
 function dismissed(): boolean {
   try {

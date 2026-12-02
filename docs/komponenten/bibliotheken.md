@@ -31,6 +31,7 @@ Test-Briefkasten).
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
 | Einstellungen | `settings/registry` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
+| Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
 | Sonstiges | `build-info`, `plural`, `release-notes`, `release-notes-data` |
 
 ---
@@ -2977,6 +2978,17 @@ Speicherform der Vektoren (`embedder.ts`), Vektoren im Speicher
 `instrumentation.ts`) und die Suche selbst (`search.ts`). Haken für den
 Abgleich stehen in `lib/api.ts` (`guarded`, nach schreibenden Anfragen) und
 `lib/audit.ts` (`auditData`).
+
+## Push-Benachrichtigungen (`lib/notifications/`)
+
+Ausführlich in [benachrichtigungen.md](benachrichtigungen.md): reine
+Berechnung der Geburtstags-Erinnerungen, Versandstunde und Text
+(`birthdays.ts`, nutzt `preciseDay`, `isLiving`, `observedDay`,
+`calendarDayIn` aus `lib/today.ts`), Kandidaten mit Rechteprüfung und
+Nahtstelle zu den Favoriten (`candidates.ts`), ein Lauf mit
+Versandprotokoll (`run.ts`), Zeitplan ohne Worker (`schedule.ts`, gestartet
+aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
+(`push.ts`, `subscriptions.ts`), Stand für Seite und API (`status.ts`).
 
 ## Sonstiges
 

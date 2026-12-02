@@ -108,6 +108,7 @@ Alle Seiten außer `/login`, `/login/email` und der Weiterleitung `/` sind
 | `/sources/[id]/edit` | Quelle bearbeiten | sichtbar (sonst 404) und bearbeitbar (sonst → Quellenseite) |
 | `/admin/data` | Export für alle; Import, Importverlauf nur Admin | angemeldet |
 | `/ai-access` | Eigener KI-Zugang und Schlüssel | angemeldet |
+| `/benachrichtigungen` | Eigene Push-Benachrichtigungen (Geburtstage): dieses Gerät, Geräteliste, Testmitteilung ([benachrichtigungen.md](benachrichtigungen.md)) | angemeldet |
 | `/admin/families` | Familien und Zugriffe | `family:manage` (Admin) |
 | `/admin/users` | Benutzerverwaltung | `user:manage` (Admin) |
 | `/admin/changes` | Änderungsübersicht | `audit:read` (Admin) |
@@ -173,6 +174,10 @@ Dienst über den `Scope`.
 | `PUT /api/me/person` | „Das bin ich“ setzen | angemeldet, Person sichtbar |
 | `PUT /api/me/release-seen` | Neuigkeiten: Release als gesehen merken | angemeldet (nur sich selbst) |
 | `PUT /api/me/favorites` | Favorit setzen bzw. entfernen | angemeldet (nur sich selbst), Person sichtbar |
+| `GET /api/push` | Push: eingerichtet?, öffentlicher VAPID-Schlüssel, eigene Geräte | angemeldet (nur sich selbst) |
+| `POST, DELETE /api/push/subscriptions` | Dieses Gerät an- (Abo des Browsers) / abmelden (`{ endpoint }`); ohne VAPID 409 | angemeldet (nur eigene Geräte) |
+| `DELETE /api/push/subscriptions/[id]` | Gerät aus der Liste entfernen | angemeldet (nur eigene, sonst 404) |
+| `POST /api/push/test` | Testmitteilung an alle eigenen Geräte; ohne VAPID 409 | angemeldet (nur sich selbst) |
 | `GET /api/changes` | Änderungspakete | `audit:read` |
 | `GET /api/changes/[key]` | Einträge eines Pakets | `audit:read` |
 | `GET /api/export` | Export JSON/ZIP/GEDCOM | angemeldet (nur Sichtbares) |
@@ -214,7 +219,8 @@ Dienst über den `Scope`.
   Personen, Suche, Recherche, Statistik, Quellen, Daten; im Untermenü „Verwaltung“:
   KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln —
   dafür eine kleine Abfrage am Benutzer), Familien, Benutzer, Änderungen,
-  Einstellungen (je nach globalem Recht) und für alle zuletzt „Hilfe“ (`/hilfe`) — damit
+  Einstellungen (je nach globalem Recht) und für alle „Benachrichtigungen“
+  (`/benachrichtigungen`) und zuletzt „Hilfe“ (`/hilfe`) — damit
   hat jeder Angemeldete das Untermenü. Dazu Benutzername mit Rolle und
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
 - Ohne Anmeldung keine Navigation.
@@ -828,6 +834,17 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   nie aus dem HTML der Seite), `AiConnectGuide` (Anleitungen Handy,
   Browser/Desktop, Claude Code).
 
+### `/benachrichtigungen` — `app/benachrichtigungen/page.tsx`
+
+- **Zweck:** Geburtstags-Erinnerungen per Push für den eigenen Benutzer —
+  auf diesem Gerät ein-/ausschalten, eigene Geräte verwalten,
+  Testmitteilung. Fachlich: [benachrichtigungen.md](benachrichtigungen.md).
+- **Rechte:** angemeldet (`requireScope`); alles nur für sich selbst.
+- **Daten:** `pushStatus(userId)` (eingerichtet?, öffentlicher Schlüssel,
+  Geräte ohne Push-Adresse und Schlüssel).
+- **Anzeige:** `PushSettings` (Zustände je Gerät, nutzt `/api/push…`),
+  Kontexthilfe `HELP_LINKS.benachrichtigungen`. Im Menü „Verwaltung“ für alle.
+
 ### `/admin/families` — `app/admin/families/page.tsx`
 
 - **Rechte:** `family:manage`, sonst `/tree?denied=1`.
@@ -1326,6 +1343,22 @@ Schlüssels (`SettingStateDto`: Bezeichnung, Erklärung, `appValue`,
 - **`DELETE /api/settings/[key]`**: in der App gesetzten Wert entfernen —
   danach gilt wieder die Umgebungsvariable; nicht gesetzt 404.
 
+### Push-Benachrichtigungen
+
+Alle mit `route(null, …)`, immer für den angemeldeten Benutzer selbst;
+Einzelheiten in [benachrichtigungen.md](benachrichtigungen.md#api).
+
+- **`GET /api/push`**: `{ enabled, publicKey, devices }` — Push-Adresse und
+  Schlüssel der Geräte gehen nie hinaus.
+- **`POST /api/push/subscriptions`** (Abo wie `PushSubscription.toJSON()`):
+  201 mit dem Gerät; ungültig 400; ohne VAPID-Schlüssel 409. Bekannte
+  Push-Adresse → Eintrag übernommen (auch von einem anderen Benutzer).
+- **`DELETE /api/push/subscriptions`** (`{ endpoint }`, `strict`): 204;
+  nicht eigenes 404.
+- **`DELETE /api/push/subscriptions/[id]`**: 204; nicht eigenes 404.
+- **`POST /api/push/test`**: Testmitteilung an alle eigenen Geräte,
+  `{ sent, failed, removed }`; ohne VAPID 409.
+
 ### Suchindex
 
 - **`GET /api/search-index`** (`setting:manage`): `searchIndexInfo` —
@@ -1393,4 +1426,5 @@ Route `areas`).
 | Verwaltung, KI-Zugang, Änderungen, Einstellungen | `e2e/write/admin.spec.ts`, `ai-access.spec.ts`, `changelog.spec.ts`, `settings.spec.ts`; `e2e/read/mcp-http.spec.ts` |
 | Anwender-Hilfe, Kontexthilfe | `e2e/read/help.spec.ts`; Unit: `tests/help.test.ts` |
 | Favoriten (Stern, Filter, Baum, Startseite) | `e2e/write/favorites.spec.ts`; Unit: `tests/favorites.test.ts`, `tests/favorites.db.test.ts` |
+| Benachrichtigungen (Push) | `e2e/read/notifications.spec.ts`, `e2e/write/notifications.spec.ts`; Unit: `tests/notifications-birthdays.test.ts`, `tests/notifications-push.test.ts`, `tests/notifications.db.test.ts`, `tests/pwa-push.test.ts` |
 | Zeitgeschichte (Zeitstrahl, Karte, Lebenslauf, Verwaltung) | `e2e/read/history.spec.ts`; `e2e/write/history.spec.ts` (auch KI-Einträge, Vermerk, Bestätigen); Unit: `tests/history.test.ts`, `tests/history-origin.test.ts`, `tests/history.db.test.ts`, `tests/history-ai.db.test.ts` |

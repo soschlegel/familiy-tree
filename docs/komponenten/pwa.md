@@ -3,8 +3,10 @@
 **Zweck:** Der Stammbaum lässt sich auf Handy, Tablet und Rechner wie eine
 App installieren — eigenes Symbol, eigenes Fenster ohne Browserleiste. Es
 bleibt dieselbe Web-App mit derselben Anmeldung; es gibt **keine**
-Offline-Daten, **kein** Push, **keine** Mitteilungen und **keine**
-Hintergrund-Synchronisation (Entscheidung des Eigentümers). Anwender-Hilfe:
+Offline-Daten und **keine** Hintergrund-Synchronisation (Entscheidung des
+Eigentümers). Einzige Ausnahme: **Push-Mitteilungen** für
+Geburtstags-Erinnerungen, die jeder Benutzer selbst einschaltet —
+[benachrichtigungen.md](benachrichtigungen.md). Anwender-Hilfe:
 [docs/anwender/16-als-app.md](../anwender/16-als-app.md) (`/hilfe/als-app`).
 
 ## Bausteine
@@ -18,6 +20,7 @@ Hintergrund-Synchronisation (Entscheidung des Eigentümers). Anwender-Hilfe:
 | `public/offline.html` | Offline-Seite ohne Skript, ohne Daten, Symbol als Inline-SVG. |
 | `components/pwa/PwaRegister.tsx` | Meldet den Worker an, merkt sich `beforeinstallprompt`; im Root-Layout. |
 | `components/pwa/InstallHint.tsx` | Hinweis „Als App installieren“ auf der Startseite (`app/page.tsx`). |
+| `components/pwa/platform.ts` | `isStandalone()`, `isIos()` — auch für die Seite „Benachrichtigungen“. |
 | `app/layout.tsx`, `app/globals.css` | Apple-Angaben, Viewport `viewport-fit=cover`, sichere Bereiche (`--safe-*`). |
 
 ## Manifest
@@ -67,8 +70,25 @@ hinter einer Anmeldung mit familienbasierten Rechten — deshalb speichert er
   müssen deshalb nichts löschen: Es liegt nie etwas Persönliches im Cache.
 - Liefert der Server einen Fehler (z. B. 502 des Reverse-Proxys), kommt
   diese Antwort durch; die Offline-Seite gibt es nur bei einem Netzfehler.
-- Ereignisse nur `install`, `activate`, `fetch`. Kein `push`, keine
-  Mitteilungen, kein `sync`, kein Navigation Preload.
+- Ereignisse `install`, `activate`, `fetch` und für Push-Mitteilungen
+  ([benachrichtigungen.md](benachrichtigungen.md)):
+  - `push`: zeigt die Mitteilung aus dem JSON `{ title, body, url, tag }`
+    (Titel höchstens 120, Text 400 Zeichen, Symbol `/icons/icon-192.png`).
+    Ohne oder mit unlesbaren Daten trotzdem eine Mitteilung „Stammbaum“ —
+    Browser verlangen zu jeder Push-Nachricht eine sichtbare Mitteilung.
+  - `notificationclick`: schließt die Mitteilung; Ziel nur ein Pfad dieser
+    Herkunft, alles andere (fremde Adresse, `//…`, kein Text) wird zur
+    Startseite. Zeigt ein Fenster der App schon das Ziel, wird es
+    fokussiert; sonst das erste Fenster der App fokussiert und dorthin
+    navigiert; ohne Fenster ein neues geöffnet.
+  - `pushsubscriptionchange`: Hat der Browser das Abo erneuert, meldet der
+    Worker das neue (mitgeliefert oder mit dem Schlüssel des alten neu
+    angelegt) per `POST /api/push/subscriptions` an und das alte per
+    `DELETE` ab (Sitzungs-Cookie, gleiche Herkunft); Fehler werden
+    verschluckt — das alte Abo räumt sonst der nächste Versand (410) ab.
+  - Kein `sync`, kein Navigation Preload. Die Push-Handler speichern nichts
+    und rufen außer der An-/Abmeldung nichts ab; die Regel „nichts
+    Persönliches im Cache“ gilt unverändert.
 
 **Versionswechsel.** Version = Build-Angabe aus `lib/build-info.ts`
 (`<Datum>-<Commit>`, im Image über `NEXT_PUBLIC_BUILD_DATE`/`…_SHA`); fehlt
@@ -153,7 +173,16 @@ unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe):
   nachgebildeten Worker-Umgebung: Installation lädt nur die Offline-Seite,
   Aktivieren löscht alte Caches, Navigation nie gespeichert, offline die
   Offline-Seite, `/api` (auch Anmeldung, MCP, Uploads), `/_next`, Range,
-  POST und fremde Herkunft unberührt; nur `install`/`activate`/`fetch`.
+  POST und fremde Herkunft unberührt; genau die Ereignisse
+  `install`/`activate`/`fetch`/`push`/`notificationclick`/`pushsubscriptionchange`,
+  kein `cache.put`.
+- `tests/pwa-push.test.ts`: Push-Handler in der nachgebildeten
+  Worker-Umgebung — Mitteilung mit Titel/Text/Symbol/Kennung, fremde oder
+  kaputte Ziele → Startseite, Mitteilung auch ohne Daten; Klick fokussiert
+  ein Fenster mit dem Ziel, sonst navigiert ein vorhandenes, sonst öffnet
+  ein neues; erneuertes Abo wird an- und das alte abgemeldet.
+- `e2e/read/notifications.spec.ts`: echte Push-Nachricht über das
+  DevTools-Protokoll an den Worker → Mitteilung.
 - `tests/csp.test.ts`: `worker-src 'self'`, `manifest-src 'self'`; Offline-Seite,
   `/sw.js` und Manifest laufen durch die Middleware.
 - `tests/help.test.ts`: Thema `als-app` und Ziel `HELP_LINKS.alsApp`.

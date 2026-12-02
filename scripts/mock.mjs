@@ -95,7 +95,17 @@ const mockEnv = {
   // Dev-Server (Port 3000, .next) laufen kann.
   NEXT_DIST_DIR: ".next-mock",
   PORT: MOCK_PORT,
+  // Push-Benachrichtigungen (lib/notifications/): eigene, bei jedem Aufruf neu
+  // erzeugte VAPID-Schlüssel — nie die aus der .env. Abos aus einem früheren
+  // Lauf passen danach nicht mehr; für die Mock-Umgebung genügt das.
+  ...mockVapidKeys(),
 };
+
+/** Frisches VAPID-Schlüsselpaar (P-256, base64url) nur für die Mock-Umgebung. */
+function mockVapidKeys() {
+  const { publicKey, privateKey } = require("web-push").generateVAPIDKeys();
+  return { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: "mailto:mock@example.test" };
+}
 
 /**
  * Produktions-Build der Mock-Umgebung (E2E-Tests). Eigener Ausgabeordner, damit
@@ -117,6 +127,8 @@ const e2eEnv = {
   // sich wenige Testbenutzer und würden sonst gedrosselt. Geprüft werden die
   // Grenzen in Vitest (tests/rate-limit.test.ts).
   RATE_LIMIT: "off",
+  // Kein Zeitplan der Geburtstags-Erinnerungen während der Tests.
+  NOTIFY_AUTO: "off",
 };
 delete e2eEnv.NODE_ENV; // setzt next build/start selbst
 

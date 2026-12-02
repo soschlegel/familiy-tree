@@ -106,11 +106,19 @@ describe("Version des Service Workers", () => {
     expect(src).toContain(`Version v1, Fassung ${SW_REVISION}`);
   });
 
-  it("kein Push, keine Mitteilungen, keine Hintergrund-Synchronisation", () => {
+  it("Ereignisse: Lebenszyklus, fetch und Push — keine Hintergrund-Synchronisation", () => {
     const src = serviceWorkerSource("v1");
-    expect(src).not.toMatch(/addEventListener\("(push|notificationclick|notificationclose|sync|periodicsync|message)"/);
-    expect(src).not.toMatch(/showNotification|pushManager|navigationPreload/);
-    expect([...src.matchAll(/addEventListener\("([a-z]+)"/g)].map((m) => m[1])).toEqual(["install", "activate", "fetch"]);
+    expect(src).not.toMatch(/addEventListener\("(sync|periodicsync|message|backgroundfetch[a-z]*)"/);
+    expect(src).not.toMatch(/navigationPreload|cache\.put/);
+    // Push-Handler: tests/pwa-push.test.ts.
+    expect([...src.matchAll(/addEventListener\("([a-z]+)"/g)].map((m) => m[1])).toEqual([
+      "install",
+      "activate",
+      "fetch",
+      "push",
+      "notificationclick",
+      "pushsubscriptionchange",
+    ]);
   });
 });
 

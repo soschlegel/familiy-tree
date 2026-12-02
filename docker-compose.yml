@@ -193,6 +193,15 @@ services:
       # 0,80 (Komma oder Punkt).
       SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-off}
       SEARCH_MIN_SIMILARITY: ${SEARCH_MIN_SIMILARITY:-}
+      # Push-Benachrichtigungen (docs/komponenten/benachrichtigungen.md):
+      # ohne die drei VAPID-Werte ist die Funktion aus. Erzeugen mit
+      # `node scripts/vapid-keys.mjs mailto:…`. Zeitzone und Stunde des
+      # täglichen Versands (Standard Europe/Berlin, 8 Uhr).
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      NOTIFY_TIMEZONE: ${NOTIFY_TIMEZONE:-}
+      NOTIFY_HOUR: ${NOTIFY_HOUR:-}
     volumes:
       - ${DATA_ROOT}/media:/data/media
     # Ein Port für den Reverse-Proxy der NAS. Standard: nur 127.0.0.1 — der
