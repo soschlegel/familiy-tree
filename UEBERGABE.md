@@ -13,7 +13,14 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-02.1** (Suche über alle Freitexte `/suche`
+- Letztes Release: **2026-12-02.2** (Favoriten je Benutzer mit Stern,
+  Filter und Abschnitt auf der Startseite; Push-Benachrichtigungen zu
+  Geburtstagen lebender Favoriten, Seite `/benachrichtigungen`; Häkchen
+  „verstorben“ ohne Sterbedaten, zentrale Regel `lib/life-status.ts`,
+  Austauschformat Version 6). Push ist auf dem Server **aus**, bis der
+  Eigentümer `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` im
+  Stack setzt (`node scripts/vapid-keys.mjs`); echte Zustellung auf einem
+  Gerät ist ungeprüft. Am selben Tag **.1** (Suche über alle Freitexte `/suche`
   mit MCP-Werkzeug `search_notes`, Stammbaum als App installierbar,
   Karte: „Abspielen“ immer vorhanden). App-Image seitdem Debian statt
   Alpine. Auf dem Server läuft die Suche zunächst **nur nach Wörtern**
@@ -34,14 +41,14 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Beziehungseinträgen der Änderungsgeschichte, Content-Security-Policy mit
   Not-Schalter `CSP_MODE`), am selben Tag .2 (Verlauf aufgegangener
   Personen, verschlankte Doku) und .1 (Seite „Einstellungen“). Neueste
-  Migration: `20261201000100_suche_freitexte` (Liste aller
+  Migration: `20261202000300_verstorben` (Liste aller
   Migrationen:
   [datenmodell.md](docs/komponenten/datenmodell.md#migrationen-prismamigrations)).
 - Prüfstand dieses Releases: Migrationen ↔ Schema ohne Abweichung, neue
-  Migration rein ergänzend, Typecheck, Lint, Vitest 1474/1474, Image lokal
-  gebaut (Modell und sharp im Container geprüft);
+  Migration rein ergänzend, Typecheck, Lint, Vitest 1551/1551 (Image für dieses
+  Release nicht lokal gebaut, nur in GitHub Actions);
   `npm run test:e2e` (Produktions-Build, strenger Hydration-Wächter,
-  CSP-Wächter): 503
+  CSP-Wächter): 522
   bestanden, 1 übersprungen.
 - Git-Verlauf am 23.11. umgeschrieben (alle Zweige neu hochgeladen). Ältere
   Klone und Worktrees passen nicht mehr dazu — neu klonen statt
