@@ -17,6 +17,26 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-02.2 — Favoriten, Geburtstags-Erinnerungen, „verstorben“ ohne Datum
+
+- **Favoriten:** Markiere Personen mit einem Stern — zum Beispiel deine nahe
+  Verwandtschaft. Der Stern steht auf der Personenseite und in der
+  Personenliste; dort gibt es auch den Filter **Nur Favoriten**. Im
+  Stammbaum tragen Favoriten einen kleinen Stern. Jeder hat seine eigenen
+  Favoriten, andere sehen sie nicht.
+- Auf der Startseite zeigt der neue Abschnitt **Geburtstage deiner
+  Favoriten** die nächsten Geburtstage.
+- **Benachrichtigungen:** Der Stammbaum kann dich auf dem Handy an die
+  Geburtstage deiner lebenden Favoriten erinnern — eine Woche vorher und
+  am Tag selbst. Einschalten unter **Verwaltung → Benachrichtigungen**, für
+  jedes Gerät einzeln; dort kannst du auch eine Testmitteilung senden. Auf
+  dem iPhone geht das nur, wenn der Stammbaum als App installiert ist.
+- **Verstorben ohne Datum:** Beim Bearbeiten einer Person gibt es das
+  Häkchen **verstorben**. Damit kannst du jemanden als verstorben
+  kennzeichnen, auch wenn du Sterbedatum und Sterbeort nicht kennst. Die
+  Person zählt dann nicht mehr zu den Lebenden — etwa bei Geburtstagen und
+  in der Statistik.
+
 ## 2026-12-02.1 — Suche in Notizen, Stammbaum als App
 
 - Neu im Menü: **Suche**. Ein Feld durchsucht alle Notizen und Texte — an
