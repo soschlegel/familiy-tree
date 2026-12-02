@@ -210,6 +210,13 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
 - Image: Debian statt Alpine (onnxruntime-node braucht glibc), Modell
   eingebacken unter `/opt/models`, Laufzeit-Pakete neben dem
   Standalone-Bundle — [betrieb-und-tests.md](betrieb-und-tests.md#dockerfile-stufen).
+- **Nur eine `sharp`-Version im Prozess:** `package.json` erzwingt über
+  `overrides` für alle Pakete die `sharp`-Version der App.
+  `@huggingface/transformers` und Next brächten sonst eigene Versionen mit;
+  zwei verschiedene libvips im selben Prozess ließen Bild-Uploads mit
+  „colourspace: parameter space not set“ scheitern, sobald das Modell
+  geladen war. Beim Anheben von `sharp` die Uploads mitprüfen
+  (`e2e/write/media.spec.ts`).
 - Umgebungsvariablen: `SEARCH_EMBEDDINGS`, `SEARCH_MIN_SIMILARITY`,
   `SEARCH_INDEX_AUTO`, `TRANSFORMERS_CACHE_DIR` (lokal Standard
   `./data/models`, beim ersten Bedarf aus dem Netz geladen),
