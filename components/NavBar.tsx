@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RINGS_PRINT_PATH } from "@/lib/rings-print-path";
+import { PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
 import { useDismiss } from "./useDismiss";
 
 /** `group: "admin"` = im Untermenü „Verwaltung“ statt in der Hauptzeile. */
@@ -66,10 +67,12 @@ export function NavBar({
     // --safe-top in globals.css; sonst 0 — die 55 px bleiben).
     <header className="relative z-30 border-b border-stone-900/10 bg-surface/90 pt-[var(--safe-top)] backdrop-blur dark:border-white/10">
       {/* Unter md ist der Menü-Knopf 44 px hoch (Tippziel); der kleinere
-          Innenabstand hält die Kopfzeile bei 55 px — damit rechnet die Baumseite. */}
+          Innenabstand hält die Kopfzeile bei 55 px — damit rechnet die Baumseite.
+          Breite wie der Inhalt der Seite (components/pageWidth.ts), damit
+          Logo und Seitentitel auf einer Kante stehen. */}
       <nav
         aria-label="Hauptnavigation"
-        className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 max-md:py-[5px]"
+        className={`mx-auto flex ${PAGE_WIDTH_CLASS[pageWidthFor(pathname)]} items-center gap-2 px-4 py-2.5 max-md:py-[5px]`}
       >
         <Link href="/" className="mr-4 flex items-center gap-2 max-lg:-my-2 max-lg:py-2" aria-label="Stammbaum — Startseite">
           <BrandMark />
@@ -231,12 +234,13 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
 }
 
 /**
- * Inhaltsbereich. Der Stammbaum nutzt die volle Breite, alle anderen Seiten
- * bleiben auf Lesebreite.
+ * Inhaltsbereich. Die Breite hängt von der Seite ab (components/pageWidth.ts):
+ * Baum und Karte nutzen die volle Breite, Übersichten ab 2xl mehr Platz,
+ * alle anderen Seiten bleiben bei der bisherigen Breite.
  */
 export function MainContainer({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const wide = pathname === "/tree" || pathname.startsWith("/tree/");
+  const width = pageWidthFor(pathname);
   // Druckansicht: ohne Innenabstand, das Blatt bestimmt den Rand.
   if (pathname === RINGS_PRINT_PATH) {
     return (
@@ -251,7 +255,11 @@ export function MainContainer({ children }: { children: React.ReactNode }) {
       // flex-1: füllt die Höhe zwischen Kopf- und Fußzeile (body ist eine
       // Spalte, app/layout.tsx); w-full, weil auto-Ränder sonst die Breite
       // auf den Inhalt schrumpfen ließen.
-      className={wide ? "w-full flex-1 px-2 py-3 sm:px-4" : "mx-auto w-full max-w-6xl flex-1 px-4 py-6"}
+      className={
+        width === "voll"
+          ? "w-full flex-1 px-2 py-3 sm:px-4"
+          : `mx-auto w-full ${PAGE_WIDTH_CLASS[width]} flex-1 px-4 py-6`
+      }
     >
       {children}
     </main>

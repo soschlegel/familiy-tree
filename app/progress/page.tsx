@@ -280,114 +280,117 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
             />
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <StatsCard
-              id="progress-generations"
-              title="Vollständigkeit je Generation"
-              testId="progress-generations"
-              basis={`gefundene Vorfahren je Generation; jede Generation hat doppelt so viele Plätze wie die vorige`}
-            >
-              <ul className="space-y-4">
-                {r.byGeneration.map((g) => (
-                  <li key={g.generation} data-testid="progress-generation-row" data-generation={g.generation}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="min-w-0 font-medium">
-                        {g.label} <span className="text-xs font-normal muted">· {g.generation}. Generation</span>
-                      </span>
-                      <CountsText counts={g} />
-                    </div>
-                    <div className="mt-1">
-                      <PlacesBar counts={g} />
-                    </div>
-                    <div className="mt-1">
-                      <QualityText q={g.quality} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </StatsCard>
+          {/* Ab 2xl: beide Auswertungen und die Vorschläge in drei Spalten. */}
+          <div className="space-y-6 2xl:grid 2xl:grid-cols-3 2xl:items-start 2xl:gap-6 2xl:space-y-0">
+            <div className="grid gap-6 lg:grid-cols-2 2xl:col-span-2">
+              <StatsCard
+                id="progress-generations"
+                title="Vollständigkeit je Generation"
+                testId="progress-generations"
+                basis={`gefundene Vorfahren je Generation; jede Generation hat doppelt so viele Plätze wie die vorige`}
+              >
+                <ul className="space-y-4">
+                  {r.byGeneration.map((g) => (
+                    <li key={g.generation} data-testid="progress-generation-row" data-generation={g.generation}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="min-w-0 font-medium">
+                          {g.label} <span className="text-xs font-normal muted">· {g.generation}. Generation</span>
+                        </span>
+                        <CountsText counts={g} />
+                      </div>
+                      <div className="mt-1">
+                        <PlacesBar counts={g} />
+                      </div>
+                      <div className="mt-1">
+                        <QualityText q={g.quality} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </StatsCard>
 
-            <StatsCard
-              id="progress-lines"
-              title="Die vier Großeltern-Linien"
-              testId="progress-lines"
-              basis={`Vorfahren ab den Großeltern bis zur ${n}. Generation, getrennt nach den vier Großeltern — Farben wie im Stammbaum`}
-            >
-              <ul className="space-y-4">
-                {r.lines.map((l) => (
-                  <li key={l.line} data-testid="progress-line-row" data-line={l.line}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <LineCode line={l.line} />
-                        <span className="min-w-0">
-                          <span className="font-medium">{l.label}</span>
-                          <span className="block text-xs muted" data-testid="progress-line-grandparent">
-                            {l.grandparent?.kind === "person" ? (
-                              <Link href={`/people/${l.grandparent.id}`} className="hover:underline">
-                                {l.grandparent.name}
-                              </Link>
-                            ) : l.grandparent?.kind === "restricted" ? (
-                              "nicht freigegeben"
-                            ) : (
-                              "nicht erfasst"
-                            )}
+              <StatsCard
+                id="progress-lines"
+                title="Die vier Großeltern-Linien"
+                testId="progress-lines"
+                basis={`Vorfahren ab den Großeltern bis zur ${n}. Generation, getrennt nach den vier Großeltern — Farben wie im Stammbaum`}
+              >
+                <ul className="space-y-4">
+                  {r.lines.map((l) => (
+                    <li key={l.line} data-testid="progress-line-row" data-line={l.line}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="flex min-w-0 items-baseline gap-2">
+                          <LineCode line={l.line} />
+                          <span className="min-w-0">
+                            <span className="font-medium">{l.label}</span>
+                            <span className="block text-xs muted" data-testid="progress-line-grandparent">
+                              {l.grandparent?.kind === "person" ? (
+                                <Link href={`/people/${l.grandparent.id}`} className="hover:underline">
+                                  {l.grandparent.name}
+                                </Link>
+                              ) : l.grandparent?.kind === "restricted" ? (
+                                "nicht freigegeben"
+                              ) : (
+                                "nicht erfasst"
+                              )}
+                            </span>
                           </span>
                         </span>
-                      </span>
-                      <CountsText counts={l} />
-                    </div>
-                    <div className="mt-1">
-                      <PlacesBar counts={l} color={lineColor(l.line)} />
-                    </div>
-                    <div className="mt-1">
-                      <QualityText q={l.quality} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </StatsCard>
-          </div>
-
-          <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
-            <div>
-              <h2 id="progress-suggestions-h" className="section-title">
-                Hier lohnt sich die Suche
-              </h2>
-              <p className="text-xs muted">
-                Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
-                ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
-                bekannt sind.
-              </p>
-            </div>
-            {shown.length === 0 ? (
-              <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
-            ) : (
-              <>
-                <ol className="space-y-1">
-                  {shown.map((s) => (
-                    <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                        <CountsText counts={l} />
+                      </div>
+                      <div className="mt-1">
+                        <PlacesBar counts={l} color={lineColor(l.line)} />
+                      </div>
+                      <div className="mt-1">
+                        <QualityText q={l.quality} />
+                      </div>
+                    </li>
                   ))}
-                </ol>
-                {more.length > 0 && (
-                  <details className="group" data-testid="progress-more">
-                    <summary className="btn-link inline-flex min-h-11 cursor-pointer list-none items-center">
-                      Weitere {formatCount(more.length)} anzeigen
-                    </summary>
-                    <ol className="space-y-1" start={shown.length + 1}>
-                      {more.map((s) => (
-                        <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
-                      ))}
-                    </ol>
-                  </details>
-                )}
-                {r.suggestionsTotal > r.suggestions.length && (
-                  <p className="text-xs muted">
-                    … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
-                  </p>
-                )}
-              </>
-            )}
-          </section>
+                </ul>
+              </StatsCard>
+            </div>
+
+            <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
+              <div>
+                <h2 id="progress-suggestions-h" className="section-title">
+                  Hier lohnt sich die Suche
+                </h2>
+                <p className="text-xs muted">
+                  Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
+                  ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
+                  bekannt sind.
+                </p>
+              </div>
+              {shown.length === 0 ? (
+                <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
+              ) : (
+                <>
+                  <ol className="space-y-1">
+                    {shown.map((s) => (
+                      <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                    ))}
+                  </ol>
+                  {more.length > 0 && (
+                    <details className="group" data-testid="progress-more">
+                      <summary className="btn-link inline-flex min-h-11 cursor-pointer list-none items-center">
+                        Weitere {formatCount(more.length)} anzeigen
+                      </summary>
+                      <ol className="space-y-1" start={shown.length + 1}>
+                        {more.map((s) => (
+                          <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                        ))}
+                      </ol>
+                    </details>
+                  )}
+                  {r.suggestionsTotal > r.suggestions.length && (
+                    <p className="text-xs muted">
+                      … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
 
           <details className="card p-3 text-sm" data-testid="progress-rules">
             <summary className="flex min-h-11 cursor-pointer items-center font-medium">Wie wird gezählt?</summary>

@@ -122,7 +122,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Quellenliste" data-testid="sources-list">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Quellenliste" data-testid="sources-list">
           {items.map((s) => {
             const where = [s.repository, s.callNumber].filter(Boolean).join(" · ");
             const date = formatDateOf(s, "date");

@@ -158,78 +158,90 @@ export default async function ResearchPage() {
         </div>
       ) : (
         <>
-          {scope.isAdmin && (
-            <p className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" data-testid="research-connect">
-              <span>Mehrere Importe? Personen, die in mehreren vorkommen, verbinden sie zu einem gemeinsamen Stammbaum.</span>
-              <Link href="/research/connect" className="btn-secondary btn-sm">
-                Importe verbinden
+          {/* Ab 2xl stehen die Hinweise nebeneinander statt untereinander. */}
+          <div className="space-y-8 2xl:grid 2xl:auto-cols-fr 2xl:grid-flow-col 2xl:gap-6 2xl:space-y-0">
+            {scope.isAdmin && (
+              <p className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" data-testid="research-connect">
+                <span>Mehrere Importe? Personen, die in mehreren vorkommen, verbinden sie zu einem gemeinsamen Stammbaum.</span>
+                <Link href="/research/connect" className="btn-secondary btn-sm">
+                  Importe verbinden
+                </Link>
+              </p>
+            )}
+
+            <div
+              className="card flex flex-wrap items-center justify-between gap-3 border-accent-300 p-4 dark:border-accent-700"
+              data-testid="research-progress"
+            >
+              <span className="min-w-0 flex-1 basis-64">
+                <span className="block font-serif text-lg font-semibold">Forschungs-Fortschritt</span>
+                <span className="block text-sm muted">
+                  Wie vollständig sind deine Vorfahren erforscht — je Generation und je Linie? Mit Vorschlägen, wo
+                  sich das Weitersuchen am meisten lohnt.
+                </span>
+              </span>
+              <Link href="/progress" className="btn-primary" data-testid="research-progress-link">
+                Fortschritt ansehen
+              </Link>
+            </div>
+
+            <p className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" data-testid="research-kinship">
+              <span>Wie hängen zwei Personen zusammen? Die App nennt die Verwandtschaft und zeichnet den Weg.</span>
+              <Link href="/kinship" className="btn-secondary btn-sm">
+                Wie sind wir verwandt?
               </Link>
             </p>
-          )}
-
-          <div
-            className="card flex flex-wrap items-center justify-between gap-3 border-accent-300 p-4 dark:border-accent-700"
-            data-testid="research-progress"
-          >
-            <span className="min-w-0 flex-1 basis-64">
-              <span className="block font-serif text-lg font-semibold">Forschungs-Fortschritt</span>
-              <span className="block text-sm muted">
-                Wie vollständig sind deine Vorfahren erforscht — je Generation und je Linie? Mit Vorschlägen, wo
-                sich das Weitersuchen am meisten lohnt.
-              </span>
-            </span>
-            <Link href="/progress" className="btn-primary" data-testid="research-progress-link">
-              Fortschritt ansehen
-            </Link>
           </div>
 
-          <p className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" data-testid="research-kinship">
-            <span>Wie hängen zwei Personen zusammen? Die App nennt die Verwandtschaft und zeichnet den Weg.</span>
-            <Link href="/kinship" className="btn-secondary btn-sm">
-              Wie sind wir verwandt?
-            </Link>
-          </p>
-
-          <section aria-label="Bestand" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="research-stats">
-            <Stat
-              label="Personen"
-              value={stats.persons.total}
-              sub={`${stats.persons.living} lebend · ${stats.persons.deceased} verstorben`}
-            />
-            <Stat
-              label="Beziehungen"
-              value={stats.relationships.parentChild + stats.relationships.partnerships}
-              sub={`${stats.relationships.parentChild} Eltern-Kind · ${stats.relationships.partnerships} Partnerschaften`}
-            />
-            <Stat label="Zeitraum" value={span} sub="Geburtsjahre" />
-            <Stat label="Porträts & Bilder" value={stats.media.personImages} sub="an Personen" />
-          </section>
-
-          {stats.families.length > 1 && (
-            <section aria-labelledby="fam-h" className="card p-5">
-              <h2 id="fam-h" className="section-title mb-3">
-                Personen je Familie
-              </h2>
-              <ul className="space-y-2">
-                {stats.families.map((f) => (
-                  <li key={f.id} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-sm">
-                    <Link href={`/people?family=${f.id}`} className="truncate hover:underline">
-                      {f.name}
-                    </Link>
-                    <span className="h-2.5 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800" aria-hidden>
-                      <span
-                        className="block h-full rounded-full bg-accent-500 dark:bg-accent-400"
-                        style={{ width: `${(f.personCount / maxFamily) * 100}%` }}
-                      />
-                    </span>
-                    <span className="text-right tabular-nums">{f.personCount}</span>
-                  </li>
-                ))}
-              </ul>
+          {/* Ab 2xl: Kennzahlen und „Personen je Familie“ nebeneinander. */}
+          <div
+            className={`space-y-8 ${
+              stats.families.length > 1
+                ? "2xl:grid 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:items-start 2xl:gap-6 2xl:space-y-0"
+                : ""
+            }`}
+          >
+            <section aria-label="Bestand" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="research-stats">
+              <Stat
+                label="Personen"
+                value={stats.persons.total}
+                sub={`${stats.persons.living} lebend · ${stats.persons.deceased} verstorben`}
+              />
+              <Stat
+                label="Beziehungen"
+                value={stats.relationships.parentChild + stats.relationships.partnerships}
+                sub={`${stats.relationships.parentChild} Eltern-Kind · ${stats.relationships.partnerships} Partnerschaften`}
+              />
+              <Stat label="Zeitraum" value={span} sub="Geburtsjahre" />
+              <Stat label="Porträts & Bilder" value={stats.media.personImages} sub="an Personen" />
             </section>
-          )}
 
-          <div className="grid gap-6 lg:grid-cols-2">
+            {stats.families.length > 1 && (
+              <section aria-labelledby="fam-h" className="card p-5">
+                <h2 id="fam-h" className="section-title mb-3">
+                  Personen je Familie
+                </h2>
+                <ul className="space-y-2">
+                  {stats.families.map((f) => (
+                    <li key={f.id} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-sm">
+                      <Link href={`/people?family=${f.id}`} className="truncate hover:underline">
+                        {f.name}
+                      </Link>
+                      <span className="h-2.5 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800" aria-hidden>
+                        <span
+                          className="block h-full rounded-full bg-accent-500 dark:bg-accent-400"
+                          style={{ width: `${(f.personCount / maxFamily) * 100}%` }}
+                        />
+                      </span>
+                      <span className="text-right tabular-nums">{f.personCount}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <section aria-labelledby="gaps-h" className="space-y-3" data-testid="research-gaps">
               <div>
                 <h2 id="gaps-h" className="section-title">
@@ -334,7 +346,7 @@ export default async function ResearchPage() {
             {issueKinds.length === 0 ? (
               <p className="alert-success">Keine Widersprüche gefunden.</p>
             ) : (
-              <div className="grid gap-2 lg:grid-cols-2">
+              <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
                 {issueKinds.map((k) => {
                   const items = consistency.items.filter((i) => i.kind === k);
                   return (

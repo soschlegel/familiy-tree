@@ -224,6 +224,11 @@ Dienst über den `Scope`.
   hat jeder Angemeldete das Untermenü. Dazu Benutzername mit Rolle und
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
 - Ohne Anmeldung keine Navigation.
+- **Seitenbreite:** Kopfzeile und Inhalt haben dieselbe Breite, gewählt je
+  Pfad in `components/pageWidth.ts` (Stufen `standard`, `breit`, `voll`;
+  Beschreibung bei `NavBar` in
+  [oberflaeche-komponenten.md](oberflaeche-komponenten.md#componentsnavbartsx)).
+  Die Fußzeile ist zentriert und folgt jeder Breite.
 - Sprungmarke „Zum Inhalt springen“, Schriften (Fraunces, Source Sans 3
   über `next/font`), Farbe der Browserleiste je Farbschema, Fußzeile mit
   Build-Angabe (`buildInfo`/`buildLabel` aus `lib/build-info.ts`; ohne
@@ -289,7 +294,9 @@ bewusst nicht (die Kopfzeile ist voll; das Logo genügt).
   freundlicher Hinweis („sonst kein Jahrestag“, wenn oben ein Geburtstag
   des Tages steht) und der nächste Jahrestag mit „Diesen Tag ansehen“.
   Karte **Demnächst** (30 Tage) mit „Weitere Geburtstage“ (nur Tag 15–30,
-  `laterBirthdays`) und „Runde Jahrestage“. Daneben (Telefon: darunter) **Einstieg** mit sechs
+  `laterBirthdays`) und „Runde Jahrestage“. Ab `2xl` (Seitenbreite `breit`)
+  stehen die vier Karten in zwei Zeitungsspalten (CSS-Spalten, die
+  Reihenfolge bleibt spaltenweise erhalten). Daneben (Telefon: darunter) **Einstieg** mit sechs
   Kacheln: Stammbaum, Karte, Personen, Statistik, Rekorde,
   Forschungs-Fortschritt (`start-progress`).
 - **Hinweis „Als App installieren“** unter dem Kopf (`InstallHint` aus
@@ -486,7 +493,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   (`FavoriteButton` als Symbol, neben dem Link der Karte, nicht darin);
   Kästchen „Nur Favoriten“ (`AutoSubmitCheckbox`) mit Kontexthilfe; leer
   mit Filter und ohne Favoriten: Hinweis, wie man welche markiert;
-  Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht.
+  Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht. Karten ein-
+  bis dreispaltig, ab `2xl` vierspaltig (40 je Seite gehen glatt auf).
 
 ### `/suche` — `app/suche/page.tsx`
 
@@ -567,6 +575,13 @@ Die Personenseite.
   (Herkunft), `PersonChanges` (Änderungsverlauf) und der Bereich „Verwaltung“ mit
   `RelationshipEditor`, `PersonFamilies`,
   `DeletePersonButton`.
+- **Aufteilung ab `2xl`** (Seitenbreite `breit`): unter dem Kopf zwei
+  Spalten — links Lebenslauf, Bezugsperson, Notizen, Lebensereignisse und
+  weitere Namen, rechts (feste 36rem) Familie (Gruppen untereinander) und
+  Wurzeln. Belege über die ganze Breite; darunter links Belegbilder und
+  eigene Bilder, rechts Herkunft und Änderungen (nur wenn es sie gibt).
+  Die Spalten sind zusammenhängende Abschnitte in DOM-Reihenfolge, darunter
+  bleibt die Seite einspaltig wie bisher.
 
 ### `/people/[id]/edit` — `app/people/[id]/edit/page.tsx`
 
@@ -603,6 +618,11 @@ Die Personenseite.
   mögliche Dubletten (`DuplicateList`, Link „alle prüfen“), Widersprüche
   je Art. Für Administratoren zusätzlich der Hinweis auf „Importe
   verbinden“.
+- **Aufteilung ab `2xl`** (Seitenbreite `breit`): die drei Hinweiskarten
+  (Importe verbinden, Fortschritt, Verwandtschaft) nebeneinander;
+  Kennzahlen und „Personen je Familie“ nebeneinander (nur bei mehr als
+  einer Familie); Datenlücken schmaler als die Dubletten (2 : 3);
+  Widersprüche dreispaltig.
 
 ### `/statistics` — `app/statistics/page.tsx`
 
@@ -638,6 +658,8 @@ Die Personenseite.
 - **Darstellung:** ohne Skript außer dem Familienfilter, ohne
   Diagramm-Bibliothek (Ring `DonutChart`, Balken und Tabellen aus
   `components/StatisticsCharts.tsx`); bei 390 px ohne waagerechtes Scrollen.
+  Auswertungskarten zweispaltig ab `lg`, dreispaltig ab `2xl` (Seitenbreite
+  `breit`).
 
 ### `/records` — `app/records/page.tsx`
 
@@ -661,7 +683,7 @@ Die Personenseite.
 - **Bewusst ohne `loading.tsx`** (wie `/statistics`: ein Wechsel nur der
   Suchparameter bliebe hängen).
 - **Darstellung:** ohne Skript außer dem Familienfilter; zwei Spalten ab
-  `lg`, bei 390 px eine Spalte ohne waagerechtes Scrollen; Namen mit 44 px
+  `lg`, drei ab `2xl` (Seitenbreite `breit`), bei 390 px eine Spalte ohne waagerechtes Scrollen; Namen mit 44 px
   Tippfläche auf dem Telefon.
 
 ### `/progress` — `app/progress/page.tsx`
@@ -706,7 +728,9 @@ Die Personenseite.
 - **Darstellung:** ohne Skript außer der Personensuche; Balken nur Zierde
   (`aria-hidden`, Breite als `style`-Attribut, CSP-konform), jede Zahl als
   Text; bei 390 px eine Spalte ohne waagerechtes Scrollen, Tiefen-Knöpfe und
-  Vorschläge mit 44 px Tippfläche.
+  Vorschläge mit 44 px Tippfläche. Ab `2xl` (Seitenbreite `breit`) stehen
+  „Vollständigkeit je Generation“, „Die vier Großeltern-Linien“ und „Hier
+  lohnt sich die Suche“ in drei Spalten nebeneinander.
 
 ### `/kinship` — `app/kinship/page.tsx`
 
@@ -780,7 +804,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   (40 je Seite), `deleted` (Titel einer eben gelöschten Quelle).
 - **Daten:** `listSources`; eine Seitenzahl jenseits des Endes lädt die
   letzte Seite mit denselben Filtern. **Anzeige:** Suchformular, Liste,
-  „Quelle anlegen“ nur bei `canCreateSources`.
+  „Quelle anlegen“ nur bei `canCreateSources`. Kacheln ein- bis dreispaltig,
+  ab `2xl` vierspaltig.
 
 ### `/sources/new` — `app/sources/new/page.tsx`
 
@@ -801,7 +826,9 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   Internetadresse), Abschrift, Hauptscan und weitere Bilder
   (`AttachedMedia`), Belege gruppiert je Person bzw. Beziehung (gesperrte
   als Platzhalter, `CitationLink`, Bilder je Beleg), Zahl der verborgenen
-  Belege, `DeleteSourceButton`.
+  Belege, `DeleteSourceButton`. Ab `2xl` (Seitenbreite `breit`) stehen
+  Abschrift und Bilder links, die Belege rechts (5 : 7); darunter
+  untereinander.
 
 ### `/sources/[id]/edit` — `app/sources/[id]/edit/page.tsx`
 
@@ -858,6 +885,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 ### `/admin/users` — `app/admin/users/page.tsx`
 
 - **Rechte:** `user:manage`, sonst `/tree?denied=1`.
+- **Breite:** Seitenbreite `breit` (die Tabelle bekommt ab `2xl` mehr
+  Luft); Erklärtexte darüber und darunter ab `2xl` auf Lesebreite.
 - **Daten:** direkt aus der Datenbank: alle Benutzer mit Rolle, Status,
   letzter Anmeldung, KI-Recht, eigener Person, Zahl aktiver Schlüssel,
   verknüpfter Anmeldekonten und Familien; `listPickablePersons` für
@@ -957,8 +986,11 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   Muster `a-z0-9-` entsprechen und als Datei existieren, sonst 404.
 - **Anzeige:** Themenliste als Karten (Titel + erster Absatz); ein Thema
   mit Brotkrumen „← Alle Hilfethemen“, Text über `renderHelpBlocks`
-  (`components/help-render.ts`, kein rohes HTML), unten Links zum vorigen
-  und nächsten Thema. Seitentitel „Thema · Hilfe · Stammbaum“.
+  (`components/help-render.ts`, kein rohes HTML, auf Lesebreite), unten Links zum vorigen
+  und nächsten Thema. Seitentitel „Thema · Hilfe · Stammbaum“. Ab `2xl`
+  steht rechts neben dem Text ein mitlaufendes Inhaltsverzeichnis „Auf
+  dieser Seite“ (`help-toc`, Links auf die `##`-Abschnitte, ab zwei
+  Abschnitten); darunter ist es ausgeblendet. Seitenbreite `standard`.
 - **Build:** `next.config.mjs` nimmt `docs/anwender/*.md` per
   `outputFileTracingIncludes` ins Standalone-Image mit; `.dockerignore`
   lässt die Dateien ausdrücklich im Build-Kontext.

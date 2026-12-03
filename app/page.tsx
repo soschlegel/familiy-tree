@@ -92,8 +92,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       {/* Nur im Browser, solange nicht installiert und nicht weggeklickt. */}
       <InstallHint />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      {/* Ab 2xl: die Karten im Hauptteil in zwei Zeitungsspalten (Reihenfolge
+          bleibt spaltenweise erhalten), „Einstieg“ als schmale Randspalte. */}
+      <div className="grid gap-6 lg:grid-cols-3 2xl:grid-cols-4">
+        <div
+          className={`flex flex-col gap-6 lg:col-span-2 2xl:col-span-3 ${
+            hasFamily ? "2xl:block 2xl:columns-2 2xl:[&>*]:mb-6 2xl:[&>*]:break-inside-avoid" : ""
+          }`}
+        >
           {!hasFamily ? (
             <section className="card px-6 py-10 text-center" data-testid="today-no-family">
               <h2 className="section-title">Noch keine Familie freigegeben</h2>

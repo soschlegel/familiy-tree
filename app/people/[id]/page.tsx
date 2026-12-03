@@ -641,145 +641,154 @@ export default async function PersonPage({
         </dl>
       </header>
 
-      {biography && (
-        <PersonBiography
-          biography={biography}
-          history={lifetimeHistory}
-          initialHistory={historyEnabled((await cookies()).get(HISTORY_COOKIE)?.value)}
-        />
-      )}
+      {/* Ab 2xl zwei Spalten: links Lebenslauf und Ereignisse, rechts die
+          Familie. Die Reihenfolge im DOM bleibt dieselbe wie auf schmalen
+          Bildschirmen (Spalten sind zusammenhängende Abschnitte). */}
+      <div className="space-y-8 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_36rem] 2xl:items-start 2xl:gap-8 2xl:space-y-0">
+        <div className="space-y-8">
+          {biography && (
+            <PersonBiography
+              biography={biography}
+              history={lifetimeHistory}
+              initialHistory={historyEnabled((await cookies()).get(HISTORY_COOKIE)?.value)}
+            />
+          )}
 
-      <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
+          <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
 
-      {person.notes && (
-        <section aria-labelledby="notes-h" className="card p-5">
-          <h2 id="notes-h" className="section-title mb-2">
-            Notizen
-          </h2>
-          <p className="whitespace-pre-wrap leading-relaxed">{person.notes}</p>
-        </section>
-      )}
+          {person.notes && (
+            <section aria-labelledby="notes-h" className="card p-5">
+              <h2 id="notes-h" className="section-title mb-2">
+                Notizen
+              </h2>
+              <p className="whitespace-pre-wrap leading-relaxed">{person.notes}</p>
+            </section>
+          )}
 
-      <EventSection
-        personId={person.id}
-        events={eventRows}
-        owners={eventOwners}
-        canEdit={canEdit}
-        mediaCandidates={mediaCandidates}
-        placeLinks={placeLinks}
-        origin={origin?.chips}
-      />
+          <EventSection
+            personId={person.id}
+            events={eventRows}
+            owners={eventOwners}
+            canEdit={canEdit}
+            mediaCandidates={mediaCandidates}
+            placeLinks={placeLinks}
+            origin={origin?.chips}
+          />
 
-      <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
-
-      <section aria-labelledby="family-h" className="space-y-5">
-        <h2 id="family-h" className="section-title">
-          Familie
-        </h2>
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
-            {detail.parents.map((r) => (
-              <RelativeCard
-                key={r.relationshipId}
-                person={r.other}
-                portrait={portraitOf(r.other)}
-                note={PARENT_NOTE[r.subtype] ?? null}
-              />
-            ))}
-          </Group>
-          <Group title="Geschwister" testId="relatives-siblings" empty="Keine Geschwister erfasst.">
-            {detail.siblings.map((s) => (
-              <RelativeCard
-                key={s.person.id}
-                person={s.person}
-                portrait={portraitOf(s.person)}
-                note={s.kind === "half" ? "Halbgeschwister" : null}
-              />
-            ))}
-          </Group>
-          <Group title="Partner" testId="relatives-partners" empty="Keine Partnerschaft erfasst.">
-            {detail.partners.map((r) => (
-              <RelativeCard
-                key={r.relationshipId}
-                person={r.other}
-                portrait={portraitOf(r.other)}
-                note={partnerDescription(r)}
-                extra={
-                  r.other.restricted ? undefined : (partnerPlaces(r.subtype, r.startPlace, r.endPlace) ||
-                    altOf(r.events, "MARRIAGE").length + altOf(r.events, "DIVORCE").length > 0) ? (
-                    <>
-                      {partnerPlaces(r.subtype, r.startPlace, r.endPlace) && (
-                        <span className="block muted" data-testid="partner-places">
-                          {r.startPlace && (
-                            <>
-                              {isMarriage(r.subtype) ? "Hochzeit in " : "Beginn in "}
-                              <PlaceText text={r.startPlace} links={placeLinks} />
-                            </>
-                          )}
-                          {r.startPlace && r.endPlace && " · "}
-                          {r.endPlace && (
-                            <>
-                              {r.subtype === "DIVORCED" ? "Scheidung in " : "Ende in "}
-                              <PlaceText text={r.endPlace} links={placeLinks} />
-                            </>
-                          )}
-                        </span>
-                      )}
-                      <AltFacts events={altOf(r.events, "MARRIAGE")} prefix="Heirat " />
-                      <AltFacts events={altOf(r.events, "DIVORCE")} prefix="Scheidung " />
-                    </>
-                  ) : undefined
-                }
-              >
-                {/* Hochzeitsbilder direkt an der Ehe. Aus dem Stammbaum
-                    verlinkt (?rel=…) ist dieser Abschnitt gleich offen. */}
-                {(r.media.length > 0 || canEdit) && (
-                  <details
-                    open={linkedRelation === r.relationshipId}
-                    id={`rel-${r.relationshipId}`}
-                    className="border-t border-stone-200 px-3 py-2 dark:border-stone-800"
-                  >
-                    <summary className="cursor-pointer text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
-                      {r.media.length > 0
-                        ? `${r.media.length} ${r.media.length === 1 ? "Bild" : "Bilder"} zur ${partnershipNoun(r.subtype)}`
-                        : `Bilder zur ${partnershipNoun(r.subtype)} hinzufügen`}
-                    </summary>
-                    <div className="pt-2">
-                      <MediaGallery
-                        owner={{ kind: "relationship", id: r.relationshipId }}
-                        items={r.media}
-                        canUpload={canEdit}
-                        canDelete={canEdit}
-                        title={r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Hochzeitsbilder" : "Bilder zur Partnerschaft"}
-                        compact
-                      />
-                    </div>
-                  </details>
-                )}
-              </RelativeCard>
-            ))}
-          </Group>
-          <Group title="Kinder" testId="relatives-children" empty="Keine Kinder erfasst.">
-            {detail.children.map((r) => (
-              <RelativeCard
-                key={r.relationshipId}
-                person={r.other}
-                portrait={portraitOf(r.other)}
-                note={CHILD_NOTE[r.subtype] ?? null}
-              />
-            ))}
-          </Group>
+          <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
         </div>
-        {/* Export „Ab einer Person“ auf /admin/data — dieselben Rechte wie dort
-            (jeder Angemeldete exportiert, was er sieht). */}
-        <p className="text-sm">
-          <Link href={gedcomPersonHref(person.id)} className="btn-link max-md:inline-flex max-md:min-h-11 max-md:items-center" data-testid="person-gedcom-export-link">
-            Vorfahren als GEDCOM exportieren …
-          </Link>
-        </p>
-      </section>
 
-      {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
+        <div className="space-y-8">
+          <section aria-labelledby="family-h" className="space-y-5">
+            <h2 id="family-h" className="section-title">
+              Familie
+            </h2>
+            <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-1">
+              <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
+                {detail.parents.map((r) => (
+                  <RelativeCard
+                    key={r.relationshipId}
+                    person={r.other}
+                    portrait={portraitOf(r.other)}
+                    note={PARENT_NOTE[r.subtype] ?? null}
+                  />
+                ))}
+              </Group>
+              <Group title="Geschwister" testId="relatives-siblings" empty="Keine Geschwister erfasst.">
+                {detail.siblings.map((s) => (
+                  <RelativeCard
+                    key={s.person.id}
+                    person={s.person}
+                    portrait={portraitOf(s.person)}
+                    note={s.kind === "half" ? "Halbgeschwister" : null}
+                  />
+                ))}
+              </Group>
+              <Group title="Partner" testId="relatives-partners" empty="Keine Partnerschaft erfasst.">
+                {detail.partners.map((r) => (
+                  <RelativeCard
+                    key={r.relationshipId}
+                    person={r.other}
+                    portrait={portraitOf(r.other)}
+                    note={partnerDescription(r)}
+                    extra={
+                      r.other.restricted ? undefined : (partnerPlaces(r.subtype, r.startPlace, r.endPlace) ||
+                        altOf(r.events, "MARRIAGE").length + altOf(r.events, "DIVORCE").length > 0) ? (
+                        <>
+                          {partnerPlaces(r.subtype, r.startPlace, r.endPlace) && (
+                            <span className="block muted" data-testid="partner-places">
+                              {r.startPlace && (
+                                <>
+                                  {isMarriage(r.subtype) ? "Hochzeit in " : "Beginn in "}
+                                  <PlaceText text={r.startPlace} links={placeLinks} />
+                                </>
+                              )}
+                              {r.startPlace && r.endPlace && " · "}
+                              {r.endPlace && (
+                                <>
+                                  {r.subtype === "DIVORCED" ? "Scheidung in " : "Ende in "}
+                                  <PlaceText text={r.endPlace} links={placeLinks} />
+                                </>
+                              )}
+                            </span>
+                          )}
+                          <AltFacts events={altOf(r.events, "MARRIAGE")} prefix="Heirat " />
+                          <AltFacts events={altOf(r.events, "DIVORCE")} prefix="Scheidung " />
+                        </>
+                      ) : undefined
+                    }
+                  >
+                    {/* Hochzeitsbilder direkt an der Ehe. Aus dem Stammbaum
+                        verlinkt (?rel=…) ist dieser Abschnitt gleich offen. */}
+                    {(r.media.length > 0 || canEdit) && (
+                      <details
+                        open={linkedRelation === r.relationshipId}
+                        id={`rel-${r.relationshipId}`}
+                        className="border-t border-stone-200 px-3 py-2 dark:border-stone-800"
+                      >
+                        <summary className="cursor-pointer text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
+                          {r.media.length > 0
+                            ? `${r.media.length} ${r.media.length === 1 ? "Bild" : "Bilder"} zur ${partnershipNoun(r.subtype)}`
+                            : `Bilder zur ${partnershipNoun(r.subtype)} hinzufügen`}
+                        </summary>
+                        <div className="pt-2">
+                          <MediaGallery
+                            owner={{ kind: "relationship", id: r.relationshipId }}
+                            items={r.media}
+                            canUpload={canEdit}
+                            canDelete={canEdit}
+                            title={r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Hochzeitsbilder" : "Bilder zur Partnerschaft"}
+                            compact
+                          />
+                        </div>
+                      </details>
+                    )}
+                  </RelativeCard>
+                ))}
+              </Group>
+              <Group title="Kinder" testId="relatives-children" empty="Keine Kinder erfasst.">
+                {detail.children.map((r) => (
+                  <RelativeCard
+                    key={r.relationshipId}
+                    person={r.other}
+                    portrait={portraitOf(r.other)}
+                    note={CHILD_NOTE[r.subtype] ?? null}
+                  />
+                ))}
+              </Group>
+            </div>
+            {/* Export „Ab einer Person“ auf /admin/data — dieselben Rechte wie dort
+                (jeder Angemeldete exportiert, was er sieht). */}
+            <p className="text-sm">
+              <Link href={gedcomPersonHref(person.id)} className="btn-link max-md:inline-flex max-md:min-h-11 max-md:items-center" data-testid="person-gedcom-export-link">
+                Vorfahren als GEDCOM exportieren …
+              </Link>
+            </p>
+          </section>
+
+          {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
+        </div>
+      </div>
 
       <CitationSection
         personId={person.id}
@@ -792,26 +801,35 @@ export default async function PersonPage({
         origin={origin?.chips}
       />
 
-      {documentImages.size > 0 && <DocumentImages items={[...documentImages.values()]} />}
+      {/* Ab 2xl: Bilder links, Herkunft und Änderungen rechts. */}
+      <div className={`space-y-8 ${origin || canEdit ? "2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-8 2xl:space-y-0" : ""}`}>
+        <div className="space-y-8">
+          {documentImages.size > 0 && <DocumentImages items={[...documentImages.values()]} />}
 
-      <div className="card p-5">
-        <MediaGallery
-          owner={{ kind: "person", id: person.id }}
-          items={detail.media.map((m) => ({
-            mediaId: m.mediaId,
-            caption: m.caption,
-            isPrimary: m.isPrimary,
-          }))}
-          canUpload={canEdit}
-          canDelete={canEdit}
-        />
+          <div className="card p-5">
+            <MediaGallery
+              owner={{ kind: "person", id: person.id }}
+              items={detail.media.map((m) => ({
+                mediaId: m.mediaId,
+                caption: m.caption,
+                isPrimary: m.isPrimary,
+              }))}
+              canUpload={canEdit}
+              canDelete={canEdit}
+            />
+          </div>
+        </div>
+
+        {(origin || canEdit) && (
+          <div className="space-y-8">
+            {/* Herkunft: Inhalt in components/PersonOrigin.tsx */}
+            {origin && <PersonOrigin origin={origin} />}
+
+            {/* Changelog: Inhalt in components/PersonChanges.tsx */}
+            {canEdit && <PersonChanges personId={person.id} />}
+          </div>
+        )}
       </div>
-
-      {/* Herkunft: Inhalt in components/PersonOrigin.tsx */}
-      {origin && <PersonOrigin origin={origin} />}
-
-      {/* Changelog: Inhalt in components/PersonChanges.tsx */}
-      {canEdit && <PersonChanges personId={person.id} />}
 
       {canEdit && (
         <section aria-labelledby="manage-h" className="space-y-6 rounded-2xl border border-stone-200 bg-stone-100/50 p-5 dark:border-stone-800 dark:bg-stone-900/40">
