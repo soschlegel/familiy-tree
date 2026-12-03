@@ -38,7 +38,7 @@ describe("Einbetten: Pausen", () => {
   it("Pause wächst mit der Dauer des Modellaufrufs, mit Unter- und Obergrenze", () => {
     expect(embedPauseMs(0)).toBe(EMBED_MIN_PAUSE_MS);
     expect(embedPauseMs(10)).toBe(EMBED_MIN_PAUSE_MS);
-    expect(embedPauseMs(300)).toBe(600);
+    expect(embedPauseMs(300)).toBe(300);
     expect(embedPauseMs(60_000)).toBe(EMBED_MAX_PAUSE_MS);
   });
 

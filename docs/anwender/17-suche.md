@@ -66,6 +66,8 @@ Du findest nur Texte, die du auch sonst in der App sehen darfst. Texte an Person
 
 ## Suchindex (für Administratoren)
 
-Damit die Suche schnell ist, legt die App ein Verzeichnis aller Texte an, den **Suchindex**. Sie hält ihn selbst aktuell: nach jeder Änderung, nach Importen und Zusammenführungen und beim Start. Für die Suche nach Bedeutung berechnet sie zu jedem Text einmal einen Fingerabdruck seiner Bedeutung — beim ersten Start mit vielen Texten kann das einige Minuten dauern; die Suche nach Wörtern geht sofort.
+Damit die Suche schnell ist, legt die App ein Verzeichnis aller Texte an, den **Suchindex**. Sie hält ihn selbst aktuell: nach jeder Änderung, nach Importen und Zusammenführungen und beim Start. Für die Suche nach Bedeutung berechnet sie zu jedem Text einmal einen Fingerabdruck seiner Bedeutung. Das läuft gemächlich im Hintergrund, damit die App flüssig bleibt — nach einem großen Import oder beim ersten Start mit vielen Texten kann es eine Weile dauern, auch mehr als eine Stunde; die Suche nach Wörtern geht schon kurz nach dem Import.
 
 Unter **Verwaltung → Einstellungen** steht im Abschnitt **Suchindex**, wie viele Texte erfasst sind und bei wie vielen die Bedeutung schon berechnet ist. **Jetzt abgleichen** prüft sofort, ob etwas fehlt. **Neu aufbauen** legt das Verzeichnis ganz neu an — nur nötig, wenn etwas nicht stimmt; bis der Lauf fertig ist, findet die Suche weniger.
+
+Während ein Import läuft (auch schon während seiner Vorschau), wartet der Suchindex: Dort steht dann „Wartet, solange ein Import läuft — danach geht es von selbst weiter.“ Du musst nichts tun; sobald der Import fertig ist, holt die App alles nach.

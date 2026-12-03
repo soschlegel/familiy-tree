@@ -26,11 +26,13 @@ import path from "node:path";
 export const EMBEDDING_MODEL = "Xenova/multilingual-e5-small";
 export const EMBEDDING_DIMENSIONS = 384;
 /**
- * Abschnitte je Modellaufruf. Klein, weil die Spitze im Arbeitsspeicher mit
- * dem Stapel wächst (gemessen: 4 → +64 MB, 16 → +236 MB über dem geladenen
- * Modell) — bei gleicher Geschwindigkeit (~50 ms je Abschnitt).
+ * Abschnitte je Modellaufruf: einer. Der Aufruf blockiert den Haupt-Thread,
+ * und die Blockade wächst mit dem Stapel (gemessen mit einem Thread: 1 →
+ * 39 ms, 4 → 134 ms, 8 → 267 ms längster Aufruf), während die Zeit je
+ * Abschnitt gleich bleibt (~33 ms). Auch die Speicherspitze wächst mit dem
+ * Stapel (4 → +64 MB, 16 → +236 MB über dem geladenen Modell).
  */
-export const EMBED_BATCH_SIZE = 4;
+export const EMBED_BATCH_SIZE = 1;
 const RETRY_MS = 10 * 60_000;
 /** Standard für SEARCH_EMBED_THREADS. */
 export const DEFAULT_EMBED_THREADS = 1;

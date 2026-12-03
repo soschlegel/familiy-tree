@@ -164,7 +164,7 @@ Familienänderungen wirken sofort (beide Stufen lesen `PersonFamily` live).
    `EXISTS` heraus). Geleerte Texte verlieren ihre Abschnitte; gelöschte
    Einträge verschwinden schon beim Löschen (Fremdschlüssel mit Cascade).
 3. Abschnitte ohne Vektor in Stapeln zu 16 aus der Datenbank holen und je
-   `EMBED_BATCH_SIZE` auf einmal einbetten (größere Stapel sind nicht
+   einzeln einbetten (`EMBED_BATCH_SIZE`; größere Stapel sind nicht
    schneller, heben aber Speicherspitze und Blockade), nach jedem
    Modellaufruf eine Pause (siehe unten). Ohne Modell bleibt es beim
    Volltext (`embeddingsSkipped`).
@@ -243,17 +243,19 @@ bleiben, der Volltext weiterhin zügig da sein.
 - Threads: `SEARCH_EMBED_THREADS` (Standard **1**, 1–32): Ohne Angabe nimmt
   onnxruntime alle Kerne — dann konkurrieren Modell, Import, Datenbank und
   Anfragen um jeden Kern. `interOpNumThreads` 1, sequentiell.
-- Pause nach jedem Modellaufruf = 2 × seine Dauer (mindestens 100 ms,
-  höchstens 5 s, `embedPauseMs`): Das Einbetten belegt den Haupt-Thread so
-  höchstens etwa ein Drittel der Zeit — auf einer langsamen NAS automatisch
-  mit längeren Pausen.
+- Pause nach jedem Modellaufruf = seine Dauer (mindestens 20 ms, höchstens
+  5 s, `embedPauseMs`): Das Einbetten belegt den Haupt-Thread so höchstens
+  etwa die Hälfte der Zeit — auf einer langsamen NAS automatisch mit
+  längeren Pausen.
 - Vorrang (`politePause`): Nach der Pause wird weiter gewartet, solange
   API-Anfragen laufen (`trackRequest` in `lib/api.ts`, `guarded`) oder die
   Ereignisschleife spürbar belegt war (Wecker > 40 ms verspätet — erfasst
   auch Seitenaufbau und MCP) — höchstens 10 s am Stück, damit Dauerabfragen
   wie die Fortschrittsanzeige das Einbetten nicht ganz anhalten.
-- Stapel: 16 Abschnitte je Datenbankabfrage, `EMBED_BATCH_SIZE` je
-  Modellaufruf.
+- Stapel: 16 Abschnitte je Datenbankabfrage, **ein** Abschnitt je
+  Modellaufruf (`EMBED_BATCH_SIZE`): Die Zeit je Abschnitt hängt mit einem
+  Thread nicht vom Stapel ab, die Blockade des Haupt-Threads schon
+  (Tabelle unten).
 
 **Zeitmessung im Log** (ohne Namen oder Inhalte): `[import] Vorschau
 berechnet: … Einträge, … ms, RSS … MB`, `[import] Übernommen: … Einträge
@@ -268,7 +270,56 @@ noch eingebettet wird). „Abfrage“ ist eine typische Seitenabfrage (50
 Personen mit Namen + Zählung) alle 500 ms im selben Prozess — Ersatz für die
 Antwortzeit einer Seite. Aufruf und Ergebnisse siehe unten.
 
-(Messwerte folgen.)
+```
+npx tsx scripts/bench-import.ts --persons 3000 --minutes 50
+# Umgebung: MOCK_DATABASE_URL (…_mock), TRANSFORMERS_CACHE_DIR; danach npm run mock:setup
+```
+
+Messwerte vom 03.12.2026, Entwicklungsrechner (12 Kerne, Postgres im Docker),
+erster Import 3000 Personen = 36 804 Einträge (5 MB), zweiter 600 Personen;
+danach 33 247 Abschnitte. „Vorher“ = Stand vor dem Drosseln (Modell mit allen
+Kernen, Stapel 4, 25 ms Pause, kein Zurückhalten), „Nachher“ = 1 Thread,
+Stapel 1, Pause = Aufrufdauer, Zurückhalten. Abfrage p95/max und längste
+Blockade der Ereignisschleife je Abschnitt:
+
+| Abschnitt | Vorher | Nachher | Ohne Modell (`SEARCH_EMBEDDINGS=off`) |
+|---|---|---|---|
+| Vorschau 3000 Personen | 2,3 s · RSS 1055 MB · 194/194 ms · 684 ms | 2,3 s · 1040 MB · 31/31 ms · 701 ms | 2,3 s · 615 MB · 7/7 ms · 719 ms |
+| Übernehmen | 21,6 s · RSS 1676 MB · 21/175 ms · 606 ms | 20,1 s · 1672 MB · 32/60 ms · 610 ms | 21,1 s · 1234 MB · 26/196 ms · 617 ms |
+| Abgleich Volltext danach (27 639 Einträge) | 11 s | 10,7 s (startet 1,5 s nach Importende) | 11 s |
+| Zweite Vorschau, während eingebettet wird | 4,9 s · 1091 MB · 580/580 ms · 531 ms; Einbetten läuft weiter | 4,1 s · 999 MB · 2519/2519 ms · 2487 ms; Einbetten wartet | 4,1 s · 620 MB · 2461/2461 ms · 2435 ms |
+| Einbetten aller 33 247 Abschnitte | ≈ 5 min (≈ 8 ms je Abschnitt, alle Kerne) | ≈ 25 min (≈ 45 ms je Abschnitt, 1 Kern) | — |
+| Während des Einbettens | RSS ≤ 923 MB · 83/141 ms · 73 ms | RSS ≤ 1035 MB · 26/69 ms · 60 ms | — |
+
+Lesart:
+
+- **Speicher:** Den größten Teil der Spitze verursacht der Import selbst:
+  Übernehmen von 3000 Personen hebt den Prozess ohne Modell von ~105 MB auf
+  ~1,23 GB; das geladene Modell kommt mit ~450–500 MB dazu (Spitze
+  ~1,67 GB, vorher wie nachher — das Modell bleibt geladen; `dispose()` gäbe
+  nur ~75 MB zurück, gemessen). Drosseln senkt also nicht die Spitze des
+  Imports, verhindert aber, dass Einbetten und Abgleich zusätzlich
+  mitlaufen.
+- **Blockaden von 0,6–2,5 s** gehören zum Import (Vorschau und Übernehmen
+  rechnen synchron; die zweite Vorschau gleicht gegen alle vorhandenen
+  Personen ab) — sie treten ohne Modell genauso auf.
+- **Einbetten:** Auf dem Entwicklungsrechner war es auch vorher erträglich,
+  weil zwölf Kerne mitrechneten. Auf einer NAS mit wenigen, langsamen Kernen
+  belegte es ohne Begrenzung alle Kerne, und jeder Modellaufruf (4
+  Abschnitte) blockierte den Haupt-Thread entsprechend länger, bei 25 ms
+  Pause also fast durchgehend. Nachher belegt es einen Kern und höchstens
+  etwa die Hälfte der Zeit des Haupt-Threads; der Index ist dafür später
+  fertig.
+
+Einzelmessung des Modells (1 bzw. 4 Threads, 32 Abschnitte à ~500 Zeichen):
+
+| Threads · Stapel | je Abschnitt | längster Aufruf (= Blockade) |
+|---|---|---|
+| 1 · 1 | 34 ms | 39 ms |
+| 1 · 4 | 33 ms | 134 ms |
+| 1 · 8 | 33 ms | 267 ms |
+| 4 · 1 | 15 ms | 20 ms |
+| 4 · 4 | 11 ms | 47 ms |
 
 ## Dienst, Seite, API
 

@@ -5,10 +5,11 @@
  * die App ansprechbar bleibt, wechseln sich kurze Modellaufrufe und Pausen
  * ab, und laufende Anfragen haben Vorrang:
  *
- *  - `embedPauseMs`: Pause nach einem Aufruf = Vielfaches seiner Dauer
- *    (mindestens `EMBED_MIN_PAUSE_MS`). Bei Faktor 2 belegt das Einbetten
- *    höchstens etwa ein Drittel der Zeit — auf einem langsamen Rechner
- *    automatisch länger pausiert, auf einem schnellen kürzer.
+ *  - `embedPauseMs`: Pause nach einem Aufruf = seine Dauer × Faktor
+ *    (mindestens `EMBED_MIN_PAUSE_MS`). Bei Faktor 1 belegt das Einbetten
+ *    höchstens etwa die Hälfte der Zeit — auf einem langsamen Rechner
+ *    automatisch länger pausiert, auf einem schnellen kürzer. Die Kerne
+ *    schont zusätzlich die Begrenzung der Threads (embedder.ts).
  *  - `politePause`: wartet die Pause ab und danach weiter, solange
  *    API-Anfragen laufen (`trackRequest` in lib/api.ts) oder die
  *    Ereignisschleife spürbar ausgelastet war (der Wecker kam verspätet) —
@@ -16,8 +17,8 @@
  *    die Fortschrittsanzeige) das Einbetten nicht ganz anhält.
  */
 
-export const EMBED_MIN_PAUSE_MS = 100;
-export const EMBED_PAUSE_FACTOR = 2;
+export const EMBED_MIN_PAUSE_MS = 20;
+export const EMBED_PAUSE_FACTOR = 1;
 export const EMBED_MAX_PAUSE_MS = 5000;
 /** Höchstens so lange zusätzlich warten, solange andere Arbeit Vorrang hat. */
 export const EMBED_MAX_YIELD_MS = 10_000;
