@@ -471,7 +471,10 @@ for (const f of ne.features) {
     .map((poly) => poly.map((ring) => ringPath(ring, tol)).join(""))
     .join("");
   if (!d) continue;
-  outCountries.push({ id: iso, name: p.NAME_DE || p.NAME, d });
+  // Beschriftungspunkt (Natural Earth LABEL_X/LABEL_Y), projiziert — für die
+  // Ländernamen auf der Karte (lib/map/labels.ts). Ohne Angabe fehlt `l`.
+  const label = Number.isFinite(p.LABEL_X) && Number.isFinite(p.LABEL_Y) ? project(p.LABEL_X, p.LABEL_Y).map((v) => round(v, 1)) : null;
+  outCountries.push({ id: iso, name: p.NAME_DE || p.NAME, ...(label ? { l: label } : {}), d });
 }
 const countriesJson = {
   attribution: "Ländergrenzen: Natural Earth (gemeinfrei), naturalearthdata.com — heutige Grenzen",

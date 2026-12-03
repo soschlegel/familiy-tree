@@ -60,7 +60,16 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   Auswahl, Standard), „Europa“, „Welt“; auf der fokussierten Karte
   Pfeiltasten und +/−. Der Jahresregler ist ein normales Schiebefeld. Für
   Screenreader und Tastatur stehen dieselben Angaben in der Liste „Orte im
-  Jahr …“ unter der Karte. Hinweis „heutige Grenzen“ auf der Karte.
+  Jahr …“ unter der Karte. Hinweis „heutige Grenzen“ und eine ungefähre
+  Maßstabsleiste auf der Karte.
+- **Darstellung** — gemeinsamer Kartengrund für alle Karten (große Karte,
+  Lebensweg, Ortsseite): Meer mit Tiefe zum Rand, heller Küstensaum und feine
+  Küstenlinie, ruhige Ländergrenzen (je Zoomstufe feiner bzw. kräftiger),
+  dezentes Gradnetz (30°/10°/5°/1° je Zoomstufe) und Ländernamen, wo sie in
+  ihr Land passen. Neben den Kreisen steht der Ortsname (Kurzform bis zum
+  ersten Komma), wenn er nichts überdeckt; sonst nennen Tooltip und Liste
+  ihn. Beschriftungen halten die Bedienelemente frei. Der Ausschnitt „Orte“
+  zeigt mindestens etwa 13° Länge Umgebung.
 - **Datenschutz** — gerechnet wird nur mit Personen, die der Benutzer sehen
   darf: Vorfahren und Linien auf dem Graphen der sichtbaren Personen
   (`visibleIndex`, wie bei der Bezugsperson), Ereignisse und Heiraten nur
@@ -227,7 +236,7 @@ fremden Servern, die Ortsnamen verlassen den Server nie:
 | Datei | Inhalt | Größe |
 |---|---|---|
 | `geo/gazetteer.tsv.gz` | Ortsverzeichnis: Deutschland, Österreich, Schweiz mit allen bewohnten Orten (auch Ortsteile und historische), übriges Europa ab 1000 Einwohnern, Welt ab 15 000; Regionen erster Ebene, Länder, 43 historische Landschaften (von Hand, ungefähre Mitte). Weitere Namen in lateinischer Schrift, für Europa nach Sprache gefiltert (u.a. de, en, fr, pl, cs, hu, ro, la; historische wie „Breslau“, „Aix-la-Chapelle“, „Temeswar“); Hauptname der heutige offizielle (Landessprache statt englischer Form: „München“, nicht „Munich“), dazu je Ort außerhalb des deutschen Sprachraums der deutsche bzw. historische Name („Breslau“). 229 491 Einträge | 4,4 MB (12 MB entpackt); nur auf dem Server, erst bei Bedarf geladen (rund 1 s, gut 100 MB Speicher, nach 10 min ohne Benutzung freigegeben) |
-| `public/geo/countries.json` | Ländergrenzen, Natural Earth 1:50m, Mercator-projiziert und vereinfacht (Europa feiner) als SVG-Pfade | 337 KB (87 KB gzip) |
+| `public/geo/countries.json` | Ländergrenzen, Natural Earth 1:50m, Mercator-projiziert und vereinfacht (Europa feiner) als SVG-Pfade; je Land der Beschriftungspunkt (`l`, Natural Earth `LABEL_X`/`LABEL_Y`, projiziert) für die Ländernamen | 341 KB (88 KB gzip) |
 
 Erzeugt mit `node scripts/build-geodata.mjs <geonames-ordner>
 <naturalearth-ordner>` (Eingaben und Bezugsquellen im Kopf des Skripts). Die

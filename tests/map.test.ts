@@ -9,6 +9,7 @@ import { toFuzzyDate, type FuzzyDate } from "@/lib/dates";
 import { PRESUMED_LIFESPAN } from "@/lib/consistency";
 import { buildMapData, factYear, LINE_BIT, pickMarriages, type MapFactInput, type MapPersonInput, type MapPlace } from "@/lib/map/build";
 import { fitViewBox, project, VIEWS, zoomAt } from "@/lib/map/projection";
+import { borderPx, formatKm, graticuleStep, mainBounds, placeLabels, scaleBar, separate, shortPlace } from "@/lib/map/labels";
 import {
   ageInYear,
   aliveByYear,
@@ -349,6 +350,53 @@ describe("Projektion", () => {
     const z = zoomAt(f, 2, x, y);
     expect(z.w).toBeCloseTo(f.w / 2);
     expect((x - z.x) / z.w).toBeCloseTo((x - f.x) / f.w);
+  });
+});
+
+describe("Kartengrund: Umrisse, Beschriftungen, Gradnetz, Maßstab", () => {
+  it("mainBounds nimmt das größte Teilstück (relative Schritte)", () => {
+    // kleine Insel, dann ein großes Quadrat 10 × 10 ab (100|50)
+    const d = "M1 1l1 0l0 1l-1 0z" + "M100 50l10 0l0 10l-10 0z";
+    expect(mainBounds(d)).toEqual({ x0: 100, y0: 50, x1: 110, y1: 60 });
+    expect(mainBounds("")).toBeNull();
+  });
+
+  it("placeLabels: erste freie Lage, Hindernisse und Rand frei, sonst −1", () => {
+    const area = { w: 100, h: 100 };
+    const dot = { x0: 40, y0: 40, x1: 60, y1: 60 };
+    const right = { x0: 62, y0: 45, x1: 90, y1: 55 };
+    const left = { x0: 10, y0: 45, x1: 38, y1: 55 };
+    // zweiter Ort will dieselbe rechte Lage — weicht nach links aus.
+    expect(placeLabels([[right], [right, left]], [dot], area, 1)).toEqual([0, 1]);
+    // ragt über den Rand bzw. berührt den Kreis → weggelassen.
+    expect(placeLabels([[{ x0: 90, y0: 0, x1: 120, y1: 10 }], [{ x0: 50, y0: 50, x1: 70, y1: 58 }]], [dot], area)).toEqual([-1, -1]);
+  });
+
+  it("separate schiebt überdeckende Marken auseinander, freie bleiben stehen", () => {
+    const marks = [
+      { cx: 100, cy: 100, w: 24, h: 24 },
+      { cx: 104, cy: 108, w: 30, h: 24 },
+      { cx: 300, cy: 300, w: 24, h: 24 },
+    ];
+    const off = separate(marks, 2);
+    const at = marks.map((m, i) => ({ x: m.cx + off[i][0], y: m.cy + off[i][1] }));
+    expect(Math.abs(at[1].y - at[0].y) >= 26 || Math.abs(at[1].x - at[0].x) >= 29).toBe(true);
+    expect(off[2]).toEqual([0, 0]);
+  });
+
+  it("Gradnetz und Grenzen je Zoomstufe, Maßstab rund und plausibel", () => {
+    expect(graticuleStep(1000)).toBe(30);
+    expect(graticuleStep(VIEWS.europe.w)).toBe(10);
+    expect(graticuleStep(10)).toBe(1);
+    expect(borderPx(1000)).toBeLessThan(borderPx(50));
+    // 100 Karteneinheiten auf 1000 px rund um 51° N: etwa 2,5 km je Pixel → 200 km.
+    const [, y] = project(10, 51);
+    const s = scaleBar({ x: 0, y: y - 30, w: 100, h: 60 }, 1000)!;
+    expect(s.km).toBe(200);
+    expect(s.px).toBeGreaterThan(40);
+    expect(s.px).toBeLessThan(200);
+    expect(formatKm(1000)).toBe("1 000 km");
+    expect(shortPlace("Göttingen, Niedersachsen, Deutschland")).toBe("Göttingen");
   });
 });
 
