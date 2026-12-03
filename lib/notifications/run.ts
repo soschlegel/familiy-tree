@@ -22,7 +22,8 @@ import {
   type NotifyTiming,
 } from "./birthdays";
 import { favoriteBirthdayCandidates, type UserBirthdayCandidates } from "./candidates";
-import { pushConfig, sendToUser, type PushConfig } from "./push";
+import { sendToUser, type PushConfig } from "./push";
+import { getPushConfig } from "./vapid";
 
 export type RunOptions = {
   now?: Date;
@@ -64,7 +65,7 @@ async function release(userId: string, day: string, list: readonly BirthdayRemin
 
 export async function runBirthdayNotifications(opts: RunOptions = {}): Promise<RunResult> {
   const result: RunResult = { skipped: null, day: null, messages: 0, delivered: 0, alreadySent: 0, released: 0 };
-  const config = opts.config === undefined ? pushConfig() : opts.config;
+  const config = opts.config === undefined ? await getPushConfig() : opts.config;
   if (!config) return { ...result, skipped: "no-vapid" };
   const day = dueDay(opts.now ?? new Date(), opts.timing ?? notifyTiming());
   if (!day) return { ...result, skipped: "before-hour" };

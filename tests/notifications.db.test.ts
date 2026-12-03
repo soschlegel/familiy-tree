@@ -18,7 +18,8 @@ vi.mock("@/lib/auth", () => ({ auth: async () => session.current }));
 import { prisma } from "@/lib/prisma";
 import { loadScope } from "@/lib/scope";
 import { favoriteBirthdayCandidates, loadBirthdayPersons, type UserBirthdayCandidates } from "@/lib/notifications/candidates";
-import { pushConfig, setPushSenderForTests, type PushSender } from "@/lib/notifications/push";
+import { setPushSenderForTests, type PushSender } from "@/lib/notifications/push";
+import { generateVapidKeys, VAPID_ACTIVE_KEY, VAPID_SETTING_KEY } from "@/lib/notifications/vapid";
 import { runBirthdayNotifications } from "@/lib/notifications/run";
 import { isAllowedPushEndpoint, subscribe, unsubscribe } from "@/lib/notifications/subscriptions";
 import { GET as statusGet } from "@/app/api/push/route";
@@ -52,7 +53,8 @@ process.env.PUSH_ALLOWED_HOSTS = "push.example.test";
 /** Stichtag 1.6.2031, 12 Uhr in Berlin. */
 const NOW = new Date("2031-06-01T10:00:00Z");
 const DAY = "2031-06-01";
-const config = { publicKey: "BPublicKeyForTests_abcdefghijklmnopqrstuvwxyz", privateKey: "privatekeyfortests", subject: "mailto:test@example.test" };
+// Echtes Paar: Die Variablen gelten nur mit gültigen Schlüsseln (lib/notifications/vapid.ts).
+const config = { ...generateVapidKeys(), subject: "mailto:test@example.test" };
 const KEYS = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
 
 const sub = (name: string) => ({ endpoint: `${EP}${name}`, keys: KEYS });
@@ -309,7 +311,12 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     const params = <T,>(p: T) => ({ params: Promise.resolve(p) }) as never;
-    const env = { pub: process.env.VAPID_PUBLIC_KEY, priv: process.env.VAPID_PRIVATE_KEY, subj: process.env.VAPID_SUBJECT };
+    const env = {
+      pub: process.env.VAPID_PUBLIC_KEY,
+      priv: process.env.VAPID_PRIVATE_KEY,
+      subj: process.env.VAPID_SUBJECT,
+      off: process.env.PUSH_NOTIFICATIONS,
+    };
     const setVapid = (on: boolean) => {
       if (on) {
         process.env.VAPID_PUBLIC_KEY = config.publicKey;
@@ -326,6 +333,7 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
         ["VAPID_PUBLIC_KEY", env.pub],
         ["VAPID_PRIVATE_KEY", env.priv],
         ["VAPID_SUBJECT", env.subj],
+        ["PUSH_NOTIFICATIONS", env.off],
       ] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
@@ -337,15 +345,37 @@ describe.skipIf(Boolean(skipReason))("Push-Benachrichtigungen (Mock-Datenbank)",
       expect((await testPost(json("POST", "/api/push/test"), params({}))).status).toBe(401);
     });
 
-    it("ohne VAPID: Stand „aus“, Anmelden und Testmitteilung 409", async () => {
+    it("PUSH_NOTIFICATIONS=off: Stand „abgeschaltet“, Anmelden und Testmitteilung 409", async () => {
+      setVapid(true);
+      process.env.PUSH_NOTIFICATIONS = "off";
+      try {
+        login(VIEWER, "VIEWER");
+        const res = await statusGet(json("GET", "/api/push"), params({}));
+        expect(await res.json()).toEqual({ enabled: false, reason: "disabled", publicKey: null, devices: [] });
+        expect(res.headers.get("cache-control")).toBe("private, no-store");
+        const post = await subPost(json("POST", "/api/push/subscriptions", sub("api")), params({}));
+        expect(post.status).toBe(409);
+        expect(JSON.stringify(await post.json())).toContain("abgeschaltet");
+        expect((await testPost(json("POST", "/api/push/test"), params({}))).status).toBe(409);
+      } finally {
+        delete process.env.PUSH_NOTIFICATIONS;
+      }
+    });
+
+    it("ohne VAPID-Variablen: eingeschaltet mit dem gespeicherten Paar (so läuft es auf dem Server)", async () => {
       setVapid(false);
-      expect(pushConfig()).toBeNull();
       login(VIEWER, "VIEWER");
-      const res = await statusGet(json("GET", "/api/push"), params({}));
-      expect(await res.json()).toEqual({ enabled: false, publicKey: null, devices: [] });
-      expect(res.headers.get("cache-control")).toBe("private, no-store");
-      expect((await subPost(json("POST", "/api/push/subscriptions", sub("api")), params({}))).status).toBe(409);
-      expect((await testPost(json("POST", "/api/push/test"), params({}))).status).toBe(409);
+      const status = await (await statusGet(json("GET", "/api/push"), params({}))).json();
+      expect(status).toMatchObject({ enabled: true, reason: null });
+      const row = await prisma.appSetting.findUniqueOrThrow({ where: { key: VAPID_SETTING_KEY } });
+      expect(JSON.parse(row.value).publicKey).toBe(status.publicKey);
+      expect((await prisma.appSetting.findUniqueOrThrow({ where: { key: VAPID_ACTIVE_KEY } })).value).toBe(status.publicKey);
+      const created = await subPost(json("POST", "/api/push/subscriptions", sub("api-auto")), params({}));
+      expect(created.status).toBe(201);
+      const calls = fakeSender();
+      expect(await (await testPost(json("POST", "/api/push/test"), params({}))).json()).toEqual({ sent: 1, failed: 0, removed: 0 });
+      expect(calls).toHaveLength(1);
+      await subDelete(json("DELETE", "/api/push/subscriptions", { endpoint: `${EP}api-auto` }), params({}));
     });
 
     it("mit VAPID: anmelden, Stand mit Gerät, Test an eigene Geräte, fremdes Gerät 404, abmelden", async () => {

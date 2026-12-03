@@ -1,7 +1,8 @@
 /**
- * Push-Grundlage ohne Datenbank: VAPID-Angaben aus der Umgebung (fehlend oder
- * unbrauchbar = aus), Aufruf von `web-push` (gemockt) mit den richtigen
- * Angaben, Zeitplan nur mit Schlüsseln und abschaltbar, Gerätenamen.
+ * Push-Grundlage ohne Datenbank: Aufruf von `web-push` (gemockt) mit den
+ * richtigen Angaben, Zeitplan abschaltbar, Gerätenamen. VAPID-Einstellung
+ * (Variablen, gespeichertes Paar): tests/push-vapid.test.ts und
+ * tests/push-vapid.db.test.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -23,12 +24,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { pushConfig, pushEnabled, sendToUser } from "@/lib/notifications/push";
+import { sendToUser, type PushConfig } from "@/lib/notifications/push";
 import { autoNotifyEnabled, startNotificationScheduler } from "@/lib/notifications/schedule";
 import { deviceLabel } from "@/lib/notifications/subscriptions";
 import { TEST_MESSAGE } from "@/lib/notifications/birthdays";
 
-const OK = { VAPID_PUBLIC_KEY: "BPub_key-1", VAPID_PRIVATE_KEY: "priv_key-2", VAPID_SUBJECT: "mailto:betrieb@example.test" };
+const OK: PushConfig = { publicKey: "BPub_key-1", privateKey: "priv_key-2", subject: "mailto:betrieb@example.test" };
 
 afterEach(() => {
   webpush.sendNotification.mockClear();
@@ -37,26 +38,10 @@ afterEach(() => {
   db.deleted = [];
 });
 
-describe("pushConfig", () => {
-  it("alle drei Werte nötig, sonst aus", () => {
-    expect(pushConfig(OK)).toEqual({ publicKey: "BPub_key-1", privateKey: "priv_key-2", subject: "mailto:betrieb@example.test" });
-    expect(pushConfig({})).toBeNull();
-    expect(pushConfig({ ...OK, VAPID_PRIVATE_KEY: " " })).toBeNull();
-    expect(pushEnabled({ ...OK, VAPID_SUBJECT: "" })).toBe(false);
-  });
-
-  it("Kontakt als mailto: oder https://, Schlüssel nur base64url", () => {
-    expect(pushConfig({ ...OK, VAPID_SUBJECT: "https://stammbaum.example.test" })?.subject).toBe("https://stammbaum.example.test");
-    expect(pushConfig({ ...OK, VAPID_SUBJECT: "betrieb@example.test" })).toBeNull();
-    expect(pushConfig({ ...OK, VAPID_SUBJECT: "http://unsicher.example.test" })).toBeNull();
-    expect(pushConfig({ ...OK, VAPID_PUBLIC_KEY: "abc+/=" })).toBeNull();
-  });
-});
-
 describe("sendToUser mit web-push", () => {
   it("ruft web-push mit Abo, JSON-Inhalt, VAPID und TTL auf", async () => {
     db.subs = [{ id: "s1", endpoint: "https://push.example.test/1", p256dh: "p", auth: "a" }];
-    const r = await sendToUser("u1", TEST_MESSAGE, pushConfig(OK));
+    const r = await sendToUser("u1", TEST_MESSAGE, OK);
     expect(r).toEqual({ sent: 1, failed: 0, removed: 0 });
     expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
     const [sub, payload, options] = webpush.sendNotification.mock.calls[0] as unknown as [unknown, string, Record<string, unknown>];
@@ -72,7 +57,7 @@ describe("sendToUser mit web-push", () => {
     db.subs = [{ id: "s2", endpoint: "https://push.example.test/2", p256dh: "p", auth: "a" }];
     webpush.sendNotification.mockRejectedValueOnce(Object.assign(new Error("Gone"), { statusCode: 410 }));
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    expect(await sendToUser("u1", TEST_MESSAGE, pushConfig(OK))).toEqual({ sent: 0, failed: 0, removed: 1 });
+    expect(await sendToUser("u1", TEST_MESSAGE, OK)).toEqual({ sent: 0, failed: 0, removed: 1 });
     expect(db.deleted).toEqual([{ where: { id: "s2" } }]);
     log.mockRestore();
   });
@@ -90,9 +75,10 @@ describe("Zeitplan", () => {
     for (const v of ["off", "false", "0", "aus", " OFF "]) expect(autoNotifyEnabled({ NOTIFY_AUTO: v }), v).toBe(false);
   });
 
-  it("startet nur mit VAPID-Schlüsseln und ohne NOTIFY_AUTO=off", () => {
-    expect(startNotificationScheduler({})).toBe(false);
-    expect(startNotificationScheduler({ ...OK, NOTIFY_AUTO: "off" })).toBe(false);
+  it("startet nicht mit NOTIFY_AUTO=off oder PUSH_NOTIFICATIONS=off — Schlüssel braucht er nicht", () => {
+    expect(startNotificationScheduler({ NOTIFY_AUTO: "off" })).toBe(false);
+    expect(startNotificationScheduler({ PUSH_NOTIFICATIONS: "off" })).toBe(false);
+    expect(startNotificationScheduler({ PUSH_NOTIFICATIONS: "aus", VAPID_PUBLIC_KEY: "x" })).toBe(false);
   });
 });
 
