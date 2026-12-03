@@ -17,6 +17,30 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-03.1 — Schönere Karte, mehr Platz auf großen Bildschirmen, neue Personenseite
+
+- **Karte:** Die Karte sieht jetzt aus wie eine richtige Landkarte — mit
+  Küsten, Ländernamen und feinen Längen- und Breitengraden. Neben den
+  Kreisen steht der Ortsname, wo Platz ist; unten rechts zeigt eine Leiste
+  den ungefähren Maßstab. Im **Lebensweg** sind die Wege gebogen wie
+  Reiserouten, und Jahreszahlen überdecken sich nicht mehr.
+- **Große Bildschirme:** Der Stammbaum nutzt jetzt die ganze Breite des
+  Fensters. Listen und Übersichten — Startseite, Personen, Quellen,
+  Statistik, Rekorde, Recherche — zeigen so viele Spalten, wie Platz ist.
+  Auch die Karte wird entsprechend größer. Texte zum Lesen bleiben
+  angenehm schmal.
+- **Personenseite:** Links stehen jetzt Bild, Name, Lebensdaten, die Knöpfe
+  und die Familie; diese Spalte bleibt beim Scrollen stehen. Rechts daneben
+  findest du Lebenslauf, Lebensereignisse, Quellen, Bilder und alles
+  Weitere als Karten. Das Feld „Das bin ich“ heißt jetzt **Verwandtschaft**.
+  Beziehungen bearbeiten, Familien zuordnen und Löschen stehen ganz unten
+  unter **Verwaltung** — ein Klick klappt den Bereich auf.
+- **Hilfe:** Auf großen Bildschirmen steht neben jedem Hilfethema ein
+  Inhaltsverzeichnis.
+- **Benachrichtigungen:** Die Geburtstags-Erinnerungen lassen sich jetzt
+  sofort einschalten — unter **Verwaltung → Benachrichtigungen**, für jedes
+  Gerät einzeln. Der Hinweis „noch nicht eingerichtet“ entfällt.
+
 ## 2026-12-02.2 — Favoriten, Geburtstags-Erinnerungen, „verstorben“ ohne Datum
 
 - **Favoriten:** Markiere Personen mit einem Stern — zum Beispiel deine nahe
