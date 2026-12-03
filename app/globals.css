@@ -497,21 +497,60 @@ h3 {
   .flow-panels > :last-child {
     margin-bottom: 0;
   }
+  /* Abschnittskarten der Personenseite: breitere Spalten (ab 34rem), damit
+     Lebensereignisse und Quellen samt „ändern/entfernen“ nicht gequetscht
+     werden und der Lebenslauf bei 75 Zeichen je Zeile bleibt. */
+  .flow-sections {
+    columns: 34rem;
+  }
+  /* Höher als eine ausgeglichene Spalte (components/FlowSections.tsx): darf
+     umbrechen, Rahmen und Innenabstand stehen an jedem Teil. */
+  .flow-sections > [data-flow-break] {
+    break-inside: auto;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /*
+   * Personenseite mit Profil-Seitenleiste: ab 64rem (1024 px) links eine
+   * Spalte fester Breite (20–24rem, wächst etwas mit dem Fenster) mit Kopf
+   * und Familie, rechts die Abschnitte (.flow-sections). Die Leiste bleibt
+   * beim Scrollen stehen; ist sie höher als das Fenster, scrollt sie in sich
+   * (so bleibt alles erreichbar, auch bei großer Familie). Schmaler steht
+   * sie als Kopf oben, nicht stehend.
+   */
+  .person-layout {
+    display: grid;
+    /* minmax(0, …): sonst wächst die Spur auf dem Telefon auf die
+       Mindestbreite innerer Raster (cols-hint) und es entsteht Querscrollen. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 64rem) {
+    .person-layout {
+      grid-template-columns: clamp(20rem, 16vw, 24rem) minmax(0, 1fr);
+      column-gap: 2rem;
+    }
+    .person-aside {
+      position: sticky;
+      top: 1.5rem;
+      max-height: calc(100dvh - 3rem);
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+  }
 
   /*
    * Hauptspalte und Randspalte: Die Randspalte steht daneben, sobald beide
    * Mindestbreiten nebeneinander passen, sonst darunter (in voller Breite).
    * Keine Breakpoints — nur Flex-Umbruch. DOM-Reihenfolge = Lesereihenfolge.
-   *   .split-main  wächst, Mindestbreite 36rem; mit .split-main-read höchstens
-   *                60rem (Lebenslauf, Ereignisse) — den Rest bekommt die
-   *                Randspalte.
+   *   .split-main  wächst, Mindestbreite 36rem.
    *   .split-side  Randspalte ab 18rem (Einstieg auf der Startseite).
-   *   .split-side-wide ab 28rem (Personen je Familie, Abschrift); mit
+   *   .split-side-wide ab 28rem (Personen je Familie, Abschrift, Familien in
+   *                der Verwaltung der Personenseite); mit
    *                .split-side-read wächst sie mit dem Fenster (30 %) bis
    *                höchstens 48rem (Fließtext).
-   *   .split-side-broad ab 40rem (Personenseite: Familie, Quellen, Bilder …)
-   *                — erst ab etwa 1250 px Inhaltsbreite daneben, sonst steht
-   *                alles untereinander in voller Breite.
    */
   .split {
     display: flex;
@@ -521,9 +560,6 @@ h3 {
   .split-main {
     flex: 999 1 0;
     min-width: min(100%, 36rem);
-  }
-  .split-main-read {
-    max-width: 60rem;
   }
   .split-side {
     flex: 1 1 18rem;
@@ -536,10 +572,6 @@ h3 {
   .split-side-read {
     flex-basis: clamp(28rem, 30%, 48rem);
     max-width: 48rem;
-  }
-  .split-side-broad {
-    flex: 1 1 40rem;
-    min-width: 0;
   }
 
   /*

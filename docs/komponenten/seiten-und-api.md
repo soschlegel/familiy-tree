@@ -553,48 +553,57 @@ Die Personenseite.
   Eltern-Kind-Kanten; parallel dazu) und `getLifetimeHistory`
   (Zeitgeschichte der Lebenszeit; parallel dazu), dazu das Cookie
   `zeitgeschichte`.
-- **Anzeige (Komponenten):** `DuplicateBanner` (nur Bearbeiter), Kopf mit
-  `Avatar`, Lebensdaten samt abweichender Zweitangaben (verstorben ohne
-  Sterbeangabe: Lebensjahre „1925 – ?“, beim Feld „Gestorben“ „Datum und Ort
-  unbekannt“), Knöpfe
-  „Bearbeiten“, „Im Stammbaum zeigen“ (`/tree?focus=…`), „Favorit“ (Stern zum An- und Abwählen, `FavoriteButton`, für
-  alle Rollen; Zustand aus `isFavorite`, parallel zu `getPersonRoots`)
-  sowie „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater- bzw. Mutterlinie
-  mindestens zwei Punkte auf der Karte hat; führt zu
-  `/map?person=…&mode=lebensweg` samt passender `art`) und — nur
-  Bearbeiter — „Zusammenführen …“ (`MergeDialog`);
-  `PersonBiography` („Lebenslauf“ direkt nach dem Kopf, entfällt ohne
-  genug Daten; darunter abgesetzt „In diese Lebenszeit fielen: …“); `ReferencePanel` (Verwandtschaft zur Bezugsperson, „Das bin ich“, „Baum
-  aus dieser Sicht“, „Wie sind wir verwandt?“); Notizen; `EventSection` (Ereignisse der Person und
-  ihrer Partnerschaften in einer Liste); `NameVariants`; Familie in
-  Gruppen Eltern, Geschwister, Partner (mit Heirats-/Scheidungsorten,
-  abweichenden Angaben und aufklappbaren Hochzeitsbildern über
-  `MediaGallery`), Kinder — gesperrte Verwandte als Platzhalter; darunter
-  der Link „Vorfahren als GEDCOM exportieren …“ (`/admin/data?gedcomPerson=…`,
-  öffnet dort den Exportdialog „Ab einer Person“ — dieselben Rechte wie
-  `/admin/data`, also für jeden, der die Person sieht);
-  `PersonRoots` („Wurzeln“, nur mit mindestens einem leiblichen Elternteil);
-  `CitationSection` (Belege); Belegbilder (Scans an Ereignissen, Belegen,
-  zitierten Quellen, Vorschaubild über `/api/media/<id>?variant=thumb`);
-  `MediaGallery` (eigene Bilder). Nur Bearbeiter: `PersonOrigin`
-  (Herkunft), `PersonChanges` (Änderungsverlauf) und der Bereich „Verwaltung“ mit
-  `RelationshipEditor`, `PersonFamilies`,
+- **Anzeige (Komponenten):** `DuplicateBanner` (nur Bearbeiter) über der
+  ganzen Breite. **Seitenleiste** (`person-aside`, `aside` „Person“): Kopf
+  mit `Avatar` (`lg`), Familien-Marken, Name, Lebensjahren, Lebensdaten
+  Geboren/Gestorben/Geschlecht samt abweichender Zweitangaben (verstorben
+  ohne Sterbeangabe: Lebensjahre „1925 – ?“, beim Feld „Gestorben“ „Datum und
+  Ort unbekannt“), Knöpfe „Bearbeiten“, „Favorit“ (Stern zum An- und
+  Abwählen, `FavoriteButton`, für alle Rollen; Zustand aus `isFavorite`,
+  parallel zu `getPersonRoots`), „Im Stammbaum zeigen“ (`/tree?focus=…`),
+  „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater-
+  bzw. Mutterlinie mindestens zwei Punkte auf der Karte hat; führt zu
+  `/map?person=…&mode=lebensweg` samt passender `art`) und — nur Bearbeiter —
+  „Zusammenführen …“ (`MergeDialog`); darunter **Familie** in Gruppen
+  Eltern, Geschwister, Partner (mit Heirats-/Scheidungsorten, abweichenden
+  Angaben und aufklappbaren Hochzeitsbildern über `MediaGallery`), Kinder —
+  gesperrte Verwandte als Platzhalter; darunter der Link „Vorfahren als GEDCOM
+  exportieren …“ (`/admin/data?gedcomPerson=…`, öffnet dort den Exportdialog
+  „Ab einer Person“ — dieselben Rechte wie `/admin/data`, also für jeden, der
+  die Person sieht). **Abschnitte** (`FlowSections`, alle als Karten gleicher
+  Machart: Überschrift in der Karte, Aktion oben rechts), in dieser
+  Reihenfolge: `PersonBiography` („Lebenslauf“, entfällt ohne genug Daten;
+  darunter abgesetzt „In diese Lebenszeit fielen: …“); Notizen;
+  `EventSection` (Ereignisse der Person und ihrer Partnerschaften in einer
+  Liste); `NameVariants`; `ReferencePanel` (Karte „Verwandtschaft“:
+  Verwandtschaft zur Bezugsperson, „Das bin ich“, „Baum aus dieser Sicht“,
+  „Wie sind wir verwandt?“ — neben den Wurzeln, weil beide von Verwandtschaft
+  handeln); `PersonRoots` („Wurzeln“, nur mit mindestens einem leiblichen
+  Elternteil); `CitationSection` (Quellen/Belege); Belegbilder (Scans an
+  Ereignissen, Belegen, zitierten Quellen, Vorschaubild über
+  `/api/media/<id>?variant=thumb`); `MediaGallery` (eigene Bilder). Nur
+  Bearbeiter: `PersonOrigin` (Herkunft) und `PersonChanges`
+  (Änderungsverlauf). Am Ende, nur Bearbeiter, `PersonManage` („Verwaltung“,
+  eingeklappt) mit `RelationshipEditor`, `PersonFamilies` und
   `DeletePersonButton`.
-- **Fließende Aufteilung** (Seitenbreite `breit`, Klassen aus
-  `app/globals.css`): unter dem Kopf eine Hauptspalte (`split-main
-  split-main-read`, ab 36rem, höchstens 60rem) mit Lebenslauf,
-  Bezugsperson, Notizen, Lebensereignissen und weiteren Namen; daneben eine
-  Randspalte (`split-side-broad`, ab 40rem) mit Familie, Wurzeln, Quellen
-  (Belege), Belegbildern und eigenen Bildern, Herkunft und Änderungen. Die
-  Randspalte steht erst daneben, wenn beide Mindestbreiten passen (etwa ab
-  1250 px Inhaltsbreite), sonst steht alles untereinander in voller Breite;
-  sie bekommt den übrigen Platz und verteilt ihre Blöcke als Raster
-  `cols-section` (ab 30rem) auf mehrere Spalten. Familie: Gruppen im Raster
-  `cols-hint`, Verwandte darin `cols-person`. Die Angaben im Kopf
-  (Geboren/Gestorben/Geschlecht) höchstens 24rem je Spalte; der Lebenslauf
-  auf Lesebreite (75 Zeichen, Zeitgeschichte 90). „Verwaltung“ (Formulare)
-  bleibt höchstens 72rem breit. DOM-Reihenfolge = Lesereihenfolge auf dem
-  Telefon.
+- **Aufbau „Profil-Seitenleiste“** (Seitenbreite `breit`, Klassen aus
+  `app/globals.css`): `person-layout` stellt ab 64rem (1024 px) links die
+  Seitenleiste in fester Breite (20–24rem, `clamp(20rem, 16vw, 24rem)`) neben
+  die Abschnitte. Die Leiste bleibt beim Scrollen stehen (`sticky`); ist sie
+  höher als das Fenster, scrollt sie in sich (höchstens Fensterhöhe) — so
+  bleibt auch eine große Familie vollständig erreichbar, ohne JavaScript.
+  Rechts verteilt `FlowSections` die Karten im Mehrspaltensatz auf Spalten ab
+  34rem (1 Spalte bis etwa 1550 px Fensterbreite, 2 um 1600–1920 px, mehr
+  darüber), begrenzt auf so viele, wie der Inhalt füllt; eine sehr lange
+  Karte darf umbrechen (Einzelheiten bei `FlowSections`). Der Lebenslauf
+  bleibt auf Lesebreite (75 Zeichen, Zeitgeschichte 90). Schmaler als 64rem
+  steht die Seitenleiste als Kopf oben (nicht stehend; Bild und Name ab `sm`
+  nebeneinander, Lebensdaten in drei Spalten höchstens 24rem), darunter die
+  Abschnitte einspaltig. DOM-Reihenfolge = Lesereihenfolge: Kopf, Familie,
+  Abschnitte, Verwaltung. „Verwaltung“ aufgeklappt über die volle Breite:
+  Beziehungen (`split-main`, höchstens 64rem) und Familien (`split-side-wide`,
+  höchstens 36rem) nebeneinander, sobald beide passen, darunter „Person
+  löschen“.
 
 ### `/people/[id]/edit` — `app/people/[id]/edit/page.tsx`
 

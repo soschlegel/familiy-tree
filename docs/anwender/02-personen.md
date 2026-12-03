@@ -13,6 +13,14 @@ Unter **Weitere Angaben** stehen Rufname/Spitzname, Namenszusätze (vorn z.B. �
 
 Ändern kannst du später alles mit **Bearbeiten** auf der Personenseite.
 
+## Die Personenseite im Überblick
+
+Am Computer steht links eine schmale Spalte mit Bild, Name, Lebensdaten (geboren, gestorben, Geschlecht), den Knöpfen **Bearbeiten**, **Favorit**, **Im Stammbaum zeigen** und — wenn es passt — **Lebensweg auf der Karte** und **Zusammenführen …**. Darunter steht die **Familie**: Eltern, Geschwister, Partner und Kinder. Diese Spalte bleibt beim Scrollen stehen; ist sie länger als das Fenster, scrollst du in ihr, um die ganze Familie zu sehen.
+
+Rechts daneben stehen die übrigen Abschnitte als Karten — Lebenslauf, Notizen, Lebensereignisse, weitere Namen, Verwandtschaft, Wurzeln, Quellen, Bilder und (für Bearbeiter) Herkunft und Änderungen. Je breiter das Fenster, desto mehr Spalten nebeneinander. Auf dem Telefon steht alles untereinander: oben Name, Lebensdaten und Familie, darunter die Abschnitte.
+
+Ganz unten steht für Bearbeiter die eingeklappte Zeile **Verwaltung** (Beziehungen, Familien, Löschen), siehe [Beziehungen](#beziehungen-eltern-kinder-partner).
+
 ## Verstorben, aber ohne Sterbedatum
 
 Oft weißt du, dass jemand gestorben ist, aber nicht wann und wo. Dann setz unter den Sterbeangaben das Häkchen **verstorben** und lass Sterbedatum und Sterbeort leer. Erfinde kein Datum.
@@ -59,7 +67,7 @@ Ehenamen, Schreibvarianten („Mayer“/„Meier“), Ordensnamen oder „auch b
 
 ## Lebenslauf
 
-Oben auf der Personenseite, gleich unter Name und Lebensdaten, steht der Abschnitt **Lebenslauf**: ein kurzer Text in ganzen Sätzen, den die App **automatisch aus den erfassten Daten** schreibt — ohne KI und nach festen Regeln. Ein Beispiel (erfunden):
+Gleich neben Name und Lebensdaten (auf dem Telefon darunter, nach der Familie) steht als erster Abschnitt der **Lebenslauf**: ein kurzer Text in ganzen Sätzen, den die App **automatisch aus den erfassten Daten** schreibt — ohne KI und nach festen Regeln. Ein Beispiel (erfunden):
 
 > Anna Beispiel, geb. Muster, wurde am 12. März 1850 in Musterdorf als drittes von sieben Kindern von Karl Muster und Erna Muster geboren. Am 20. März 1850 wurde sie dort getauft. Sie heiratete 1874 in Musterstadt Otto Beispiel. Aus der Ehe gingen zwei Söhne und eine Tochter hervor: Paul, Marie und Fritz. Am 3. Mai 1921 starb sie im Alter von 71 Jahren in Neustadt.
 
@@ -91,7 +99,9 @@ Woher die Ereignisse kommen, steht unter [Zeitgeschichte](12-einstellungen.md#ze
 
 ## Beziehungen: Eltern, Kinder, Partner
 
-Ganz unten auf der Personenseite, im Bereich **Verwaltung**, steht der Beziehungseditor:
+Ganz unten auf der Personenseite steht die Zeile **Verwaltung** — nur für Bearbeiter. Ein Klick (oder Enter bzw. Leertaste) klappt sie auf. Hast du sie aufgeklappt, bleibt sie offen, solange du an dieser Person arbeitest — auch nach dem Speichern. Darin stehen links der Beziehungseditor, daneben (auf schmalen Bildschirmen darunter) die **Familien** und unten **Person löschen**.
+
+Der Beziehungseditor:
 
 - **Beziehung hinzufügen**: Eltern, Kind oder Partner wählen und die andere Person per Suchfeld finden. Gleichnamige unterscheidest du am Geburtsdatum. Gibt es die Person noch nicht, kannst du sie direkt aus dem Suchfeld anlegen.
 - Bei Eltern: leiblich, adoptiert, Stief- oder Pflegeelternteil. Bei Partnern: verheiratet, unverheiratet, geschieden oder „Ehestand unbekannt“, dazu Datum und Ort von Heirat bzw. Scheidung.
@@ -100,7 +110,7 @@ Die App passt auf: höchstens zwei leibliche Eltern, niemand ist sein eigener Vo
 
 ## Als Favorit markieren
 
-Mit dem Knopf **Favorit** oben auf der Personenseite markierst du nahe Verwandte mit einem Stern — nur für dich. Mehr dazu unter [Favoriten](18-favoriten.md).
+Mit dem Knopf **Favorit** bei Name und Lebensdaten auf der Personenseite markierst du nahe Verwandte mit einem Stern — nur für dich. Mehr dazu unter [Favoriten](18-favoriten.md).
 
 ## Bilder
 
@@ -121,6 +131,6 @@ Dieselben Buchstaben und Farben verwendet der [Stammbaum](04-stammbaum.md#herkun
 
 ## Löschen
 
-**Person löschen** steht ebenfalls unter „Verwaltung“. Ist eine Person nur doppelt erfasst, lösch sie nicht, sondern führ die beiden Einträge zusammen — siehe [Dubletten](07-dubletten.md).
+**Person löschen** steht ebenfalls in der aufgeklappten „Verwaltung“. Ist eine Person nur doppelt erfasst, lösch sie nicht, sondern führ die beiden Einträge zusammen — siehe [Dubletten](07-dubletten.md).
 
 Jede Änderung wird festgehalten, siehe [Änderungsgeschichte](09-aenderungen.md).

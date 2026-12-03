@@ -6,7 +6,7 @@ Markiere deine nahen Verwandten mit einem Stern: Du findest sie schneller in der
 
 Ein Favorit ist eine Person, die dir besonders wichtig ist — gedacht für die nahe Verwandtschaft, etwa Eltern, Geschwister, Kinder oder Enkel.
 
-- **Auf der Personenseite:** Tippe oben bei den Knöpfen (unter **Im Stammbaum zeigen**) auf **Favorit**. Der Stern füllt sich — die Person ist jetzt dein Favorit. Ein zweiter Tipp nimmt die Markierung wieder weg.
+- **Auf der Personenseite:** Tippe bei den Knöpfen unter Name und Lebensdaten (neben **Bearbeiten**) auf **Favorit**. Der Stern füllt sich — die Person ist jetzt dein Favorit. Ein zweiter Tipp nimmt die Markierung wieder weg.
 - **In der Personenliste** (**Personen** im Menü): Jede Karte hat oben rechts einen kleinen Stern. Ein Tipp darauf markiert die Person, ein weiterer Tipp hebt das wieder auf.
 
 Du kannst so viele Personen markieren, wie du möchtest.

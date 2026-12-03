@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect, authFile, waitForTree } from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, forbiddenNamesFor, fullName, mock, person } from "../support/mock";
+import { openPersonManage } from "../support/person";
 
 /**
  * Das Kernversprechen: wer nur Familie A sehen darf, erfährt nichts über
@@ -202,6 +203,7 @@ test.describe("Bearbeiter (A bearbeiten, B lesen)", () => {
   test("Person aus A: Bearbeiten möglich", async ({ page }) => {
     await page.goto(`/people/${L.founders.A}`);
     await expect(page.getByRole("link", { name: "Bearbeiten" })).toBeVisible();
+    await openPersonManage(page);
     await expect(page.getByTestId("relationship-editor")).toBeVisible();
     await page.getByRole("link", { name: "Bearbeiten" }).click();
     await expect(page).toHaveURL(`/people/${L.founders.A}/edit`);

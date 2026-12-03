@@ -4,6 +4,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect, authFile, acceptDialogs } from "../support/fixtures";
 import { apiAs, createPerson, deletePerson, deleteSource, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
 import { mock } from "../support/mock";
+import { openPersonManage } from "../support/person";
 
 /**
  * Import als Admin: Vorschau und Ausführung eines geänderten Exports (JSON
@@ -341,6 +342,7 @@ test("Datei im alten Format (Version 1) ohne neue Felder", async ({ page }) => {
   await expect(page.getByTestId("person-birth")).toHaveText(/^17\.05\.1925 in Celle(, Niedersachsen, Deutschland)?$/);
   await expect(page.getByTestId("relatives-parents")).toContainText(`${target.givenName} ${target.familyName}`);
   // Ohne Familie nur für Admins sichtbar.
+  await openPersonManage(page);
   await expect(page.getByRole("region", { name: "Familien" })).toContainText(
     "keiner Familie zugeordnet",
   );
