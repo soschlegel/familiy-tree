@@ -1,4 +1,4 @@
-# Übergabe (Stand 02.12.2026)
+# Übergabe (Stand 03.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,14 +13,24 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-02.2** (Favoriten je Benutzer mit Stern,
+- Letztes Release: **2026-12-03.1** (Karte mit neuem Kartengrund,
+  Ländernamen, Ortsnamen und Maßstab — `components/MapBackdrop.tsx`,
+  `lib/map/labels.ts`; Seitenbreiten in Stufen mit fließenden Spalten —
+  `components/pageWidth.ts`, Raster-Klassen `cols-*` in `app/globals.css`;
+  Personenseite mit Profil-Seitenleiste, Abschnitten als Karten
+  (`components/FlowSections.tsx`) und „Verwaltung“ zum Aufklappen
+  (`components/PersonManage.tsx`); Push ohne Einrichtung: das
+  VAPID-Schlüsselpaar entsteht von selbst und liegt verschlüsselt in
+  `AppSetting` — `lib/notifications/vapid.ts`, `lib/crypto/secret-box.ts`;
+  `VAPID_*` nur noch Übersteuerung, Aus-Schalter `PUSH_NOTIFICATIONS=off`).
+  Echte Zustellung einer Mitteilung auf einem Gerät ist ungeprüft. Wer
+  `AUTH_SECRET` ändert, erzwingt ein neues Schlüsselpaar — alle Geräte
+  müssen Benachrichtigungen neu einschalten.
+  Davor **2026-12-02.2** (Favoriten je Benutzer mit Stern,
   Filter und Abschnitt auf der Startseite; Push-Benachrichtigungen zu
   Geburtstagen lebender Favoriten, Seite `/benachrichtigungen`; Häkchen
   „verstorben“ ohne Sterbedaten, zentrale Regel `lib/life-status.ts`,
-  Austauschformat Version 6). Push ist auf dem Server **aus**, bis der
-  Eigentümer `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` im
-  Stack setzt (`node scripts/vapid-keys.mjs`); echte Zustellung auf einem
-  Gerät ist ungeprüft. Am selben Tag **.1** (Suche über alle Freitexte `/suche`
+  Austauschformat Version 6). Am selben Tag **.1** (Suche über alle Freitexte `/suche`
   mit MCP-Werkzeug `search_notes`, Stammbaum als App installierbar,
   Karte: „Abspielen“ immer vorhanden). App-Image seitdem Debian statt
   Alpine. Auf dem Server läuft die Suche zunächst **nur nach Wörtern**
@@ -44,11 +54,11 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Migration: `20261202000300_verstorben` (Liste aller
   Migrationen:
   [datenmodell.md](docs/komponenten/datenmodell.md#migrationen-prismamigrations)).
-- Prüfstand dieses Releases: Migrationen ↔ Schema ohne Abweichung, neue
-  Migration rein ergänzend, Typecheck, Lint, Vitest 1551/1551 (Image für dieses
+- Prüfstand dieses Releases: keine neue Migration (Schema nur im
+  Kommentar geändert), Typecheck, Lint, Vitest 1581/1581 (Image für dieses
   Release nicht lokal gebaut, nur in GitHub Actions);
   `npm run test:e2e` (Produktions-Build, strenger Hydration-Wächter,
-  CSP-Wächter): 522
+  CSP-Wächter): 523
   bestanden, 1 übersprungen.
 - Git-Verlauf am 23.11. umgeschrieben (alle Zweige neu hochgeladen). Ältere
   Klone und Worktrees passen nicht mehr dazu — neu klonen statt
@@ -133,6 +143,19 @@ Anleitungen: [docs/entwicklung/tests.md](docs/entwicklung/tests.md),
 
 ## Offene Punkte
 
+- **Neu vom 03.12.** (Karte, Seitenbreiten, Personenseite): nur mit
+  Mock-Daten und Bildschirmfotos geprüft (390 bis 3440 px), nicht auf
+  echten Geräten und nicht mit echtem Bestand. Karte: Küsten wirken bei
+  starkem Zoom eckig (vereinfachte Grenzdaten, bewusst nicht verfeinert).
+  Personenseite: Spalten nicht immer gleich lang (große Karten werden
+  nicht geteilt); die Seitenleiste scrollt in sich, ohne Hinweis auf
+  weiteren Inhalt; „sehr viel Inhalt“ nur mit künstlich verlängerter Karte
+  geprüft. Auch bei Laptop-Breite ordnen sich Seiten jetzt mehrspaltig an.
+- **Push ohne Einrichtung — vom Eigentümer noch nicht bestätigt:**
+  unvollständige `VAPID_*` werden mit Log-Warnung ignoriert (statt Push
+  aus); Kontakt gegenüber den Push-Diensten ist die öffentliche Adresse,
+  nicht eine Admin-E-Mail; jeder Schlüsselwechsel löscht alle
+  Geräte-Anmeldungen.
 - **Suche nach Bedeutung auf dem Server einschalten** (`SEARCH_EMBEDDINGS=on`,
   rund 450 MB mehr Arbeitsspeicher) und dann die Schwelle
   `SEARCH_MIN_SIMILARITY` am echten Bestand einstellen: Bei kurzen Notizen
