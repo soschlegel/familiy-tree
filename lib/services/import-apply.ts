@@ -44,6 +44,7 @@ import {
 } from "../validation";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { auditActor, auditData, fieldChanges } from "../audit";
+import { markImportInTx, withSearchHold } from "../search/hold";
 import { changeSetIdOf } from "../change-sets";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
 import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } from "../merge-rules";
@@ -386,9 +387,14 @@ export async function applyGenealogyImport(
 ): Promise<GenealogyImportResult> {
   if (!scope.isAdmin) throw forbiddenError("Daten zu importieren");
   const data = parseOrThrow(genealogyImportSchema.safeParse(input));
-  const run = (db: Db) => applyInTx(scope, data, db, options.onInvalid ?? "throw", options.now ?? new Date(), options.dryRun ?? false);
-  if (options.tx) return run(options.tx);
-  return prisma.$transaction(run, { timeout: 5 * 60_000, maxWait: 10_000 });
+  // Suchindex zurückhalten, solange importiert wird (auch die Vorschau mit
+  // dryRun): im Prozess und — über eine geteilte Transaktions-Sperre — für
+  // andere Prozesse. Beides endet mit der Transaktion bzw. im finally.
+  const run = async (db: Db) => {
+    await markImportInTx(db);
+    return applyInTx(scope, data, db, options.onInvalid ?? "throw", options.now ?? new Date(), options.dryRun ?? false);
+  };
+  return withSearchHold(() => (options.tx ? run(options.tx) : prisma.$transaction(run, { timeout: 5 * 60_000, maxWait: 10_000 })));
 }
 
 async function applyInTx(

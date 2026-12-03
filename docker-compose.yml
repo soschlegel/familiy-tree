@@ -190,9 +190,11 @@ services:
       # Suche über die Notizen (docs/komponenten/suche.md): off schaltet die
       # sinngemäße Suche ab (Modell wird nie geladen, spart Arbeitsspeicher;
       # es bleibt die Suche nach Wörtern). Schwelle der Ähnlichkeit, leer =
-      # 0,80 (Komma oder Punkt).
+      # 0,80 (Komma oder Punkt). Rechen-Threads des Modells, leer = 1 (schont
+      # die NAS; mehr = Index schneller fertig, belegt aber mehr Kerne).
       SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-off}
       SEARCH_MIN_SIMILARITY: ${SEARCH_MIN_SIMILARITY:-}
+      SEARCH_EMBED_THREADS: ${SEARCH_EMBED_THREADS:-}
       # Push-Benachrichtigungen (docs/komponenten/benachrichtigungen.md):
       # nichts einzutragen — die App erzeugt ihr VAPID-Schlüsselpaar beim
       # ersten Bedarf und speichert es (privater Schlüssel verschlüsselt mit

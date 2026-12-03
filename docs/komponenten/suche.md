@@ -64,7 +64,13 @@ Aufbau oder Zerlegung ändert — dann wird alles neu indexiert).
   über `@huggingface/transformers` (onnxruntime-node). Ein Modell je Prozess,
   erst beim ersten Bedarf geladen; schlägt das Laden fehl, bleibt es beim
   Volltext und ein neuer Versuch folgt frühestens nach 10 Minuten.
-  `SEARCH_EMBEDDINGS=off` lädt es nie.
+  `SEARCH_EMBEDDINGS=off` lädt es nie. Rechen-Threads begrenzt
+  (`SEARCH_EMBED_THREADS`, Standard 1 — siehe
+  [Drosseln und Zurückhalten](#drosseln-und-zurückhalten)).
+- **Wichtig für den Betrieb:** onnxruntime-node rechnet jeden Modellaufruf
+  **synchron im Haupt-Thread** des App-Prozesses (`run` wird nur per
+  `setImmediate` verschoben). Solange ein Aufruf rechnet, wartet jede andere
+  Anfrage. Deshalb kurze Aufrufe mit Pausen dazwischen.
 - **Kein pgvector** (Produktion läuft auf `postgres:17-alpine`): Vektoren
   liegen als `bytea` (384 × float32, little-endian) in `SearchChunk.embedding`.
   Die Kosinus-Ähnlichkeit (= Skalarprodukt) rechnet die App selbst, nur über
@@ -157,11 +163,18 @@ Familienänderungen wirken sofort (beide Stufen lesen `PersonFamily` live).
    `tsv` und Trägern; Einträge, die inzwischen gelöscht sind, fallen per
    `EXISTS` heraus). Geleerte Texte verlieren ihre Abschnitte; gelöschte
    Einträge verschwinden schon beim Löschen (Fremdschlüssel mit Cascade).
-3. Abschnitte ohne Vektor in Stapeln zu 32 aus der Datenbank holen und je
-   4 auf einmal einbetten (`EMBED_BATCH_SIZE`; größere Stapel sind nicht
-   schneller, heben aber die Speicherspitze), mit 25 ms Pause dazwischen — die App bleibt ansprechbar. Ohne Modell bleibt
-   es beim Volltext (`embeddingsSkipped`).
+3. Abschnitte ohne Vektor in Stapeln zu 16 aus der Datenbank holen und je
+   `EMBED_BATCH_SIZE` auf einmal einbetten (größere Stapel sind nicht
+   schneller, heben aber Speicherspitze und Blockade), nach jedem
+   Modellaufruf eine Pause (siehe unten). Ohne Modell bleibt es beim
+   Volltext (`embeddingsSkipped`).
 4. `refreshVectorCache`.
+
+Zwischen den Stapeln von Schritt 2 und 3 fragt der Lauf `shouldYield`
+(höchstens alle 2 s): Läuft inzwischen ein Import, endet er vorzeitig
+(`deferred`); gezählt wird nur, was geschrieben wurde. Das Ergebnis trägt
+die Dauer gesamt und getrennt für Abgleich (`reconcileMs`) und Einbetten
+(`embedMs`).
 
 Schreibstapel laufen unter `pg_advisory_xact_lock` (eine feste Kennung) —
 zwei Prozesse (z.B. App und MCP über stdio) schreiben nie zugleich. Ein Lauf
@@ -186,8 +199,76 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
   Mock-Daten — und spätestens stündlich ein ganzer Abgleich.
 - Höchstens ein Lauf zugleich je Prozess; eine Anfrage während eines Laufs
   hängt genau einen Folgelauf an. `indexerStatus()` liefert Fortschritt
-  (`abgleich`/`einbetten`, erledigt/gesamt), letzten Lauf und Fehler.
+  (`abgleich`/`einbetten`, erledigt/gesamt), letzten Lauf, Fehler und
+  `waiting`/`waitingSince` (zurückgehalten wegen eines Imports).
+- Log je Lauf mit Änderungen: Zahl geänderter/entfernter Einträge,
+  Abschnitte, eingebettet, Dauer Abgleich/Einbetten/gesamt — ohne Namen oder
+  Inhalte; dazu je eine Zeile beim Zurückhalten und beim Weiterlaufen.
 - `SEARCH_INDEX_AUTO=off` schaltet alles Automatische ab (Vitest).
+
+## Drosseln und Zurückhalten
+
+Anlass: Bericht aus der Produktion (kleine NAS) — bei GEDCOM-Importen wurde
+alles langsam, bis zu Abstürzen. Entscheidung des Eigentümers: **nur
+drosseln** — weiterhin alles einbetten, kein eigener Prozess; der Index darf
+später fertig werden, die App soll während und nach einem Import ansprechbar
+bleiben, der Volltext weiterhin zügig da sein.
+
+**Zurückhalten während eines Imports (`lib/search/hold.ts`):**
+
+- Im Prozess: `withSearchHold(fn)` zählt laufende Importe (verschachtelt
+  erlaubt) und gibt im `finally` frei — auch bei Fehler oder Abbruch. Benutzt
+  von `applyGenealogyImport` (`lib/services/import-apply.ts`; damit jede
+  Vorschau mit `dryRun` und jedes Übernehmen, auch über MCP oder Skripte, die
+  den Dienst benutzen), von der Vorschau-Berechnung `computePlan` (Einlesen,
+  Abgleich mit dem Bestand, Probelauf) und von `applyGedcomImport` (bis
+  einschließlich Löschen auf Wunsch und Fotos).
+- Prozessübergreifend: `markImportInTx(tx)` nimmt in der Import-Transaktion
+  eine **geteilte** Transaktions-Sperre (`pg_advisory_xact_lock_shared`,
+  Kennung `IMPORT_LOCK_KEY`); Postgres gibt sie bei Commit, Rollback oder
+  Verbindungsabbruch selbst frei. `importLockHeld()` sieht in `pg_locks` nach
+  (nur die eigene Datenbank — mehrere Mock-Datenbanken teilen sich einen
+  Server). Geteilt, damit sich zwei Importe nicht gegenseitig aufhalten.
+- `searchHeld()` = eins von beiden. Der Zeitplan startet dann keinen Lauf und
+  zeigt `waiting`; ein laufender Lauf hört nach dem aktuellen Stapel auf.
+  Nach dem Import geht es von selbst weiter: sofort (Beobachter
+  `onSearchHoldReleased`, entprellt), wenn der Import im selben Prozess lief,
+  sonst spätestens nach 5 s (Nachsehen in `pg_locks`). Der Wächter stößt
+  während des Wartens nichts an.
+- Der Volltext ist danach wie bisher zügig da: Der Abgleich (Schritt 1–2)
+  läuft ungedrosselt; gedrosselt wird nur das Einbetten.
+
+**Rücksichtsvolles Einbetten (`lib/search/throttle.ts`, `embedder.ts`):**
+
+- Threads: `SEARCH_EMBED_THREADS` (Standard **1**, 1–32): Ohne Angabe nimmt
+  onnxruntime alle Kerne — dann konkurrieren Modell, Import, Datenbank und
+  Anfragen um jeden Kern. `interOpNumThreads` 1, sequentiell.
+- Pause nach jedem Modellaufruf = 2 × seine Dauer (mindestens 100 ms,
+  höchstens 5 s, `embedPauseMs`): Das Einbetten belegt den Haupt-Thread so
+  höchstens etwa ein Drittel der Zeit — auf einer langsamen NAS automatisch
+  mit längeren Pausen.
+- Vorrang (`politePause`): Nach der Pause wird weiter gewartet, solange
+  API-Anfragen laufen (`trackRequest` in `lib/api.ts`, `guarded`) oder die
+  Ereignisschleife spürbar belegt war (Wecker > 40 ms verspätet — erfasst
+  auch Seitenaufbau und MCP) — höchstens 10 s am Stück, damit Dauerabfragen
+  wie die Fortschrittsanzeige das Einbetten nicht ganz anhalten.
+- Stapel: 16 Abschnitte je Datenbankabfrage, `EMBED_BATCH_SIZE` je
+  Modellaufruf.
+
+**Zeitmessung im Log** (ohne Namen oder Inhalte): `[import] Vorschau
+berechnet: … Einträge, … ms, RSS … MB`, `[import] Übernommen: … Einträge
+verarbeitet, … ms, RSS … MB` (`lib/services/gedcom-import.ts`), dazu die
+Zeilen des Zeitplans oben.
+
+**Messung** mit `scripts/bench-import.ts` (nur Mock-Datenbank; erzeugt eine
+synthetische GEDCOM-Datei mit erfundenen Namen, Orten und Texten, führt
+Vorschau und Übernehmen über dieselben Dienste aus, lässt den Zeitplan wie im
+Server laufen und startet nach 20 s einen zweiten, kleineren Import, während
+noch eingebettet wird). „Abfrage“ ist eine typische Seitenabfrage (50
+Personen mit Namen + Zählung) alle 500 ms im selben Prozess — Ersatz für die
+Antwortzeit einer Seite. Aufruf und Ergebnisse siehe unten.
+
+(Messwerte folgen.)
 
 ## Dienst, Seite, API
 
@@ -202,7 +283,9 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
   Personensuche (`/people?q=`).
 - `/api/search-index` (GET Stand, POST `{ rebuild? }` → 202), Recht
   `setting:manage`; Oberfläche `components/SearchIndexAdmin.tsx` auf
-  `/admin/settings`.
+  `/admin/settings` — zeigt während eines Imports „Wartet, solange ein Import
+  läuft — danach geht es von selbst weiter.“ (Knöpfe dann gesperrt, Abfrage
+  alle 2 s) und beim letzten Lauf „wegen eines Imports unterbrochen“.
 - MCP `search_notes` (lesend, gleiche Rechte), siehe [mcp.md](mcp.md).
 
 ## Betrieb
@@ -218,7 +301,7 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
   geladen war. Beim Anheben von `sharp` die Uploads mitprüfen
   (`e2e/write/media.spec.ts`).
 - Umgebungsvariablen: `SEARCH_EMBEDDINGS`, `SEARCH_MIN_SIMILARITY`,
-  `SEARCH_INDEX_AUTO`, `TRANSFORMERS_CACHE_DIR` (lokal Standard
+  `SEARCH_EMBED_THREADS`, `SEARCH_INDEX_AUTO`, `TRANSFORMERS_CACHE_DIR` (lokal Standard
   `./data/models`, beim ersten Bedarf aus dem Netz geladen),
   `TRANSFORMERS_OFFLINE`.
 - Speicher: Modell geladen ≈ +450 MB RSS (Prozess ~520–600 MB); beim Einbetten
@@ -256,6 +339,11 @@ Bestand entschieden werden.
 
 ## Tests
 
+- `tests/search-throttle.test.ts` — rein: Pause nach Dauer des Aufrufs
+  (Grenzen), Vorrang für laufende Anfragen und belegte Ereignisschleife mit
+  Obergrenze, Anfragezähler, Threads aus der Umgebung, Zurückhalten
+  verschachtelt, Freigabe auch bei Fehler, Beobachter nur bei der letzten
+  Freigabe.
 - `tests/search.test.ts` — rein: `fold`, Suchwörter/tsquery (keine
   Operatoren einschleusbar), Ausschnitt und Hervorhebung, RRF, Zerlegung,
   Dokumentaufbau, Speicherform der Vektoren, Schwelle, Schalter.
@@ -267,7 +355,11 @@ Bestand entschieden werden.
   sinngemäßer Treffer ohne gemeinsames Wort, Schwelle; ohne Modell nur
   Volltext; Abgleich (geändert, geleert, gelöscht, nichts doppelt, zweiter
   Lauf ohne Arbeit); Familie entzogen wirkt sofort; Trägerwechsel ohne
-  Abgleich bleibt verborgen; Stand nur für Administratoren.
+  Abgleich bleibt verborgen; Stand nur für Administratoren; Zurückhalten:
+  Import-Sperre für andere Verbindungen sichtbar und nach Rollback frei,
+  Import-Dienst (auch `dryRun`) setzt beide Zeichen, Abgleich während eines
+  Imports endet `deferred` ohne zu schreiben und holt danach nach, Zeitplan
+  zeigt `waiting` und läuft danach wieder.
 - `tests/mcp.db.test.ts`, `tests/mcp-http.db.test.ts` — `search_notes` in der
   Werkzeugliste.
 - `e2e/read/suche.spec.ts` — echtes Modell im Produktions-Build:

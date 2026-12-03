@@ -39,6 +39,7 @@ import { deleteRelationship } from "./relationships";
 import { queuePlaceAutoAssign } from "./places";
 import { downloadImportPhotos, type PhotoDownloadReport } from "./gedcom-photos";
 import type { SafeFetchOptions } from "../safe-fetch";
+import { withSearchHold } from "../search/hold";
 
 /**
  * GEDCOM-Import mit Vorschau und Abgleich bei erneutem Import. Nur
@@ -536,7 +537,24 @@ const treeChoiceSchema = z
   ])
   .default({ mode: "auto" });
 
-async function computePlan(scope: Scope, batch: { id: string; fileName: string }, bytes: Buffer, choiceInput: unknown): Promise<GedcomPlan> {
+/**
+ * Vorschau berechnen. Der Suchindex wartet währenddessen (lib/search/hold.ts):
+ * Einlesen, Abgleich mit dem Bestand und Probelauf brauchen Kerne und
+ * Arbeitsspeicher selbst.
+ */
+function computePlan(scope: Scope, batch: { id: string; fileName: string }, bytes: Buffer, choiceInput: unknown): Promise<GedcomPlan> {
+  return withSearchHold(async () => {
+    const t = performance.now();
+    const plan = await computePlanHeld(scope, batch, bytes, choiceInput);
+    // Zeitmessung ohne Namen oder Inhalte (Betrieb: wie lange dauert es auf der NAS?)
+    console.log(`[import] Vorschau berechnet: ${plan.items.length} Einträge, ${Math.round(performance.now() - t)} ms, RSS ${rssMb()} MB`);
+    return plan;
+  });
+}
+
+const rssMb = () => Math.round(process.memoryUsage().rss / 1048576);
+
+async function computePlanHeld(scope: Scope, batch: { id: string; fileName: string }, bytes: Buffer, choiceInput: unknown): Promise<GedcomPlan> {
   const started = performance.now();
   const choice = parseOrThrow(treeChoiceSchema.safeParse(choiceInput ?? undefined));
   const { result, mapped } = parseAndMap(bytes, true);
@@ -956,12 +974,33 @@ export type GedcomApplyResult = {
   photos: PhotoDownloadReport | null;
 };
 
-export async function applyGedcomImport(
+/**
+ * Import ausführen. Der Suchindex wartet bis zum Ende (Transaktion, Löschen
+ * auf Wunsch, Fotos) und holt danach von selbst nach (lib/search/hold.ts).
+ */
+export function applyGedcomImport(
   scope: Scope,
   batchId: string,
   decisionsInput: unknown,
   /** Nur für Tests: Namensauflösung/Verbindung der Foto-Abrufe ersetzen. */
   internal: { photoFetch?: SafeFetchOptions } = {},
+): Promise<GedcomApplyResult> {
+  return withSearchHold(async () => {
+    const t = performance.now();
+    const r = await applyGedcomImportHeld(scope, batchId, decisionsInput, internal);
+    if (!r.alreadyApplied) {
+      const n = Object.values(r.counts).reduce((sum, c) => sum + Object.values(c).reduce((a, b) => a + b, 0), 0);
+      console.log(`[import] Übernommen: ${n} Einträge verarbeitet, ${Math.round(performance.now() - t)} ms, RSS ${rssMb()} MB`);
+    }
+    return r;
+  });
+}
+
+async function applyGedcomImportHeld(
+  scope: Scope,
+  batchId: string,
+  decisionsInput: unknown,
+  internal: { photoFetch?: SafeFetchOptions },
 ): Promise<GedcomApplyResult> {
   assertAdmin(scope);
   const started = performance.now();

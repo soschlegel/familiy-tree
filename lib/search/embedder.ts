@@ -12,6 +12,8 @@
  *  - TRANSFORMERS_CACHE_DIR: Ordner des Modells (im Image eingebacken unter
  *    /opt/models; lokal Standard ./data/models, beim ersten Laden aus dem Netz).
  *  - TRANSFORMERS_OFFLINE=1: nie aus dem Netz laden (im Image gesetzt).
+ *  - SEARCH_EMBED_THREADS: Rechen-Threads des Modells (Standard 1 — schont
+ *    eine kleine NAS; mehr rechnet schneller, belegt aber mehr Kerne).
  *
  * Schlägt das Laden fehl, bleibt die Suche beim Volltext; ein neuer Versuch
  * folgt frühestens nach RETRY_MS (keine Fehlerschleife im Hintergrund).
@@ -30,6 +32,14 @@ export const EMBEDDING_DIMENSIONS = 384;
  */
 export const EMBED_BATCH_SIZE = 4;
 const RETRY_MS = 10 * 60_000;
+/** Standard für SEARCH_EMBED_THREADS. */
+export const DEFAULT_EMBED_THREADS = 1;
+
+/** Rechen-Threads des Modells aus der Umgebung (1–32, sonst der Standard). */
+export function embedThreads(env: Env = process.env): number {
+  const n = Number.parseInt((env.SEARCH_EMBED_THREADS ?? "").trim(), 10);
+  return Number.isFinite(n) && n >= 1 && n <= 32 ? n : DEFAULT_EMBED_THREADS;
+}
 
 /** Bettet Texte ein, die das Präfix schon tragen; liefert normalisierte Vektoren. */
 export type EmbedFn = (texts: string[]) => Promise<Float32Array[]>;
@@ -65,7 +75,14 @@ async function loadModel(): Promise<EmbedFn> {
   // (next.config.mjs, serverExternalPackages).
   const t = await import("@huggingface/transformers");
   applyTransformersEnv(t.env as unknown as TransformersEnv);
-  const extractor = (await t.pipeline("feature-extraction", EMBEDDING_MODEL, { dtype: "q8" })) as unknown as Extractor;
+  // Threads begrenzen: Ohne Angabe nimmt onnxruntime alle Kerne — dann
+  // konkurrieren Modell, Import und Anfragen um jeden Kern.
+  const threads = embedThreads();
+  const extractor = (await t.pipeline("feature-extraction", EMBEDDING_MODEL, {
+    dtype: "q8",
+    session_options: { intraOpNumThreads: threads, interOpNumThreads: 1, executionMode: "sequential" },
+  })) as unknown as Extractor;
+  console.log(`[suche] Modell geladen (${threads} Thread${threads === 1 ? "" : "s"}).`);
   return async (texts) => {
     const out: Float32Array[] = [];
     for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {

@@ -12,7 +12,8 @@ const PHASE_LABEL = { abgleich: "Texte werden abgeglichen", einbetten: "Bedeutun
  * Stand des Suchindex (/admin/settings, nur Administratoren): Zahl der
  * Abschnitte, davon mit Vektor („Bedeutung berechnet“), letzter Abgleich,
  * Modellstatus; Knöpfe „Jetzt abgleichen“ und „Neu aufbauen“. Während eines
- * Laufs fragt die Karte alle zwei Sekunden den Fortschritt ab.
+ * Laufs fragt die Karte alle zwei Sekunden den Fortschritt ab — auch, solange
+ * der Abgleich wegen eines laufenden Imports wartet (lib/search/hold.ts).
  */
 export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
   const [info, setInfo] = useState(initial);
@@ -25,11 +26,12 @@ export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
   }, []);
 
   const running = info.indexer.running;
+  const waiting = !running && info.indexer.waiting;
   useEffect(() => {
-    if (!running) return;
+    if (!running && !waiting) return;
     const t = setInterval(() => void refresh(), 2000);
     return () => clearInterval(t);
-  }, [running, refresh]);
+  }, [running, waiting, refresh]);
 
   async function start(rebuild: boolean) {
     if (busy) return;
@@ -73,13 +75,20 @@ export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
           <dt className="inline muted">Letzter Abgleich: </dt>
           <dd className="inline">
             {info.indexer.lastRunAt ? new Date(info.indexer.lastRunAt).toLocaleString("de-DE") : "seit dem Start noch keiner"}
-            {last ? ` (${last.changed} geändert, ${last.removed} entfernt, ${last.embedded} berechnet, ${(last.ms / 1000).toFixed(1)} s)` : ""}
+            {last
+              ? ` (${last.changed} geändert, ${last.removed} entfernt, ${last.embedded} berechnet, ${(last.ms / 1000).toFixed(1)} s${last.deferred ? ", wegen eines Imports unterbrochen" : ""})`
+              : ""}
           </dd>
         </div>
       </dl>
       {running && (
         <p role="status" className="alert-info text-sm" data-testid="search-index-progress">
           Läuft: {p ? `${PHASE_LABEL[p.phase]}${p.total ? ` — ${p.done} von ${p.total}` : ""}` : "wird gestartet"} …
+        </p>
+      )}
+      {waiting && (
+        <p role="status" className="alert-info text-sm" data-testid="search-index-waiting">
+          Wartet, solange ein Import läuft — danach geht es von selbst weiter.
         </p>
       )}
       {info.indexer.lastError && !running && (
@@ -93,10 +102,10 @@ export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-secondary" disabled={busy || running} onClick={() => void start(false)}>
+        <button type="button" className="btn-secondary" disabled={busy || running || waiting} onClick={() => void start(false)}>
           Jetzt abgleichen
         </button>
-        <button type="button" className="btn-link" disabled={busy || running} onClick={() => void start(true)}>
+        <button type="button" className="btn-link" disabled={busy || running || waiting} onClick={() => void start(true)}>
           Neu aufbauen
         </button>
       </div>

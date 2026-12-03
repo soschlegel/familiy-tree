@@ -9,8 +9,13 @@
  *    Eingeträge, deren Text leer wurde, verlieren ihre Abschnitte; gelöschte
  *    verschwinden schon beim Löschen (Fremdschlüssel mit Cascade).
  * 3. Abschnitte ohne Vektor einbetten, sofern das Modell verfügbar ist —
- *    gedrosselt, damit die App ansprechbar bleibt. Ohne Modell bleibt es
- *    beim Volltext.
+ *    gedrosselt (throttle.ts: kurze Modellaufrufe, Pausen nach ihrer Dauer,
+ *    Vorrang für laufende Anfragen), damit die App ansprechbar bleibt. Ohne
+ *    Modell bleibt es beim Volltext.
+ *
+ * Zurückhalten (hold.ts): Zwischen den Stapeln fragt der Lauf `shouldYield`;
+ * läuft inzwischen ein Import, endet er vorzeitig (`deferred`) und der
+ * Zeitplan holt den Rest nach dem Import nach.
  *
  * So bleibt nichts veraltet, egal woher die Änderung kam: Formular, GEDCOM-
  * Import, Zusammenführen, Löschen, KI über MCP oder ein Skript. Ein Lauf
@@ -26,15 +31,17 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { splitText, passageText } from "./chunk";
 import { KIND_COLUMN, SEARCH_KINDS, buildDocument, documentSql, signatureSql, type SearchDoc, type SearchKind } from "./documents";
-import { getEmbedder, vectorToBytes } from "./embedder";
+import { EMBED_BATCH_SIZE, getEmbedder, vectorToBytes } from "./embedder";
 import { fold } from "./text";
+import { embedPauseMs, politePause } from "./throttle";
 import { refreshVectorCache } from "./vector-cache";
 
 const LOCK_KEY = 74_210_301; // feste Kennung der Sperre „Suchindex schreiben“
 const DOC_BATCH = 200;
-const EMBED_BATCH = 32;
-/** Pause zwischen zwei Einbettungsstapeln — hält die App ansprechbar. */
-const EMBED_PAUSE_MS = 25;
+/** Abschnitte je Datenbankabfrage beim Einbetten (eingebettet wird in EMBED_BATCH_SIZE). */
+const EMBED_BATCH = 16;
+/** Höchstens so oft die Datenbank fragen, ob ein Import läuft. */
+const YIELD_CHECK_MS = 2000;
 
 export type SyncProgress = {
   phase: "abgleich" | "einbetten" | "fertig";
@@ -50,7 +57,12 @@ export type SyncResult = {
   embedded: number;
   /** Modell nicht verfügbar — Abschnitte bleiben ohne Vektor (nur Volltext). */
   embeddingsSkipped: boolean;
+  /** Vorzeitig beendet, weil ein Import begann — Rest folgt danach. */
+  deferred: boolean;
+  /** Dauer gesamt, davon Abgleich (Volltext) und Einbetten. */
   ms: number;
+  reconcileMs: number;
+  embedMs: number;
 };
 
 type Options = {
@@ -59,7 +71,23 @@ type Options = {
   embedLimit?: number;
   /** Nicht einbetten (nur Volltext abgleichen). */
   skipEmbeddings?: boolean;
+  /** Zwischen Stapeln gefragt: true = jetzt aufhören (z.B. ein Import läuft). */
+  shouldYield?: () => Promise<boolean>;
+  /** Nur Tests: Pause nach einem Modellaufruf ersetzen. */
+  pause?: (callMs: number) => Promise<unknown>;
 };
+
+/** `shouldYield` höchstens alle YIELD_CHECK_MS wirklich fragen. */
+function yieldCheck(opts: Options): () => Promise<boolean> {
+  let last = 0;
+  return async () => {
+    if (!opts.shouldYield) return false;
+    const now = Date.now();
+    if (now - last < YIELD_CHECK_MS) return false;
+    last = now;
+    return opts.shouldYield();
+  };
+}
 
 type ChunkRow = {
   kind: SearchKind;
@@ -143,7 +171,8 @@ async function replaceDocuments(kind: SearchKind, ids: string[]): Promise<number
 }
 
 /** Abgleich der Texte (Schritt 1 und 2). */
-async function reconcile(opts: Options): Promise<Pick<SyncResult, "changed" | "removed" | "chunksWritten">> {
+async function reconcile(opts: Options): Promise<Pick<SyncResult, "changed" | "removed" | "chunksWritten" | "deferred">> {
+  const mustYield = yieldCheck(opts);
   const indexed = await indexedHashes();
   const work: { kind: SearchKind; changed: string[]; removed: string[] }[] = [];
   for (const kind of SEARCH_KINDS) {
@@ -166,54 +195,74 @@ async function reconcile(opts: Options): Promise<Pick<SyncResult, "changed" | "r
   const total = work.reduce((n, w) => n + w.changed.length + w.removed.length, 0);
   let done = 0;
   let chunksWritten = 0;
+  let changed = 0;
+  let removed = 0;
   opts.onProgress?.({ phase: "abgleich", done, total });
-  for (const w of work) {
+  let deferred = false;
+  outer: for (const w of work) {
     for (let i = 0; i < w.removed.length; i += DOC_BATCH) {
+      if (await mustYield()) {
+        deferred = true;
+        break outer;
+      }
       const ids = w.removed.slice(i, i + DOC_BATCH);
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
         await deleteEntities(tx, w.kind, ids);
       });
+      removed += ids.length;
       done += ids.length;
       opts.onProgress?.({ phase: "abgleich", done, total });
     }
     for (let i = 0; i < w.changed.length; i += DOC_BATCH) {
+      if (await mustYield()) {
+        deferred = true;
+        break outer;
+      }
       const ids = w.changed.slice(i, i + DOC_BATCH);
       chunksWritten += await replaceDocuments(w.kind, ids);
+      changed += ids.length;
       done += ids.length;
       opts.onProgress?.({ phase: "abgleich", done, total });
     }
   }
-  return {
-    changed: work.reduce((n, w) => n + w.changed.length, 0),
-    removed: work.reduce((n, w) => n + w.removed.length, 0),
-    chunksWritten,
-  };
+  // Gezählt wird, was wirklich geschrieben wurde (bei `deferred` weniger als gefunden).
+  return { changed, removed, chunksWritten, deferred };
 }
 
-/** Abschnitte ohne Vektor einbetten (Schritt 3). */
-async function embedMissing(opts: Options): Promise<{ embedded: number; skipped: boolean }> {
+/** Abschnitte ohne Vektor einbetten (Schritt 3), gedrosselt. */
+async function embedMissing(opts: Options): Promise<{ embedded: number; skipped: boolean; deferred: boolean }> {
   const pending = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "SearchChunk" WHERE embedding IS NULL`;
   const total = Math.min(pending[0]?.n ?? 0, opts.embedLimit ?? Infinity);
-  if (total === 0) return { embedded: 0, skipped: false };
+  if (total === 0) return { embedded: 0, skipped: false, deferred: false };
   const loading = getEmbedder();
-  if (!loading) return { embedded: 0, skipped: true };
+  if (!loading) return { embedded: 0, skipped: true, deferred: false };
   let embed;
   try {
     embed = await loading;
   } catch {
-    return { embedded: 0, skipped: true };
+    return { embedded: 0, skipped: true, deferred: false };
   }
+  const pause = opts.pause ?? ((callMs: number) => politePause(embedPauseMs(callMs)));
+  const mustYield = yieldCheck(opts);
   let done = 0;
   let lastId = 0;
   opts.onProgress?.({ phase: "einbetten", done, total });
   while (done < total) {
+    if (await mustYield()) return { embedded: done, skipped: false, deferred: true };
     const batch = await prisma.$queryRaw<{ id: number; content: string; context: string | null }[]>`
       SELECT id, content, context FROM "SearchChunk" WHERE embedding IS NULL AND id > ${lastId}
       ORDER BY id LIMIT ${Math.min(EMBED_BATCH, total - done)}`;
     if (batch.length === 0) break;
     lastId = batch[batch.length - 1].id;
-    const vectors = await embed(batch.map((b) => passageText(b.context, b.content)));
+    // Kurze Modellaufrufe (EMBED_BATCH_SIZE), danach jeweils eine Pause nach
+    // ihrer Dauer — das Modell blockiert währenddessen den Haupt-Thread.
+    const vectors: Float32Array[] = [];
+    for (let i = 0; i < batch.length; i += EMBED_BATCH_SIZE) {
+      const t = performance.now();
+      vectors.push(...(await embed(batch.slice(i, i + EMBED_BATCH_SIZE).map((b) => passageText(b.context, b.content)))));
+      await pause(performance.now() - t);
+    }
     // Abschnitte sind unveränderlich (eine Änderung ersetzt die Zeile) — ein
     // inzwischen gelöschter Abschnitt wird hier einfach nicht mehr gefunden.
     await prisma.$executeRaw`
@@ -222,19 +271,29 @@ async function embedMissing(opts: Options): Promise<{ embedded: number; skipped:
       WHERE c.id = u.id`;
     done += batch.length;
     opts.onProgress?.({ phase: "einbetten", done, total });
-    await new Promise((r) => setTimeout(r, EMBED_PAUSE_MS));
   }
-  return { embedded: done, skipped: false };
+  return { embedded: done, skipped: false, deferred: false };
 }
 
 /** Ein ganzer Lauf: Texte abgleichen, dann fehlende Vektoren berechnen. */
 export async function syncSearchIndex(opts: Options = {}): Promise<SyncResult> {
   const t0 = Date.now();
   const r = await reconcile(opts);
-  const e = opts.skipEmbeddings ? { embedded: 0, skipped: true } : await embedMissing(opts);
+  const t1 = Date.now();
+  const e =
+    opts.skipEmbeddings || r.deferred ? { embedded: 0, skipped: !r.deferred, deferred: r.deferred } : await embedMissing(opts);
+  const t2 = Date.now();
   await refreshVectorCache();
   opts.onProgress?.({ phase: "fertig", done: 0, total: 0 });
-  return { ...r, embedded: e.embedded, embeddingsSkipped: e.skipped, ms: Date.now() - t0 };
+  return {
+    ...r,
+    embedded: e.embedded,
+    embeddingsSkipped: e.skipped,
+    deferred: r.deferred || e.deferred,
+    ms: Date.now() - t0,
+    reconcileMs: t1 - t0,
+    embedMs: t2 - t1,
+  };
 }
 
 /** Index komplett leeren (Admin: „neu aufbauen“); der nächste Lauf füllt ihn wieder. */
