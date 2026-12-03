@@ -858,6 +858,10 @@ model ImportSource {
 // fest; eine Zeile gibt es nur für in der App gesetzte Werte — ohne Zeile
 // gilt die zugehörige Umgebungsvariable. Nur für Werte, die KEINE Geheimnisse
 // sind (Zugangsdaten gehören in die Server-Konfiguration).
+// Ausnahme, nicht im Verzeichnis und nie in der Verwaltung gezeigt: das von
+// der App selbst erzeugte Schlüsselpaar der Push-Mitteilungen (`push.vapid`,
+// privater Schlüssel verschlüsselt) samt Merkzeichen `push.vapid.active` —
+// lib/notifications/vapid.ts.
 model AppSetting {
   key       String   @id
   value     String
