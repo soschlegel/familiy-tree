@@ -188,18 +188,20 @@ export function NameVariants({
   }
 
   return (
-    <section aria-labelledby={headingId} className={`card space-y-3 ${names.length === 0 && !adding ? "px-4 py-3 sm:px-5" : "p-4 sm:p-5"}`} data-testid="person-names">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="section-title">
-          Weitere Namen
-          {names.length === 0 && (
-            <span className="ml-2 font-sans text-sm font-normal muted">keine erfasst (z.B. Ehename, Schreibvariante)</span>
-          )}
-        </h2>
+    <section aria-labelledby={headingId} className="card space-y-3 p-5" data-testid="person-names">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h2 id={headingId} className="section-title">
+            Weitere Namen
+          </h2>
+          <p className="text-sm muted">
+            Ehename, Schreibvarianten und andere Namen.
+          </p>
+        </div>
         {canEdit && !adding && (
           <button
             type="button"
-            className="btn-secondary btn-sm"
+            className="btn-secondary"
             onClick={() => {
               setAdding(true);
               setEditing(null);
@@ -210,7 +212,9 @@ export function NameVariants({
           </button>
         )}
       </div>
-      {names.length === 0 ? null : (
+      {names.length === 0 ? (
+        !adding && <p className="text-sm muted">Keine weiteren Namen erfasst.</p>
+      ) : (
         <ul className="divide-y divide-stone-200 dark:divide-stone-800">
           {names.map((n) => (
             <li key={n.id} className="py-2 text-sm" data-testid="name-row">

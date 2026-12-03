@@ -48,6 +48,7 @@ import { ReferencePanel } from "@/components/ReferencePanel";
 import { MergeDialog } from "@/components/MergeDialog";
 import { PersonFamilies } from "@/components/PersonFamilies";
 import { PersonChanges } from "@/components/PersonChanges";
+import { PersonManage } from "@/components/PersonManage";
 import { PersonOrigin } from "@/components/PersonOrigin";
 import { getPersonOrigin } from "@/lib/services/origin";
 import { getPersonRoots } from "@/lib/services/roots";
@@ -543,8 +544,119 @@ export default async function PersonPage({
   const death = fact("deathDate", person.deathPlace);
   const deceased = person.deceased;
 
+  // Familie: in der Seitenleiste unter Name und Lebensdaten (bzw. auf
+  // schmalen Bildschirmen direkt unter dem Kopf).
+  const family = (
+    <section aria-labelledby="family-h" className="space-y-4">
+      <h2 id="family-h" className="section-title">
+        Familie
+      </h2>
+      <div className="cols-hint items-start gap-x-6 gap-y-4">
+        <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
+          {detail.parents.map((r) => (
+            <RelativeCard
+              key={r.relationshipId}
+              person={r.other}
+              portrait={portraitOf(r.other)}
+              note={PARENT_NOTE[r.subtype] ?? null}
+            />
+          ))}
+        </Group>
+        <Group title="Geschwister" testId="relatives-siblings" empty="Keine Geschwister erfasst.">
+          {detail.siblings.map((s) => (
+            <RelativeCard
+              key={s.person.id}
+              person={s.person}
+              portrait={portraitOf(s.person)}
+              note={s.kind === "half" ? "Halbgeschwister" : null}
+            />
+          ))}
+        </Group>
+        <Group title="Partner" testId="relatives-partners" empty="Keine Partnerschaft erfasst.">
+          {detail.partners.map((r) => (
+            <RelativeCard
+              key={r.relationshipId}
+              person={r.other}
+              portrait={portraitOf(r.other)}
+              note={partnerDescription(r)}
+              extra={
+                r.other.restricted ? undefined : (partnerPlaces(r.subtype, r.startPlace, r.endPlace) ||
+                  altOf(r.events, "MARRIAGE").length + altOf(r.events, "DIVORCE").length > 0) ? (
+                  <>
+                    {partnerPlaces(r.subtype, r.startPlace, r.endPlace) && (
+                      <span className="block muted" data-testid="partner-places">
+                        {r.startPlace && (
+                          <>
+                            {isMarriage(r.subtype) ? "Hochzeit in " : "Beginn in "}
+                            <PlaceText text={r.startPlace} links={placeLinks} />
+                          </>
+                        )}
+                        {r.startPlace && r.endPlace && " · "}
+                        {r.endPlace && (
+                          <>
+                            {r.subtype === "DIVORCED" ? "Scheidung in " : "Ende in "}
+                            <PlaceText text={r.endPlace} links={placeLinks} />
+                          </>
+                        )}
+                      </span>
+                    )}
+                    <AltFacts events={altOf(r.events, "MARRIAGE")} prefix="Heirat " />
+                    <AltFacts events={altOf(r.events, "DIVORCE")} prefix="Scheidung " />
+                  </>
+                ) : undefined
+              }
+            >
+              {/* Hochzeitsbilder direkt an der Ehe. Aus dem Stammbaum
+                  verlinkt (?rel=…) ist dieser Abschnitt gleich offen. */}
+              {(r.media.length > 0 || canEdit) && (
+                <details
+                  open={linkedRelation === r.relationshipId}
+                  id={`rel-${r.relationshipId}`}
+                  className="border-t border-stone-200 px-3 py-2 dark:border-stone-800"
+                >
+                  <summary className="cursor-pointer text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
+                    {r.media.length > 0
+                      ? `${r.media.length} ${r.media.length === 1 ? "Bild" : "Bilder"} zur ${partnershipNoun(r.subtype)}`
+                      : `Bilder zur ${partnershipNoun(r.subtype)} hinzufügen`}
+                  </summary>
+                  <div className="pt-2">
+                    <MediaGallery
+                      owner={{ kind: "relationship", id: r.relationshipId }}
+                      items={r.media}
+                      canUpload={canEdit}
+                      canDelete={canEdit}
+                      title={r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Hochzeitsbilder" : "Bilder zur Partnerschaft"}
+                      compact
+                    />
+                  </div>
+                </details>
+              )}
+            </RelativeCard>
+          ))}
+        </Group>
+        <Group title="Kinder" testId="relatives-children" empty="Keine Kinder erfasst.">
+          {detail.children.map((r) => (
+            <RelativeCard
+              key={r.relationshipId}
+              person={r.other}
+              portrait={portraitOf(r.other)}
+              note={CHILD_NOTE[r.subtype] ?? null}
+            />
+          ))}
+        </Group>
+      </div>
+      {/* Export „Ab einer Person“ auf /admin/data — dieselben Rechte wie dort
+          (jeder Angemeldete exportiert, was er sieht). */}
+      <p className="text-sm">
+        <Link href={gedcomPersonHref(person.id)} className="btn-link max-md:inline-flex max-md:min-h-11 max-md:items-center" data-testid="person-gedcom-export-link">
+          Vorfahren als GEDCOM exportieren …
+        </Link>
+      </p>
+    </section>
+  );
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <nav aria-label="Brotkrumen" className="text-sm">
         <Link href="/people" className="btn-link text-sm">
           ← Alle Personen
@@ -553,103 +665,110 @@ export default async function PersonPage({
 
       {duplicates && <DuplicateBanner personId={person.id} duplicates={duplicates} />}
 
-      <header className="card relative overflow-hidden p-5 sm:p-7">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-accent-50 to-transparent dark:from-accent-900/30"
-        />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-          <Avatar person={person} size="lg" />
-          <div className="min-w-0 flex-1 space-y-2">
-            {detail.families.length > 0 && (
-              <p className="flex flex-wrap gap-1.5">
-                {detail.families.map((f) => (
-                  <span key={f.id} className="badge-accent">
-                    {f.name}
-                  </span>
-                ))}
-              </p>
-            )}
-            <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
-              {person.namePrefix && (
-                <span className="mr-2 text-xl font-normal text-stone-500 sm:text-2xl dark:text-stone-400">
-                  {person.namePrefix}
-                </span>
-              )}
-              {person.namePrefix && " "}
-              {name(person)}
-              {person.nameSuffix && " "}
-              {person.nameSuffix && (
-                <span className="ml-2 text-xl font-normal text-stone-500 sm:text-2xl dark:text-stone-400">
-                  {person.nameSuffix}
-                </span>
-              )}
-            </h1>
-            <p className="muted" data-testid="person-subtitle">
-              {lifeSpan(person) || "Lebensdaten unbekannt"}
-              {person.birthName && ` · geb. ${person.birthName}`}
-              {person.nickname && ` · genannt „${person.nickname}“`}
-              {deceased && " · verstorben"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
-            {canEdit && (
-              <Link href={`/people/${person.id}/edit`} className="btn-primary">
-                Bearbeiten
-              </Link>
-            )}
-            <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
-              Im Stammbaum zeigen
-            </Link>
-            <FavoriteButton personId={person.id} personName={name(person)} initial={favorite} />            {lifePath && (
-              <Link
-                href={`/map?person=${person.id}&mode=lebensweg${lifePath === "person" ? "" : `&art=${lifePath === "father" ? "vaterlinie" : "mutterlinie"}`}`}
-                className="btn-secondary"
-                data-testid="person-lifepath-link"
-              >
-                Lebensweg auf der Karte
-              </Link>
-            )}
-            {canEdit && <MergeDialog personId={person.id} personName={name(person)} people={allPersons} />}
-          </div>
-        </div>
+      {/* Profil-Seitenleiste (app/globals.css, `person-layout`): links eine
+          Spalte fester Breite mit Kopf und Familie, die beim Scrollen stehen
+          bleibt (eigener Bildlauf, falls sie höher als das Fenster ist);
+          rechts fließen die übrigen Abschnitte als Karten in so viele
+          ausgewogene Spalten, wie Platz ist (`flow-sections`). Schmal: Kopf
+          und Familie oben, darunter alles einspaltig — DOM-Reihenfolge =
+          Lesereihenfolge. */}
+      <div className="person-layout">
+        <aside aria-label="Person" className="person-aside card" data-testid="person-aside">
+          <header className="relative">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-24 rounded-t-xl bg-gradient-to-b from-accent-50 to-transparent dark:from-accent-900/30"
+            />
+            <div className="relative flex flex-col items-center gap-4 p-5 pb-4 text-center sm:flex-row sm:items-center sm:text-left lg:flex-col lg:items-center lg:text-center">
+              <Avatar person={person} size="lg" />
+              <div className="min-w-0 space-y-2">
+                {detail.families.length > 0 && (
+                  <p className="flex flex-wrap justify-center gap-1.5 sm:justify-start lg:justify-center">
+                    {detail.families.map((f) => (
+                      <span key={f.id} className="badge-accent">
+                        {f.name}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                <h1 className="break-words font-serif text-3xl font-semibold leading-tight tracking-tight">
+                  {person.namePrefix && (
+                    <span className="mr-2 text-xl font-normal text-stone-500 dark:text-stone-400">
+                      {person.namePrefix}
+                    </span>
+                  )}
+                  {person.namePrefix && " "}
+                  {name(person)}
+                  {person.nameSuffix && " "}
+                  {person.nameSuffix && (
+                    <span className="ml-2 text-xl font-normal text-stone-500 dark:text-stone-400">
+                      {person.nameSuffix}
+                    </span>
+                  )}
+                </h1>
+                <p className="muted" data-testid="person-subtitle">
+                  {lifeSpan(person) || "Lebensdaten unbekannt"}
+                  {person.birthName && ` · geb. ${person.birthName}`}
+                  {person.nickname && ` · genannt „${person.nickname}“`}
+                  {deceased && " · verstorben"}
+                </p>
+              </div>
+            </div>
 
-        <dl className="relative mt-6 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-[repeat(3,minmax(0,24rem))] dark:border-stone-800">
-          <div>
-            <dt className="eyebrow">Geboren</dt>
-            <dd className="mt-1">
-              <span data-testid="person-birth">{birth || "—"}</span>
-              <AltFacts events={altOf(detail.events, "BIRTH")} />
-            </dd>
-          </div>
-          <div>
-            <dt className="eyebrow">Gestorben</dt>
-            <dd className="mt-1">
-              <span data-testid="person-death">{death || (deceased ? "Datum und Ort unbekannt" : "—")}</span>
-              {person.deathCause && (
-                <span className="mt-0.5 block text-xs muted" data-testid="person-death-cause">
-                  Ursache: {person.deathCause}
-                </span>
-              )}
-              <AltFacts events={altOf(detail.events, "DEATH")} />
-            </dd>
-          </div>
-          <div>
-            <dt className="eyebrow">Geschlecht</dt>
-            <dd className="mt-1">{GENDER_LABEL[person.gender]}</dd>
-          </div>
-        </dl>
-      </header>
+            <dl className="mx-5 grid gap-3 border-t border-stone-200 pt-4 text-sm sm:grid-cols-[repeat(3,minmax(0,24rem))] lg:grid-cols-1 dark:border-stone-800">
+              <div>
+                <dt className="eyebrow">Geboren</dt>
+                <dd className="mt-0.5">
+                  <span data-testid="person-birth">{birth || "—"}</span>
+                  <AltFacts events={altOf(detail.events, "BIRTH")} />
+                </dd>
+              </div>
+              <div>
+                <dt className="eyebrow">Gestorben</dt>
+                <dd className="mt-0.5">
+                  <span data-testid="person-death">{death || (deceased ? "Datum und Ort unbekannt" : "—")}</span>
+                  {person.deathCause && (
+                    <span className="mt-0.5 block text-xs muted" data-testid="person-death-cause">
+                      Ursache: {person.deathCause}
+                    </span>
+                  )}
+                  <AltFacts events={altOf(detail.events, "DEATH")} />
+                </dd>
+              </div>
+              <div>
+                <dt className="eyebrow">Geschlecht</dt>
+                <dd className="mt-0.5">{GENDER_LABEL[person.gender]}</dd>
+              </div>
+            </dl>
 
-      {/* Fließend (app/globals.css): links Lebenslauf und Ereignisse
-          (höchstens 60rem breit), rechts als Randspalte Familie, Wurzeln,
-          Quellen, Bilder, Herkunft und Änderungen, sobald beide
-          nebeneinander passen — sonst alles untereinander in voller Breite.
-          Die Randspalte bekommt den übrigen Platz und verteilt ihre Blöcke
-          auf so viele Spalten, wie hineinpassen. Die Reihenfolge im DOM
-          bleibt dieselbe wie auf schmalen Bildschirmen. */}
-      <div className="split gap-8">
-        <div className="split-main split-main-read space-y-8">
+            {/* Knöpfe füllen die Zeilen der schmalen Leiste (grow). */}
+            <div className="flex flex-wrap gap-2 p-5 [&>*]:grow">
+              {canEdit && (
+                <Link href={`/people/${person.id}/edit`} className="btn-primary">
+                  Bearbeiten
+                </Link>
+              )}
+              <FavoriteButton personId={person.id} personName={name(person)} initial={favorite} />
+              <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
+                Im Stammbaum zeigen
+              </Link>
+              {lifePath && (
+                <Link
+                  href={`/map?person=${person.id}&mode=lebensweg${lifePath === "person" ? "" : `&art=${lifePath === "father" ? "vaterlinie" : "mutterlinie"}`}`}
+                  className="btn-secondary"
+                  data-testid="person-lifepath-link"
+                >
+                  Lebensweg auf der Karte
+                </Link>
+              )}
+              {canEdit && <MergeDialog personId={person.id} personName={name(person)} people={allPersons} />}
+            </div>
+          </header>
+
+          <div className="border-t border-stone-200 p-5 dark:border-stone-800">{family}</div>
+        </aside>
+
+        <div className="flow-panels flow-sections">
           {biography && (
             <PersonBiography
               biography={biography}
@@ -661,8 +780,8 @@ export default async function PersonPage({
           <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
 
           {person.notes && (
-            <section aria-labelledby="notes-h" className="card p-5">
-              <h2 id="notes-h" className="section-title mb-2">
+            <section aria-labelledby="notes-h" className="card space-y-3 p-5">
+              <h2 id="notes-h" className="section-title">
                 Notizen
               </h2>
               <p className="whitespace-pre-wrap leading-relaxed">{person.notes}</p>
@@ -680,130 +799,20 @@ export default async function PersonPage({
           />
 
           <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
-        </div>
-
-        <div className="split-side-broad cols-section items-start gap-8">
-          <section aria-labelledby="family-h" className="space-y-5">
-            <h2 id="family-h" className="section-title">
-              Familie
-            </h2>
-            <div className="cols-hint items-start gap-6">
-              <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
-                {detail.parents.map((r) => (
-                  <RelativeCard
-                    key={r.relationshipId}
-                    person={r.other}
-                    portrait={portraitOf(r.other)}
-                    note={PARENT_NOTE[r.subtype] ?? null}
-                  />
-                ))}
-              </Group>
-              <Group title="Geschwister" testId="relatives-siblings" empty="Keine Geschwister erfasst.">
-                {detail.siblings.map((s) => (
-                  <RelativeCard
-                    key={s.person.id}
-                    person={s.person}
-                    portrait={portraitOf(s.person)}
-                    note={s.kind === "half" ? "Halbgeschwister" : null}
-                  />
-                ))}
-              </Group>
-              <Group title="Partner" testId="relatives-partners" empty="Keine Partnerschaft erfasst.">
-                {detail.partners.map((r) => (
-                  <RelativeCard
-                    key={r.relationshipId}
-                    person={r.other}
-                    portrait={portraitOf(r.other)}
-                    note={partnerDescription(r)}
-                    extra={
-                      r.other.restricted ? undefined : (partnerPlaces(r.subtype, r.startPlace, r.endPlace) ||
-                        altOf(r.events, "MARRIAGE").length + altOf(r.events, "DIVORCE").length > 0) ? (
-                        <>
-                          {partnerPlaces(r.subtype, r.startPlace, r.endPlace) && (
-                            <span className="block muted" data-testid="partner-places">
-                              {r.startPlace && (
-                                <>
-                                  {isMarriage(r.subtype) ? "Hochzeit in " : "Beginn in "}
-                                  <PlaceText text={r.startPlace} links={placeLinks} />
-                                </>
-                              )}
-                              {r.startPlace && r.endPlace && " · "}
-                              {r.endPlace && (
-                                <>
-                                  {r.subtype === "DIVORCED" ? "Scheidung in " : "Ende in "}
-                                  <PlaceText text={r.endPlace} links={placeLinks} />
-                                </>
-                              )}
-                            </span>
-                          )}
-                          <AltFacts events={altOf(r.events, "MARRIAGE")} prefix="Heirat " />
-                          <AltFacts events={altOf(r.events, "DIVORCE")} prefix="Scheidung " />
-                        </>
-                      ) : undefined
-                    }
-                  >
-                    {/* Hochzeitsbilder direkt an der Ehe. Aus dem Stammbaum
-                        verlinkt (?rel=…) ist dieser Abschnitt gleich offen. */}
-                    {(r.media.length > 0 || canEdit) && (
-                      <details
-                        open={linkedRelation === r.relationshipId}
-                        id={`rel-${r.relationshipId}`}
-                        className="border-t border-stone-200 px-3 py-2 dark:border-stone-800"
-                      >
-                        <summary className="cursor-pointer text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
-                          {r.media.length > 0
-                            ? `${r.media.length} ${r.media.length === 1 ? "Bild" : "Bilder"} zur ${partnershipNoun(r.subtype)}`
-                            : `Bilder zur ${partnershipNoun(r.subtype)} hinzufügen`}
-                        </summary>
-                        <div className="pt-2">
-                          <MediaGallery
-                            owner={{ kind: "relationship", id: r.relationshipId }}
-                            items={r.media}
-                            canUpload={canEdit}
-                            canDelete={canEdit}
-                            title={r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Hochzeitsbilder" : "Bilder zur Partnerschaft"}
-                            compact
-                          />
-                        </div>
-                      </details>
-                    )}
-                  </RelativeCard>
-                ))}
-              </Group>
-              <Group title="Kinder" testId="relatives-children" empty="Keine Kinder erfasst.">
-                {detail.children.map((r) => (
-                  <RelativeCard
-                    key={r.relationshipId}
-                    person={r.other}
-                    portrait={portraitOf(r.other)}
-                    note={CHILD_NOTE[r.subtype] ?? null}
-                  />
-                ))}
-              </Group>
-            </div>
-            {/* Export „Ab einer Person“ auf /admin/data — dieselben Rechte wie dort
-                (jeder Angemeldete exportiert, was er sieht). */}
-            <p className="text-sm">
-              <Link href={gedcomPersonHref(person.id)} className="btn-link max-md:inline-flex max-md:min-h-11 max-md:items-center" data-testid="person-gedcom-export-link">
-                Vorfahren als GEDCOM exportieren …
-              </Link>
-            </p>
-          </section>
 
           {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
 
-      <CitationSection
-        personId={person.id}
-        citations={citationRows}
-        targets={citationTargets}
-        sources={sourceOptions}
-        canEdit={canEdit}
-        canCreateSource={canCreateSources(scope)}
-        mediaCandidates={mediaCandidates}
-        origin={origin?.chips}
-      />
+          <CitationSection
+            personId={person.id}
+            citations={citationRows}
+            targets={citationTargets}
+            sources={sourceOptions}
+            canEdit={canEdit}
+            canCreateSource={canCreateSources(scope)}
+            mediaCandidates={mediaCandidates}
+            origin={origin?.chips}
+          />
 
-        <div className="space-y-8">
           {documentImages.size > 0 && <DocumentImages items={[...documentImages.values()]} />}
 
           <div className="card p-5">
@@ -818,57 +827,51 @@ export default async function PersonPage({
               canDelete={canEdit}
             />
           </div>
-        </div>
 
-        {(origin || canEdit) && (
-          <div className="space-y-8">
-            {/* Herkunft: Inhalt in components/PersonOrigin.tsx */}
-            {origin && <PersonOrigin origin={origin} />}
+          {/* Herkunft: Inhalt in components/PersonOrigin.tsx */}
+          {origin && <PersonOrigin origin={origin} />}
 
-            {/* Changelog: Inhalt in components/PersonChanges.tsx */}
-            {canEdit && <PersonChanges personId={person.id} />}
-          </div>
-        )}
+          {/* Changelog: Inhalt in components/PersonChanges.tsx */}
+          {canEdit && <PersonChanges personId={person.id} />}
         </div>
       </div>
 
+      {/* Verwaltung: eingeklappt am Seitenende über die volle Breite
+          (components/PersonManage.tsx). Aufgeklappt Beziehungen und Familien
+          nebeneinander, sobald beide Mindestbreiten passen. */}
       {canEdit && (
-        <section aria-labelledby="manage-h" className="max-w-6xl space-y-6 rounded-2xl border border-stone-200 bg-stone-100/50 p-5 dark:border-stone-800 dark:bg-stone-900/40">
-          <div>
-            <h2 id="manage-h" className="section-title">
-              Verwaltung
-            </h2>
-            <p className="text-sm muted">
-              Beziehungen, Familienzuordnung und Löschen — nur für Bearbeiter sichtbar.
-            </p>
+        <PersonManage personId={person.id}>
+          <div className="split gap-x-10 gap-y-6">
+            <div className="split-main max-w-5xl">
+              <RelationshipEditor
+                personId={person.id}
+                relations={relations}
+                people={allPersons}
+                canEdit={canEdit}
+                origin={origin?.chips}
+                newPersonFamilies={detail.families.filter(
+                  (f) => scope.isAdmin || editableFamilyIds(scope).includes(f.id),
+                )}
+              />
+            </div>
+            <div className="split-side-wide max-w-xl">
+              <PersonFamilies
+                personId={person.id}
+                assigned={detail.families}
+                available={allFamilies}
+                editableFamilyIds={
+                  scope.isAdmin ? allFamilies.map((f) => f.id) : editableFamilyIds(scope)
+                }
+                canEdit={canEdit}
+                isAdmin={scope.isAdmin}
+              />
+            </div>
           </div>
 
-          <RelationshipEditor
-            personId={person.id}
-            relations={relations}
-            people={allPersons}
-            canEdit={canEdit}
-            origin={origin?.chips}
-            newPersonFamilies={detail.families.filter(
-              (f) => scope.isAdmin || editableFamilyIds(scope).includes(f.id),
-            )}
-          />
-
-          <PersonFamilies
-            personId={person.id}
-            assigned={detail.families}
-            available={allFamilies}
-            editableFamilyIds={
-              scope.isAdmin ? allFamilies.map((f) => f.id) : editableFamilyIds(scope)
-            }
-            canEdit={canEdit}
-            isAdmin={scope.isAdmin}
-          />
-
-          <div className="border-t border-stone-200 pt-4 dark:border-stone-800">
+          <div className="mt-6 border-t border-stone-200 pt-4 dark:border-stone-800">
             <DeletePersonButton personId={person.id} personName={name(person)} />
           </div>
-        </section>
+        </PersonManage>
       )}
     </div>
   );

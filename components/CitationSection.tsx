@@ -322,11 +322,11 @@ export function CitationSection({
       ref={sectionRef}
       id="quellen"
       aria-labelledby={`${formId}-h`}
-      className="scroll-mt-4 space-y-3"
+      className="card scroll-mt-4 space-y-3 p-5"
       data-testid="person-sources"
     >
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
           <h2 id={`${formId}-h`} className="section-title">
             Quellen
           </h2>
@@ -340,11 +340,11 @@ export function CitationSection({
       </div>
 
       {groups.length === 0 ? (
-        <p className="card px-4 py-3 text-sm muted">Noch keine Belege erfasst.</p>
+        <p className="text-sm muted">Noch keine Belege erfasst.</p>
       ) : (
-        <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+        <div className="-mb-2 divide-y divide-stone-200 border-t border-stone-200 dark:divide-stone-800 dark:border-stone-800">
           {groups.map((g) => (
-            <div key={g.fact} className="px-4 py-3" data-testid={`citations-${g.fact.toLowerCase()}`}>
+            <div key={g.fact} className="py-3" data-testid={`citations-${g.fact.toLowerCase()}`}>
               <h3 className="eyebrow mb-1.5">{CITATION_FACT_LABEL[g.fact]}</h3>
               <ul className="space-y-1.5">
                 {g.rows.map((row) => (

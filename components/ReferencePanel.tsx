@@ -12,7 +12,8 @@ import { kinshipHref } from "./kinship-url";
 /**
  * Bezugsperson auf der Personenseite (docs/fachlich/bezugsperson.md): was diese
  * Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus ihrer Sicht“.
- * Eigene Komponente, damit die Personenseite nur eine Zeile dazubekommt.
+ * Eigene Komponente, damit die Personenseite nur eine Zeile dazubekommt;
+ * eine Karte wie die übrigen Abschnitte (Überschrift „Verwandtschaft“).
  *
  * Die Verwandtschaft wird wie im Baum nur über sichtbare Personen berechnet;
  * die Person selbst ist sichtbar, sonst gäbe es die Seite nicht.
@@ -40,11 +41,17 @@ export async function ReferencePanel({
 
   return (
     <section
-      aria-label="Bezugsperson"
+      aria-labelledby="reference-h"
       data-testid="person-reference"
-      className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm"
+      className="card space-y-3 p-5 text-sm"
     >
-      <div className="min-w-0 flex-1 basis-64 space-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="reference-h" className="section-title">
+          Verwandtschaft
+        </h2>
+        <HelpLink to="bezugsperson" label="Wie funktioniert das?" />
+      </div>
+      <div className="space-y-1">
         {view && isRef && (
           <p data-testid="person-reference-self">
             <strong className="font-semibold">{personName}</strong> ist die Bezugsperson
@@ -102,7 +109,6 @@ export async function ReferencePanel({
         >
           Wie sind wir verwandt?
         </Link>
-        <HelpLink to="bezugsperson" compact label="Wie funktionieren Bezugsperson und Verwandtschaftsgrad?" className="self-center" />
       </div>
     </section>
   );

@@ -386,7 +386,7 @@ function EventItem({
   return (
     <li
       id={`ereignis-${e.id}`}
-      className="scroll-mt-4 py-3 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-4"
+      className="scroll-mt-4 py-3 sm:grid sm:grid-cols-[8.5rem_1fr] sm:gap-4"
       data-testid="event-row"
       data-event-id={e.id}
       data-alternative={e.isAlternative ? "true" : undefined}
@@ -613,9 +613,9 @@ export function EventSection({
   );
 
   return (
-    <section aria-labelledby={headingId} className="space-y-3" data-testid="person-events">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+    <section aria-labelledby={headingId} className="card space-y-3 p-5" data-testid="person-events">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
           <h2 id={headingId} className="section-title">
             Lebensereignisse
           </h2>
@@ -638,9 +638,9 @@ export function EventSection({
       </div>
 
       {events.length === 0 ? (
-        <p className="card px-4 py-3 text-sm muted">Noch keine Lebensereignisse erfasst.</p>
+        <p className="text-sm muted">Noch keine Lebensereignisse erfasst.</p>
       ) : (
-        <div className="card px-4">
+        <div className="-mb-2 border-t border-stone-200 dark:border-stone-800">
           {main.length > 0 && (
             <ul className="divide-y divide-stone-200 dark:divide-stone-800" data-testid="event-list">
               {main.map(item)}
