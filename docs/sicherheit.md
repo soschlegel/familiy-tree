@@ -191,6 +191,15 @@ Tests: `tests/email-login.test.ts`, `e2e/write/email-login.spec.ts`.
 - `CSP_MODE` nur im Fehlerfall vorübergehend auf `report-only` oder `off`.
 - `AUTH_URL` muss die öffentliche Adresse der App sein — sie gilt auch als
   erlaubte Herkunft schreibender Anfragen.
+- `AUTH_SECRET` geheim halten und nicht ohne Not ändern: Außer den
+  Sitzungen hängt daran die Verschlüsselung des privaten VAPID-Schlüssels,
+  den die App für die Push-Benachrichtigungen selbst erzeugt und in der
+  Datenbank ablegt (AES-256-GCM, Schlüssel per HKDF aus `AUTH_SECRET`,
+  `lib/crypto/secret-box.ts`). Der private Schlüssel erscheint nie in der
+  Verwaltung, im Protokoll, im Log oder im Browser; in Datenbank-Dumps nur
+  verschlüsselt. Ändert sich `AUTH_SECRET`, entsteht ein neues Paar und alle
+  Geräte schalten die Benachrichtigungen neu ein
+  ([benachrichtigungen.md](komponenten/benachrichtigungen.md#einrichtung-vapid)).
 - `RATE_LIMIT=off` nie in Produktion setzen (nur für den E2E-Build
   vorgesehen). `ENABLE_DEV_LOGIN` bleibt im Stack aus, `MAIL_TEST_OUTBOX`
   ebenso.

@@ -10,10 +10,12 @@
  *   nachgeholt, an Folgetagen nichts nachgeschickt.
  * - Höchstens ein Lauf zugleich; Timer mit `unref` (halten den Prozess nicht).
  * - Fehler landen nur im Log.
- * - Ohne VAPID-Schlüssel startet nichts. NOTIFY_AUTO=off schaltet den
- *   Zeitplan ab (Tests, Mock-Umgebung).
+ * - PUSH_NOTIFICATIONS=off (Push insgesamt aus) oder NOTIFY_AUTO=off (nur
+ *   der automatische Versand, z. B. Tests und Mock-Umgebung) schalten den
+ *   Zeitplan ab. Das VAPID-Schlüsselpaar holt jeder Lauf selbst
+ *   (lib/notifications/vapid.ts) — fehlt es, wird es dabei angelegt.
  */
-import { pushEnabled } from "./push";
+import { pushSwitchedOff } from "./vapid";
 import type { RunResult } from "./run";
 
 type Env = Record<string, string | undefined>;
@@ -62,7 +64,7 @@ export function runNotificationsNow(): Promise<RunResult | null> {
 
 /** Beim Serverstart: regelmäßig prüfen, ob Erinnerungen fällig sind. */
 export function startNotificationScheduler(env: Env = process.env): boolean {
-  if (!autoNotifyEnabled(env) || !pushEnabled(env)) return false;
+  if (!autoNotifyEnabled(env) || pushSwitchedOff(env)) return false;
   const st = s();
   if (st.started) return true;
   st.started = true;

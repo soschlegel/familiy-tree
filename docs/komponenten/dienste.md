@@ -2470,6 +2470,10 @@ Verzeichnis `lib/settings/registry.ts` (bibliotheken.md).
 - **Keine Geheimnisse:** Das Verzeichnis nimmt nur Werte auf, die jeder
   Administrator im Klartext sehen darf; die Seite zeigt sie, das Protokoll
   hält vorher → nachher fest. Zugangsdaten bleiben Umgebungsvariablen.
+- Interne Einträge der App in derselben Tabelle (`push.vapid`,
+  `push.vapid.active`, [benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid))
+  stehen nicht im Verzeichnis: `listSettings` zeigt sie nicht, anlegen,
+  ändern, entfernen über diesen Dienst geht nicht (unbekannter Schlüssel).
 - Kein Zwischenspeicher: `getSetting` liest bei jedem Aufruf (eine Abfrage
   nach Primärschlüssel); Änderungen wirken sofort ohne Neustart.
 

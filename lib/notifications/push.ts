@@ -2,9 +2,10 @@
  * Web-Push-Versand (Bibliothek `web-push`, VAPID) und Pflege der Geräte-Abos.
  * Beschreibung: docs/komponenten/benachrichtigungen.md.
  *
- * - Ohne VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT ist Push aus:
- *   `pushConfig()` liefert null, nichts wirft, nichts wird verschickt; die
- *   Oberfläche zeigt einen Hinweis.
+ * - Schlüsselpaar und Kontakt liefert lib/notifications/vapid.ts
+ *   (`resolvePushConfig`): Variablen als Übersteuerung, sonst ein beim ersten
+ *   Bedarf erzeugtes, gespeichertes Paar. Ohne Einstellung wird nichts
+ *   verschickt, nichts wirft.
  * - Antwortet der Push-Dienst mit 404 oder 410, ist das Abo abgelaufen
  *   (App deinstalliert, Berechtigung entzogen) — der Eintrag wird gelöscht.
  *   Andere Fehler zählen `failureCount` hoch; ein Erfolg setzt ihn zurück und
@@ -16,24 +17,9 @@ import type { PushSubscription as PushSubscriptionRow } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import type { PushMessage } from "./birthdays";
+import type { PushConfig } from "./vapid";
 
-type Env = Record<string, string | undefined>;
-
-export type PushConfig = { publicKey: string; privateKey: string; subject: string };
-
-/** VAPID-Angaben aus der Umgebung; null, wenn eine fehlt oder unbrauchbar ist. */
-export function pushConfig(env: Env = process.env): PushConfig | null {
-  const publicKey = (env.VAPID_PUBLIC_KEY ?? "").trim();
-  const privateKey = (env.VAPID_PRIVATE_KEY ?? "").trim();
-  const subject = (env.VAPID_SUBJECT ?? "").trim();
-  if (!publicKey || !privateKey || !subject) return null;
-  // web-push verlangt „mailto:…“ oder eine https-Adresse.
-  if (!/^mailto:\S+@\S+$/.test(subject) && !/^https:\/\/\S+$/.test(subject)) return null;
-  if (!/^[A-Za-z0-9_-]+$/.test(publicKey) || !/^[A-Za-z0-9_-]+$/.test(privateKey)) return null;
-  return { publicKey, privateKey, subject };
-}
-
-export const pushEnabled = (env: Env = process.env) => pushConfig(env) !== null;
+export type { PushConfig } from "./vapid";
 
 /** Antwort des Push-Dienstes, wie `web-push` sie liefert bzw. wirft. */
 type SendError = { statusCode?: number; message?: string };
@@ -76,7 +62,7 @@ export type DeliveryResult = {
 export async function sendToUser(
   userId: string,
   message: PushMessage,
-  config: PushConfig | null = pushConfig(),
+  config: PushConfig | null,
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { sent: 0, failed: 0, removed: 0 };
   if (!config) return result;

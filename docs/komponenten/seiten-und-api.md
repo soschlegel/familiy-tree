@@ -174,10 +174,10 @@ Dienst über den `Scope`.
 | `PUT /api/me/person` | „Das bin ich“ setzen | angemeldet, Person sichtbar |
 | `PUT /api/me/release-seen` | Neuigkeiten: Release als gesehen merken | angemeldet (nur sich selbst) |
 | `PUT /api/me/favorites` | Favorit setzen bzw. entfernen | angemeldet (nur sich selbst), Person sichtbar |
-| `GET /api/push` | Push: eingerichtet?, öffentlicher VAPID-Schlüssel, eigene Geräte | angemeldet (nur sich selbst) |
-| `POST, DELETE /api/push/subscriptions` | Dieses Gerät an- (Abo des Browsers) / abmelden (`{ endpoint }`); ohne VAPID 409 | angemeldet (nur eigene Geräte) |
+| `GET /api/push` | Push: nutzbar? (Grund), öffentlicher VAPID-Schlüssel, eigene Geräte | angemeldet (nur sich selbst) |
+| `POST, DELETE /api/push/subscriptions` | Dieses Gerät an- (Abo des Browsers) / abmelden (`{ endpoint }`); abgeschaltet/nicht verfügbar 409 | angemeldet (nur eigene Geräte) |
 | `DELETE /api/push/subscriptions/[id]` | Gerät aus der Liste entfernen | angemeldet (nur eigene, sonst 404) |
-| `POST /api/push/test` | Testmitteilung an alle eigenen Geräte; ohne VAPID 409 | angemeldet (nur sich selbst) |
+| `POST /api/push/test` | Testmitteilung an alle eigenen Geräte; abgeschaltet/nicht verfügbar 409 | angemeldet (nur sich selbst) |
 | `GET /api/changes` | Änderungspakete | `audit:read` |
 | `GET /api/changes/[key]` | Einträge eines Pakets | `audit:read` |
 | `GET /api/export` | Export JSON/ZIP/GEDCOM | angemeldet (nur Sichtbares) |
@@ -1410,16 +1410,18 @@ Schlüssels (`SettingStateDto`: Bezeichnung, Erklärung, `appValue`,
 Alle mit `route(null, …)`, immer für den angemeldeten Benutzer selbst;
 Einzelheiten in [benachrichtigungen.md](benachrichtigungen.md#api).
 
-- **`GET /api/push`**: `{ enabled, publicKey, devices }` — Push-Adresse und
-  Schlüssel der Geräte gehen nie hinaus.
+- **`GET /api/push`**: `{ enabled, reason, publicKey, devices }` — `reason`
+  `disabled`/`unavailable`, wenn Push nicht nutzbar ist; legt das
+  VAPID-Paar beim ersten Aufruf an. Push-Adresse und Schlüssel der Geräte
+  und der private VAPID-Schlüssel gehen nie hinaus.
 - **`POST /api/push/subscriptions`** (Abo wie `PushSubscription.toJSON()`):
-  201 mit dem Gerät; ungültig 400; ohne VAPID-Schlüssel 409. Bekannte
+  201 mit dem Gerät; ungültig 400; abgeschaltet oder nicht verfügbar 409. Bekannte
   Push-Adresse → Eintrag übernommen (auch von einem anderen Benutzer).
 - **`DELETE /api/push/subscriptions`** (`{ endpoint }`, `strict`): 204;
   nicht eigenes 404.
 - **`DELETE /api/push/subscriptions/[id]`**: 204; nicht eigenes 404.
 - **`POST /api/push/test`**: Testmitteilung an alle eigenen Geräte,
-  `{ sent, failed, removed }`; ohne VAPID 409.
+  `{ sent, failed, removed }`; abgeschaltet oder nicht verfügbar 409.
 
 ### Suchindex
 

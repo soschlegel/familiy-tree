@@ -36,7 +36,9 @@ Unter **Deine Geräte** siehst du alle Geräte, auf denen du die Benachrichtigun
 
 ## Wenn es nicht klappt
 
-- **„Mitteilungen sind auf diesem Server noch nicht eingerichtet“:** Das muss der Betreiber des Servers erledigen — sag einem Administrator Bescheid.
+- **„Die Benachrichtigungen auf diesem Gerät müssen neu eingeschaltet werden“:** Auf dem Server hat sich etwas an der Einrichtung geändert, deshalb gilt deine alte Anmeldung nicht mehr. Setze den Haken bei **Geburtstags-Benachrichtigungen** einfach noch einmal. Das gilt für jedes Gerät, auf dem du die Erinnerungen hattest.
+- **„Mitteilungen gehen auf diesem Server gerade nicht“:** Der Server hat gerade ein Problem. Versuche es später noch einmal — klappt es dann immer noch nicht, sag einem Administrator Bescheid.
+- **„Mitteilungen sind auf diesem Server abgeschaltet“:** Der Betreiber hat die Mitteilungen bewusst ausgeschaltet. Sag einem Administrator Bescheid, wenn du sie nutzen möchtest.
 - **„Du hast Mitteilungen für den Stammbaum blockiert“:** Du hast die Frage des Browsers einmal mit **Blockieren** beantwortet. Erlaube Mitteilungen in den Einstellungen deines Browsers bzw. Handys für den Stammbaum und lade die Seite neu.
 - **„Dieser Browser kann keine Mitteilungen empfangen“:** Nimm einen aktuellen Browser (Chrome, Edge, Firefox, Safari) oder installiere den Stammbaum als App.
 - **„Mitteilungen gehen hier gerade nicht“:** In einem privaten Fenster gibt es keine Mitteilungen. Lade die Seite in einem normalen Fenster neu.

@@ -96,13 +96,16 @@ const mockEnv = {
   NEXT_DIST_DIR: ".next-mock",
   PORT: MOCK_PORT,
   // Push-Benachrichtigungen (lib/notifications/): eigene, bei jedem Aufruf neu
-  // erzeugte VAPID-Schlüssel — nie die aus der .env. Abos aus einem früheren
-  // Lauf passen danach nicht mehr; für die Mock-Umgebung genügt das.
+  // erzeugte VAPID-Schlüssel als Variablen — nie die aus der .env. Abos aus
+  // einem früheren Lauf passen danach nicht mehr; für die Mock-Umgebung genügt
+  // das. Mit MOCK_VAPID=auto (nur in der Shell) bleiben die Variablen leer —
+  // wie auf dem Server: die App erzeugt und speichert ihr Paar selbst.
   ...mockVapidKeys(),
 };
 
 /** Frisches VAPID-Schlüsselpaar (P-256, base64url) nur für die Mock-Umgebung. */
 function mockVapidKeys() {
+  if (process.env.MOCK_VAPID === "auto") return { VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_KEY: "", VAPID_SUBJECT: "" };
   const { publicKey, privateKey } = require("web-push").generateVAPIDKeys();
   return { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: "mailto:mock@example.test" };
 }

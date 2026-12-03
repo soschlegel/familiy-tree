@@ -194,9 +194,13 @@ services:
       SEARCH_EMBEDDINGS: ${SEARCH_EMBEDDINGS:-off}
       SEARCH_MIN_SIMILARITY: ${SEARCH_MIN_SIMILARITY:-}
       # Push-Benachrichtigungen (docs/komponenten/benachrichtigungen.md):
-      # ohne die drei VAPID-Werte ist die Funktion aus. Erzeugen mit
-      # `node scripts/vapid-keys.mjs mailto:…`. Zeitzone und Stunde des
-      # täglichen Versands (Standard Europe/Berlin, 8 Uhr).
+      # nichts einzutragen — die App erzeugt ihr VAPID-Schlüsselpaar beim
+      # ersten Bedarf und speichert es (privater Schlüssel verschlüsselt mit
+      # AUTH_SECRET). Die drei VAPID-Werte sind nur eine optionale
+      # Übersteuerung (Paar aus `node scripts/vapid-keys.mjs`); Kontakt ohne
+      # VAPID_SUBJECT: PUBLIC_URL. PUSH_NOTIFICATIONS=off schaltet Push ab.
+      # Zeitzone und Stunde des täglichen Versands (Standard Europe/Berlin, 8 Uhr).
+      PUSH_NOTIFICATIONS: ${PUSH_NOTIFICATIONS:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}

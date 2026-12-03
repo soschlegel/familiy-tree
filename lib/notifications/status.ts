@@ -2,22 +2,37 @@
  * Stand der Push-Benachrichtigungen für einen Benutzer (Seite
  * /benachrichtigungen und GET /api/push).
  */
-import { pushConfig } from "./push";
+import { conflictError } from "../services/errors";
+import { resolvePushConfig, type PushConfig, type PushUnavailableReason } from "./vapid";
 import { listDevices, type DeviceDto } from "./subscriptions";
 
 export type PushStatusDto = {
-  /** Server eingerichtet (VAPID-Schlüssel gesetzt)? */
+  /** Push auf diesem Server nutzbar? */
   enabled: boolean;
-  /** Öffentlicher VAPID-Schlüssel (base64url) — nur wenn eingerichtet. */
+  /** Warum nicht: `disabled` (vom Betreiber abgeschaltet) oder `unavailable` (technisch gerade nicht möglich). */
+  reason: PushUnavailableReason | null;
+  /** Öffentlicher VAPID-Schlüssel (base64url) — nur wenn nutzbar. */
   publicKey: string | null;
   devices: DeviceDto[];
 };
 
 export async function pushStatus(userId: string): Promise<PushStatusDto> {
-  const config = pushConfig();
+  const resolved = await resolvePushConfig();
   return {
-    enabled: config !== null,
-    publicKey: config?.publicKey ?? null,
+    enabled: resolved.config !== null,
+    reason: resolved.reason,
+    publicKey: resolved.config?.publicKey ?? null,
     devices: await listDevices(userId),
   };
+}
+
+/** Für die API: wirksame Einstellung oder 409 mit verständlichem Grund. */
+export async function requirePushConfig(): Promise<PushConfig> {
+  const resolved = await resolvePushConfig();
+  if (resolved.config) return resolved.config;
+  throw conflictError(
+    resolved.reason === "disabled"
+      ? "Mitteilungen sind auf diesem Server abgeschaltet."
+      : "Mitteilungen gehen auf diesem Server gerade nicht — bitte später erneut versuchen.",
+  );
 }

@@ -16,7 +16,13 @@ export type PushDevice = {
   failureCount: number;
 };
 
-export type PushStatus = { enabled: boolean; publicKey: string | null; devices: PushDevice[] };
+export type PushStatus = {
+  enabled: boolean;
+  /** Warum nicht nutzbar: vom Betreiber abgeschaltet oder gerade technisch nicht möglich. */
+  reason: "disabled" | "unavailable" | null;
+  publicKey: string | null;
+  devices: PushDevice[];
+};
 
 /** Merkt sich, welcher Eintrag der Liste dieses Gerät ist (nur zur Anzeige). */
 export const THIS_DEVICE_KEY = "stammbaum-push-geraet";
@@ -24,14 +30,25 @@ export const THIS_DEVICE_KEY = "stammbaum-push-geraet";
 /**
  * Zustand auf diesem Gerät:
  * - checking: wird noch ermittelt (erste Darstellung, auch auf dem Server)
- * - server-off: Server ohne VAPID-Schlüssel
+ * - server-off: Push auf dem Server abgeschaltet oder gerade nicht möglich
  * - ios-install: iPhone/iPad im Browser — erst nach „Zum Home-Bildschirm“
  * - unsupported: Browser kann kein Web-Push
  * - no-worker: kein Service Worker aktiv (Entwicklungsserver, privates Fenster …)
  * - denied: Mitteilungen im Browser blockiert
+ * - renew: Der Browser hat ein Abo zu einem anderen Server-Schlüssel (der
+ *   Server hat neue Schlüssel) — Schalter aus, Bitte um neues Einschalten
  * - off / on: Schalter
  */
-type DeviceState = "checking" | "server-off" | "ios-install" | "unsupported" | "no-worker" | "denied" | "off" | "on";
+type DeviceState =
+  | "checking"
+  | "server-off"
+  | "ios-install"
+  | "unsupported"
+  | "no-worker"
+  | "denied"
+  | "renew"
+  | "off"
+  | "on";
 
 function pushSupported(): boolean {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -52,6 +69,18 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(new ArrayBuffer(raw.length));
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
+}
+
+/**
+ * Gehört das Browser-Abo zum öffentlichen Schlüssel des Servers? `null`, wenn
+ * der Browser den Schlüssel nicht verrät (dann gilt das Abo als passend).
+ */
+function subscriptionMatchesKey(sub: PushSubscription, publicKey: string | null): boolean | null {
+  const raw = sub.options?.applicationServerKey;
+  if (!raw || !publicKey) return null;
+  const have = new Uint8Array(raw);
+  const want = keyBytes(publicKey);
+  return have.length === want.length && have.every((b, i) => b === want[i]);
 }
 
 function readThisDevice(): string | null {
@@ -105,7 +134,8 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
         if (!reg) next = "no-worker";
         else {
           const sub = await reg.pushManager.getSubscription().catch(() => null);
-          next = sub && Notification.permission === "granted" ? "on" : "off";
+          if (!sub || Notification.permission !== "granted") next = "off";
+          else next = subscriptionMatchesKey(sub, initial.publicKey) === false ? "renew" : "on";
         }
       }
       if (!cancelled) setState(next);
@@ -113,7 +143,7 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
     return () => {
       cancelled = true;
     };
-  }, [initial.enabled]);
+  }, [initial.enabled, initial.publicKey]);
 
   async function enable() {
     if (busy || !status.publicKey) return;
@@ -133,6 +163,13 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
         return;
       }
       let sub = await reg.pushManager.getSubscription();
+      if (sub && subscriptionMatchesKey(sub, status.publicKey) === false) {
+        // Abo zu einem alten Server-Schlüssel: beim Server austragen (falls
+        // noch bekannt) und im Browser beenden, dann neu anmelden.
+        await apiFetch("/api/push/subscriptions", jsonBody("DELETE", { endpoint: sub.endpoint })).catch(() => null);
+        await sub.unsubscribe().catch(() => false);
+        sub = null;
+      }
       if (!sub) {
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(status.publicKey) });
       }
@@ -229,8 +266,8 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
         <h2 id="push-this-device" className="section-title">
           Auf diesem Gerät
         </h2>
-        <StateText state={state} />
-        {(state === "off" || state === "on") && (
+        <StateText state={state} reason={status.reason} />
+        {(state === "off" || state === "on" || state === "renew") && (
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"
@@ -316,14 +353,16 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
   );
 }
 
-function StateText({ state }: { state: DeviceState }) {
+function StateText({ state, reason }: { state: DeviceState; reason: PushStatus["reason"] }) {
   switch (state) {
     case "checking":
       return <p className="text-sm muted">Wird geprüft …</p>;
     case "server-off":
       return (
-        <p className="text-sm" data-testid="push-server-off">
-          Mitteilungen sind auf diesem Server noch nicht eingerichtet. Sag einem Administrator Bescheid.
+        <p className="text-sm" data-testid="push-server-off" data-reason={reason ?? undefined}>
+          {reason === "disabled"
+            ? "Mitteilungen sind auf diesem Server abgeschaltet. Sag einem Administrator Bescheid, wenn du sie nutzen möchtest."
+            : "Mitteilungen gehen auf diesem Server gerade nicht. Versuche es später noch einmal — klappt es dann immer noch nicht, sag einem Administrator Bescheid."}
         </p>
       );
     case "ios-install":
@@ -357,6 +396,13 @@ function StateText({ state }: { state: DeviceState }) {
         <p className="text-sm" data-testid="push-denied">
           Du hast Mitteilungen für den Stammbaum blockiert. Erlaube sie in den Einstellungen deines Browsers bzw. Handys
           (Website-Einstellungen → Benachrichtigungen) und lade die Seite danach neu.
+        </p>
+      );
+    case "renew":
+      return (
+        <p className="text-sm" data-testid="push-renew">
+          Die Benachrichtigungen auf diesem Gerät müssen neu eingeschaltet werden, weil sich die Einrichtung des
+          Servers geändert hat. Setze den Haken einfach noch einmal.
         </p>
       );
     case "off":

@@ -90,3 +90,18 @@ Danach `curl http://127.0.0.1:3080/api/health` → `{"status":"ok"}` und
 einige Personen mit Bildern ansehen. Ist der Dump älter als der aktuelle
 Programmstand, holt die App beim Start die fehlenden Migrationen nach
 (Log von `app`).
+
+**Push-Benachrichtigungen nach einer Wiederherstellung:** Das
+Schlüsselpaar für die Mitteilungen liegt in der Datenbank (Einstellung
+`push.vapid`, privater Schlüssel mit `AUTH_SECRET` verschlüsselt) und kommt
+mit dem Dump zurück. Mit **demselben `AUTH_SECRET`** gilt es weiter; die
+Geräte aus dem Dump bekommen weiter Mitteilungen (Geräte, die erst nach dem
+Dump eingeschaltet wurden, fehlen in der Liste und müssen neu einschalten).
+Mit **anderem `AUTH_SECRET`** (neue Installation mit neuem Geheimnis) ist der
+private Schlüssel unlesbar: Die App erzeugt beim ersten Bedarf ein neues
+Paar, löscht alle Geräte-Anmeldungen (Log `[push] Gespeichertes
+VAPID-Schlüsselpaar war unlesbar …`) — die Benutzer schalten die
+Benachrichtigungen auf ihren Geräten neu ein; die Seite bittet sie darum.
+Wer das vermeiden will, übernimmt `AUTH_SECRET` aus der alten Installation.
+Sind `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` im Stack gesetzt, gilt dieses
+Paar unabhängig vom Dump ([benachrichtigungen.md](../komponenten/benachrichtigungen.md#einrichtung-vapid)).

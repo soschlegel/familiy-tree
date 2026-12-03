@@ -5,10 +5,13 @@
 //
 //   node scripts/vapid-keys.mjs [mailto:du@example.org]
 //
-// Einmal erzeugen und dauerhaft behalten: Neue Schlüssel machen alle
-// angemeldeten Geräte ungültig (sie müssen die Benachrichtigungen neu
-// einschalten). Den privaten Schlüssel wie ein Passwort behandeln — nie ins
-// Repository.
+// NICHT NÖTIG im Normalbetrieb: Die App erzeugt ihr Paar beim ersten Bedarf
+// selbst und speichert es verschlüsselt in der Datenbank. Dieses Skript ist
+// nur für eine bewusste Übersteuerung per Variablen (z. B. dasselbe Paar für
+// mehrere Installationen). Dann dauerhaft behalten: Jeder Wechsel des Paars —
+// auch Variablen setzen oder wieder entfernen — meldet alle Geräte ab (sie
+// müssen die Benachrichtigungen neu einschalten). Den privaten Schlüssel wie
+// ein Passwort behandeln — nie ins Repository.
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);

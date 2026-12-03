@@ -18,6 +18,12 @@ npm run dev:mock      # Dev-Server gegen die Mock-Daten: http://localhost:3100
 | `npm run dev:mock` | `next dev` auf Port **3100** mit Build-Ordner `.next-mock` — läuft parallel zum normalen Dev-Server auf 3000 |
 | `npm run mock:env` | zeigt die berechnete Mock-Umgebung |
 
+Push-Benachrichtigungen: Die Mock-Befehle setzen bei jedem Aufruf ein
+frisches VAPID-Schlüsselpaar als Variablen. Mit `$env:MOCK_VAPID = 'auto'`
+(nur in der Shell) bleiben sie leer — dann erzeugt und speichert die App ihr
+Paar selbst, wie auf dem Server
+([benachrichtigungen.md](../komponenten/benachrichtigungen.md#einrichtung-vapid)).
+
 Die Befehle laufen über `scripts/mock.mjs` (plattformunabhängig, auch unter
 Windows). Der Name der Mock-Datenbank wird aus `DATABASE_URL` abgeleitet
 (`…/familytree` → `…/familytree_mock`) oder über `MOCK_DATABASE_URL` gesetzt.
