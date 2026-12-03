@@ -26,7 +26,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   — `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
-  `DeletePersonButton`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
+  `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint` (mit `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
@@ -390,13 +390,13 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 ### components/ReferencePanel.tsx
 
-**Zweck:** Abschnitt „Bezugsperson“ auf der Personenseite: was diese Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus dieser Sicht“.
+**Zweck:** Karte „Verwandtschaft“ auf der Personenseite (Überschrift in der Karte wie bei den übrigen Abschnitten, Region über die Überschrift benannt): was diese Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus dieser Sicht“.
 
 **Wo eingesetzt:** `app/people/[id]/page.tsx`.
 
 **Props/Daten:** Berechtigungsbereich des Benutzers, ID und Name der Person, roher Wert von `?bezug=`.
 
-**Verhalten:** Liest das Bezugsperson-Cookie, berechnet über `loadReferenceFor` (nur über sichtbare Personen) die Sicht. Drei Fälle: Person ist selbst Bezugsperson („… ist die Bezugsperson — das bist du.“), Verwandtschaftsbegriff (oder „keine Verwandtschaft über freigegebene Personen bekannt“), keine Bezugsperson (Hinweis auf „Das bin ich“). Bindet `ReferenceChip` (nur bei nicht-eigener Bezugsperson mit Namen) und `SelfPersonButton` ein; „Baum aus dieser Sicht“ führt zu `/tree?focus=<id>&bezug=<id>` und fehlt, wenn die Person schon Bezugsperson ist. „Wie sind wir verwandt?“ (`person-kinship-link`) führt immer zu `/kinship?a=<diese Person>&b=<Bezugsperson>` — ohne `b`, wenn es keine Bezugsperson gibt oder die Person selbst sie ist. Daneben ein „?“ (`HelpLink`) zu `/hilfe/stammbaum#bezugsperson`.
+**Verhalten:** Liest das Bezugsperson-Cookie, berechnet über `loadReferenceFor` (nur über sichtbare Personen) die Sicht. Drei Fälle: Person ist selbst Bezugsperson („… ist die Bezugsperson — das bist du.“), Verwandtschaftsbegriff (oder „keine Verwandtschaft über freigegebene Personen bekannt“), keine Bezugsperson (Hinweis auf „Das bin ich“). Bindet `ReferenceChip` (nur bei nicht-eigener Bezugsperson mit Namen) und `SelfPersonButton` ein; „Baum aus dieser Sicht“ führt zu `/tree?focus=<id>&bezug=<id>` und fehlt, wenn die Person schon Bezugsperson ist. „Wie sind wir verwandt?“ (`person-kinship-link`) führt immer zu `/kinship?a=<diese Person>&b=<Bezugsperson>` — ohne `b`, wenn es keine Bezugsperson gibt oder die Person selbst sie ist. Oben rechts „Wie funktioniert das?“ (`HelpLink`) zu `/hilfe/stammbaum#bezugsperson`.
 
 **Server oder Client:** Server-Komponente (async, kein `"use client"`).
 
@@ -547,11 +547,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Zweck:** Rundes Porträt mit dezentem Geschlechtsring; ohne Bild die Initialen. Verstorbene leicht entsättigt.
 
-**Wo eingesetzt:** `app/people/page.tsx` (Personenliste) und `app/people/[id]/page.tsx` (Kopf der Personenseite groß, zusätzlich mittelgroß an anderer Stelle der Seite).
+**Wo eingesetzt:** `app/people/page.tsx` (Personenliste) und `app/people/[id]/page.tsx` (`lg` im Kopf bzw. in der Seitenleiste der Personenseite, `md` bei den Verwandten).
 
 **Props/Daten:** Person (Vor-/Familienname, Geschlecht, Porträt-ID, optional Todesdatum und `deceased` — entsättigt wird bei einem von beiden), Größe `md`/`lg`. Geladen wird immer die Vorschau (`?variant=thumb`).
 
-**Verhalten:** Bild mit leerem `alt` (dekorativ, der Name steht daneben), verzögert geladen; Initialen sind `aria-hidden`. Große Größe wächst ab `sm`. Ringe und Initialfarben kommen wie bei `PersonNode` aus `components/gender-style.ts` (`GENDER_RING`, `GENDER_INITIALS_BG`).
+**Verhalten:** Bild mit leerem `alt` (dekorativ, der Name steht daneben), verzögert geladen; Initialen sind `aria-hidden`. `lg` gibt es nur für die Personenseite: ab `sm` etwas größer (Kopf über die volle Breite), ab `lg` wieder kleiner (schmale Seitenleiste, damit die Familie Platz hat). Ringe und Initialfarben kommen wie bei `PersonNode` aus `components/gender-style.ts` (`GENDER_RING`, `GENDER_INITIALS_BG`).
 
 **Server oder Client:** ohne `"use client"` — läuft als Server-Komponente, ist aber auch im Client verwendbar (keine Hooks).
 
@@ -757,6 +757,10 @@ Partnerschaften); `canEdit`; `mediaCandidates` (Bilder der Seite zum
 Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
 
 **Verhalten:**
+- Eine Karte wie die übrigen Abschnitte der Personenseite (Überschrift und
+  Untertitel in der Karte, „Ereignis hinzufügen“ oben rechts); Datumsspalte
+  der Zeilen 8,5rem, damit die Karte ab 34rem Spaltenbreite nicht gequetscht
+  wird.
 - Liste in der vom Server gelieferten Reihenfolge; Ereignisse mit Art aus
   `ALTERNATIVE_ONLY_TYPES` und Kennzeichen „abweichend“ stehen getrennt unter
   „Abweichende Angaben zu Hauptdaten“. Ohne Ereignisse und ohne Recht wird
@@ -816,6 +820,8 @@ Beziehungs-IDs, `event:<id>`, jeweils mit erlaubten Angaben); `sources`
 `mediaCandidates`. Exportiert `CitationRow`, `CitationTargetOption`.
 
 **Verhalten:**
+- Eine Karte wie die übrigen Abschnitte (Überschrift in der Karte, „Beleg
+  hinzufügen“ oben rechts), Gruppen durch Linien getrennt.
 - Gruppen in der Reihenfolge von `CITATION_FACTS`; Zeile mit Link zur Quelle,
   Art-Badge, Bezug, Fundstelle, `CitationLink`, Verlässlichkeits-Badge. Bei
   abgeleiteten Quellarten (`DERIVED_SOURCE_KINDS`, z. B. Online-Stammbaum)
@@ -891,8 +897,9 @@ Nachname, Zusätze, Rufname, freie Bezeichnung, Notiz, fertiger
 Anzeigename), `canEdit`. Exportiert `NameRow`.
 
 **Verhalten:**
-- Ohne Namen und ohne Recht nichts; ohne Namen mit Recht eine kompakte
-  Karte mit Hinweis „keine erfasst“.
+- Karte wie die übrigen Abschnitte (Überschrift, Untertitel, Aktion „Namen
+  hinzufügen“ oben rechts). Ohne Namen und ohne Recht nichts; ohne Namen mit
+  Recht der Hinweis „Keine weiteren Namen erfasst.“
 - Liste mit Anzeigename, Art-Badge, Notiz; Bearbeiter: „ändern“ (inline,
   `aria-expanded`) und „entfernen“ (Rückfrage), beide mit sprechendem
   `aria-label`.
@@ -1417,6 +1424,61 @@ Fehler als `role="alert"`.
 Bestätigung“), `e2e/write/media.spec.ts` (Löschen entfernt das Bild),
 `e2e/read/permissions.spec.ts` (Knopf fehlt für Betrachter, API 403/404).
 
+### components/PersonManage.tsx
+
+**Zweck:** Block „Verwaltung“ am Ende der Personenseite (Beziehungen,
+Familien, Löschen) — eingeklappt, eine Zeile zum Aufklappen.
+
+**Wo eingesetzt:** `app/people/[id]/page.tsx`, nur für Bearbeiter; Inhalt
+sind `RelationshipEditor`, `PersonFamilies` und `DeletePersonButton`.
+
+**Props/Daten:** `personId`, Inhalt als `children`.
+
+**Verhalten:** Natives `<details id="verwaltung">` (Tastatur: Enter bzw.
+Leertaste auf der Zeile), Überschrift „Verwaltung“ (`manage-h`) in der
+Zeile. Anfangs zu. Bleibt offen, wenn der Bearbeiter ihn öffnet: Speichern
+darin ruft nur `router.refresh` (der Zustand bleibt), und nach einem
+vollständigen Neuladen derselben Person stellt `sessionStorage`
+(`verwaltung-offen:<id>`, nur diese Sitzung) ihn wieder her. Zeigt der
+Anker der Adresse auf ein Element darin, öffnet er sich (auch bei
+`hashchange`).
+
+**Server oder Client:** Client.
+
+**Ruft auf:** keine API.
+
+**Tests:** über die Verwaltungs-Abläufe in `e2e/write/person-lifecycle.spec.ts`,
+`e2e/read/person-families.spec.ts`, `e2e/read/permissions.spec.ts`; zum
+Aufklappen der Helfer `openPersonManage` (`e2e/support/person.ts`).
+
+### components/FlowSections.tsx
+
+**Zweck:** Abschnittskarten der Personenseite in ausgewogenen Spalten.
+
+**Wo eingesetzt:** `app/people/[id]/page.tsx` (rechts neben der Seitenleiste).
+
+**Props/Daten:** die Karten als `children` (Reihenfolge = Lesereihenfolge).
+
+**Verhalten:** Mehrspaltensatz `flow-panels flow-sections` (Spalten ab
+34rem, so viele, wie passen; Karten brechen nicht um). Weil der Satz eine
+Karte nicht teilt, blieben bei wenigen großen Karten auf sehr breiten
+Fenstern Spalten fast leer. Deshalb begrenzt die Komponente nach dem ersten
+Zeichnen die Spaltenzahl: höchstens so viele, wie die höchste Karte in die
+Summe aller Kartenhöhen passt (gerundet), mindestens aber gut die Hälfte
+(55 %) der Spalten, die die Breite zuließe. Ist eine Karte dann höher als
+eine ausgeglichene Spalte und als 1,2 Fensterhöhen, bekommt sie
+`data-flow-break` und darf über Spalten umbrechen. Neu gerechnet wird bei
+geänderter Breite und geänderter Zahl der Karten — nicht bei jeder
+Höhenänderung, damit Karten beim Bearbeiten nicht die Spalte wechseln. Ohne
+JavaScript gilt die reine CSS-Regel. `data-testid="person-sections"`.
+
+**Server oder Client:** Client.
+
+**Ruft auf:** keine API.
+
+**Tests:** `e2e/read/biography.spec.ts` (Lebenslauf als erste Karte neben der
+Seitenleiste); Aussehen per Bildschirmfotos geprüft.
+
 ### components/SelfPersonButton.tsx
 
 **Zweck:** Knopf „Das bin ich“ / „Das bin ich nicht“ zum Setzen bzw.
@@ -1556,9 +1618,10 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - `cols-card` 20rem (auto-fill) — Aufklappkarten in wechselnder Zahl (Datenlücken, Widersprüche).
     - `cols-panel` 25rem (auto-fit) — wenige feste Auswertungskarten (Forschungs-Fortschritt).
     - `cols-entry` 32rem (auto-fill) — mehrzeilige Listeneinträge (Dubletten-Paare).
-    - `cols-section` 30rem (auto-fit) — ganze Abschnitte nebeneinander (Recherche, Randspalte der Personenseite).
-    - `flow-panels` — Mehrspaltensatz (`columns: 25rem`) für Karten unterschiedlicher Höhe (Statistik, Rekorde, Startseite): so viele Spalten, wie passen, ohne Lücken, Reihenfolge spaltenweise. `flow-panels-4` (Startseite) wird per Container-Query (`flow-host`) zu einer Reihe, sobald alle vier Karten nebeneinander passen — sonst blieben Spalten leer.
-    - `split` mit `split-main` (ab 36rem, wächst; `split-main-read` höchstens 60rem) und Randspalte `split-side` (18rem), `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem) oder `split-side-broad` (40rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
+    - `cols-section` 30rem (auto-fit) — ganze Abschnitte nebeneinander (Recherche).
+    - `flow-panels` — Mehrspaltensatz (`columns: 25rem`) für Karten unterschiedlicher Höhe (Statistik, Rekorde, Startseite): so viele Spalten, wie passen, ohne Lücken, Reihenfolge spaltenweise. `flow-panels-4` (Startseite) wird per Container-Query (`flow-host`) zu einer Reihe, sobald alle vier Karten nebeneinander passen — sonst blieben Spalten leer. `flow-sections` (Personenseite, mit `FlowSections`) setzt die Spalten auf 34rem; `[data-flow-break]` lässt eine sehr lange Karte darin umbrechen (Rahmen je Teil).
+    - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
+    - `split` mit `split-main` (ab 36rem, wächst) und Randspalte `split-side` (18rem) oder `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
   - **Lesebreite** (`max-w-3xl`, bei Seiteneinleitungen auch `max-w-2xl`, Lebenslauf `max-w-[75ch]`): keine eigene Stufe, sondern innerhalb jeder Stufe für Fließtext — Einleitungen unter Seitentiteln, Hilfetexte, Erklärungen. Zeilen sollen nicht über etwa 90 Zeichen wachsen; breite Seiten nutzen den Platz für Spalten, nicht für längere Zeilen. Formulare (Filter, Einladen, „Verwaltung“ der Personenseite) werden nicht in die Breite gezogen.
   - Neue Seiten sind automatisch `standard`; eine Übersicht wird `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
 - **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen (je nach Rechten). Ohne Anmeldung ist die Liste leer.

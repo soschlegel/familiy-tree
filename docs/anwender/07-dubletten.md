@@ -12,7 +12,7 @@ Zusammenführen dürfen Bearbeiter, und zwar nur, wenn sie **beide** Personen be
 
 - **Recherche → Mögliche Dubletten**: alle Paare, nach Klasse gefiltert.
 - **Auf der Personenseite** steht oben ein Hinweis „1 mögliche Dublette“ (bis zu drei, mit Lebensdaten und Herkunft), sobald es einen „sicheren“ oder „wahrscheinlichen“ Kandidaten gibt. **Vergleichen** öffnet den Vergleich genau dieses Paares. Den Hinweis sehen nur Bearbeiter.
-- **Zusammenführen …** auf der Personenseite, neben „Im Stammbaum zeigen“: Der Dialog zeigt zuerst die möglichen Dubletten dieser Person — mit Klasse und einem Satz, warum sie zusammenpassen — und darunter eine Suche nach jeder anderen Person. **Vergleichen** öffnet den Vergleich; zusammengeführt wird erst dort. Den Knopf sehen nur Bearbeiter.
+- **Zusammenführen …** auf der Personenseite, bei den Knöpfen unter Name und Lebensdaten: Der Dialog zeigt zuerst die möglichen Dubletten dieser Person — mit Klasse und einem Satz, warum sie zusammenpassen — und darunter eine Suche nach jeder anderen Person. **Vergleichen** öffnet den Vergleich; zusammengeführt wird erst dort. Den Knopf sehen nur Bearbeiter.
 
 Verglichen werden Vor- und Nachnamen (auch Geburtsname und weitere Namen), Geburts- und Sterbedaten (auch ungenaue: „um 1760“ passt zu „12.03.1760“), Geburtsort und die Verwandten. Nie vorgeschlagen werden Personen, die miteinander verbunden sind (Vater und Sohn gleichen Namens), die voneinander abstammen, oder Personen verschiedenen Geschlechts.
 

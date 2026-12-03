@@ -4,7 +4,7 @@ Wähle zwei Personen — die App sagt dir in Worten, wie die beiden verwandt sin
 
 ## So kommst du hin
 
-- Auf jeder **Personenseite** steht im Abschnitt mit der Bezugsperson der Knopf **Wie sind wir verwandt?**. Er öffnet die Seite mit dieser Person als **Erste Person** und deiner Bezugsperson (meist du selbst) als **Zweite Person**.
+- Auf jeder **Personenseite** steht im Abschnitt **Verwandtschaft** der Knopf **Wie sind wir verwandt?**. Er öffnet die Seite mit dieser Person als **Erste Person** und deiner Bezugsperson (meist du selbst) als **Zweite Person**.
 - Unter **Recherche** im Menü führt der Knopf **Wie sind wir verwandt?** zur leeren Seite.
 
 ## Zwei Personen wählen

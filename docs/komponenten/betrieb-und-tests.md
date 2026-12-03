@@ -1095,6 +1095,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Namen je Familienrecht.
 - **`nav.ts`** — Hauptnavigation finden und das Untermenü „Verwaltung“
   aufklappen (wiederholt, bis die Hydration greift).
+- **`person.ts`** — `openPersonManage`: den eingeklappten Block
+  „Verwaltung“ der Personenseite aufklappen (Beziehungen, Familien,
+  Löschen), bevor ein Test darin klickt.
 
 ### Lesende Tests (`e2e/read/`, parallel)
 
