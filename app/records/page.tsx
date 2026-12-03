@@ -187,7 +187,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
           {CARDS.map((c) => {
             const card = data.cards[c.key];
             return (

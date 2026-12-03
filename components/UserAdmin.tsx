@@ -559,7 +559,7 @@ export function UserAdmin({
         </table>
       </div>
 
-      <p className="text-sm muted" data-testid="ai-access-hint">
+      <p className="text-sm muted 2xl:max-w-3xl" data-testid="ai-access-hint">
         <strong className="font-medium text-stone-700 dark:text-stone-300">KI-Zugang</strong> erlaubt
         einem KI-Assistenten (z.B. Claude Code) über persönliche Schlüssel den Zugriff im Namen des
         Benutzers. Er gilt nur, wenn er hier ausdrücklich vergeben ist — auch Administratoren haben

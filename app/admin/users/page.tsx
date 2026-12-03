@@ -55,12 +55,12 @@ export default async function UsersPage({
       <div>
         <p className="eyebrow">Verwaltung</p>
         <h1 className="page-title">Benutzer</h1>
-        <p className="mt-1 text-sm muted">
+        <p className="mt-1 text-sm muted 2xl:max-w-3xl">
           Nur hier eingetragene E-Mail-Adressen können sich anmelden — ein
           gültiges Google- oder GitHub-Konto allein genügt nicht.
         </p>
         {emailLoginMode() && (
-          <p className="mt-1 text-sm muted">
+          <p className="mt-1 text-sm muted 2xl:max-w-3xl">
             Wer kein Google- oder GitHub-Konto hat, meldet sich auf der
             Anmeldeseite mit „Link zusenden“ an: Die App schickt dann einen
             Anmeldelink an die eingeladene Adresse. Beim Einladen selbst geht

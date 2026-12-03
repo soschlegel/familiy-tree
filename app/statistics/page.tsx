@@ -185,7 +185,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
             </p>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
             <StatsCard
               id="stats-places"
               title="Geburtsorte"

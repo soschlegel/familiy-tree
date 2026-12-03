@@ -26,6 +26,9 @@ export default async function HelpTopicPage({ params }: { params: Promise<{ them
   const index = topics.findIndex((t) => t.slug === topic.slug);
   const prev = index > 0 ? topics[index - 1] : null;
   const next = index >= 0 && index < topics.length - 1 ? topics[index + 1] : null;
+  // Inhaltsverzeichnis der Abschnitte — nur auf sehr breiten Bildschirmen als
+  // Randspalte neben dem Text (der Text selbst bleibt auf Lesebreite).
+  const sections = doc.blocks.flatMap((b) => (b.type === "heading" && b.level === 2 ? [{ id: b.id, text: b.text }] : []));
 
   return (
     <article className="space-y-5" aria-labelledby="help-title">
@@ -40,7 +43,27 @@ export default async function HelpTopicPage({ params }: { params: Promise<{ them
           {doc.title}
         </h1>
       </div>
-      {renderHelpBlocks(doc.blocks)}
+      <div className="2xl:grid 2xl:grid-cols-[minmax(0,48rem)_15rem] 2xl:items-start 2xl:gap-12">
+        {renderHelpBlocks(doc.blocks)}
+        {sections.length > 1 && (
+          <nav
+            aria-label="Abschnitte dieser Seite"
+            className="hidden border-l border-stone-200 pl-4 text-sm 2xl:sticky 2xl:top-6 2xl:block dark:border-stone-800"
+            data-testid="help-toc"
+          >
+            <p className="eyebrow mb-2">Auf dieser Seite</p>
+            <ul className="space-y-1.5">
+              {sections.map((s) => (
+                <li key={s.id}>
+                  <a href={`#${s.id}`} className="muted hover:text-stone-900 hover:underline dark:hover:text-stone-100">
+                    {s.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
       {(prev || next) && (
         <nav aria-label="Weitere Hilfethemen" className="flex max-w-3xl flex-wrap justify-between gap-3 border-t border-stone-200 pt-4 text-sm dark:border-stone-800">
           {prev ? (

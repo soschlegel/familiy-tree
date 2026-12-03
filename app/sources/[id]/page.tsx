@@ -119,6 +119,7 @@ export default async function SourcePage({
   const shown = groupList.slice((page - 1) * GROUPS_PER_PAGE, page * GROUPS_PER_PAGE);
   const derived = DERIVED_SOURCE_KINDS.includes(s.kind);
   const moreImages = detail.images.filter((m) => !m.isMain);
+  const hasLeft = Boolean(s.notes || s.mediaId) || moreImages.length > 0 || detail.canEdit;
   const candidateMap = new Map<string, MediaCandidate>();
   for (const c of detail.candidates) {
     candidateMap.set(c.mediaId, { mediaId: c.mediaId, label: `${c.caption ?? "Bild ohne Beschriftung"} — ${c.owner}` });
@@ -191,135 +192,146 @@ export default async function SourcePage({
         </dl>
       </header>
 
-      {(s.notes || s.mediaId) && (
-        <section aria-labelledby="notes-h" className="card grid gap-5 p-5 md:grid-cols-[1fr_auto]">
-          <div>
-            <h2 id="notes-h" className="section-title mb-2">
-              Abschrift und Notizen
-            </h2>
-            {s.notes ? (
-              <p className="whitespace-pre-wrap leading-relaxed">{s.notes}</p>
-            ) : (
-              <p className="text-sm muted">Keine Abschrift erfasst.</p>
+      {/* Ab 2xl: Abschrift und Bilder links, die belegten Angaben rechts. */}
+      <div
+        className={`space-y-8 ${hasLeft ? "2xl:grid 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] 2xl:items-start 2xl:gap-8 2xl:space-y-0" : ""}`}
+      >
+        {hasLeft && (
+          <div className="space-y-8">
+            {(s.notes || s.mediaId) && (
+              <section aria-labelledby="notes-h" className="card grid gap-5 p-5 md:grid-cols-[1fr_auto]">
+                <div>
+                  <h2 id="notes-h" className="section-title mb-2">
+                    Abschrift und Notizen
+                  </h2>
+                  {s.notes ? (
+                    <p className="whitespace-pre-wrap leading-relaxed">{s.notes}</p>
+                  ) : (
+                    <p className="text-sm muted">Keine Abschrift erfasst.</p>
+                  )}
+                </div>
+                {s.mediaId && (
+                  <figure className="md:w-56">
+                    <a href={`/api/media/${s.mediaId}`} target="_blank" rel="noopener noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/media/${s.mediaId}?variant=thumb`}
+                        alt={detail.images.find((m) => m.isMain)?.caption ?? `Scan zu ${s.title}`}
+                        className="w-full rounded-lg border border-stone-200 object-cover dark:border-stone-800"
+                      />
+                    </a>
+                    <figcaption className="mt-1 text-xs muted">Scan — antippen für volle Größe</figcaption>
+                  </figure>
+                )}
+              </section>
+            )}
+
+            {(moreImages.length > 0 || detail.canEdit) && (
+              <section aria-labelledby="images-h" className="card space-y-2 p-5" data-testid="source-images">
+                <h2 id="images-h" className="section-title">
+                  {s.mediaId ? "Weitere Bilder zur Quelle" : "Bilder zur Quelle"}{" "}
+                  <span className="font-sans text-sm font-normal muted">({moreImages.length})</span>
+                </h2>
+                <p className="text-sm muted">
+                  Erscheinen als Belegbild bei allen Angaben, die diese Quelle belegt — außer ein Bild hängt zugleich an einem
+                  einzelnen Beleg, dann nur dort.
+                </p>
+                <AttachedMedia
+                  target={{ kind: "source", id: s.id }}
+                  items={moreImages.map((m) => ({ mediaId: m.mediaId, caption: m.caption }))}
+                  canEdit={detail.canEdit}
+                  candidates={mediaCandidates}
+                  label={s.title}
+                  fallbackAlt={`Bild zu ${s.title}`}
+                  testId="source-media"
+                />
+              </section>
             )}
           </div>
-          {s.mediaId && (
-            <figure className="md:w-56">
-              <a href={`/api/media/${s.mediaId}`} target="_blank" rel="noopener noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`/api/media/${s.mediaId}?variant=thumb`}
-                  alt={detail.images.find((m) => m.isMain)?.caption ?? `Scan zu ${s.title}`}
-                  className="w-full rounded-lg border border-stone-200 object-cover dark:border-stone-800"
-                />
-              </a>
-              <figcaption className="mt-1 text-xs muted">Scan — antippen für volle Größe</figcaption>
-            </figure>
-          )}
-        </section>
-      )}
+        )}
 
-      {(moreImages.length > 0 || detail.canEdit) && (
-        <section aria-labelledby="images-h" className="card space-y-2 p-5" data-testid="source-images">
-          <h2 id="images-h" className="section-title">
-            {s.mediaId ? "Weitere Bilder zur Quelle" : "Bilder zur Quelle"}{" "}
-            <span className="font-sans text-sm font-normal muted">({moreImages.length})</span>
-          </h2>
-          <p className="text-sm muted">
-            Erscheinen als Belegbild bei allen Angaben, die diese Quelle belegt — außer ein Bild hängt zugleich an einem
-            einzelnen Beleg, dann nur dort.
-          </p>
-          <AttachedMedia
-            target={{ kind: "source", id: s.id }}
-            items={moreImages.map((m) => ({ mediaId: m.mediaId, caption: m.caption }))}
-            canEdit={detail.canEdit}
-            candidates={mediaCandidates}
-            label={s.title}
-            fallbackAlt={`Bild zu ${s.title}`}
-            testId="source-media"
-          />
-        </section>
-      )}
-
-      <section aria-labelledby="cited-h" className="space-y-3" data-testid="source-citations">
-        <div>
-          <h2 id="cited-h" className="section-title">
-            Belegt
-          </h2>
-          <p className="text-sm muted">
-            {total === 0
-              ? "Diese Quelle belegt noch nichts. Belege entstehen auf der Personenseite unter „Quellen“."
-              : total === 1
-                ? "Eine Angabe stützt sich auf diese Quelle."
-                : `${total} Angaben stützen sich auf diese Quelle.`}
-          </p>
-        </div>
-        {shown.length > 0 && (
-          <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
-            {shown.map((group) => (
-              <li key={groupKey(group[0].target)} className="px-4 py-2.5 text-sm" data-testid="source-citation-group">
-                <Target target={group[0].target} />
-                <ul className="mt-1 space-y-1">
-                  {group.map((c) => (
-                    <li key={c.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="source-citation">
-                      <span className="text-xs font-medium uppercase tracking-wide text-accent-700 dark:text-accent-300">
-                        {c.eventTitle ? `${CITATION_FACT_LABEL[c.fact]}: ${c.eventTitle}` : CITATION_FACT_LABEL[c.fact]}
-                      </span>
-                      {c.detail && <span className="text-xs muted">{c.detail}</span>}
-                      <CitationLink url={c.url} />
-                      {c.confidence && !derived ? (
-                        <span className="badge px-2 py-0 text-[11px]">{CONFIDENCE_LABEL[c.confidence]}</span>
-                      ) : (
-                        derived && (
-                          <span className="badge-alt px-2 py-0 text-[11px]" title={SOURCE_KIND_HINT[s.kind]}>
-                            nicht bewertet
+        <div className="min-w-0">
+          <section aria-labelledby="cited-h" className="space-y-3" data-testid="source-citations">
+            <div>
+              <h2 id="cited-h" className="section-title">
+                Belegt
+              </h2>
+              <p className="text-sm muted">
+                {total === 0
+                  ? "Diese Quelle belegt noch nichts. Belege entstehen auf der Personenseite unter „Quellen“."
+                  : total === 1
+                    ? "Eine Angabe stützt sich auf diese Quelle."
+                    : `${total} Angaben stützen sich auf diese Quelle.`}
+              </p>
+            </div>
+            {shown.length > 0 && (
+              <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
+                {shown.map((group) => (
+                  <li key={groupKey(group[0].target)} className="px-4 py-2.5 text-sm" data-testid="source-citation-group">
+                    <Target target={group[0].target} />
+                    <ul className="mt-1 space-y-1">
+                      {group.map((c) => (
+                        <li key={c.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="source-citation">
+                          <span className="text-xs font-medium uppercase tracking-wide text-accent-700 dark:text-accent-300">
+                            {c.eventTitle ? `${CITATION_FACT_LABEL[c.fact]}: ${c.eventTitle}` : CITATION_FACT_LABEL[c.fact]}
                           </span>
-                        )
-                      )}
-                      {c.media.length > 0 && (
-                        <span className="basis-full">
-                          <AttachedMedia
-                            target={{ kind: "citation", id: c.id }}
-                            items={c.media.map((m) => ({ mediaId: m.mediaId, caption: m.caption }))}
-                            canEdit={false}
-                            label={`Beleg ${c.detail ?? CITATION_FACT_LABEL[c.fact]}`}
-                            fallbackAlt={`Belegbild: ${s.title}${c.detail ? `, ${c.detail}` : ""}`}
-                            testId="source-citation-media"
-                          />
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        )}
-        {pageCount > 1 && (
-          <nav aria-label="Seiten der Belege" className="flex flex-wrap items-center gap-3 text-sm">
-            {page > 1 && (
-              <Link href={`/sources/${s.id}?seite=${page - 1}`} className="btn-secondary btn-sm">
-                ← Zurück
-              </Link>
+                          {c.detail && <span className="text-xs muted">{c.detail}</span>}
+                          <CitationLink url={c.url} />
+                          {c.confidence && !derived ? (
+                            <span className="badge px-2 py-0 text-[11px]">{CONFIDENCE_LABEL[c.confidence]}</span>
+                          ) : (
+                            derived && (
+                              <span className="badge-alt px-2 py-0 text-[11px]" title={SOURCE_KIND_HINT[s.kind]}>
+                                nicht bewertet
+                              </span>
+                            )
+                          )}
+                          {c.media.length > 0 && (
+                            <span className="basis-full">
+                              <AttachedMedia
+                                target={{ kind: "citation", id: c.id }}
+                                items={c.media.map((m) => ({ mediaId: m.mediaId, caption: m.caption }))}
+                                canEdit={false}
+                                label={`Beleg ${c.detail ?? CITATION_FACT_LABEL[c.fact]}`}
+                                fallbackAlt={`Belegbild: ${s.title}${c.detail ? `, ${c.detail}` : ""}`}
+                                testId="source-citation-media"
+                              />
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
             )}
-            <span className="muted">
-              Seite {page} von {pageCount} ({groupList.length} Personen und Beziehungen)
-            </span>
-            {page < pageCount && (
-              <Link href={`/sources/${s.id}?seite=${page + 1}`} className="btn-secondary btn-sm">
-                Weiter →
-              </Link>
+            {pageCount > 1 && (
+              <nav aria-label="Seiten der Belege" className="flex flex-wrap items-center gap-3 text-sm">
+                {page > 1 && (
+                  <Link href={`/sources/${s.id}?seite=${page - 1}`} className="btn-secondary btn-sm">
+                    ← Zurück
+                  </Link>
+                )}
+                <span className="muted">
+                  Seite {page} von {pageCount} ({groupList.length} Personen und Beziehungen)
+                </span>
+                {page < pageCount && (
+                  <Link href={`/sources/${s.id}?seite=${page + 1}`} className="btn-secondary btn-sm">
+                    Weiter →
+                  </Link>
+                )}
+              </nav>
             )}
-          </nav>
-        )}
-        {detail.hiddenCitationCount > 0 && (
-          <p className="alert-info" data-testid="source-hidden-citations">
-            {detail.hiddenCitationCount === 1
-              ? "Ein weiterer Beleg betrifft eine Familie, die für dich nicht freigegeben ist."
-              : `${detail.hiddenCitationCount} weitere Belege betreffen Familien, die für dich nicht freigegeben sind.`}
-          </p>
-        )}
-      </section>
+            {detail.hiddenCitationCount > 0 && (
+              <p className="alert-info" data-testid="source-hidden-citations">
+                {detail.hiddenCitationCount === 1
+                  ? "Ein weiterer Beleg betrifft eine Familie, die für dich nicht freigegeben ist."
+                  : `${detail.hiddenCitationCount} weitere Belege betreffen Familien, die für dich nicht freigegeben sind.`}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
 
       {detail.canDelete && (
         <section aria-label="Quelle löschen" className="rounded-2xl border border-stone-200 bg-stone-100/50 p-5 dark:border-stone-800 dark:bg-stone-900/40">
