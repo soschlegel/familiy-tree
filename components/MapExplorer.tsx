@@ -22,7 +22,8 @@ import {
   type PlaceGroup,
   type YearEvents,
 } from "@/lib/map/year";
-import { loadCountries, type Country } from "@/lib/map/countries";
+import { placeLabels, shortPlace, textWidth, type Rect } from "@/lib/map/labels";
+import { MapBackdrop, MapBordersNote, overlayRects, MapScale, MapToolButton, MapToolGroup, MapZoomButtons, useCountries } from "./MapBackdrop";
 import { HelpLink } from "./HelpLink";
 import { LineCode } from "./ReferenceLines";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
@@ -66,8 +67,16 @@ const LIST_LIMIT = 100;
 const lineColor = (k: LineKey | "none") => (k === "none" ? "var(--map-neutral)" : `var(--line-${k.toLowerCase()})`);
 const CATEGORIES: (LineKey | "none")[] = [...LINE_KEYS, "none"];
 
-/** Kreisradius in Bildschirmpunkten: Fläche wächst mit der Anzahl. */
-const radiusPx = (n: number) => Math.min(70, 3 + 3.6 * Math.sqrt(n));
+/**
+ * Kreisradius in Bildschirmpunkten: Fläche wächst mit der Anzahl, ein
+ * einzelner Mensch ist noch gut zu treffen (gut 8 px), sehr große Orte sind
+ * begrenzt.
+ */
+export const radiusPx = (n: number) => Math.min(64, 5 + 3.4 * Math.sqrt(n));
+
+/** Ortsnamen neben den Kreisen: Schriftgröße und höchstens so viele (größte zuerst). */
+const PLACE_LABEL_PX = 12;
+const PLACE_LABEL_MAX = 60;
 
 const SPEEDS = [
   { label: "langsam", ms: 400 },
@@ -114,7 +123,7 @@ export function MapExplorer({
   );
   useEffect(() => setYearDraft(String(year)), [year]);
   const [selection, setSelection] = useState<Selection>(null);
-  const [countries, setCountries] = useState<Country[] | null>(null);
+  const countries = useCountries();
   const [size, setSize] = useState({ w: 960, h: 600 });
   // Ausschnitt „Orte“: alle Orte der Auswahl (über alle Jahre), mit Rand.
   const dataBox = useMemo<ViewBox | null>(() => {
@@ -127,8 +136,9 @@ export function MapExplorer({
       ys.push(y);
     }
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const w = Math.max(x1 - x0, 25);
-    const h = Math.max(y1 - y0, 25);
+    // Mindestens etwa 13° Länge: etwas Umgebung, auch wenn alle Orte nah beieinander liegen.
+    const w = Math.max(x1 - x0, 35);
+    const h = Math.max(y1 - y0, 35);
     return { x: (x0 + x1) / 2 - w * 0.65, y: (y0 + y1) / 2 - h * 0.65, w: w * 1.3, h: h * 1.3 };
   }, [payload.places]);
   const boxOfView = useCallback((v: ViewName | "data") => (v === "data" ? (dataBox ?? VIEWS.europe) : VIEWS[v]), [dataBox]);
@@ -143,14 +153,6 @@ export function MapExplorer({
   const svgRef = useRef<SVGSVGElement>(null);
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
   const ids = useId();
-
-  useEffect(() => {
-    let alive = true;
-    loadCountries().then((c) => alive && setCountries(c));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // Größe der Fläche verfolgen; der Ausschnitt behält seine Mitte.
   useEffect(() => {
@@ -398,6 +400,43 @@ export function MapExplorer({
     return `${payload.places[g.place].label}: ${n} ${n === 1 ? "Person" : "Personen"}${lines.length ? ` (${lines.join(", ")})` : ""}`;
   };
 
+  // Ortsnamen neben den Kreisen (Bildschirmpunkte): erst alle Kreise als
+  // Hindernis, dann je Ort — größter zuerst — rechts, links, oben oder unten,
+  // wo nichts überlappt; sonst ohne Namen (Tooltip und Liste nennen ihn).
+  const layout = useMemo(() => {
+    const toPx = (x: number, y: number) => [(x - box.x) / unitsPerPx, (y - box.y) / unitsPerPx] as const;
+    const dots: Rect[] = [];
+    const cand: { place: number; options: { rect: Rect; x: number; y: number; anchor: "start" | "end" | "middle" }[] }[] = [];
+    const biggestFirst = [...drawGroups];
+    for (const g of biggestFirst) {
+      const [px, py] = toPx(...projected[g.place]);
+      const r = radiusPx(g.persons.length);
+      dots.push({ x0: px - r, y0: py - r, x1: px + r, y1: py + r });
+    }
+    for (const g of biggestFirst.slice(0, PLACE_LABEL_MAX)) {
+      const [px, py] = toPx(...projected[g.place]);
+      const r = radiusPx(g.persons.length);
+      const text = shortPlace(payload.places[g.place].label);
+      const tw = textWidth(text, PLACE_LABEL_PX, 0.55);
+      const h = PLACE_LABEL_PX * 1.2;
+      const gap = 4;
+      cand.push({
+        place: g.place,
+        options: [
+          { rect: { x0: px + r + gap, y0: py - h / 2, x1: px + r + gap + tw, y1: py + h / 2 }, x: px + r + gap, y: py, anchor: "start" },
+          { rect: { x0: px - r - gap - tw, y0: py - h / 2, x1: px - r - gap, y1: py + h / 2 }, x: px - r - gap, y: py, anchor: "end" },
+          { rect: { x0: px - tw / 2, y0: py - r - gap - h, x1: px + tw / 2, y1: py - r - gap }, x: px, y: py - r - gap - h / 2, anchor: "middle" },
+          { rect: { x0: px - tw / 2, y0: py + r + gap, x1: px + tw / 2, y1: py + r + gap + h }, x: px, y: py + r + gap + h / 2, anchor: "middle" },
+        ],
+      });
+    }
+    const chosen = placeLabels(cand.map((c) => c.options.map((o) => o.rect)), [...dots, ...overlayRects(size, { toolbarWidth: 230 })], size, 1);
+    const labels = cand
+      .map((c, i) => (chosen[i] < 0 ? null : { place: c.place, ...c.options[chosen[i]] }))
+      .filter((l): l is NonNullable<typeof l> => l !== null);
+    return { labels, avoid: [...dots, ...labels.map((l) => l.rect), ...overlayRects(size, { toolbarWidth: 230 })] };
+  }, [drawGroups, projected, box, unitsPerPx, payload.places, size]);
+
   const rows = showAllRows ? snap.groups : snap.groups.slice(0, 30);
   const empty = payload.persons.length === 0;
 
@@ -559,14 +598,11 @@ export function MapExplorer({
 
       <YearEventsLine year={listYear} events={yearEvents} persons={payload.persons} />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        {/* Karte */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+        {/* Karte: füllt die Breite, Höhe nach Seitenverhältnis (Telefon hochkant
+            4:5, sonst 16:10), höchstens gut drei Viertel der Bildschirmhöhe. */}
         <div className="relative min-w-0">
-          <div
-            ref={wrapRef}
-            className="relative h-[60vh] max-h-[640px] min-h-[300px] w-full overflow-hidden rounded-xl border border-stone-300 dark:border-stone-700"
-            style={{ background: "var(--map-sea)" }}
-          >
+          <div ref={wrapRef} className="map-frame aspect-[4/5] max-h-[78vh] min-h-[300px] w-full sm:aspect-[16/10]">
             <svg
               ref={svgRef}
               viewBox={[box.x, box.y, box.w, box.h].map((v) => v.toFixed(2)).join(" ")}
@@ -574,7 +610,7 @@ export function MapExplorer({
               suppressHydrationWarning
               width="100%"
               height="100%"
-              className="block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
+              className="relative block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
               role="img"
               aria-label={`Karte (heutige Grenzen): ${placed} Personen an ${snap.groups.length} Orten im Jahr ${year}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Orte stehen auch in der Liste unter der Karte.`}
               tabIndex={0}
@@ -588,20 +624,14 @@ export function MapExplorer({
               <defs>
                 <LinePatterns unit={unitsPerPx} />
               </defs>
-              <g data-testid="map-countries">
-                {(countries ?? []).map((c) => (
-                  <path
-                    key={c.id + c.d.length}
-                    d={c.d}
-                    fill="var(--map-land)"
-                    stroke="var(--map-border)"
-                    strokeWidth={0.8 * unitsPerPx}
-                    strokeLinejoin="round"
-                  >
-                    <title>{c.name}</title>
-                  </path>
-                ))}
-              </g>
+              <MapBackdrop
+                id={`${ids}-map`}
+                countries={countries}
+                box={box}
+                size={size}
+                avoid={mounted ? layout.avoid : []}
+                countriesTestId="map-countries"
+              />
               <g>
                 {mounted && drawGroups.map((g) => {
                   const [x, y] = projected[g.place];
@@ -612,38 +642,51 @@ export function MapExplorer({
                   return (
                     <g
                       key={g.place}
-                      className="cursor-pointer"
+                      className="map-dot cursor-pointer"
                       data-testid="map-circle"
                       data-place={payload.places[g.place].label}
                       data-count={n}
+                      data-selected={selected ? "true" : undefined}
                       onClick={() => {
                         if (dragged.current > 6) return;
                         select({ kind: "place", place: g.place });
                       }}
                     >
                       <title>{groupText(g)}</title>
+                      {/* weicher Schatten, leicht nach unten versetzt */}
+                      <circle cx={x} cy={y + 1.5 * unitsPerPx} r={r + 1 * unitsPerPx} fill="var(--map-shadow)" />
                       <Pie cx={x} cy={y} r={r} weights={g.weights} showLines={showLines} />
                       <circle
+                        className="map-dot-edge"
                         cx={x}
                         cy={y}
                         r={r}
                         fill="none"
-                        stroke={selected ? "var(--map-ring)" : "rgb(255 255 255 / 0.85)"}
-                        strokeWidth={(selected ? 2.5 : 1.2) * unitsPerPx}
+                        stroke="var(--map-dot-edge)"
+                        strokeWidth={1.5}
+                        vectorEffect="non-scaling-stroke"
                       />
+                      {selected && (
+                        <>
+                          <circle cx={x} cy={y} r={r + 4 * unitsPerPx} fill="none" stroke="var(--map-halo)" strokeWidth={5} vectorEffect="non-scaling-stroke" />
+                          <circle cx={x} cy={y} r={r + 4 * unitsPerPx} fill="none" stroke="var(--map-ring)" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+                        </>
+                      )}
                       {rPx >= 11 && (
                         <text
                           x={x}
                           y={y}
                           dy="0.35em"
                           textAnchor="middle"
-                          fontSize={11 * unitsPerPx}
+                          fontSize={Math.min(15, Math.max(10.5, rPx * 0.5)) * unitsPerPx}
                           fontWeight={700}
                           fill="#fff"
-                          stroke="rgb(0 0 0 / 0.55)"
-                          strokeWidth={2.5 * unitsPerPx}
+                          stroke="rgb(0 0 0 / 0.6)"
+                          strokeWidth={2.6 * unitsPerPx}
+                          strokeLinejoin="round"
                           paintOrder="stroke"
                           pointerEvents="none"
+                          className="tabular-nums"
                         >
                           {n}
                         </text>
@@ -652,35 +695,46 @@ export function MapExplorer({
                   );
                 })}
               </g>
+              {/* Ortsnamen über den Kreisen, nur wo Platz ist (nicht anklickbar) */}
+              {mounted && layout.labels.length > 0 && (
+                <g
+                  aria-hidden
+                  pointerEvents="none"
+                  fill="var(--map-place-label)"
+                  stroke="var(--map-halo)"
+                  strokeLinejoin="round"
+                  fontWeight={600}
+                  data-testid="map-place-labels"
+                >
+                  {layout.labels.map((l) => (
+                    <text
+                      key={l.place}
+                      x={box.x + l.x * unitsPerPx}
+                      y={box.y + l.y * unitsPerPx}
+                      dy="0.35em"
+                      textAnchor={l.anchor}
+                      fontSize={PLACE_LABEL_PX * unitsPerPx}
+                      strokeWidth={3 * unitsPerPx}
+                      paintOrder="stroke"
+                    >
+                      {shortPlace(payload.places[l.place].label)}
+                    </text>
+                  ))}
+                </g>
+              )}
             </svg>
 
             {/* Kartenbedienung */}
-            <div className="absolute right-2 top-2 flex flex-col gap-1">
-              <button type="button" className="btn-secondary h-11 w-11 px-0 text-lg" onClick={() => zoomBy(1.5)} aria-label="Hineinzoomen">
-                +
-              </button>
-              <button type="button" className="btn-secondary h-11 w-11 px-0 text-lg" onClick={() => zoomBy(1 / 1.5)} aria-label="Herauszoomen">
-                −
-              </button>
-            </div>
-            <div className="absolute left-2 top-2 flex gap-1" role="group" aria-label="Ausschnitt">
+            <MapZoomButtons onZoom={zoomBy} />
+            <MapToolGroup className="absolute left-2 top-2" role="group" aria-label="Ausschnitt">
               {([...(dataBox ? (["data"] as const) : []), "europe", "world"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="btn-secondary"
-                  aria-pressed={viewName === v}
-                  style={viewName === v ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
-                  onClick={() => showView(v)}
-                  data-testid={`map-view-${v}`}
-                >
+                <MapToolButton key={v} aria-pressed={viewName === v} onClick={() => showView(v)} data-testid={`map-view-${v}`}>
                   {v === "data" ? "Orte" : v === "europe" ? "Europa" : "Welt"}
-                </button>
+                </MapToolButton>
               ))}
-            </div>
-            <p className="pointer-events-none absolute bottom-1 left-2 rounded bg-surface/80 px-1.5 text-[11px] muted" data-testid="map-borders-note">
-              heutige Grenzen
-            </p>
+            </MapToolGroup>
+            <MapBordersNote testId="map-borders-note" />
+            <MapScale box={box} width={size.w} />
           </div>
           {!countries && <p className="mt-1 text-xs muted">Karte wird geladen …</p>}
         </div>
@@ -724,7 +778,7 @@ export function MapExplorer({
           {panelRows.length === 0 ? (
             <p className="text-sm muted">Niemand aus dieser Auswahl lebte {listYear}.</p>
           ) : (
-            <ul className="max-h-[50vh] space-y-1 overflow-auto text-sm" data-testid="map-panel-list">
+            <ul className="max-h-[50vh] space-y-1 overflow-auto text-sm lg:max-h-[min(60vh,40rem)] 2xl:max-h-[calc(78vh-11rem)]" data-testid="map-panel-list">
               {shownGroups.map((g) => (
                 <li key={g.key}>
                   {g.label && (
@@ -770,7 +824,8 @@ export function MapExplorer({
         </aside>
       </div>
 
-      {/* Legende */}
+      {/* Legende und Ortsliste: auf sehr breiten Seiten nebeneinander */}
+      <div className="grid items-start gap-3 2xl:grid-cols-2">
       <div className="card space-y-2 p-3 text-sm" data-testid="map-legend">
         <p className="font-medium">Legende</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -791,9 +846,9 @@ export function MapExplorer({
           </li>
         </ul>
         <p className="text-xs muted">
-          Kreisfläche ~ Anzahl der Personen (sehr große Kreise begrenzt), Zahl im Kreis ab einigen Personen. Muster und
-          Kurzzeichen unterscheiden die Linien zusätzlich zur Farbe; gemischte Orte als Tortenstücke. Jede lebende Person
-          steht am zuletzt bekannten Ort — Regeln unter „Wie wird gezählt?“.
+          Kreisfläche ~ Anzahl der Personen (sehr große Kreise begrenzt), Zahl im Kreis ab einigen Personen, Ortsname
+          daneben, wo Platz ist. Muster und Kurzzeichen unterscheiden die Linien zusätzlich zur Farbe; gemischte Orte als
+          Tortenstücke. Jede lebende Person steht am zuletzt bekannten Ort — Regeln unter „Wie wird gezählt?“.
         </p>
       </div>
 
@@ -855,6 +910,7 @@ export function MapExplorer({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

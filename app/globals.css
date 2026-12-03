@@ -75,24 +75,55 @@
   }
 }
 
-/* Karte „Wurzeln nach Jahr“ (components/MapExplorer.tsx): ruhige Flächen,
-   damit die Kreise in den Linienfarben hervortreten. --map-neutral für
-   Personen ohne Ahnenlinie. */
+/* Kartengrund aller SVG-Karten (components/MapBackdrop.tsx; MapExplorer,
+   LifePathMap, PlaceMiniMap): Meer in gedämpftem Patina-Blaugrün, zum Rand
+   hin dunkler (--map-sea-deep), Land in warmem Papier. Küsten mit hellem
+   Saum (--map-coast-glow) und feiner Linie (--map-coast), Ländergrenzen
+   ruhiger (--map-border), Gradnetz kaum sichtbar (--map-grid), Ländernamen
+   in gedeckter Tinte (--map-label). Kreise und Wege liegen darüber:
+   --map-neutral für Personen ohne Ahnenlinie, --map-dot-edge als Rand der
+   Kreise, --map-shadow als weicher Schatten, --map-ring für Auswahl und
+   Zeigen, --map-place-label/--map-halo für Ortsnamen, --map-pin für die
+   Marke der kleinen Ortskarte. */
 :root {
-  --map-sea: #dfe9ee;
-  --map-land: #f7f4ec;
-  --map-border: #b9b2a3;
+  --map-sea: #d6e4e3;
+  --map-sea-deep: #b9cfd0;
+  --map-coast-glow: #e9f1ee;
+  --map-coast: #7f9ea0;
+  --map-land: #f8f3e8;
+  --map-border: #c9bca3;
+  --map-grid: rgb(47 86 92 / 0.13);
+  --map-label: #7c6f58;
+  --map-frame: #cdbfa5;
+  --map-vignette: rgb(47 70 72 / 0.16);
   --map-neutral: #78716c;
+  --map-dot-edge: #fffdf8;
+  --map-shadow: rgb(41 37 36 / 0.3);
   --map-ring: #1c1917;
+  --map-place-label: #292524;
+  --map-halo: #fffdf8;
+  --map-pin: #2f6a5b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --map-sea: #14202a;
-    --map-land: #2a2622;
-    --map-border: #57514a;
+    --map-sea: #13212a;
+    --map-sea-deep: #0b151b;
+    --map-coast-glow: #1b303a;
+    --map-coast: #456673;
+    --map-land: #2a251f;
+    --map-border: #534a3f;
+    --map-grid: rgb(170 200 210 / 0.09);
+    --map-label: #b3a691;
+    --map-frame: #3a342c;
+    --map-vignette: rgb(0 0 0 / 0.45);
     --map-neutral: #a8a29e;
+    --map-dot-edge: #14110f;
+    --map-shadow: rgb(0 0 0 / 0.55);
     --map-ring: #fafaf9;
+    --map-place-label: #f5f5f4;
+    --map-halo: #14110f;
+    --map-pin: #7dbaa8;
   }
 }
 
@@ -113,6 +144,52 @@
     --path-casing: #14110f;
     --path-fg: #0c0a09;
     --path-label: #fafaf9;
+  }
+}
+
+/* Rahmen der Kartenfläche (components/MapBackdrop.tsx, MapFrame): Meer mit
+   leichter Tiefe zum Rand, weiche Innenschattierung, sichtbarer Fokusrahmen,
+   sobald die Karte per Tastatur fokussiert ist (die Fläche selbst zeichnet
+   keinen Umriss). */
+.map-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--map-frame);
+  border-radius: 0.75rem;
+  background: radial-gradient(130% 100% at 50% 42%, var(--map-sea) 52%, var(--map-sea-deep) 100%);
+}
+.map-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 32px var(--map-vignette), inset 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+.map-frame:has(svg:focus-visible) {
+  outline: 2px solid rgb(var(--accent-600));
+  outline-offset: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  .map-frame::after {
+    box-shadow: inset 0 0 40px var(--map-vignette), inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+  .map-frame:has(svg:focus-visible) {
+    outline-color: rgb(var(--accent-300));
+  }
+}
+/* Kreise der Karte: Zeigen hebt den Rand hervor (Auswahl zeichnet die
+   Komponente selbst). Ränder mit vector-effect, daher Breiten in Pixeln. */
+.map-dot .map-dot-edge {
+  transition: stroke-width 120ms ease;
+}
+.map-dot:hover .map-dot-edge {
+  stroke: var(--map-ring);
+  stroke-width: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-dot .map-dot-edge {
+    transition: none;
   }
 }
 

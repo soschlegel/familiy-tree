@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { loadCountries, type Country } from "@/lib/map/countries";
+import { placeLabels, separate, textWidth, type Rect } from "@/lib/map/labels";
 import { pointNumbers, type LifePath, type LineEnd, type PathStation } from "@/lib/map/life-path";
 import { fitViewBox, project, VIEWS, zoomAt, type ViewBox } from "@/lib/map/projection";
+import { MapBackdrop, MapBordersNote, overlayRects, MapScale, MapToolButton, MapToolGroup, MapZoomButtons, useCountries } from "./MapBackdrop";
 
 /**
  * „Lebensweg“ auf der Karte (/map?mode=lebensweg): nummerierte Punkte,
@@ -22,6 +23,16 @@ import { fitViewBox, project, VIEWS, zoomAt, type ViewBox } from "@/lib/map/proj
 
 const POINT_R = 12; // Punkt-Radius in Bildschirmpunkten
 const HIT_R = 22; // Tippfläche (44 px Durchmesser)
+const LABEL_PX = 12; // Schriftgröße der Beschriftungen
+/**
+ * Kleinster Ausschnitt „Ganzer Weg“ in Karteneinheiten: ein einzelner Ort mit
+ * Umgebung (etwa 9° Länge), ein Weg mindestens etwa 3,5° — so liegen nahe
+ * Orte nicht aufeinander und die Karte zerfällt nicht in grobe Kanten.
+ */
+const MIN_POINT_BOX = 25;
+const MIN_PATH_BOX = 10;
+/** Wölbung der Teilstücke: Abstand des Kontrollpunkts von der Mitte, Anteil der Länge. */
+const BEND = 0.16;
 
 const LINE_END_TEXT: Record<"father" | "mother", Record<LineEnd, string>> = {
   father: {
@@ -48,7 +59,7 @@ export function LifePathMap({
   lineEnd: LineEnd | null;
 }) {
   const ids = useId();
-  const [countries, setCountries] = useState<Country[] | null>(null);
+  const countries = useCountries();
   const [selected, setSelected] = useState<number | null>(null);
   const [size, setSize] = useState({ w: 960, h: 600 });
   const [mounted, setMounted] = useState(false);
@@ -57,14 +68,6 @@ export function LifePathMap({
   const svgRef = useRef<SVGSVGElement>(null);
   const itemRefs = useRef(new Map<number, HTMLElement>());
 
-  useEffect(() => {
-    let alive = true;
-    loadCountries().then((c) => alive && setCountries(c));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
   const projected = useMemo(() => path.points.map((p) => project(p.lon, p.lat)), [path.points]);
   // Ausschnitt „Weg“: alle Punkte mit Rand; ein einzelner Punkt mit etwas Umgebung.
   const pathBox = useMemo<ViewBox | null>(() => {
@@ -72,8 +75,10 @@ export function LifePathMap({
     const xs = projected.map((p) => p[0]);
     const ys = projected.map((p) => p[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const w = Math.max(x1 - x0, 8);
-    const h = Math.max(y1 - y0, 8);
+    const single = x1 - x0 < 1e-6 && y1 - y0 < 1e-6;
+    const min = single ? MIN_POINT_BOX : MIN_PATH_BOX;
+    const w = Math.max(x1 - x0, min);
+    const h = Math.max(y1 - y0, min);
     return { x: (x0 + x1) / 2 - w * 0.7, y: (y0 + y1) / 2 - h * 0.7, w: w * 1.4, h: h * 1.4 };
   }, [projected]);
   const homeBox = pathBox ?? VIEWS.europe;
@@ -253,24 +258,64 @@ export function LifePathMap({
   };
   const spotNumbers = (points: number[]) => points.map((p) => pointNumbers(path, p)).join(", ");
   const spotLabel = (points: number[]) => points.map(labelOf).filter(Boolean).join(kind === "person" ? ", " : " · ");
+  // Liegen Orte so nah, dass sich ihre Marken überdecken, rücken die Marken
+  // auseinander (`separate`); ein feiner Strich führt zum echten Ort.
+  // Beschriftungen (Bildschirmpunkte): rechts neben der Marke, sonst links,
+  // oben oder unten — wo keine Marke und keine andere Beschriftung liegt.
+  // Passt nirgends etwas, steht sie trotzdem rechts (die Jahreszahl ist
+  // wichtiger als eine kleine Überlappung; die Liste nennt alles).
+  const labelLayout = useMemo(() => {
+    const toPx = (x: number, y: number) => [(x - box.x) / unit, (y - box.y) / unit] as const;
+    const pills: Rect[] = [];
+    const cand: Rect[][] = [];
+    const opts: { x: number; y: number; anchor: "start" | "end" | "middle" }[][] = [];
+    const marks = spots.map((spot) => {
+      const [cx, cy] = toPx(...projected[spot.points[0]]);
+      return { cx, cy, w: Math.max(POINT_R * 2, spotNumbers(spot.points).length * 6.5 + 12), h: POINT_R * 2 };
+    });
+    const shift = separate(marks);
+    marks.forEach((m, i) => {
+      const [px, py] = [m.cx + shift[i][0], m.cy + shift[i][1]];
+      pills.push({ x0: px - m.w / 2, y0: py - POINT_R, x1: px + m.w / 2, y1: py + POINT_R });
+    });
+    spots.forEach((spot, i) => {
+      const label = spotLabel(spot.points);
+      const p = pills[i];
+      const py = (p.y0 + p.y1) / 2;
+      const px = (p.x0 + p.x1) / 2;
+      const tw = textWidth(label, LABEL_PX, 0.56);
+      const h = LABEL_PX * 1.25;
+      const g = 5;
+      const o = [
+        { rect: { x0: p.x1 + g, y0: py - h / 2, x1: p.x1 + g + tw, y1: py + h / 2 }, x: p.x1 + g, y: py, anchor: "start" as const },
+        { rect: { x0: p.x0 - g - tw, y0: py - h / 2, x1: p.x0 - g, y1: py + h / 2 }, x: p.x0 - g, y: py, anchor: "end" as const },
+        { rect: { x0: px - tw / 2, y0: p.y0 - g - h, x1: px + tw / 2, y1: p.y0 - g }, x: px, y: p.y0 - g - h / 2, anchor: "middle" as const },
+        { rect: { x0: px - tw / 2, y0: p.y1 + g, x1: px + tw / 2, y1: p.y1 + g + h }, x: px, y: p.y1 + g + h / 2, anchor: "middle" as const },
+      ];
+      cand.push(label ? o.map((x) => x.rect) : []);
+      opts.push(o);
+    });
+    const chosen = placeLabels(cand, [...pills, ...overlayRects(size, { toolbarWidth: 130 })], size, 1);
+    const at = opts.map((o, i) => o[Math.max(0, chosen[i])]);
+    const avoid = [...pills, ...cand.flatMap((c, i) => (c.length ? [c[Math.max(0, chosen[i])]] : [])), ...overlayRects(size, { toolbarWidth: 130 })];
+    return { at, avoid, shift };
+    // spotNumbers/spotLabel hängen nur an path und kind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spots, projected, box, unit, path, kind, size]);
   const anySkipped = path.segments.some((s) => s.skipped);
   const merged = path.points.some((p) => p.stations.length > 1);
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]" data-testid="lifepath">
+    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]" data-testid="lifepath">
       <div className="min-w-0 space-y-2">
-        <div
-          ref={wrapRef}
-          className="relative h-[55vh] max-h-[640px] min-h-[300px] w-full overflow-hidden rounded-xl border border-stone-300 dark:border-stone-700"
-          style={{ background: "var(--map-sea)" }}
-        >
+        <div ref={wrapRef} className="map-frame aspect-[4/5] max-h-[78vh] min-h-[300px] w-full sm:aspect-[16/10]">
           <svg
             ref={svgRef}
             viewBox={[box.x, box.y, box.w, box.h].map((v) => v.toFixed(2)).join(" ")}
             suppressHydrationWarning
             width="100%"
             height="100%"
-            className="block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
+            className="relative block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
             role="img"
             aria-label={`Karte (heutige Grenzen): Weg mit ${path.points.length} ${path.points.length === 1 ? "Punkt" : "Punkten"}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Stationen stehen auch in der Liste.`}
             tabIndex={0}
@@ -281,13 +326,7 @@ export function LifePathMap({
             onPointerCancel={onPointerUp}
             data-testid="lifepath-svg"
           >
-            <g>
-              {(countries ?? []).map((c) => (
-                <path key={c.id + c.d.length} d={c.d} fill="var(--map-land)" stroke="var(--map-border)" strokeWidth={0.8 * unit} strokeLinejoin="round">
-                  <title>{c.name}</title>
-                </path>
-              ))}
-            </g>
+            <MapBackdrop id={`${ids}-map`} countries={countries} box={box} size={size} avoid={mounted ? labelLayout.avoid : []} />
             {mounted && (
               <>
                 <g data-testid="lifepath-segments">
@@ -305,34 +344,24 @@ export function LifePathMap({
                     const [dx, dy] = [-(by - ay) * off, (bx - ax) * off];
                     const [x0, y0, x1, y1] = [ax + dx, ay + dy, bx + dx, by + dy];
                     const angle = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI;
+                    // Leicht gewölbt, nach rechts in Wegrichtung: Hin- und
+                    // Rückweg zwischen denselben Orten wölben sich so
+                    // gegeneinander, der Weg wirkt wie eine Reiseroute.
+                    const [cx, cy] = [(x0 + x1) / 2 - (y1 - y0) * BEND, (y0 + y1) / 2 + (x1 - x0) * BEND];
+                    const d = `M${x0} ${y0}Q${cx} ${cy} ${x1} ${y1}`;
+                    // Mitte der Kurve (t = ½); die Richtung dort ist die der Sehne.
+                    const [mx, my] = [(x0 + x1) / 4 + cx / 2, (y0 + y1) / 4 + cy / 2];
                     const a = 7 * unit;
                     const showArrow = len > (POINT_R * 2 + 16) * unit;
+                    const dash = s.skipped ? `${7 * unit} ${6 * unit}` : undefined;
                     return (
                       <g key={`${s.from}-${s.to}`} data-testid="lifepath-segment" data-skipped={s.skipped ? "true" : "false"}>
-                        <line
-                          x1={x0}
-                          y1={y0}
-                          x2={x1}
-                          y2={y1}
-                          stroke="var(--path-casing)"
-                          strokeWidth={5.5 * unit}
-                          strokeLinecap="round"
-                          strokeDasharray={s.skipped ? `${7 * unit} ${6 * unit}` : undefined}
-                        />
-                        <line
-                          x1={x0}
-                          y1={y0}
-                          x2={x1}
-                          y2={y1}
-                          stroke="var(--path-stroke)"
-                          strokeWidth={3 * unit}
-                          strokeLinecap="round"
-                          strokeDasharray={s.skipped ? `${7 * unit} ${6 * unit}` : undefined}
-                        />
+                        <path d={d} fill="none" stroke="var(--path-casing)" strokeWidth={6 * unit} strokeLinecap="round" strokeDasharray={dash} />
+                        <path d={d} fill="none" stroke="var(--path-stroke)" strokeWidth={3 * unit} strokeLinecap="round" strokeDasharray={dash} />
                         {showArrow && (
                           <polygon
                             points={`${a},0 ${-a * 0.8},${a * 0.75} ${-a * 0.8},${-a * 0.75}`}
-                            transform={`translate(${(x0 + x1) / 2} ${(y0 + y1) / 2}) rotate(${angle})`}
+                            transform={`translate(${mx} ${my}) rotate(${angle})`}
                             fill="var(--path-stroke)"
                             stroke="var(--path-casing)"
                             strokeWidth={1.2 * unit}
@@ -343,8 +372,14 @@ export function LifePathMap({
                   })}
                 </g>
                 <g>
-                  {spots.map((spot) => {
-                    const [x, y] = projected[spot.points[0]];
+                  {spots.map((spot, si) => {
+                    const [tx, ty] = projected[spot.points[0]];
+                    // Marke ggf. etwas versetzt (nahe Orte), Strich zum echten Ort.
+                    const [sx, sy] = labelLayout.shift[si] ?? [0, 0];
+                    const x = tx + sx * unit;
+                    const y = ty + sy * unit;
+                    const moved = Math.hypot(sx, sy) > 2;
+                    const lp = labelLayout.at[si];
                     const text = spotNumbers(spot.points);
                     const wPx = Math.max(POINT_R * 2, text.length * 6.5 + 12);
                     const active = selectedPoint !== null && selectedPoint !== undefined && spot.points.includes(selectedPoint);
@@ -359,7 +394,36 @@ export function LifePathMap({
                         data-active={active ? "true" : undefined}
                       >
                         <title>{`${text}: ${path.points[spot.points[0]].label}${label ? ` (${label})` : ""}`}</title>
+                        {moved && (
+                          <>
+                            <line x1={tx} y1={ty} x2={x} y2={y} stroke="var(--path-casing)" strokeWidth={3.5 * unit} strokeLinecap="round" />
+                            <line x1={tx} y1={ty} x2={x} y2={y} stroke="var(--path-stroke)" strokeWidth={1.5 * unit} strokeLinecap="round" />
+                            <circle cx={tx} cy={ty} r={3.2 * unit} fill="var(--path-stroke)" stroke="var(--path-casing)" strokeWidth={1.2 * unit} />
+                          </>
+                        )}
                         <circle cx={x} cy={y} r={HIT_R * unit} fill="transparent" />
+                        {/* Schatten als Linie mit runden Enden (Pillenform), leicht nach unten versetzt */}
+                        <line
+                          x1={x - (wPx / 2 - POINT_R) * unit}
+                          x2={x + (wPx / 2 - POINT_R) * unit}
+                          y1={y + 1.5 * unit}
+                          y2={y + 1.5 * unit}
+                          stroke="var(--map-shadow)"
+                          strokeWidth={(POINT_R * 2 + 2) * unit}
+                          strokeLinecap="round"
+                        />
+                        {active && (
+                          <line
+                            x1={x - (wPx / 2 - POINT_R) * unit}
+                            x2={x + (wPx / 2 - POINT_R) * unit}
+                            y1={y}
+                            y2={y}
+                            stroke="var(--map-ring)"
+                            strokeWidth={(POINT_R * 2 + 9) * unit}
+                            strokeLinecap="round"
+                            opacity={0.85}
+                          />
+                        )}
                         <rect
                           x={x - (wPx / 2) * unit}
                           y={y - POINT_R * unit}
@@ -367,8 +431,8 @@ export function LifePathMap({
                           height={POINT_R * 2 * unit}
                           rx={POINT_R * unit}
                           fill="var(--path-stroke)"
-                          stroke={active ? "var(--map-ring)" : "var(--path-casing)"}
-                          strokeWidth={(active ? 3 : 1.5) * unit}
+                          stroke="var(--path-casing)"
+                          strokeWidth={(active ? 2.5 : 1.8) * unit}
                         />
                         <text
                           x={x}
@@ -384,14 +448,16 @@ export function LifePathMap({
                         </text>
                         {label && (
                           <text
-                            x={x + (wPx / 2 + 5) * unit}
-                            y={y}
+                            x={box.x + lp.x * unit}
+                            y={box.y + lp.y * unit}
                             dy="0.35em"
-                            fontSize={12 * unit}
-                            fontWeight={active ? 700 : 500}
+                            textAnchor={lp.anchor}
+                            fontSize={LABEL_PX * unit}
+                            fontWeight={active ? 700 : 600}
                             fill="var(--path-label)"
                             stroke="var(--path-casing)"
-                            strokeWidth={3 * unit}
+                            strokeWidth={3.2 * unit}
+                            strokeLinejoin="round"
                             paintOrder="stroke"
                             data-testid="lifepath-label"
                           >
@@ -406,32 +472,19 @@ export function LifePathMap({
             )}
           </svg>
 
-          <div className="absolute right-2 top-2 flex flex-col gap-1">
-            <button type="button" className="btn-secondary h-11 w-11 px-0 text-lg" onClick={() => zoomBy(1.5)} aria-label="Hineinzoomen">
-              +
-            </button>
-            <button type="button" className="btn-secondary h-11 w-11 px-0 text-lg" onClick={() => zoomBy(1 / 1.5)} aria-label="Herauszoomen">
-              −
-            </button>
-          </div>
-          <div className="absolute left-2 top-2">
-            <button
-              type="button"
-              className="btn-secondary min-h-11"
-              aria-pressed={fitted}
-              style={fitted ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
-              onClick={fitPath}
-              data-testid="lifepath-fit"
-            >
+          <MapZoomButtons onZoom={zoomBy} />
+          <MapToolGroup className="absolute left-2 top-2">
+            <MapToolButton aria-pressed={fitted} onClick={fitPath} data-testid="lifepath-fit">
               Ganzer Weg
-            </button>
-          </div>
+            </MapToolButton>
+          </MapToolGroup>
           {path.points.length === 0 && (
-            <p className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-lg bg-surface/90 p-3 text-center text-sm" data-testid="lifepath-empty">
+            <p className="absolute inset-x-4 top-1/2 z-[1] -translate-y-1/2 rounded-lg bg-surface/90 p-3 text-center text-sm shadow-card" data-testid="lifepath-empty">
               Keine Station hat einen Ort auf der Karte.
             </p>
           )}
-          <p className="pointer-events-none absolute bottom-1 left-2 rounded bg-surface/80 px-1.5 text-[11px] muted">heutige Grenzen</p>
+          <MapBordersNote />
+          <MapScale box={box} width={size.w} />
         </div>
         {!countries && <p className="text-xs muted">Karte wird geladen …</p>}
         <p className="text-xs muted" data-testid="lifepath-legend">

@@ -19,7 +19,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
 - [Stammbaum und Karte](#stammbaum-und-karte) — `FamilyTree`, `AncestorRings`, `RingsSlotLabel`, `RingsPrintSheet`, `TreeViewSwitch`, `tree-url`, `useTreeFullscreen`, `PersonNode`,
   `OriginChips`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `ReferenceLines`,
   `ReferenceChip`, `ReferencePanel`, `KinshipPersonField`, `KinshipDiagram`,
-  `kinship-url`, `MapExplorer`, `MapPersonChooser`, `LifePathMap`, `Avatar`, `gender-style`,
+  `kinship-url`, `MapExplorer`, `MapBackdrop`, `MapPersonChooser`, `LifePathMap`, `Avatar`, `gender-style`,
   `TimelineHistory`, `HistoryToggle`, `HistoryAiNote`
 - [Gestaltungssystem: app/globals.css](#gestaltungssystem-appglobalscss)
 - [Personen, Ereignisse, Quellen und Medien](#personen-ereignisse-quellen-und-medien)
@@ -467,19 +467,41 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Zählzeile:* Lebende, davon auf der Karte, „ohne bekannten Ort“ und „Ort nicht auf der Karte“ als anklickbare Auswahl; `aria-live` nur, wenn nicht abgespielt wird.
 - *In diesem Jahr:* aufklappbare Zeile (`details`) mit Zahl der Geburten (ersatzweise Taufe), Hochzeiten und Todesfälle (ersatzweise Beerdigung) des Jahres, aufgeklappt drei Namenslisten mit Links (`eventsInYear`).
 - *Wer lebte …? (Seitenleiste):* ohne Auswahl alle Lebenden des Jahres (`livedInYear` — dieselben wie die Zählzeile) mit Zahl, Name (Link), Alter (`formatAge`) und Ort bzw. Lebensdaten; „Ordnen“ nach Ort (Standard, Gruppen mit Ortsknopf und Zahl, `groupLivedByPlace`), Name oder Alter (`sortLived`). Zunächst 100 Zeilen, „Alle … zeigen“. Liste und „In diesem Jahr“ rechnen mit `useDeferredValue` und dürfen beim Abspielen kurz nachlaufen. Kontexthilfe „?“ (`HelpLink` „zeitreise“).
-- *Karte:* Ländergrenzen aus `public/geo/countries.json` (einmal geladen, im Modul zwischengespeichert), Projektion und Ausschnitte aus `lib/map/projection.ts`. Kreisfläche wächst mit der Zahl (begrenzt), große Kreise mit Zahl; mit Linien als Tortenstücke mit Farbe **und** Muster je Linie. Kreise erst nach dem Einhängen gezeichnet (Gleitkomma-Unterschiede Server/Browser).
-- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− (44 px), Ausschnitte „Orte“ (alle Orte der Auswahl, Standard), „Europa“, „Welt“; auf der fokussierten Karte Pfeiltasten und +/−. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
+- *Karte:* Kartengrund über `MapBackdrop` (Grenzen, Küsten, Gradnetz, Ländernamen), Projektion und Ausschnitte aus `lib/map/projection.ts`. Kreisfläche wächst mit der Zahl (`radiusPx`: gut 8 px für eine Person, höchstens 64 px), ab etwa drei Personen mit Zahl (Schrift mit dem Kreis wachsend); mit Linien als Tortenstücke mit Farbe **und** Muster je Linie. Jeder Kreis hat einen weichen Schatten und einen hellen bzw. im Dunkeln dunklen Rand (`--map-dot-edge`); Zeigen färbt den Rand in `--map-ring`, der gewählte Kreis (`data-selected`) bekommt zusätzlich einen äußeren Ring mit Lichthof. Große Kreise liegen unten, kleine oben. Ortsnamen (`shortPlace`, Kurzform bis zum ersten Komma) stehen neben den Kreisen — für die größten 60 Orte rechts, links, oben oder unten, wo weder ein Kreis noch eine andere Beschriftung noch ein Bedienelement liegt (`placeLabels`), sonst entfallen sie; sie sind nicht anklickbar (`map-place-labels`). Die Ländernamen weichen Kreisen und Ortsnamen aus. Kreise und Beschriftungen erst nach dem Einhängen gezeichnet (Gleitkomma-Unterschiede Server/Browser).
+- *Fläche:* füllt die Breite ihres Containers; Höhe über das Seitenverhältnis (Telefon 4:5, ab `sm` 16:10), mindestens 300 px, höchstens 78 % der Bildschirmhöhe — wächst also in breiten Containern mit, ohne zum flachen Streifen zu werden.
+- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl mit mindestens etwa 13° Länge Umgebung, Standard), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
 - *Auswahl:* Kreis, Ortszeile oder Ortsüberschrift der Liste filtert die Seitenleiste auf die Personen dort (Überschrift = Ort, Links zur Personenseite, Alter, ggf. Kurzzeichen, Hinweis bei nur Region/Land bekannt; „nach Ort“ wird dann „nach Name“) und setzt den Fokus auf deren Überschrift; „Alle Orte zeigen“ hebt den Filter auf.
 - *Ortstabelle:* „Orte im Jahr …“, zunächst 30 Zeilen, „Alle … Orte zeigen“.
 - *Barrierefreiheit:* SVG mit `role="img"` und ausführlichem `aria-label`, Tooltips je Kreis und Land, Tabelle als gleichwertige Alternative.
-- *Telefonbreite:* Seitenleiste unter der Karte (zweispaltig erst ab `lg`), Kartenhöhe nach Bildschirmhöhe, Auswahlfeld in Viewportbreite begrenzt.
-- Farben der Karte über `--map-*`, Linien über `--line-*` (hell/dunkel).
+- *Breiten:* Telefon — Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); ab `2xl` stehen Legende und Ortsliste nebeneinander.
+- Farben der Karte über `--map-*`, Linien über `--line-*` (hell/dunkel, unverändert).
 
 **Server oder Client:** Client.
 
-**Ruft auf:** `fetch("/geo/countries.json")` über `loadCountries` aus `lib/map/countries.ts` (statische Datei, keine API-Route; gemeinsamer Zwischenspeicher mit `LifePathMap`). Die Kartendaten liefert die Seite serverseitig (`loadMapView`); keine API-Route aus der Komponente.
+**Ruft auf:** `fetch("/geo/countries.json")` über `useCountries` (`MapBackdrop`, `loadCountries` aus `lib/map/countries.ts`; statische Datei, keine API-Route; gemeinsamer Zwischenspeicher mit `LifePathMap` und `PlaceMiniMap`). Die Kartendaten liefert die Seite serverseitig (`loadMapView`); keine API-Route aus der Komponente.
 
-**Tests:** `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Laufzeit), `tests/map.db.test.ts`. Pfeiltasten auf der Karte, Tempo und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
+**Tests:** `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Kartengrund-Hilfen aus `lib/map/labels.ts`, Laufzeit), `tests/map.db.test.ts`. Pfeiltasten auf der Karte, Tempo und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
+
+### components/MapBackdrop.tsx
+
+**Zweck:** Gemeinsamer Kartengrund und Bedienelemente der SVG-Karten (`MapExplorer`, `LifePathMap`, `PlaceMiniMap`), damit alle drei gleich aussehen.
+
+**Bausteine:**
+
+- `useCountries` — lädt die Ländergrenzen einmal je Seite (`loadCountries`).
+- `MapBackdrop` — zeichnet in ein `<svg>` von unten nach oben: Gradnetz (ein Pfad über den sichtbaren Ausschnitt, Abstand nach Zoomstufe über `graticuleStep`, Linie 1 px unabhängig vom Zoom), hellen Küstensaum und feine Küstenlinie (dieselben Länderpfade per `<use>` unter den Ländern, so bleibt nur die Meeresseite sichtbar — an Landgrenzen deckt das Nachbarland sie zu), die Länder (Fläche `--map-land`, Grenzen `--map-border` in der Breite `borderPx` je Zoomstufe; Tooltip mit dem Ländernamen, Test-Kennung über `countriesTestId`, bei `MapExplorer` `map-countries`) und die Ländernamen. Die Länderpfade sind einmal erzeugt (`memo`) und werden beim Verschieben nicht neu angelegt; Linienstärken und Schrift rechnen in Bildschirmpunkten.
+- *Ländernamen:* in Großbuchstaben, gesperrt, serif in `--map-label` mit Lichthof in Landfarbe, nur Schmuck (`aria-hidden`, keine Zeigerereignisse). Stehen am Beschriftungspunkt aus `countries.json` (sonst Mitte des größten Teilstücks, `mainBounds`), Schriftgröße 9–14 px nach Größe des Landes auf dem Bildschirm; nur wenn der Name ins größte Teilstück passt, ganz im Bild liegt und nichts berührt: größte Länder zuerst, Abstand 10 px zu anderen Namen und zu den Rechtecken in `avoid` (Kreise, Ortsnamen, Pillen, Bedienelemente).
+- `overlayRects` — Bereiche der schwebenden Bedienelemente (oben links Ausschnitt-Leiste, oben rechts Zoom, unten links „heutige Grenzen“, unten rechts Maßstab), die Beschriftungen frei lassen.
+- `MapToolGroup`/`MapToolButton` — schwebende Knopfleiste auf halbdurchsichtiger Fläche mit Trennlinien; gedrückte Knöpfe (`aria-pressed`) in Patina-Grün; unter `md` 44 px, darüber 36 px; sichtbarer Fokus.
+- `MapZoomButtons` — „+“/„−“ oben rechts (zugängliche Namen „Hineinzoomen“/„Herauszoomen“).
+- `MapScale` — Maßstabsleiste unten rechts (`scaleBar`, für die Mitte des Ausschnitts, runde Strecke 1/2/5 × 10ⁿ km, etwa 90 px), nur Schmuck (`aria-hidden`, `map-scale`); entfällt, wenn sie unsinnig klein oder groß würde.
+- `MapBordersNote` — Hinweis „heutige Grenzen“ unten links.
+
+**Regeln:** Farben ausschließlich über `--map-*` (hell und dunkel, `app/globals.css`); die Linienfarben `--line-*` bleiben unberührt. Das Meer ist der Hintergrund des Rahmens `.map-frame`, nicht Teil des SVG. Nichts lädt von fremden Servern.
+
+**Server oder Client:** Client.
+
+**Tests:** Hilfsrechnungen in `tests/map.test.ts` („Kartengrund“); Darstellung indirekt über `e2e/read/map.spec.ts` und `e2e/read/lifepath.spec.ts`.
 
 ### components/MapPersonChooser.tsx
 
@@ -507,17 +529,17 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Verhalten:**
 
-- *Karte:* dieselbe Technik wie `MapExplorer` (Grenzen über `loadCountries`, Projektion `lib/map/projection.ts`, Verschieben/Zoomen mit Maus, Finger, Rad, Knöpfen +/− und Pfeiltasten — eigener, schlanker Code, `MapExplorer` bleibt unverändert). Ausschnitt „Ganzer Weg“ passt sich dem Weg an (Standard; rechts bleibt geschätzt Platz für die Beschriftungen, höchstens 45 % der Breite; ein einzelner Punkt mit etwas Umgebung, ohne Punkte Europa); bis zum ersten Verschieben bleibt der Weg bei Größenänderungen eingepasst.
-- *Weg:* Teilstücke als Linie mit heller/dunkler Kontur und Pfeil in der Mitte (nur bei genug Länge), gestrichelt, wenn dazwischen Stationen ohne Ort auf der Karte liegen. Hin und zurück zwischen denselben Orten: beide Teilstücke leicht nach rechts (in Wegrichtung) versetzt, damit Linien und Pfeile sich nicht decken. Punkte als Pillen mit den Nummern („3“, „1–2“, „2, 4“), daneben die Beschriftung (Person: Jahr bzw. Jahresspanne; Linie: Name und Jahr). Punkte mit gleichen Koordinaten (Rückkehr an einen früheren Ort) zeichnet die Komponente als eine Marke mit allen Nummern („1–2, 5–6“) und allen Beschriftungen; Antippen geht deren Stationen reihum durch. Unsichtbare Tippfläche 44 px. Gezeichnet erst nach dem Einhängen (Gleitkomma).
+- *Karte:* dieselbe Technik wie `MapExplorer` (Kartengrund `MapBackdrop`, Projektion `lib/map/projection.ts`, Verschieben/Zoomen mit Maus, Finger, Rad, Knöpfen +/− und Pfeiltasten — eigener, schlanker Code für die Bedienung; Bedienelemente, Maßstab und Rahmen wie dort). Fläche wie bei `MapExplorer` (4:5 bzw. 16:10, höchstens 78 % der Bildschirmhöhe). Ausschnitt „Ganzer Weg“ passt sich dem Weg an (Standard; rechts bleibt geschätzt Platz für die Beschriftungen, höchstens 45 % der Breite; ein einzelner Ort mit etwa 9° Länge Umgebung, ein Weg mit mindestens etwa 3,5°, ohne Punkte Europa); bis zum ersten Verschieben bleibt der Weg bei Größenänderungen eingepasst.
+- *Weg:* Teilstücke als leicht gewölbte Kurve (quadratisch, Wölbung 16 % der Länge nach rechts in Wegrichtung) mit heller/dunkler Kontur und Pfeil in der Kurvenmitte (nur bei genug Länge), gestrichelt, wenn dazwischen Stationen ohne Ort auf der Karte liegen. Hin und zurück zwischen denselben Orten wölben sich dadurch gegeneinander; zusätzlich sind beide Teilstücke leicht versetzt. Punkte als Pillen mit den Nummern („3“, „1–2“, „2, 4“) und weichem Schatten (als Linie mit runden Enden gezeichnet — je Punkt bleibt genau ein `rect`, daran hängen die Tests), gewählt mit äußerem Ring in `--map-ring`. Überdecken sich Pillen naher Orte auf dem Bildschirm, rücken sie auseinander (`separate`); ein feiner Strich mit kleinem Punkt führt dann zum echten Ort. Die Beschriftung (Person: Jahr bzw. Jahresspanne; Linie: Name und Jahr) steht rechts, links, über oder unter der Pille — die erste Lage, die keine Pille, keine andere Beschriftung und kein Bedienelement berührt; passt keine, rechts. Punkte mit gleichen Koordinaten (Rückkehr an einen früheren Ort) zeichnet die Komponente als eine Marke mit allen Nummern („1–2, 5–6“) und allen Beschriftungen; Antippen geht deren Stationen reihum durch. Unsichtbare Tippfläche 44 px. Gezeichnet erst nach dem Einhängen (Gleitkomma).
 - *Auswahl:* Station in der Liste antippen hebt sie und ihren Punkt hervor (`aria-pressed`, Ring), erneut antippen hebt auf; Punkt antippen wählt seine erste Station (bei zusammengefassten Punkten reihum) und scrollt sie ohne Animation in Sicht. Ein Klick nach echtem Ziehen wählt nichts.
 - *Liste:* „Stationen“ bzw. „Generationen“ als nummerierte Liste (Knöpfe mindestens 44 px); Nummernkreis gestrichelt, wenn die Station nicht auf der Karte ist; ungenaue Daten ohne eigenen Hinweis (die Unsicherheit steht in der Angabe selbst: „um 1858“, „vor 1900“; reine Jahres- oder Monatsangaben ohne Zusatz); Hinweise „Ort nicht zugeordnet“, „Ort nicht zuordenbar“, „nur die Region/das Land bekannt“; bei Linien daneben der Link „Personenseite“ und oben der Grund des Endes („Weiter hinauf nicht freigegeben.“ …). Darunter „ohne Datum“ (ohne Nummer, nicht Teil des Wegs).
 - *Barrierefreiheit:* nichts nur über Farbe (Nummern, Liste, Legendensatz zu Pfeilen und Strichelung); SVG mit `role="img"` und `aria-label`; Liste als gleichwertige Alternative.
-- *Telefonbreite:* Karte oben, Liste darunter (zweispaltig ab `lg`).
+- *Breiten:* Telefon Karte oben, Liste darunter; ab `lg` Liste rechts (22rem, ab `2xl` 26rem).
 - Farben über `--path-*` (hell/dunkel, `app/globals.css`) und `--map-*`. Kein „Abspielen“.
 
 **Server oder Client:** Client.
 
-**Ruft auf:** nur `loadCountries` (statische Datei); den Weg liefert die Seite serverseitig.
+**Ruft auf:** nur `useCountries` bzw. `loadCountries` (statische Datei); den Weg liefert die Seite serverseitig.
 
 **Tests:** `e2e/read/lifepath.spec.ts`; Logik `tests/life-path.test.ts`, Dienst `tests/life-path.db.test.ts`.
 
@@ -557,6 +579,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left`: sichere Bereiche (`env(safe-area-inset-*)`, sonst 0) für `viewport-fit=cover` in der installierten App; Kopfzeile oben, Fußzeile unten, `body` seitlich, Baumseite in ihrer Höhe ([pwa.md](pwa.md)).
 - Schriften über `--font-sans`/`--font-serif` (in `tailwind.config.ts` als `font-sans`/`font-serif`); Überschriften `h1`–`h3` serif.
 - Schatten `shadow-card` und `shadow-lift` (in `tailwind.config.ts`).
+- Karten: `--map-*` (Kartengrund, Kreise, Beschriftungen) und `--path-*` (Lebensweg), je hell und dunkel; dazu die Klassen `.map-frame` (Rahmen der Kartenfläche: Meer mit Tiefe zum Rand, weiche Innenschattierung, Fokusrahmen, sobald das SVG per Tastatur fokussiert ist) und `.map-dot`/`.map-dot-edge` (Rand eines Kreises beim Zeigen, Übergang aus bei „Bewegung reduzieren“). Siehe [`MapBackdrop`](#componentsmapbackdroptsx).
 
 **Grundregeln**
 
@@ -2073,8 +2096,10 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/PlaceMiniMap.tsx
 
-- **Zweck:** Kleine Lagekarte der Ortsseite: Ländergrenzen aus `public/geo/countries.json` (wie die große Karte, kein fremder Server), Punkt an den Koordinaten, `role="img"`.
+- **Zweck:** Kleine Lagekarte der Ortsseite: derselbe Kartengrund wie die große Karte (`MapBackdrop`: Grenzen aus `public/geo/countries.json`, kein fremder Server, Küsten, Gradnetz, Ländernamen), Marke an den Koordinaten (Punkt in `--map-pin` mit hellem Rand, Schatten und zartem Hof), Hinweis „heutige Grenzen“, `role="img"` (`place-minimap`).
+- **Verhalten:** füllt die Höhe ihrer Spalte (mindestens 12rem) und misst ihre Größe; der Ausschnitt (mindestens etwa 20° Länge) passt sich dem Seitenverhältnis an. Ländernamen halten die Marke frei. Keine Bedienung.
 - **Server oder Client:** Client.
+- **Tests:** indirekt über die Ortsseite (`e2e/write/places.spec.ts`).
 
 ### components/PlaceHint.tsx
 

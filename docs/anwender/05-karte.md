@@ -10,7 +10,9 @@ Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeits
 - **Vorfahren** (Standard) zeigt die Ausgangsperson und ihre Vorfahren, **Alle sichtbaren Personen** alle, die du sehen darfst.
 - Die Kreise sind nach den vier **Großeltern-Linien** eingefärbt, mit denselben Farben und Kürzeln (VV, VM, MV, MM) wie im [Stammbaum](04-stammbaum.md#linienfarben), dazu ein Muster je Linie. Orte mit Personen aus mehreren Linien sind wie eine Torte geteilt.
 - Ein Klick auf einen Kreis listet die Personen dort, mit Link zur Personenseite.
-- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen. „Orte“, „Europa“ und „Welt“ wählen den Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
+- Neben den Kreisen steht der Ortsname, wo Platz ist — liegen Orte dicht beieinander, fehlt er bei den kleineren; dann zeigt ihn der Kreis beim Darauf-Zeigen. Der gewählte Kreis bekommt einen dunklen Ring.
+- Auf der Karte stehen die Namen der Länder (wenn sie hineinpassen), feine Linien der Längen- und Breitengrade und unten rechts ein ungefährer **Maßstab**.
+- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** oben rechts. „Orte“, „Europa“ und „Welt“ oben links wählen den Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
 
 ## Wie wird gezählt?
 
@@ -84,7 +86,7 @@ Mit dem Kästchen **Zeitgeschichte** neben **Tempo** blendest du Zeile und Stric
 
 ## Lebensweg
 
-Die dritte Auswahl auf der Karte, **Lebensweg**, zeigt die Orte eines Lebens als Weg: nummerierte Punkte, verbunden durch eine Linie mit Pfeilen in Wegrichtung, am Punkt das Jahr. Daneben (auf dem Telefon darunter) steht die Liste der **Stationen** mit Jahr, Ereignis und Ort. Tippst du eine Station in der Liste an, wird ihr Punkt auf der Karte hervorgehoben — und umgekehrt. **Ganzer Weg** passt den Ausschnitt wieder an den Weg an.
+Die dritte Auswahl auf der Karte, **Lebensweg**, zeigt die Orte eines Lebens als Weg: nummerierte Punkte, verbunden durch leicht gebogene Linien mit Pfeilen in Wegrichtung, am Punkt das Jahr (neben, über oder unter dem Punkt — wo Platz ist). Führt der Weg hin und wieder zurück, biegen sich die beiden Linien in entgegengesetzte Richtungen. Liegen zwei Orte so nah beieinander, dass sich ihre Punkte überdecken würden, rücken die Punkte etwas auseinander; ein feiner Strich zeigt dann zum genauen Ort. Daneben (auf dem Telefon darunter) steht die Liste der **Stationen** mit Jahr, Ereignis und Ort. Tippst du eine Station in der Liste an, wird ihr Punkt auf der Karte hervorgehoben — und umgekehrt. **Ganzer Weg** passt den Ausschnitt wieder an den Weg an.
 
 Du erreichst den Lebensweg auch von der **Personenseite** über **Lebensweg auf der Karte** — der Knopf erscheint, sobald der Weg mindestens zwei Punkte auf der Karte hat. Mit „Andere Person …“ wählst du eine andere Person; die Adresse kannst du teilen.
 

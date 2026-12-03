@@ -27,7 +27,7 @@ Test-Briefkasten).
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
-| Karte und Orte | `map/*`, `places/*` |
+| Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
 | Einstellungen | `settings/registry` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
@@ -2542,7 +2542,7 @@ Breite auf ±84° begrenzt.
 `VIEWS` (Europa, Welt), `fitViewBox` (auf Seitenverhältnis bringen ohne
 abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 
-**Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`.
+**Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 
 **Tests:** `tests/map.test.ts`.
 
@@ -2551,9 +2551,35 @@ abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 (`public/geo/countries.json`), einmal je Seite, im Modul zwischengespeichert;
 nach einem Fehler beim nächsten Aufruf neu versucht.
 
-**Wichtige Funktionen/Typen:** `loadCountries`, `Country`.
+**Wichtige Funktionen/Typen:** `loadCountries`, `Country` (Kennung, Name,
+Pfad, optional `l`: Beschriftungspunkt des Landes aus Natural Earth,
+projiziert — fehlt bei wenigen Gebieten).
 
-**Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`.
+**Benutzt von:** `components/MapBackdrop.tsx` (`useCountries`) und darüber
+`MapExplorer`, `LifePathMap`, `PlaceMiniMap`.
+
+### lib/map/labels.ts
+**Zweck:** Reine Rechnung für den Kartengrund und die Beschriftungen der
+SVG-Karten — ohne DOM.
+
+**Wichtige Funktionen/Typen:** `mainBounds` (Umriss des größten Teilstücks
+eines Landes aus seinem SVG-Pfad: je Ring ein absolutes „M“, dann relative
+„l“-Schritte), `placeLabels` (Beschriftungen ohne Überlappung verteilen:
+Kandidaten in Reihenfolge der Wichtigkeit, je Kandidat die erste Lage, die
+weder ein Hindernis noch eine gesetzte Beschriftung berührt und mit Rand ganz
+in der Fläche liegt; sonst −1), `overlaps`, `textWidth` (geschätzte
+Textbreite), `graticuleStep` (Gradnetz 30°/10°/5°/1° je sichtbarer Breite),
+`borderPx` (Grenzbreite 0,45/0,7/0,95 px je Zoomstufe), `scaleBar`
+(Maßstab für die Mitte des Ausschnitts — Mercator, daher von der Breite
+abhängig — als runde Strecke), `formatKm`, `shortPlace` (Ortsname bis zum
+ersten Komma), `separate` (überdeckende Marken in einigen Durchgängen
+entlang der Achse mit der kleineren Überlappung auseinanderschieben; Versatz
+je Marke), `Rect`.
+
+**Benutzt von:** `components/MapBackdrop.tsx`, `components/MapExplorer.tsx`,
+`components/LifePathMap.tsx`.
+
+**Tests:** `tests/map.test.ts` („Kartengrund“).
 
 **Tests:** indirekt `e2e/read/map.spec.ts`, `e2e/read/lifepath.spec.ts`.
 
