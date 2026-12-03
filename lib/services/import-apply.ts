@@ -45,6 +45,7 @@ import {
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { markImportInTx, withSearchHold } from "../search/hold";
+import { importStep } from "../gedcom-import/probe";
 import { changeSetIdOf } from "../change-sets";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
 import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } from "../merge-rules";
@@ -386,6 +387,7 @@ export async function applyGenealogyImport(
   options: { tx?: Db; onInvalid?: "throw" | "skip"; now?: Date; dryRun?: boolean } = {},
 ): Promise<GenealogyImportResult> {
   if (!scope.isAdmin) throw forbiddenError("Daten zu importieren");
+  importStep("Eingabe prüfen");
   const data = parseOrThrow(genealogyImportSchema.safeParse(input));
   // Suchindex zurückhalten, solange importiert wird (auch die Vorschau mit
   // dryRun): im Prozess und — über eine geteilte Transaktions-Sperre — für
@@ -491,6 +493,7 @@ async function applyInTx(
     return { rows, linkBy };
   }
 
+  importStep("Vorhandene laden");
   const existing = {} as Record<Section, Awaited<ReturnType<typeof existingFor>>>;
   for (const s of sections) existing[s] = await existingFor(s, data[s] as never);
 
@@ -546,6 +549,7 @@ async function applyInTx(
   }
 
   // --- Personen --------------------------------------------------------------
+  importStep("Einträge prüfen");
   const personCreates: Pending<z.infer<typeof personItem>>[] = [];
   const personUpdates: Pending<z.infer<typeof personItem>>[] = [];
   for (const p of data.persons) {
@@ -820,6 +824,7 @@ async function applyInTx(
   const familyOf = new Map(data.persons.map((p) => [p.ref, p.familyIds ?? data.familyIds]));
 
   // Personen
+  importStep("Anlegen");
   if (write) await db.person.createMany({ data: personCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.PersonCreateManyInput[] });
   if (write) await db.personFamily.createMany({
     data: personCreates.flatMap((c) => (familyOf.get(c.item.ref) ?? []).map((familyId) => ({ personId: c.id, familyId }))),
@@ -876,6 +881,7 @@ async function applyInTx(
 
   // Aktualisierungen (einzeln — bei einem erneuten Import meist wenige).
   // Herkunft unveränderter Datensätze wird gesammelt fortgeschrieben.
+  importStep("Aktualisieren");
   const changes = Object.fromEntries(sections.map((s) => [s, {}])) as GenealogyImportResult["changes"];
   const refreshOnly: string[] = [];
   for (const [section, updates] of [
@@ -969,6 +975,7 @@ async function applyInTx(
   for (const s of sections) counts[s].invalid = Object.values(outcomes[s]).filter((o) => o === "invalid").length;
 
   // --- Fremdkennungen -------------------------------------------------------
+  importStep("Fremdkennungen schreiben");
   const extRows: Prisma.ExternalIdCreateManyInput[] = [];
   for (const [i, x] of data.externalIds.entries()) {
     const t = await targetOf(x);
@@ -981,6 +988,7 @@ async function applyInTx(
   if (write) await db.externalId.createMany({ data: extRows });
 
   // --- Rohdaten ---------------------------------------------------------------
+  importStep("Rohdaten schreiben");
   const rawRows: Prisma.ImportRawRecordCreateManyInput[] = [];
   let superseded = 0;
   const replaceTargets = { personId: new Set<string>(), relationshipId: new Set<string>(), sourceId: new Set<string>() };
@@ -1075,6 +1083,7 @@ async function applyInTx(
 
   // Audit in derselben Transaktion: ein Eintrag je Aufruf mit den Zählungen,
   // dazu je betroffener Person einer für ihren Verlauf (Changelog).
+  importStep("Protokoll");
   if (write) {
     await db.auditLog.create({
       data: await auditData(

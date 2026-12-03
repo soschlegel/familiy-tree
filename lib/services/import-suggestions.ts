@@ -8,6 +8,7 @@ import { bulkToFuzzy } from "../gedcom-import/dates";
 import type { MappedImport } from "../gedcom-import/mapping";
 import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
+import { importStep } from "../gedcom-import/probe";
 import { loadImportDirectory } from "./origin";
 
 /**
@@ -138,6 +139,7 @@ export async function suggestImportLinks(
   };
   if (!newRefs.size) return result;
 
+  importStep("Vorschläge: Bestand laden");
   const { graph, people } = await loadDuplicatePeople(scope);
   result.summary.compared.existing = people.length;
   if (people.length + newRefs.size > MAX_LINK_PERSONS) {
@@ -230,7 +232,9 @@ export async function suggestImportLinks(
   const dismissed = new Set(dismissedRows.map((d) => `${d.personAId}|${d.personBId}`));
   const all = [...appPeople, ...filePeople.values()];
   const focus = new Set([...filePeople.values()].map((p) => p.id));
+  importStep("Vorschläge: Abgleich");
   const res = linkImports(all, { focus, dismissed });
+  importStep("Vorschläge: Ergebnis");
 
   // Nur vorhandene Personen, die der Importierende sehen UND bearbeiten darf.
   const editable = (id: string) => {

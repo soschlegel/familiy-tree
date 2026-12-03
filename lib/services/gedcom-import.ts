@@ -40,6 +40,7 @@ import { queuePlaceAutoAssign } from "./places";
 import { downloadImportPhotos, type PhotoDownloadReport } from "./gedcom-photos";
 import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
+import { importStep, withImportSteps } from "../gedcom-import/probe";
 
 /**
  * GEDCOM-Import mit Vorschau und Abgleich bei erneutem Import. Nur
@@ -214,7 +215,9 @@ const emptyCounts = () =>
 type Parsed = { result: ParseResultWithTrace; mapped: MappedImport };
 
 function parseAndMap(bytes: Buffer, keepRaw: boolean): Parsed {
+  importStep("Einlesen");
   const result = parseGedcom(bytes, { keepRaw });
+  importStep("Abbilden");
   const mapped = mapGedcomDocument(result.document);
   return { result, mapped };
 }
@@ -538,18 +541,20 @@ const treeChoiceSchema = z
   .default({ mode: "auto" });
 
 /**
- * Vorschau berechnen. Der Suchindex wartet währenddessen (lib/search/hold.ts):
+ * Vorschau berechnen und speichern. Der Suchindex wartet währenddessen (lib/search/hold.ts):
  * Einlesen, Abgleich mit dem Bestand und Probelauf brauchen Kerne und
  * Arbeitsspeicher selbst.
  */
 function computePlan(scope: Scope, batch: { id: string; fileName: string }, bytes: Buffer, choiceInput: unknown): Promise<GedcomPlan> {
-  return withSearchHold(async () => {
+  return withSearchHold(() => withImportSteps("Vorschau", async () => {
     const t = performance.now();
     const plan = await computePlanHeld(scope, batch, bytes, choiceInput);
+    importStep("Plan speichern");
+    await savePlan(plan);
     // Zeitmessung ohne Namen oder Inhalte (Betrieb: wie lange dauert es auf der NAS?)
     console.log(`[import] Vorschau berechnet: ${plan.items.length} Einträge, ${Math.round(performance.now() - t)} ms, RSS ${rssMb()} MB`);
     return plan;
-  });
+  }));
 }
 
 const rssMb = () => Math.round(process.memoryUsage().rss / 1048576);
@@ -560,6 +565,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   const { result, mapped } = parseAndMap(bytes, true);
   const doc = result.document;
   const detected = detectSourceTreeId(doc.header);
+  importStep("Bäume");
   const candidates = await treeCandidates(mapped);
 
   let sourceTreeId: string;
@@ -587,9 +593,12 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   }
   await prisma.importBatch.update({ where: { id: batch.id }, data: { sourceTreeId } });
 
+  importStep("Abgleich");
   const match = await matchExisting(mapped, sourceTreeId);
+  importStep("Probelauf");
   const input = buildInput(mapped, match, batch.id, sourceTreeId, { forPreview: true });
   const dry = await dryRun(scope, input);
+  importStep("Einträge");
 
   // --- Einträge ------------------------------------------------------------------
   const personLabel = new Map(mapped.personMeta.map((m) => [m.ref, m.label]));
@@ -693,6 +702,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   }
 
   // Fehlende: Bezeichnung aus der App, Untereinträge fehlender Personen nicht einzeln
+  importStep("Fehlende");
   const missingIds = (k: PlanKind) => match.missing.filter((m) => m.kind === k).map((m) => m.appId);
   const missingPersons = new Set(missingIds("persons"));
   const labels = await appLabels(match.missing);
@@ -708,6 +718,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   // erfasste und aus anderen Importen), derselbe Abgleich wie „Importe
   // verbinden“. Wiedererkannte Personen dieser Datei sind keine Kandidaten.
   let suggestionCount = 0;
+  importStep("Vorschläge");
   const linked = await suggestImportLinks(scope, { mapped, newRefs: newPersons, matched: match.ids.persons, sourceTreeId });
   for (const item of items) {
     if (item.kind !== "persons" || item.group !== "new") continue;
@@ -718,6 +729,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   }
 
   // Privatsphäre und Fotos
+  importStep("Prüfberichte");
   const privacyMarked = mapped.personMeta.filter((m) => m.privacyMarked);
   const recentNew = recentWithoutDeath(mapped.personMeta.filter((m) => newPersons.has(m.ref)));
   const storedPhotos = await prisma.importLink.count({
@@ -879,8 +891,7 @@ export async function startGedcomImport(
   await discardStalePreviews(scope, { fileSha256: batch.fileSha256, exceptId: batch.id });
   try {
     const plan = await computePlan(scope, batch, bytes, choice);
-    await savePlan(plan);
-    return summaryOf(plan);
+      return summaryOf(plan);
   } catch (err) {
     await finishImportBatch(scope, batch.id, { status: "FAILED", notes: "Vorschau fehlgeschlagen" }).catch(() => {});
     throw err;
@@ -921,7 +932,6 @@ export async function recomputeGedcomPreview(scope: Scope, batchId: string, choi
   const b = await pendingBatch(batchId);
   if (b.status !== "PENDING") throw conflictError("Dieser Import ist bereits abgeschlossen");
   const plan = await computePlan(scope, b, await batchBytes(scope, batchId, b.fileName), choice);
-  await savePlan(plan);
   return summaryOf(plan);
 }
 
@@ -985,7 +995,7 @@ export function applyGedcomImport(
   /** Nur für Tests: Namensauflösung/Verbindung der Foto-Abrufe ersetzen. */
   internal: { photoFetch?: SafeFetchOptions } = {},
 ): Promise<GedcomApplyResult> {
-  return withSearchHold(async () => {
+  return withSearchHold(() => withImportSteps("Übernehmen", async () => {
     const t = performance.now();
     const r = await applyGedcomImportHeld(scope, batchId, decisionsInput, internal);
     if (!r.alreadyApplied) {
@@ -993,7 +1003,7 @@ export function applyGedcomImport(
       console.log(`[import] Übernommen: ${n} Einträge verarbeitet, ${Math.round(performance.now() - t)} ms, RSS ${rssMb()} MB`);
     }
     return r;
-  });
+  }));
 }
 
 async function applyGedcomImportHeld(
@@ -1009,6 +1019,7 @@ async function applyGedcomImportHeld(
   if (b.status === "COMPLETED") return { ...(b.counts as unknown as GedcomApplyResult), alreadyApplied: true };
   if (b.status !== "PENDING") throw conflictError("Dieser Import ist fehlgeschlagen — bitte die Datei erneut hochladen");
   nameChangeSet(scope, `GEDCOM-Import „${b.fileName}“`, "IMPORT");
+  importStep("Plan laden");
   const plan = await loadPlan(batchId);
   const sourceTreeId = plan.sourceTreeId;
 
@@ -1021,10 +1032,12 @@ async function applyGedcomImportHeld(
   }
 
   const { mapped } = parseAndMap(await batchBytes(scope, batchId, b.fileName), false);
+  importStep("Abgleich");
   const plain = await matchExisting(mapped, sourceTreeId);
   // Jede gewählte Verknüpfung exakt nachprüfen — bei einer Abweichung wird
   // nichts importiert (auch nicht still neu angelegt), sondern gemeldet.
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, sourceTreeId);
+  importStep("Abgleich");
   const match = await matchExisting(
     mapped,
     sourceTreeId,
@@ -1033,6 +1046,7 @@ async function applyGedcomImportHeld(
   await linkEqualSubRecords(mapped, match, decisions.suggestions);
 
   // Fremdkennungen nur, wo sie fehlen
+  importStep("Fremdkennungen");
   const input = buildInput(mapped, match, batchId, sourceTreeId, { plan, decisions, forPreview: false });
   const targetId = (x: { personRef?: string; relationshipRef?: string; eventRef?: string; sourceRef?: string }) =>
     x.personRef
@@ -1060,6 +1074,7 @@ async function applyGedcomImportHeld(
   });
 
   // Rohdaten nur, wo sie sich geändert haben (je Träger alle oder keine)
+  importStep("Rohdaten vergleichen");
   input.rawRecords = await changedRawRecords(mapped, match, decisions, sourceTreeId);
 
   const deleteRefs = new Set(decisions.missing.delete);
@@ -1092,6 +1107,7 @@ async function applyGedcomImportHeld(
       }
       input.familyIds = familyIds;
       state.applied = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip" });
+      importStep("Abschließen");
       if (toMark.length) {
         await tx.importLink.updateMany({ where: { id: { in: toMark.map((i) => i.linkId!) } }, data: { missingSinceBatchId: batchId } });
       }
@@ -1106,6 +1122,7 @@ async function applyGedcomImportHeld(
   const r = state.applied!;
 
   // Löschen nur auf ausdrücklichen Wunsch — über die normalen Dienste
+  importStep("Nacharbeiten");
   const deleted = new Map<PlanKind, number>();
   const deleteErrors: string[] = [];
   const order: PlanKind[] = ["citations", "names", "events", "relationships", "sources", "persons"];
