@@ -157,7 +157,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
       {data.families.length > 1 && (
         <form
           aria-label="Rekorde filtern"
-          className="card flex flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
+          className="card flex flex-wrap items-end gap-3 p-3 sm:w-fit max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
           data-testid="records-filter"
         >
           <div>
@@ -187,7 +187,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="flow-panels">
           {CARDS.map((c) => {
             const card = data.cards[c.key];
             return (

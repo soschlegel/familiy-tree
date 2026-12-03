@@ -142,7 +142,8 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
       )}
 
       {items.length === 0 && emptyText && <p className="alert-success">{emptyText}</p>}
-      <ul className="space-y-2" data-testid="dup-list">
+      {/* Fließend (app/globals.css): bei viel Platz mehrere Paare nebeneinander. */}
+      <ul className="cols-entry items-start gap-2" data-testid="dup-list">
         {items.map((d) => (
           <li key={key(d)} className="card p-3" data-testid="dup-item" data-confidence={d.confidence}>
             <div className="flex flex-wrap items-center gap-2">

@@ -92,14 +92,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       {/* Nur im Browser, solange nicht installiert und nicht weggeklickt. */}
       <InstallHint />
 
-      {/* Ab 2xl: die Karten im Hauptteil in zwei Zeitungsspalten (Reihenfolge
-          bleibt spaltenweise erhalten), „Einstieg“ als schmale Randspalte. */}
-      <div className="grid gap-6 lg:grid-cols-3 2xl:grid-cols-4">
-        <div
-          className={`flex flex-col gap-6 lg:col-span-2 2xl:col-span-3 ${
-            hasFamily ? "2xl:block 2xl:columns-2 2xl:[&>*]:mb-6 2xl:[&>*]:break-inside-avoid" : ""
-          }`}
-        >
+      {/* Fließend (app/globals.css): „Einstieg“ als Randspalte, sobald neben
+          dem Hauptteil Platz ist, sonst darunter. Die Karten im Hauptteil im
+          Mehrspaltensatz — so viele Spalten, wie hineinpassen; die Reihenfolge
+          bleibt spaltenweise erhalten. Ist Platz für alle vier Karten
+          nebeneinander, stehen sie in einer Reihe (flow-panels-4). */}
+      <div className="split gap-6">
+        <div className="split-main flow-host">
+        <div className={hasFamily ? "flow-panels flow-panels-4" : ""}>
           {!hasFamily ? (
             <section className="card px-6 py-10 text-center" data-testid="today-no-family">
               <h2 className="section-title">Noch keine Familie freigegeben</h2>
@@ -231,7 +231,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
                   Demnächst
                 </h2>
                 <p className="text-xs muted">in den nächsten {UPCOMING_DAYS} Tagen</p>
-                <div className="mt-3 grid gap-6 md:grid-cols-2">
+                <div className="cols-hint mt-3 gap-6">
                   <div>
                     <h3 className="text-sm font-semibold">Weitere Geburtstage</h3>
                     {data.laterBirthdays.length > 0 ? (
@@ -257,12 +257,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
             </>
           )}
         </div>
+        </div>
 
-        <nav aria-labelledby="start-h" data-testid="start-entries">
+        <nav aria-labelledby="start-h" className="split-side" data-testid="start-entries">
           <h2 id="start-h" className="section-title mb-3">
             Einstieg
           </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <ul className="cols-person gap-3">
             {ENTRIES.map((e) => (
               <li key={e.href}>
                 <Link

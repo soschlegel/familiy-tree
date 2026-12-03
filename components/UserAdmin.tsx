@@ -227,7 +227,7 @@ export function UserAdmin({
       <form
         onSubmit={invite}
         aria-label="Benutzer einladen"
-        className="card flex flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
+        className="card flex max-w-3xl flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
       >
         <div className="min-w-0 flex-1 basis-56">
           <label htmlFor="invite-email" className="field-label">
@@ -559,7 +559,7 @@ export function UserAdmin({
         </table>
       </div>
 
-      <p className="text-sm muted 2xl:max-w-3xl" data-testid="ai-access-hint">
+      <p className="text-sm muted max-w-3xl" data-testid="ai-access-hint">
         <strong className="font-medium text-stone-700 dark:text-stone-300">KI-Zugang</strong> erlaubt
         einem KI-Assistenten (z.B. Claude Code) über persönliche Schlüssel den Zugriff im Namen des
         Benutzers. Er gilt nur, wenn er hier ausdrücklich vergeben ist — auch Administratoren haben

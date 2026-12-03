@@ -176,7 +176,7 @@ export default async function SourcePage({
           )}
         </div>
 
-        <dl className="relative mt-6 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-stone-800">
+        <dl className="relative mt-6 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,20rem))] dark:border-stone-800">
           <Row label="Archiv">{s.repository || "—"}</Row>
           <Row label="Signatur">{s.callNumber || "—"}</Row>
           <Row label="Datum">{date || "—"}</Row>
@@ -192,15 +192,16 @@ export default async function SourcePage({
         </dl>
       </header>
 
-      {/* Ab 2xl: Abschrift und Bilder links, die belegten Angaben rechts. */}
-      <div
-        className={`space-y-8 ${hasLeft ? "2xl:grid 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] 2xl:items-start 2xl:gap-8 2xl:space-y-0" : ""}`}
-      >
+      {/* Fließend (app/globals.css): Abschrift und Bilder als Randspalte links
+          (Lesebreite, höchstens 48rem), daneben die belegten Angaben, sobald
+          beide passen — sonst untereinander. Die Belege selbst stehen als
+          Karten in so vielen Spalten, wie Platz ist. */}
+      <div className="split gap-8">
         {hasLeft && (
-          <div className="space-y-8">
+          <div className="split-side-wide split-side-read space-y-8">
             {(s.notes || s.mediaId) && (
-              <section aria-labelledby="notes-h" className="card grid gap-5 p-5 md:grid-cols-[1fr_auto]">
-                <div>
+              <section aria-labelledby="notes-h" className="card flex flex-wrap gap-5 p-5">
+                <div className="min-w-0 flex-[1_1_16rem]">
                   <h2 id="notes-h" className="section-title mb-2">
                     Abschrift und Notizen
                   </h2>
@@ -211,7 +212,7 @@ export default async function SourcePage({
                   )}
                 </div>
                 {s.mediaId && (
-                  <figure className="md:w-56">
+                  <figure className="w-full sm:w-56 sm:flex-none">
                     <a href={`/api/media/${s.mediaId}`} target="_blank" rel="noopener noreferrer">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -250,7 +251,7 @@ export default async function SourcePage({
           </div>
         )}
 
-        <div className="min-w-0">
+        <div className="split-main">
           <section aria-labelledby="cited-h" className="space-y-3" data-testid="source-citations">
             <div>
               <h2 id="cited-h" className="section-title">
@@ -265,9 +266,9 @@ export default async function SourcePage({
               </p>
             </div>
             {shown.length > 0 && (
-              <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
+              <ul className="cols-source items-start gap-2">
                 {shown.map((group) => (
-                  <li key={groupKey(group[0].target)} className="px-4 py-2.5 text-sm" data-testid="source-citation-group">
+                  <li key={groupKey(group[0].target)} className="card px-4 py-2.5 text-sm" data-testid="source-citation-group">
                     <Target target={group[0].target} />
                     <ul className="mt-1 space-y-1">
                       {group.map((c) => (

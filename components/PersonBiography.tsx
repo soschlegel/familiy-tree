@@ -63,7 +63,8 @@ export function PersonBiography({
           Text kopieren
         </button>
       </div>
-      <div id="biography-text" className="space-y-3 font-serif text-[1.05rem] leading-relaxed" data-testid="biography-text">
+      {/* Lesebreite: höchstens etwa 75 Zeichen je Zeile, auch in breiter Spalte. */}
+      <div id="biography-text" className="max-w-[75ch] space-y-3 font-serif text-[1.05rem] leading-relaxed" data-testid="biography-text">
         {biography.paragraphs.map((paragraph, i) => (
           <p key={i}>
             {paragraph.map((seg, j) =>
@@ -143,7 +144,7 @@ function LifetimeHistoryLine({ history }: { history: LifetimeHistory }) {
   return (
     <aside
       aria-label="Zeitgeschichte"
-      className="space-y-1 border-l-2 border-amber-300 pl-3 text-sm dark:border-amber-700"
+      className="max-w-[90ch] space-y-1 border-l-2 border-amber-300 pl-3 text-sm dark:border-amber-700"
       data-testid="biography-history"
     >
       {history.top.length > 0 ? (

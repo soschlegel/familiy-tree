@@ -2,13 +2,20 @@
  * Breitenstufen der Seiten — zentral festgelegt, damit Kopfzeile und Inhalt
  * dieselbe Kante haben (components/NavBar.tsx: `NavBar`, `MainContainer`).
  *
- * - `standard`: wie bisher höchstens 72rem (1152 px). Formulare, Hilfe,
- *   Neuigkeiten, Suche, einspaltige Listen (Änderungen, Dubletten, Orte)
- *   und Verwaltungsseiten mit Erklärtext.
- * - `breit`: bis 2xl (1536 px) genau wie `standard` — auf Laptops ändert sich
- *   nichts —, ab 2xl bis 110rem (1760 px). Übersichten, Listen, Raster und
- *   Diagramme, die mehr Spalten zeigen können.
- * - `voll`: ganze Fensterbreite (Baum, Karte).
+ * - `standard`: höchstens 72rem (1152 px). Formulare, Hilfe, Neuigkeiten,
+ *   Suche, die chronologische Liste der Änderungen, Tabellen zum Bearbeiten
+ *   (Orte zuordnen) und Verwaltungsseiten mit Erklärtext — dort würden mehr
+ *   Breite nur die Zeilen verlängern.
+ * - `breit`: ganze Fensterbreite ohne Obergrenze, mit einem Seitenrand, der
+ *   mit dem Fenster wächst (3 % der Breite, mindestens 1 rem, höchstens
+ *   4 rem). Übersichten, Listen, Raster und Diagramme.
+ * - `voll`: ganze Fensterbreite mit schmalem Rand (Baum, Karte).
+ *
+ * Auf `breit`-Seiten ergibt sich die Spaltenzahl aus dem Platz: fließende
+ * Raster und Aufteilungen aus app/globals.css (`cols-person`, `cols-source`,
+ * `cols-metric`, `cols-hint`, `cols-card`, `cols-panel`, `cols-entry`,
+ * `cols-section`, `flow-panels`, `split`) — je Inhaltsart eine benannte
+ * Mindestbreite statt fester Spaltenzahlen je Breakpoint.
  *
  * Fließtext bleibt innerhalb jeder Stufe auf Lesebreite (`max-w-3xl`, bei
  * Seiteneinleitungen auch `max-w-2xl`): Zeilen über etwa 90 Zeichen liest
@@ -19,11 +26,11 @@
  */
 export type PageWidth = "standard" | "breit" | "voll";
 
-/** Höchstbreite je Stufe (Tailwind-Klassen, ohne Innenabstand). */
+/** Höchstbreite und waagerechter Innenabstand je Stufe (Tailwind-Klassen). */
 export const PAGE_WIDTH_CLASS: Record<PageWidth, string> = {
-  standard: "max-w-6xl",
-  breit: "max-w-6xl 2xl:max-w-[110rem]",
-  voll: "max-w-none",
+  standard: "max-w-6xl px-4",
+  breit: "max-w-none px-[clamp(1rem,3vw,4rem)]",
+  voll: "max-w-none px-4",
 };
 
 /** Übersichten, die die Breite nutzen (exakter Pfad). */
@@ -31,6 +38,7 @@ const BREIT_EXACT = new Set([
   "/",
   "/people",
   "/research",
+  "/research/duplicates",
   "/statistics",
   "/records",
   "/progress",
