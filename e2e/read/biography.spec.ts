@@ -41,10 +41,15 @@ test.describe("Lebenslauf als Bearbeiter", () => {
     await expect(page.getByTestId("biography-note")).toContainText("Automatisch aus den erfassten Daten erstellt.");
     await expect(page.getByTestId("biography-note").getByTestId("help-link")).toHaveAttribute("href", "/hilfe/personen#lebenslauf");
 
-    // Lage: nach dem Kopf (Name), vor den Lebensereignissen und der Familie.
-    const top = async (loc: import("@playwright/test").Locator) => (await loc.boundingBox())!.y;
-    expect(await top(section)).toBeGreaterThan(await top(page.getByRole("heading", { level: 1 })));
-    expect(await top(section)).toBeLessThan(await top(page.getByRole("heading", { level: 2, name: "Familie", exact: true })));
+    // Lage: erster Abschnitt neben der Seitenleiste (Kopf und Familie),
+    // oben in der ersten Spalte, vor den Lebensereignissen.
+    const box = async (loc: import("@playwright/test").Locator) => (await loc.boundingBox())!;
+    await expect(page.getByTestId("person-sections").locator("> *").first()).toHaveAttribute("data-testid", "person-biography");
+    const aside = await box(page.getByTestId("person-aside"));
+    const bio = await box(section);
+    expect(bio.x).toBeGreaterThan(aside.x + aside.width);
+    expect(Math.abs(bio.y - aside.y)).toBeLessThan(2);
+    expect(bio.y).toBeLessThan((await box(page.getByTestId("person-events"))).y);
 
     // Partner und Kinder als Links auf ihre Seiten.
     const links = page.getByTestId("biography-person-link");

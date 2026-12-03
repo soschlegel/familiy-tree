@@ -9,6 +9,7 @@ import {
   uniq,
   type CreatedPerson,
 } from "../support/api";
+import { openPersonManage } from "../support/person";
 
 /**
  * Quellen und Belege als Bearbeiter: Quelle anlegen, für eine Geburt und eine
@@ -110,7 +111,8 @@ test("für eine Geburt und eine Heirat zitieren", async ({ page }) => {
   await expect(birth).toContainText("Taufen 1890, Nr. 7");
   await expect(birth).toContainText("gesichert");
 
-  // Heirat über die Beziehung — der Verweis „Belege“ öffnet das Formular dafür.
+  // Heirat über die Beziehung — der Verweis „Belege“ (in der Verwaltung) öffnet das Formular dafür.
+  await openPersonManage(page);
   await page.getByTestId("relationship-editor").getByTestId("relation-row").filter({ hasText: qName() })
     .getByTestId("relation-citations-link").click();
   await expect(form.getByLabel("Was wird belegt?")).toHaveValue(`${marriageId}|PARTNERSHIP`);

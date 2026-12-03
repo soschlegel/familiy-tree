@@ -2,7 +2,8 @@ import { GENDER_INITIALS_BG, GENDER_RING, type Gender } from "./gender-style";
 
 const SIZE = {
   md: "h-12 w-12 text-sm",
-  lg: "h-28 w-28 text-3xl sm:h-36 sm:w-36 sm:text-4xl",
+  /** Kopf der Personenseite; in der Seitenleiste (ab lg) etwas kleiner, damit die Familie Platz hat. */
+  lg: "h-24 w-24 text-3xl sm:h-28 sm:w-28 lg:h-24 lg:w-24",
 } as const;
 
 /**

@@ -1,5 +1,6 @@
 import { test, expect, authFile } from "../support/fixtures";
 import { familyName, mock } from "../support/mock";
+import { openPersonManage } from "../support/person";
 
 /**
  * Familienzuordnung auf der Personenseite: Ein Bearbeiter kann die letzte
@@ -14,6 +15,7 @@ test.describe("als Bearbeiter (Familie A bearbeiten, B lesen)", () => {
 
   test("letzte Familie mit Bearbeitungsrecht ist gesperrt und erklärt", async ({ page }) => {
     await page.goto(`/people/${onlyA.id}`);
+    await openPersonManage(page);
     const chip = page.getByRole("button", { name: familyName("A"), exact: false }).and(page.locator("[aria-pressed=true]"));
     await expect(chip).toBeDisabled();
     await expect(chip).toHaveAttribute("aria-describedby", "person-families-last");
@@ -33,6 +35,7 @@ test.describe("als Administrator", () => {
 
   test("keine Sperre — Administratoren dürfen eine Person ohne Familie lassen", async ({ page }) => {
     await page.goto(`/people/${onlyA.id}`);
+    await openPersonManage(page);
     const chip = page.getByRole("button", { name: familyName("A"), exact: false }).and(page.locator("[aria-pressed=true]"));
     await expect(chip).toBeEnabled();
     await expect(page.getByTestId("person-families-last")).toHaveCount(0);

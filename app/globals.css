@@ -503,6 +503,13 @@ h3 {
   .flow-sections {
     columns: 34rem;
   }
+  /* Höher als eine ausgeglichene Spalte (components/FlowSections.tsx): darf
+     umbrechen, Rahmen und Innenabstand stehen an jedem Teil. */
+  .flow-sections > [data-flow-break] {
+    break-inside: auto;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
 
   /*
    * Personenseite mit Profil-Seitenleiste: ab 64rem (1024 px) links eine
@@ -514,6 +521,9 @@ h3 {
    */
   .person-layout {
     display: grid;
+    /* minmax(0, …): sonst wächst die Spur auf dem Telefon auf die
+       Mindestbreite innerer Raster (cols-hint) und es entsteht Querscrollen. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
     align-items: start;
   }
@@ -527,7 +537,6 @@ h3 {
       top: 1.5rem;
       max-height: calc(100dvh - 3rem);
       overflow-y: auto;
-      overscroll-behavior: contain;
       scrollbar-width: thin;
     }
   }

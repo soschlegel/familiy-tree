@@ -7,6 +7,7 @@ import {
   waitForTree,
 } from "../support/fixtures";
 import { L, mock } from "../support/mock";
+import { openPersonManage } from "../support/person";
 
 /**
  * Querschnitt: Barrierefreiheit (axe), keine waagerechte Scrollleiste auf
@@ -71,6 +72,7 @@ test.describe("Barrierefreiheit (Desktop)", () => {
     await page.getByTestId("event-form").getByLabel("Datum").fill("Palmsonntag");
     await expect(page.getByTestId("date-as-phrase")).toBeVisible();
     await page.getByTestId("person-names").getByRole("button", { name: "Namen hinzufügen" }).click();
+    await openPersonManage(page);
     await page.getByTestId("relation-row").filter({ hasText: "Partner" }).first().getByRole("button", { name: "ändern" }).click();
     await expectNoA11yViolations(page);
   });

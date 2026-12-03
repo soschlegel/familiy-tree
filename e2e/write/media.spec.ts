@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { test, expect, authFile, acceptDialogs, waitForTree } from "../support/fixtures";
 import { apiAs, createPerson, deletePerson, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
+import { openPersonManage } from "../support/person";
 
 /**
  * Bilder als Bearbeiter: hochladen, Porträt festlegen (erscheint im Baum und
@@ -120,6 +121,7 @@ test("ZIP-Export enthält das Porträt", async () => {
 test("Person löschen entfernt ihr Bild, der Import stellt beides wieder her", async ({ page, loginAs }) => {
   acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
+  await openPersonManage(page);
   await page.getByRole("button", { name: "Person löschen" }).click();
   await page.waitForURL(/\/people\?deleted=/);
 

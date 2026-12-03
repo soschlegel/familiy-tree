@@ -2,6 +2,7 @@ import { test, expect, authFile, acceptDialogs, expectNoA11yViolations } from ".
 import { apiAs, createPerson, createRelationship, deletePerson, deleteSource, uniq } from "../support/api";
 import { FAMILY } from "../support/mock";
 import type { Page } from "@playwright/test";
+import { openPersonManage } from "../support/person";
 
 /**
  * Lebensereignisse, weitere Namen, Orte und Ehestand auf der Personenseite:
@@ -237,6 +238,7 @@ test("Weitere Namen, Rufname, Zusätze und Todesursache", async ({ page }) => {
 
 test("Beziehung: Orte, Ehestand unbekannt und Datumsbereich", async ({ page }) => {
   await page.goto(`/people/${ids.person}`);
+  await openPersonManage(page);
   const relRow = page.getByTestId("relation-row").filter({ hasText: partnerGiven });
   await relRow.getByRole("button", { name: "ändern" }).click();
   await relRow.getByLabel("Näheres").selectOption({ label: "Ehestand unbekannt" });

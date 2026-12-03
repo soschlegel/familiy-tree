@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { test, expect, authFile, acceptDialogs, httpError } from "../support/fixtures";
 import { apiAs, createPerson, deletePerson, uniq, type CreatedPerson } from "../support/api";
 import { FAMILY, familyName } from "../support/mock";
+import { openPersonManage } from "../support/person";
 
 /**
  * Lebenszyklus einer Person als Bearbeiter: anlegen (mit Prüfung am Feld),
@@ -129,6 +130,7 @@ test("Beziehungen: Eltern, Grenze für leibliche Eltern, Adoption, Partner, Kind
   consoleGuard.allow(httpError(409));
   acceptDialogs(page);
   await page.goto(`/people/${main.id}`);
+  await openPersonManage(page);
   const editor = page.getByTestId("relationship-editor");
   const parents = page.getByTestId("relatives-parents");
 
@@ -174,6 +176,7 @@ test("Beziehung ändern und entfernen", async ({ page, consoleGuard }) => {
   consoleGuard.allow(httpError(400));
   acceptDialogs(page);
   await page.goto(`/people/${main.id}`);
+  await openPersonManage(page);
   const editor = page.getByTestId("relationship-editor");
 
   const partnerRow = editor.getByTestId("relation-row").filter({ hasText: nameOf(helpers.partner) });
@@ -197,6 +200,7 @@ test("Beziehung ändern und entfernen", async ({ page, consoleGuard }) => {
 
 test("Familienzuordnung: Bearbeiter nur in eigenen Familien, Admin frei", async ({ page, loginAs }) => {
   await page.goto(`/people/${main.id}`);
+  await openPersonManage(page);
   const section = page.getByRole("region", { name: "Familien" });
   await expect(section.getByRole("button", { name: familyName("A") })).toHaveAttribute("aria-pressed", "true");
   // A ist die einzige zugeordnete Familie, in der der Bearbeiter bearbeiten
@@ -213,6 +217,7 @@ test("Familienzuordnung: Bearbeiter nur in eigenen Familien, Admin frei", async 
 
   const { page: admin } = await loginAs("admin");
   await admin.goto(`/people/${main.id}`);
+  await openPersonManage(admin);
   const adminSection = admin.getByRole("region", { name: "Familien" });
   const C = adminSection.getByRole("button", { name: familyName("C") });
   await expect(C).toHaveAttribute("aria-pressed", "false");
@@ -231,6 +236,7 @@ test.describe("als Administrator", () => {
     // Früher legte der Wähler für Administratoren Personen ohne Familie an —
     // danach nur noch für Administratoren sichtbar.
     await page.goto(`/people/${helpers.partner.id}`);
+    await openPersonManage(page);
     const form = page.getByRole("form", { name: "Beziehung hinzufügen" });
     await form.getByLabel("Art").selectOption({ label: "Kind" });
     await form.getByRole("combobox", { name: "Person" }).fill(`E2E Neu${tag}admin`);
@@ -259,6 +265,7 @@ test("löschen mit Bestätigung", async ({ page, consoleGuard }) => {
     void (answer ? d.accept() : d.dismiss());
   });
   await page.goto(`/people/${main.id}`);
+  await openPersonManage(page);
 
   // Abbrechen lässt alles, wie es ist.
   await page.getByRole("button", { name: "Person löschen" }).click();

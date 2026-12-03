@@ -49,6 +49,7 @@ import { MergeDialog } from "@/components/MergeDialog";
 import { PersonFamilies } from "@/components/PersonFamilies";
 import { PersonChanges } from "@/components/PersonChanges";
 import { PersonManage } from "@/components/PersonManage";
+import { FlowSections } from "@/components/FlowSections";
 import { PersonOrigin } from "@/components/PersonOrigin";
 import { getPersonOrigin } from "@/lib/services/origin";
 import { getPersonRoots } from "@/lib/services/roots";
@@ -715,7 +716,7 @@ export default async function PersonPage({
               </div>
             </div>
 
-            <dl className="mx-5 grid gap-3 border-t border-stone-200 pt-4 text-sm sm:grid-cols-[repeat(3,minmax(0,24rem))] lg:grid-cols-1 dark:border-stone-800">
+            <dl className="mx-5 grid gap-2.5 border-t border-stone-200 pt-4 text-sm sm:grid-cols-[repeat(3,minmax(0,24rem))] lg:grid-cols-1 dark:border-stone-800">
               <div>
                 <dt className="eyebrow">Geboren</dt>
                 <dd className="mt-0.5">
@@ -768,7 +769,7 @@ export default async function PersonPage({
           <div className="border-t border-stone-200 p-5 dark:border-stone-800">{family}</div>
         </aside>
 
-        <div className="flow-panels flow-sections">
+        <FlowSections>
           {biography && (
             <PersonBiography
               biography={biography}
@@ -776,8 +777,6 @@ export default async function PersonPage({
               initialHistory={historyEnabled((await cookies()).get(HISTORY_COOKIE)?.value)}
             />
           )}
-
-          <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
 
           {person.notes && (
             <section aria-labelledby="notes-h" className="card space-y-3 p-5">
@@ -799,6 +798,9 @@ export default async function PersonPage({
           />
 
           <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
+
+          {/* Verwandtschaft zur Bezugsperson neben den Wurzeln. */}
+          <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
 
           {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
 
@@ -833,7 +835,7 @@ export default async function PersonPage({
 
           {/* Changelog: Inhalt in components/PersonChanges.tsx */}
           {canEdit && <PersonChanges personId={person.id} />}
-        </div>
+        </FlowSections>
       </div>
 
       {/* Verwaltung: eingeklappt am Seitenende über die volle Breite
