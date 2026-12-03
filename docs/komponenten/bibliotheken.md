@@ -8,8 +8,9 @@ wird diese Beschreibung berichtigt (AGENTS.md, Abschnitt 1).
 **Grundmuster:** Fast alle Module hier sind **rein** (keine Datenbank, kein
 Netz, oft auch im Browser nutzbar), damit Oberfläche, Dienste, MCP-Server
 und Tests dieselben Regeln verwenden. Datenbankzugriff haben nur `prisma`,
-`auth`, `scope`, `audit`, `change-sets`, `media-scope` und die Suche
-(`search/sync`, `search/search`, `search/vector-cache`, `search/schedule`); Dateisystem bzw.
+`auth`, `scope`, `audit`, `change-sets`, `media-scope`, die Suche
+(`search/sync`, `search/search`, `search/vector-cache`, `search/schedule`) und
+die Push-Module (`notifications/*` außer `birthdays`); Dateisystem bzw.
 Netz nur `storage`, `media-processing`, `places/gazetteer-file`,
 `help/content`, `safe-fetch`, `email-login-mail` (SMTP bzw.
 Test-Briefkasten).
@@ -30,8 +31,9 @@ Test-Briefkasten).
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
 | Einstellungen | `settings/registry` |
+| Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
-| Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
+| Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
 | Sonstiges | `build-info`, `plural`, `release-notes`, `release-notes-data` |
 
 ---
@@ -2873,6 +2875,44 @@ passendes Eingabefeld in `components/SettingsAdmin.tsx`.
 **Benutzt von:** `lib/services/settings.ts`.
 
 **Tests:** `tests/settings.test.ts`.
+
+**Nicht im Verzeichnis:** Die Tabelle `AppSetting` trägt zusätzlich interne
+Einträge der App, die keine Einstellungen für Administratoren sind — heute
+`push.vapid` (VAPID-Schlüsselpaar, privater Schlüssel versiegelt) und
+`push.vapid.active` ([benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid)).
+Weil die Verwaltung nur Schlüssel aus `SETTINGS` kennt, zeigt, ändert und
+protokolliert sie diese nie.
+
+---
+
+## Geheimnisse in der Datenbank
+
+### lib/crypto/secret-box.ts
+**Zweck:** Kleine Verschlüsselung für Geheimnisse, die die App selbst in der
+Datenbank ablegt — heute der private VAPID-Schlüssel der
+Push-Benachrichtigungen (`lib/notifications/vapid.ts`). Nur `node:crypto`.
+
+**Wichtige Funktionen:**
+- `sealSecret(klartext, zweck)` → `v1.<base64url>`; `openSecret(wert, zweck)`
+  → Klartext.
+- `secretBoxAvailable()` — ist ein Grundgeheimnis (`AUTH_SECRET`) gesetzt?
+- `SecretBoxError` mit `kind`: `no-secret` (kein `AUTH_SECRET`),
+  `unreadable` (falsches Geheimnis, falscher Zweck, verändert, unbekanntes
+  Format), `usage` (ungültiger Zweck).
+
+**Regeln:** AES-256-GCM (authentifiziert) mit zufälligem 12-Byte-IV;
+Schlüssel je Zweck per HKDF-SHA256 aus `AUTH_SECRET` (Salz
+`stammbaum/secret-box`, Info Version + Zweck), der Zweck geht zusätzlich als
+AAD ein — ein Wert für einen Zweck lässt sich nicht als anderer öffnen.
+Format `v1.` + base64url(IV ‖ Tag ‖ Chiffrat); das Präfix erlaubt später einen
+Verfahrenswechsel. Fehlertexte nennen nie Klartext oder Schlüssel. **Wer
+`AUTH_SECRET` ändert, macht alle so gespeicherten Werte unlesbar** — für
+Push heißt das: neues Schlüsselpaar, Geräte schalten neu ein. Optionen
+`masterSecret` nur für Tests.
+
+**Benutzt von:** `lib/notifications/vapid.ts`.
+
+**Tests:** `tests/push-vapid.test.ts`.
 
 ---
 

@@ -25,6 +25,9 @@ Die Ausgabe der Migrationen steht im Log von **`app`**, vor dem Serverstart
 | Upload bricht ab, 413 | Upload-Limit des Proxys (siehe Tabelle oben) |
 | Seite bleibt nach einem Update leer, Knöpfe reagieren nicht; Browser-Konsole meldet „Refused to … Content Security Policy“ | Schutzregeln des Browsers blockieren etwas → [Content-Security-Policy](#content-security-policy) |
 | Port 3080 belegt | `APP_PORT` ändern und im Proxy anpassen |
+| Seite „Benachrichtigungen“: „Mitteilungen gehen auf diesem Server gerade nicht“ | Datenbank nicht erreichbar oder `AUTH_SECRET` fehlt; Log von `app`: `[push] VAPID-Einstellung nicht verfügbar (…)` bzw. `[push] Ohne AUTH_SECRET …`. Einzurichten ist sonst nichts — das Schlüsselpaar erzeugt die App selbst ([benachrichtigungen.md](../komponenten/benachrichtigungen.md#einrichtung-vapid)) |
+| Seite „Benachrichtigungen“: „… abgeschaltet“ | `PUSH_NOTIFICATIONS=off` im Stack — entfernen und Stack aktualisieren |
+| Alle Geräte müssen die Benachrichtigungen neu einschalten, Log `[push] VAPID-Schlüssel gewechselt …` | Schlüsselpaar gewechselt: `VAPID_*` im Stack gesetzt, geändert oder entfernt, oder `AUTH_SECRET` geändert. Gewollt? Sonst die alten Werte wiederherstellen — Abos sind dann trotzdem neu anzulegen |
 
 ## Content-Security-Policy
 

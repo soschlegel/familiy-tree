@@ -68,9 +68,10 @@ der `.env`.
   `AUTH_SECRET` (wenn keins oder der Platzhalter aus `.env.example` gesetzt
   ist), `ENABLE_DEV_LOGIN=true`, `NEXT_DIST_DIR=.next-mock`, `PORT` und ein
   bei jedem Aufruf neu erzeugtes VAPID-Schlüsselpaar (`VAPID_PUBLIC_KEY`,
-  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — nie die Werte aus der `.env`;
-  Push ist in der Mock-Umgebung also eingerichtet,
-  [benachrichtigungen.md](benachrichtigungen.md)).
+  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — nie die Werte aus der `.env`).
+  Mit `MOCK_VAPID=auto` in der Shell bleiben die drei leer: Die App erzeugt
+  und speichert ihr Paar dann selbst wie auf dem Server
+  ([benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid)).
 - **Befehle:**
   - `setup` — Mock-Datenbank über die Wartungsdatenbank `postgres` anlegen,
     falls sie fehlt; `prisma db push --accept-data-loss` dagegen; dann `seed`.
@@ -138,8 +139,10 @@ Erzeugt ein VAPID-Schlüsselpaar für die Push-Benachrichtigungen
 (`web-push`, [benachrichtigungen.md](benachrichtigungen.md)) und gibt die
 drei Zeilen `VAPID_PUBLIC_KEY=…`, `VAPID_PRIVATE_KEY=…`, `VAPID_SUBJECT=…`
 für `.env` bzw. Stack aus. Aufruf `node scripts/vapid-keys.mjs
-[mailto:…|https://…]` (ohne Argument ein Platzhalter-Kontakt). Einmal
-erzeugen und behalten; nicht im Image.
+[mailto:…|https://…]` (ohne Argument ein Platzhalter-Kontakt). **Im
+Normalbetrieb nicht nötig** — die App erzeugt und speichert ihr Paar selbst;
+nur für eine bewusste Übersteuerung per Variablen. Dann einmal erzeugen und
+behalten (jeder Wechsel meldet alle Geräte ab); nicht im Image.
 
 ### `scripts/backup.sh`
 
@@ -334,8 +337,9 @@ dauerhaften Daten liegen als Bind-Mounts unter `DATA_ROOT`. Dienste:
   `/api/health` mit großzügiger Startphase (Migrationen). Dev-Login fest aus.
   `CSP_MODE` wird durchgereicht (Standard `enforce`; Not-Schalter der
   Content-Security-Policy, wirkt ohne neues Image), ebenso die Werte der
-  Push-Benachrichtigungen (`VAPID_*`, `NOTIFY_TIMEZONE`, `NOTIFY_HOUR`;
-  leer = Push aus bzw. Standard).
+  Push-Benachrichtigungen (`PUSH_NOTIFICATIONS`, `VAPID_*`,
+  `NOTIFY_TIMEZONE`, `NOTIFY_HOUR`, `PUSH_ALLOWED_HOSTS`; leer = Standard:
+  Push an mit selbst erzeugtem Schlüsselpaar).
 - **`proxy`** (optional, Profil `caddy`) — eigener Reverse-Proxy mit inline
   erzeugter Caddy-Konfiguration (`CADDY_*`), Standard „tls internal“.
 
@@ -417,7 +421,7 @@ Läuft einmal beim Start des Next-Servers, nur in der Node-Laufzeit (nicht
 beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
 Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets))
 und den Zeitplan der Geburtstags-Erinnerungen per Push
-(`startNotificationScheduler`, nur mit VAPID-Schlüsseln und ohne
+(`startNotificationScheduler`, außer mit `PUSH_NOTIFICATIONS=off` oder
 `NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
 Blockiert den Start nicht.
 
@@ -571,7 +575,7 @@ selbst gelesen, nicht im eigenen Code.
 | Variable | Zweck | gelesen in |
 |---|---|---|
 | `DATABASE_URL` | Postgres-Verbindung | Prisma (implizit), `mcp/server.ts`, Mock-/Test-Werkzeuge |
-| `AUTH_SECRET` | Schlüssel für Sitzungen | Auth.js (implizit); Mock-Ersatzwert in `scripts/mock.mjs` |
+| `AUTH_SECRET` | Schlüssel für Sitzungen; zugleich Grundlage der Verschlüsselung des gespeicherten VAPID-Schlüssels (ändern → neues Push-Schlüsselpaar, Geräte schalten neu ein) | Auth.js (implizit), `lib/crypto/secret-box.ts`; Mock-Ersatzwert in `scripts/mock.mjs` |
 | `AUTH_URL` | öffentliche Adresse der App (Callbacks, Cookies, Link in der Anmelde-Mail) | Auth.js (implizit); `mcp/http.ts` als erlaubte Herkunft; `lib/email-login.ts` (`publicBaseUrl`) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Versand der Anmeldelinks über das eigene Postfach; nur vollständig (Host, Benutzer, Passwort, Absender) gibt es den E-Mail-Link. Port Standard 587, `SMTP_SECURE` Standard „an bei 465“. Geheimnisse — nur als Umgebungsvariablen, nie unter „Einstellungen“ | `lib/email-login.ts`, `lib/email-login-mail.ts`, `lib/auth.ts`, Login-Seite, `/admin/users` |
 | `AUTH_TRUST_HOST` | Host-Kopf hinter Proxy vertrauen | Auth.js (implizit) |
@@ -588,7 +592,9 @@ selbst gelesen, nicht im eigenen Code.
 | `SEARCH_EMBEDDINGS` | `off` = Modell der sinngemäßen Suche nie laden, nur Volltext (in der App Standard an; `docker-compose.yml` reicht es durch und setzt für den Server Standard `off` — Entscheidung des Eigentümers zum ersten Ausrollen wegen des Arbeitsspeichers, Einschalten mit `SEARCH_EMBEDDINGS=on` im Stack) | `lib/search/embedder.ts` |
 | `SEARCH_MIN_SIMILARITY` | Mindest-Ähnlichkeit sinngemäßer Treffer (Standard 0,80, 0 = aus, Komma oder Punkt; leer = Standard) | `lib/search/search.ts` |
 | `SEARCH_INDEX_AUTO` | `off` = kein automatischer Abgleich des Suchindex (nach Änderungen, beim Start, Wächter); Vitest setzt `off` | `lib/search/schedule.ts` |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web-Push (Geburtstags-Erinnerungen): Schlüsselpaar base64url und Kontakt `mailto:…`/`https://…`; fehlt einer oder ist er unbrauchbar, ist Push aus. Erzeugen mit `node scripts/vapid-keys.mjs`; privater Schlüssel geheim. `docker-compose.yml` reicht sie durch; die Mock-Umgebung erzeugt eigene ([benachrichtigungen.md](benachrichtigungen.md)) | `lib/notifications/push.ts` (`pushConfig`) |
+| `PUSH_NOTIFICATIONS` | `off` (auch `false`, `0`, `aus`) schaltet Push insgesamt ab (Seite zeigt „abgeschaltet“, kein Schlüssel, kein Zeitplan); leer = an | `lib/notifications/vapid.ts` (`pushSwitchedOff`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | **Optional.** Ohne sie erzeugt die App ihr Schlüsselpaar selbst und speichert es verschlüsselt (`AppSetting` `push.vapid`). Gesetzt (beide Schlüssel gültig, base64url) übersteuern sie das gespeicherte Paar; nur einer oder ungültig → ignoriert (Warnung). `VAPID_SUBJECT` (`mailto:…`/`https://…`) allein setzt nur den Kontakt, sonst `AUTH_URL` (https) bzw. Platzhalter. Wechsel des Paars meldet alle Geräte ab. `docker-compose.yml` reicht sie durch; die Mock-Umgebung setzt eigene (außer `MOCK_VAPID=auto`) ([benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid)) | `lib/notifications/vapid.ts` (`resolvePushConfig`) |
+| `MOCK_VAPID` | nur Shell, `scripts/mock.mjs`: `auto` = keine VAPID-Variablen setzen (Verhalten wie auf dem Server) | `scripts/mock.mjs` |
 | `NOTIFY_TIMEZONE` / `NOTIFY_HOUR` | Zeitzone (Standard `Europe/Berlin`) und Stunde 0–23 (Standard 8) des täglichen Versands; Ungültiges oder leer = Standard | `lib/notifications/birthdays.ts` (`notifyTiming`) |
 | `NOTIFY_AUTO` | `off` = kein Zeitplan der Geburtstags-Erinnerungen; `scripts/mock.mjs start` setzt `off` für die E2E-Tests | `lib/notifications/schedule.ts` |
 | `TRANSFORMERS_CACHE_DIR` | Ordner des Modells (Image: `/opt/models`, eingebacken; lokal Standard `./data/models`, beim ersten Bedarf aus dem Netz) | `lib/search/embedder.ts`, `docker/fetch-model.mjs` |
@@ -703,9 +709,14 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   vorher und am Tag, Jahreswechsel, 29. Februar, Lebende, Sichtbarkeit,
   Zeitzone/Sommerzeit/Versandstunde, Text und Zusammenfassung
   ([benachrichtigungen.md](benachrichtigungen.md)).
-- **`notifications-push.test.ts`** — VAPID aus der Umgebung, Aufruf von
-  `web-push` (gemockt, samt Prisma), 410 löscht, Zeitplan abschaltbar,
-  Gerätenamen.
+- **`notifications-push.test.ts`** — Aufruf von `web-push` (gemockt, samt
+  Prisma), 410 löscht, Zeitplan abschaltbar (`NOTIFY_AUTO`,
+  `PUSH_NOTIFICATIONS`), Gerätenamen.
+- **`push-vapid.test.ts`** — Verschlüsselung `lib/crypto/secret-box.ts`
+  (Rundlauf, unlesbar bei anderem Geheimnis/Zweck/Veränderung, ohne
+  Geheimnis), erzeugtes VAPID-Paar, Schlüsselprüfung, Variablen
+  ganz/teilweise/gar nicht, Kontakt-Ableitung, Aus-Schalter
+  ([benachrichtigungen.md](benachrichtigungen.md#tests)).
 - **`consistency.test.ts`** — Plausibilitätsprüfung, auch mit ungenauen
   Daten.
 - **`dates.test.ts`** — Einlesen ungenauer Daten, Anzeige und Rundlauf,
@@ -1019,9 +1030,17 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   ersetzt): Geräte an-/abmelden und übernehmen, nur eigene, Cascade;
   Kandidaten nur sichtbar, nur aktive Benutzer mit Abo; Lauf mit
   Versandprotokoll, kein Doppelversand (auch zwei Läufe zugleich), 410/404
-  löscht, Freigabe und Nachholen nach gescheiterter Zustellung; API mit und
-  ohne VAPID. Legt „vitest-push-…“-Personen und Abos unter
+  löscht, Freigabe und Nachholen nach gescheiterter Zustellung; API mit
+  Variablen, ohne Variablen (gespeichertes Paar) und abgeschaltet. Legt
+  „vitest-push-…“-Personen und Abos unter
   `https://push.example.test/vitest-…` an und räumt sie ab.
+- **`push-vapid.db.test.ts`** — gespeichertes VAPID-Paar: einmal erzeugt
+  (auch bei gleichzeitigen Aufrufen), versiegelt, nicht im Log/in der
+  Verwaltung/im Protokoll; Vorrang der Variablen, teilweise gesetzte
+  ignoriert; Schlüsselwechsel löscht Abos genau einmal; anderes
+  `AUTH_SECRET` → neues Paar; ohne `AUTH_SECRET`, abgeschaltet,
+  Datenbankfehler. Löscht `push.vapid`/`push.vapid.active` und beim
+  Schlüsselwechsel alle Push-Abos der Mock-Datenbank.
 - **`settings.db.test.ts`** — Einstellungen: Vorrang App vor Umgebung,
   Rückfall nach dem Entfernen, ungültige gespeicherte Werte, Prüfung, nur
   Administratoren, Protokoll vorher → nachher samt Anzeige in der

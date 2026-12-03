@@ -126,6 +126,9 @@ Umgebungsvariablen und Docker Compose v2), ausgehender Internetzugang der NAS
      Hex-Zeichen, weil es in einer URL steht), `AUTH_SECRET` mit
      `openssl rand -base64 32`.
      `ENABLE_DEV_LOGIN` **nicht** setzen (der Stack schaltet ihn ohnehin ab).
+     Push-Benachrichtigungen brauchen nichts weiter: Das Schlüsselpaar
+     erzeugt die App beim ersten Bedarf selbst (`VAPID_*` nur als optionale
+     Übersteuerung, [benachrichtigungen.md](../komponenten/benachrichtigungen.md#einrichtung-vapid)).
    - *Deploy the stack.*
 6. **Start prüfen.** *Stacks → familytree*: `media-init` und `backup-db`
    sind „exited“ mit Code 0 (Log: `[media-init] Bilderordner bereit …`);

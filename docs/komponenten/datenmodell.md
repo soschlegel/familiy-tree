@@ -726,13 +726,23 @@ fest — ein neuer Schlüssel braucht keine Migration. Eine Zeile gibt es nur
 für in der App gesetzte Werte; ohne Zeile gilt die zum Schlüssel gehörende
 Umgebungsvariable. Nur für Werte, die keine Geheimnisse sind.
 
+Daneben legt die App selbst interne Einträge ab, die nicht im Verzeichnis
+stehen und deshalb in der Verwaltung weder erscheinen noch änderbar sind:
+`push.vapid` — VAPID-Schlüsselpaar der Push-Benachrichtigungen als JSON,
+öffentlicher Schlüssel im Klartext, privater **versiegelt** mit einem aus
+`AUTH_SECRET` abgeleiteten Schlüssel (`lib/crypto/secret-box.ts`) — und
+`push.vapid.active` (öffentlicher Schlüssel, zu dem die gespeicherten
+Geräte-Abos gehören). Beide entstehen beim ersten Bedarf, ohne Migration
+und ohne Protokolleintrag ([benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid)).
+
 **Felder:** `key` (Primärschlüssel, Kennung aus dem Verzeichnis), `value`
 (Text, beim Speichern nach der Art des Schlüssels geprüft), `createdAt`,
 `updatedAt`.
 
 **Besonderheit:** Keine Fremdschlüssel; Zeilen mit Schlüsseln, die das
-Verzeichnis nicht (mehr) kennt, werden ignoriert. Änderungen stehen im
-`AuditLog` (`Setting`).
+Verzeichnis nicht (mehr) kennt, ignoriert die Verwaltung. Änderungen über
+die Verwaltung stehen im `AuditLog` (`Setting`), die internen Push-Einträge
+nicht.
 
 ### `HistoryEvent`
 **Bedeutung:** Eigenes Ereignis der Zeitgeschichte („historischer Rahmen“),

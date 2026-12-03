@@ -16,33 +16,93 @@ schaltet das je Gerät selbst ein. Anwender-Hilfe:
 | `lib/notifications/candidates.ts` | Kandidaten je Benutzer mit Abo (`favoriteBirthdayCandidates`), sichtbare Personen laden (`loadBirthdayPersons`), **Nahtstelle** `favoritePersonIdsOf` |
 | `lib/notifications/run.ts` | Ein Lauf: berechnen, im Protokoll beanspruchen, verschicken, bei Misserfolg freigeben (`runBirthdayNotifications`) |
 | `lib/notifications/schedule.ts` | Zeitplan im App-Prozess (`startNotificationScheduler`, `runNotificationsNow`) |
-| `lib/notifications/push.ts` | VAPID aus der Umgebung (`pushConfig`), Versand über `web-push` an alle Geräte eines Benutzers (`sendToUser`), Aufräumen abgelaufener Abos |
+| `lib/notifications/vapid.ts` | Wirksame VAPID-Einstellung (`resolvePushConfig`, `getPushConfig`): Variablen als Übersteuerung, sonst gespeichertes, selbst erzeugtes Paar (`storedVapidKeys`); Kontakt (`vapidSubject`); Aus-Schalter (`pushSwitchedOff`); Schlüsselwechsel räumt Abos ab |
+| `lib/crypto/secret-box.ts` | Verschlüsselung des privaten Schlüssels in der Datenbank ([bibliotheken.md](bibliotheken.md)) |
+| `lib/notifications/push.ts` | Versand über `web-push` an alle Geräte eines Benutzers (`sendToUser`), Aufräumen abgelaufener Abos |
 | `lib/notifications/subscriptions.ts` | Geräte an-/abmelden und auflisten, Gerätename aus dem User-Agent |
-| `lib/notifications/status.ts` | Stand für Seite und `GET /api/push` |
+| `lib/notifications/status.ts` | Stand für Seite und `GET /api/push` (`pushStatus`), 409 mit Grund für die API (`requirePushConfig`) |
 | `app/benachrichtigungen/page.tsx`, `components/PushSettings.tsx` | Seite „Benachrichtigungen“ |
 | `app/api/push/…` | API (siehe unten) |
 | `lib/pwa/service-worker.ts` | Handler `push`, `notificationclick`, `pushsubscriptionchange` ([pwa.md](pwa.md)) |
-| `scripts/vapid-keys.mjs` | VAPID-Schlüsselpaar erzeugen |
+| `scripts/vapid-keys.mjs` | VAPID-Schlüsselpaar für eine Übersteuerung per Variablen erzeugen (im Normalbetrieb nicht nötig) |
 | `instrumentation.ts` | startet den Zeitplan beim Serverstart |
 
 ## Einrichtung (VAPID)
 
-- Drei Umgebungsvariablen: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (beide
-  base64url, wie `web-push` sie erzeugt) und `VAPID_SUBJECT` (Kontakt für
-  die Push-Dienste: `mailto:…` oder `https://…`). Erzeugen:
-  `node scripts/vapid-keys.mjs mailto:…` — gibt die drei Zeilen für `.env`
-  bzw. Stack aus. In `docker-compose.yml` durchgereicht, erklärt in
-  `.env.example` und `stack.env.example`.
-- **Fehlt einer oder ist er unbrauchbar, ist die Funktion aus:**
-  `pushConfig()` liefert `null`, der Zeitplan startet nicht, `POST`
-  Anmelden und Testmitteilung antworten 409, die Seite zeigt „Mitteilungen
-  sind auf diesem Server noch nicht eingerichtet“. Nichts wirft.
-- Schlüssel einmal erzeugen und behalten: Neue Schlüssel machen alle
-  Geräte-Abos ungültig (der Push-Dienst lehnt ab, die Abos werden beim
-  nächsten Versand gelöscht; Benutzer müssen neu einschalten).
-- Die **Mock-Umgebung** (`scripts/mock.mjs`) erzeugt bei jedem Aufruf ein
-  eigenes Paar und nimmt nie die Werte aus der `.env`; die E2E-Umgebung
-  setzt zusätzlich `NOTIFY_AUTO=off`.
+**Ohne Handarbeit am Server:** Push funktioniert nach dem Ausrollen ohne
+zusätzliche Umgebungsvariablen. `resolvePushConfig()` bestimmt bei jedem
+Bedarf (Seite, API, Lauf) die wirksame Einstellung:
+
+1. **`PUSH_NOTIFICATIONS=off`** (auch `false`, `0`, `aus`): Push ist
+   bewusst **abgeschaltet** (`reason: "disabled"`) — kein Schlüssel wird
+   angelegt, der Zeitplan startet nicht. Einziger Aus-Schalter für Push
+   insgesamt; `NOTIFY_AUTO=off` schaltet nur den automatischen Versand ab
+   (Seite und Testmitteilung gehen weiter).
+2. **Variablen als Übersteuerung:** Sind `VAPID_PUBLIC_KEY` **und**
+   `VAPID_PRIVATE_KEY` gesetzt und gültig (base64url; öffentlich 65 Byte,
+   beginnt mit 0x04; privat 32 Byte — wie `web-push` bzw.
+   `scripts/vapid-keys.mjs` sie erzeugen), gilt dieses Paar (`source:
+   "env"`) — bestehende Installationen und die Testumgebungen laufen wie
+   bisher. **Teilweise gesetzt** (nur einer, oder einer ungültig): Die
+   Variablen werden ignoriert, es gilt das gespeicherte Paar; einmal je
+   Prozess eine Warnung im Log (ohne Werte).
+3. **Sonst das gespeicherte Paar** (`source: "stored"`,
+   `storedVapidKeys`): beim ersten Bedarf mit `node:crypto` (P-256) erzeugt
+   und in `AppSetting` unter **`push.vapid`** abgelegt — JSON mit
+   öffentlichem Schlüssel im Klartext und privatem Schlüssel **versiegelt**
+   (`sealSecret`, AES-256-GCM, Schlüssel per HKDF-SHA256 aus `AUTH_SECRET`,
+   Zweck `push.vapid`). Eine Migration war nicht nötig.
+   - **Gleichzeitig** erste Aufrufe (zwei Anfragen, Zeitplan): Anlegen per
+     `INSERT … ON CONFLICT DO NOTHING`; wer verliert, liest das gespeicherte
+     — es entsteht genau ein Paar.
+   - **Unlesbar** (anderes `AUTH_SECRET`, beschädigter Wert): neues Paar;
+     ersetzt wird nur, wenn noch derselbe alte Wert dasteht (bedingtes
+     Update) — auch hier genau ein neues Paar. Warnung im Log.
+   - **Ohne `AUTH_SECRET`** wird nichts erzeugt oder ersetzt: Push ist
+     `unavailable` (mit Variablen geht es weiter, dort gibt es nichts zu
+     verschlüsseln).
+4. **Kontakt** (`sub` im VAPID-Token, `vapidSubject`): gültiges
+   `VAPID_SUBJECT` (`mailto:…` oder `https://…`; ungültig → Warnung,
+   ignoriert), sonst der Ursprung von `AUTH_URL`, wenn https und nicht
+   lokal (im Stack also `PUBLIC_URL`), sonst `mailto:push@stammbaum.invalid`.
+   `VAPID_SUBJECT` allein ändert nur den Kontakt, nicht das Schlüsselpaar.
+5. **Fehler** (Datenbank nicht erreichbar u. Ä.): `unavailable`, im Log nur
+   die Art des Fehlers (Name/Code — Prisma-Meldungen können Argumente
+   enthalten). Nichts wirft.
+
+**Schlüsselwechsel und Geräte-Abos:** Ein Abo gehört immer zu dem
+öffentlichen Schlüssel, mit dem der Browser es angelegt hat; zu einem
+anderen Schlüssel lehnen die Push-Dienste es ab. Deshalb merkt sich die App
+den wirksamen öffentlichen Schlüssel (`AppSetting` **`push.vapid.active`**,
+kein Geheimnis). Ändert er sich — Variablen gesetzt, entfernt oder
+getauscht, gespeichertes Paar neu erzeugt —, werden beim nächsten Bedarf
+**alle** Geräte-Abos gelöscht (bedingtes Update des Merkzeichens in einer
+Transaktion: genau einmal, auch bei gleichzeitigen Aufrufen). Fehlt das
+Merkzeichen (erster Start mit dieser Version): Gelten Variablen, bleiben
+vorhandene Abos (sie gehören zu genau diesem Paar); gilt das gespeicherte
+Paar, stammen vorhandene Abos aus der Zeit davor und werden gelöscht. Auf
+dem Gerät erkennt die Seite ein Browser-Abo zu einem fremden Schlüssel
+(Zustand `renew`) und meldet beim Einschalten sauber neu an (siehe unten).
+
+**Geheimhaltung:** Der private Schlüssel erscheint nie im Log, in
+Fehlertexten, im Browser (`GET /api/push` liefert nur den öffentlichen),
+auf `/admin/settings` (zeigt nur Schlüssel aus `lib/settings/registry.ts`;
+`push.vapid` lässt sich dort weder anlegen noch ändern), in der
+Änderungsgeschichte (das Anlegen wird nicht protokolliert) oder über MCP.
+In der Datenbanksicherung (`pg_dump`) liegt er nur versiegelt.
+
+**Betrieb:** Nach einer **Wiederherstellung** mit demselben `AUTH_SECRET`
+gilt das gesicherte Paar weiter, die gesicherten Abos funktionieren. Mit
+**geändertem `AUTH_SECRET`** (oder Wiederherstellung in eine Installation mit
+anderem) ist das Paar unlesbar: neues Paar, alle Geräte schalten neu ein
+([Sicherung](../betrieb/sicherung.md)).
+
+**Mock- und Testumgebung:** `scripts/mock.mjs` setzt bei jedem Aufruf ein
+eigenes Paar als Variablen und nimmt nie die Werte aus der `.env`; mit
+`MOCK_VAPID=auto` (nur in der Shell) bleiben die Variablen leer — wie auf
+dem Server, die App erzeugt ihr Paar selbst. Die E2E-Umgebung setzt
+zusätzlich `NOTIFY_AUTO=off`. Vitest lädt die `.env` (dort gewöhnlich ohne
+VAPID-Werte, aber mit `AUTH_SECRET`).
 
 ## Datenmodell
 
@@ -124,7 +184,8 @@ nichts nachgeschickt.
 
 **Lauf** (`runBirthdayNotifications`):
 
-1. Ohne VAPID oder vor der Versandstunde: nichts.
+1. Ohne wirksame Einstellung (abgeschaltet, nicht verfügbar) oder vor der
+   Versandstunde: nichts. Fehlt das gespeicherte Paar, legt der Lauf es an.
 2. Kandidaten über `favoriteBirthdayCandidates()` (siehe unten).
 3. Je Benutzer die fälligen Erinnerungen berechnen und je Erinnerung einen
    `NotificationLog`-Eintrag **beanspruchen** (`INSERT … ON CONFLICT DO
@@ -148,7 +209,8 @@ zu wenig als doppelt).
 Lauf 30 s nach dem Start, danach alle 15 min; Timer mit `unref`; höchstens
 ein Lauf zugleich (`runNotificationsNow` liefert sonst den laufenden);
 Fehler nur ins Log, Erfolge nur, wenn etwas verschickt wurde. Startet nicht
-ohne VAPID oder mit `NOTIFY_AUTO=off` (auch `false`, `0`, `aus`).
+mit `PUSH_NOTIFICATIONS=off` oder `NOTIFY_AUTO=off` (auch `false`, `0`,
+`aus`); Schlüssel braucht er zum Start nicht.
 
 ## Rechte und Datenschutz
 
@@ -181,17 +243,21 @@ Zustand dieses Geräts (`data-state`):
 
 | Zustand | Wann | Anzeige |
 |---|---|---|
-| `server-off` | keine VAPID-Schlüssel | Hinweis, keine Geräteliste |
+| `server-off` | Push nicht nutzbar (`reason`): `disabled` (`PUSH_NOTIFICATIONS=off`) bzw. `unavailable` (kein `AUTH_SECRET`, Datenbankfehler) | Hinweis „abgeschaltet“ bzw. „gerade nicht — später erneut, sonst Administrator“ (`data-reason`), keine Geräteliste |
 | `ios-install` | iPhone/iPad (auch iPadOS als Mac mit Touch) und nicht im eigenen Fenster (`display-mode: standalone`/`fullscreen`, `navigator.standalone`) | Anleitung „Zum Home-Bildschirm“, Link `HELP_LINKS.alsApp` |
 | `unsupported` | kein `serviceWorker`, `PushManager` oder `Notification` | Hinweis |
 | `denied` | Mitteilungen im Browser blockiert | wie man sie wieder erlaubt |
 | `no-worker` | kein aktiver Service Worker binnen 4 s (Entwicklungsserver, privates Fenster) | Hinweis |
+| `renew` | Browser-Abo gehört zu einem anderen öffentlichen Schlüssel (`subscription.options.applicationServerKey` ≠ Schlüssel des Servers) | Hinweis „neu einschalten“, Schalter aus |
 | `off` / `on` | sonst; `on`, wenn der Browser ein Abo hat und die Erlaubnis erteilt ist | Schalter „Geburtstags-Benachrichtigungen“ |
 
 - **Einschalten:** erst jetzt `Notification.requestPermission()`; dann
   `pushManager.subscribe` mit dem öffentlichen Schlüssel und
   `POST /api/push/subscriptions`. Scheitert die Anmeldung beim Server, wird
-  das Browser-Abo wieder beendet.
+  das Browser-Abo wieder beendet. Hat der Browser noch ein Abo zu einem
+  **fremden Schlüssel**, wird es vorher beim Server ausgetragen (404, wenn
+  schon gelöscht — egal) und im Browser beendet, dann neu angelegt. Verrät
+  der Browser den Schlüssel nicht, gilt ein vorhandenes Abo als passend.
 - **Ausschalten:** `DELETE /api/push/subscriptions` mit der eigenen
   Adresse, dann `unsubscribe()` im Browser.
 - **Deine Geräte:** Liste mit „Entfernen“ (Rückfrage); welcher Eintrag
@@ -208,11 +274,11 @@ Anfragen, Anfragegrenzen), immer für den angemeldeten Benutzer selbst.
 
 | Methode und Pfad | Zweck | Antwort |
 |---|---|---|
-| `GET /api/push` | Stand: eingerichtet?, öffentlicher Schlüssel, eigene Geräte | `{ enabled, publicKey, devices }` |
-| `POST /api/push/subscriptions` | dieses Gerät anmelden | 201 Gerät; 400 ungültig; 409 ohne VAPID |
+| `GET /api/push` | Stand: nutzbar?, Grund, öffentlicher Schlüssel, eigene Geräte (legt das Paar beim ersten Aufruf an) | `{ enabled, reason, publicKey, devices }` |
+| `POST /api/push/subscriptions` | dieses Gerät anmelden | 201 Gerät; 400 ungültig; 409 abgeschaltet/nicht verfügbar |
 | `DELETE /api/push/subscriptions` | Gerät über `{ endpoint }` abmelden | 204; 404 nicht eigenes |
 | `DELETE /api/push/subscriptions/[id]` | Gerät aus der Liste entfernen | 204; 404 nicht eigenes |
-| `POST /api/push/test` | Testmitteilung an alle eigenen Geräte | `{ sent, failed, removed }`; 409 ohne VAPID |
+| `POST /api/push/test` | Testmitteilung an alle eigenen Geräte | `{ sent, failed, removed }`; 409 abgeschaltet/nicht verfügbar |
 
 ## Image
 
@@ -220,8 +286,9 @@ Anfragen, Anfragegrenzen), immer für den angemeldeten Benutzer selbst.
 `https-proxy-agent`, `jws` …) und wird von Next.js in die Server-Chunks
 gebündelt (im Produktions-Build geprüft: liegt in `.next/server/chunks`,
 nicht unter `standalone/node_modules`; der gebündelte Versand läuft) — kein
-Eintrag in `serverExternalPackages`, kein Kopierschritt im Dockerfile nötig. `scripts/vapid-keys.mjs` ist nicht im
-Image; Schlüssel auf einem Rechner mit dem Repository erzeugen.
+Eintrag in `serverExternalPackages`, kein Kopierschritt im Dockerfile nötig. Das gespeicherte Paar
+erzeugt die App mit `node:crypto` selbst. `scripts/vapid-keys.mjs` (nur für
+die Übersteuerung) ist nicht im Image.
 
 ## Tests
 
@@ -231,16 +298,31 @@ Image; Schlüssel auf einem Rechner mit dem Repository erzeugen.
   Versandstunde, Nachholen nur am selben Tag, Umgebungswerte; Text,
   Zusammenfassung, Ziel.
 - `tests/notifications-push.test.ts` (ohne Datenbank, `web-push` gemockt):
-  VAPID-Prüfung, Aufruf von `web-push` mit Abo/Inhalt/VAPID/TTL, 410
-  löscht, ohne Konfiguration nichts; Zeitplan abschaltbar; Gerätenamen.
+  Aufruf von `web-push` mit Abo/Inhalt/VAPID/TTL, 410 löscht, ohne
+  Konfiguration nichts; Zeitplan mit `NOTIFY_AUTO=off`/`PUSH_NOTIFICATIONS=off`
+  aus; Gerätenamen.
+- `tests/push-vapid.test.ts` (ohne Datenbank): Verschlüsselung (Rundlauf,
+  Chiffrat ohne Klartext, anderes Geheimnis/Zweck/verändert → unlesbar ohne
+  Details, ohne Geheimnis), erzeugtes Paar gültig und zusammengehörig,
+  Schlüsselprüfung, Variablen ganz/teilweise/gar nicht, Kontakt-Ableitung,
+  Aus-Schalter.
+- `tests/push-vapid.db.test.ts` (Mock-Datenbank): einmal erzeugt und
+  versiegelt gespeichert, danach dasselbe; privater Schlüssel nicht im Log,
+  nicht in `listSettings`, kein Protokolleintrag; acht gleichzeitige erste
+  Aufrufe → ein Paar; Kontakt; Vorrang der Variablen, teilweise gesetzte
+  ignoriert; Wechsel Variablen ↔ gespeichert löscht die Abos genau einmal;
+  erster Start mit/ohne Variablen; anderes `AUTH_SECRET` → neues Paar, Abos
+  gelöscht, auch gleichzeitig nur eins; ohne `AUTH_SECRET` und abgeschaltet;
+  Datenbankfehler ohne Einzelheiten im Log.
 - `tests/notifications.db.test.ts` (Mock-Datenbank, Versand ersetzt):
   Geräte anmelden/übernehmen/abmelden (nur eigene), Eingabeprüfung,
   Cascade; Rechte der Kandidaten je Benutzer, nur aktive mit Abo,
   Favoriten aus `PersonFavorite`; Lauf: je Art eine Mitteilung, nur Sichtbares und
   Lebendes, Protokoll; kein Doppelversand (zweiter Lauf, zwei Läufe
   zugleich); vor der Stunde/ohne VAPID/Folgetag nichts; 410/404 löschen,
-  500 zählt; nichts zugestellt → Freigabe und Nachholen; API mit und ohne
-  VAPID, fremde Geräte 404.
+  500 zählt; nichts zugestellt → Freigabe und Nachholen; API mit Variablen,
+  **ohne Variablen** (gespeichertes Paar, so wie auf dem Server) und
+  abgeschaltet (409 „abgeschaltet“), fremde Geräte 404.
 - `tests/pwa-push.test.ts`: Push-Handler des Service Workers (siehe
   [pwa.md](pwa.md#tests)).
 - Beide E2E-Dateien laufen mit `channel: "chromium"` (volles Chromium im
@@ -252,7 +334,10 @@ Image; Schlüssel auf einem Rechner mit dem Repository erzeugen.
   → Mitteilung mit Titel, Text und Ziel.
 - `e2e/write/notifications.spec.ts`: Einschalten (Browser-Abo nachgebildet),
   Gerät in der Liste, Schalter nach Neuladen, Testmitteilung (nicht
-  erreichbar → Meldung, Fehlerzähler), Ausschalten, Entfernen.
+  erreichbar → Meldung, Fehlerzähler), Ausschalten, Entfernen; Browser-Abo
+  zu einem alten Schlüssel → Zustand `renew`, Einschalten meldet neu an.
+- Ohne VAPID-Variablen (wie auf dem Server): dieselben E2E-Dateien mit
+  `MOCK_VAPID=auto` in der Shell.
 
 **Nicht automatisch prüfbar:** echte Zustellung über die Push-Dienste von
 Google, Mozilla und Apple auf ein echtes Gerät, Anzeige auf dem
