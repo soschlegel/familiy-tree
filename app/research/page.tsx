@@ -158,8 +158,8 @@ export default async function ResearchPage() {
         </div>
       ) : (
         <>
-          {/* Ab 2xl stehen die Hinweise nebeneinander statt untereinander. */}
-          <div className="space-y-8 2xl:grid 2xl:auto-cols-fr 2xl:grid-flow-col 2xl:gap-6 2xl:space-y-0">
+          {/* Fließend (app/globals.css): die Hinweise nebeneinander, sobald Platz ist. */}
+          <div className="cols-hint items-start gap-4">
             {scope.isAdmin && (
               <p className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" data-testid="research-connect">
                 <span>Mehrere Importe? Personen, die in mehreren vorkommen, verbinden sie zu einem gemeinsamen Stammbaum.</span>
@@ -193,15 +193,9 @@ export default async function ResearchPage() {
             </p>
           </div>
 
-          {/* Ab 2xl: Kennzahlen und „Personen je Familie“ nebeneinander. */}
-          <div
-            className={`space-y-8 ${
-              stats.families.length > 1
-                ? "2xl:grid 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:items-start 2xl:gap-6 2xl:space-y-0"
-                : ""
-            }`}
-          >
-            <section aria-label="Bestand" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="research-stats">
+          {/* Kennzahlen; „Personen je Familie“ als Randspalte, sobald Platz ist. */}
+          <div className="split gap-x-6 gap-y-8">
+            <section aria-label="Bestand" className="split-main cols-metric gap-3" data-testid="research-stats">
               <Stat
                 label="Personen"
                 value={stats.persons.total}
@@ -217,7 +211,7 @@ export default async function ResearchPage() {
             </section>
 
             {stats.families.length > 1 && (
-              <section aria-labelledby="fam-h" className="card p-5">
+              <section aria-labelledby="fam-h" className="split-side-wide card p-5">
                 <h2 id="fam-h" className="section-title mb-3">
                   Personen je Familie
                 </h2>
@@ -241,7 +235,7 @@ export default async function ResearchPage() {
             )}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="cols-section items-start gap-6">
             <section aria-labelledby="gaps-h" className="space-y-3" data-testid="research-gaps">
               <div>
                 <h2 id="gaps-h" className="section-title">
@@ -252,7 +246,7 @@ export default async function ResearchPage() {
               {gapKinds.length === 0 && relGapKinds.length === 0 ? (
                 <p className="alert-success">Keine Lücken gefunden — vorbildlich.</p>
               ) : (
-                <div className="space-y-2">
+                <div className="cols-card items-start gap-2">
                   {gapKinds.map((k) => (
                     <details key={k} className="card group">
                       <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
@@ -346,7 +340,7 @@ export default async function ResearchPage() {
             {issueKinds.length === 0 ? (
               <p className="alert-success">Keine Widersprüche gefunden.</p>
             ) : (
-              <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
+              <div className="cols-card items-start gap-2">
                 {issueKinds.map((k) => {
                   const items = consistency.items.filter((i) => i.kind === k);
                   return (

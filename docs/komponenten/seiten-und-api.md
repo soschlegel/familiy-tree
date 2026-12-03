@@ -294,9 +294,13 @@ bewusst nicht (die Kopfzeile ist voll; das Logo genügt).
   freundlicher Hinweis („sonst kein Jahrestag“, wenn oben ein Geburtstag
   des Tages steht) und der nächste Jahrestag mit „Diesen Tag ansehen“.
   Karte **Demnächst** (30 Tage) mit „Weitere Geburtstage“ (nur Tag 15–30,
-  `laterBirthdays`) und „Runde Jahrestage“. Ab `2xl` (Seitenbreite `breit`)
-  stehen die vier Karten in zwei Zeitungsspalten (CSS-Spalten, die
-  Reihenfolge bleibt spaltenweise erhalten). Daneben (Telefon: darunter) **Einstieg** mit sechs
+  `laterBirthdays`) und „Runde Jahrestage“ (beide nebeneinander, sobald die
+  Karte Platz hat, `cols-hint`). Fließende Anordnung (Seitenbreite
+  `breit`): die vier Karten im Mehrspaltensatz `flow-panels` — so viele
+  Spalten ab 25rem, wie hineinpassen, Reihenfolge spaltenweise; ist Platz
+  für alle vier nebeneinander, stehen sie als eine Reihe (`flow-panels-4`,
+  Container-Query auf `flow-host`). Daneben als Randspalte (`split`,
+  sonst darunter) **Einstieg** mit sechs
   Kacheln: Stammbaum, Karte, Personen, Statistik, Rekorde,
   Forschungs-Fortschritt (`start-progress`).
 - **Hinweis „Als App installieren“** unter dem Kopf (`InstallHint` aus
@@ -493,8 +497,9 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   (`FavoriteButton` als Symbol, neben dem Link der Karte, nicht darin);
   Kästchen „Nur Favoriten“ (`AutoSubmitCheckbox`) mit Kontexthilfe; leer
   mit Filter und ohne Favoriten: Hinweis, wie man welche markiert;
-  Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht. Karten ein-
-  bis dreispaltig, ab `2xl` vierspaltig (40 je Seite gehen glatt auf).
+  Seitennavigation. „Person anlegen“ nur mit Bearbeitungsrecht. Karten im
+  fließenden Raster `cols-person` (Spalten ab 18rem, so viele, wie Platz
+  ist); das Suchfeld wächst höchstens auf `max-w-xl`.
 
 ### `/suche` — `app/suche/page.tsx`
 
@@ -575,13 +580,21 @@ Die Personenseite.
   (Herkunft), `PersonChanges` (Änderungsverlauf) und der Bereich „Verwaltung“ mit
   `RelationshipEditor`, `PersonFamilies`,
   `DeletePersonButton`.
-- **Aufteilung ab `2xl`** (Seitenbreite `breit`): unter dem Kopf zwei
-  Spalten — links Lebenslauf, Bezugsperson, Notizen, Lebensereignisse und
-  weitere Namen, rechts (feste 36rem) Familie (Gruppen untereinander) und
-  Wurzeln. Belege über die ganze Breite; darunter links Belegbilder und
-  eigene Bilder, rechts Herkunft und Änderungen (nur wenn es sie gibt).
-  Die Spalten sind zusammenhängende Abschnitte in DOM-Reihenfolge, darunter
-  bleibt die Seite einspaltig wie bisher.
+- **Fließende Aufteilung** (Seitenbreite `breit`, Klassen aus
+  `app/globals.css`): unter dem Kopf eine Hauptspalte (`split-main
+  split-main-read`, ab 36rem, höchstens 60rem) mit Lebenslauf,
+  Bezugsperson, Notizen, Lebensereignissen und weiteren Namen; daneben eine
+  Randspalte (`split-side-broad`, ab 40rem) mit Familie, Wurzeln, Quellen
+  (Belege), Belegbildern und eigenen Bildern, Herkunft und Änderungen. Die
+  Randspalte steht erst daneben, wenn beide Mindestbreiten passen (etwa ab
+  1250 px Inhaltsbreite), sonst steht alles untereinander in voller Breite;
+  sie bekommt den übrigen Platz und verteilt ihre Blöcke als Raster
+  `cols-section` (ab 30rem) auf mehrere Spalten. Familie: Gruppen im Raster
+  `cols-hint`, Verwandte darin `cols-person`. Die Angaben im Kopf
+  (Geboren/Gestorben/Geschlecht) höchstens 24rem je Spalte; der Lebenslauf
+  auf Lesebreite (75 Zeichen, Zeitgeschichte 90). „Verwaltung“ (Formulare)
+  bleibt höchstens 72rem breit. DOM-Reihenfolge = Lesereihenfolge auf dem
+  Telefon.
 
 ### `/people/[id]/edit` — `app/people/[id]/edit/page.tsx`
 
@@ -618,11 +631,14 @@ Die Personenseite.
   mögliche Dubletten (`DuplicateList`, Link „alle prüfen“), Widersprüche
   je Art. Für Administratoren zusätzlich der Hinweis auf „Importe
   verbinden“.
-- **Aufteilung ab `2xl`** (Seitenbreite `breit`): die drei Hinweiskarten
-  (Importe verbinden, Fortschritt, Verwandtschaft) nebeneinander;
-  Kennzahlen und „Personen je Familie“ nebeneinander (nur bei mehr als
-  einer Familie); Datenlücken schmaler als die Dubletten (2 : 3);
-  Widersprüche dreispaltig.
+- **Fließende Aufteilung** (Seitenbreite `breit`): die drei Hinweiskarten
+  (Importe verbinden, Fortschritt, Verwandtschaft) im Raster `cols-hint`;
+  Kennzahlen (`cols-metric`) mit „Personen je Familie“ als Randspalte
+  (`split-side-wide`, nur bei mehr als einer Familie); Datenlücken und
+  Dubletten als zwei Abschnitte nebeneinander (`cols-section`), sobald
+  beide 30rem haben; die Aufklappkarten der Datenlücken und Widersprüche
+  im Raster `cols-card` (ab 20rem, eine einzelne Karte bleibt schmal), die
+  Dubletten-Paare in `cols-entry` (in `DuplicateList`).
 
 ### `/statistics` — `app/statistics/page.tsx`
 
@@ -658,8 +674,10 @@ Die Personenseite.
 - **Darstellung:** ohne Skript außer dem Familienfilter, ohne
   Diagramm-Bibliothek (Ring `DonutChart`, Balken und Tabellen aus
   `components/StatisticsCharts.tsx`); bei 390 px ohne waagerechtes Scrollen.
-  Auswertungskarten zweispaltig ab `lg`, dreispaltig ab `2xl` (Seitenbreite
-  `breit`).
+  Kennzahlen im Raster `cols-metric`; Auswertungskarten im Mehrspaltensatz
+  `flow-panels` (Spalten ab 25rem, so viele, wie Platz ist; die Karten
+  füllen die Spalten von oben ohne Lücken). Seitenbreite `breit`; das
+  Filterformular nur so breit wie sein Inhalt.
 
 ### `/records` — `app/records/page.tsx`
 
@@ -682,8 +700,8 @@ Die Personenseite.
   Rekorde.“ (`records-nothing`).
 - **Bewusst ohne `loading.tsx`** (wie `/statistics`: ein Wechsel nur der
   Suchparameter bliebe hängen).
-- **Darstellung:** ohne Skript außer dem Familienfilter; zwei Spalten ab
-  `lg`, drei ab `2xl` (Seitenbreite `breit`), bei 390 px eine Spalte ohne waagerechtes Scrollen; Namen mit 44 px
+- **Darstellung:** ohne Skript außer dem Familienfilter; Karten im
+  Mehrspaltensatz `flow-panels` wie `/statistics` (Seitenbreite `breit`), bei 390 px eine Spalte ohne waagerechtes Scrollen; Namen mit 44 px
   Tippfläche auf dem Telefon.
 
 ### `/progress` — `app/progress/page.tsx`
@@ -728,9 +746,10 @@ Die Personenseite.
 - **Darstellung:** ohne Skript außer der Personensuche; Balken nur Zierde
   (`aria-hidden`, Breite als `style`-Attribut, CSP-konform), jede Zahl als
   Text; bei 390 px eine Spalte ohne waagerechtes Scrollen, Tiefen-Knöpfe und
-  Vorschläge mit 44 px Tippfläche. Ab `2xl` (Seitenbreite `breit`) stehen
-  „Vollständigkeit je Generation“, „Die vier Großeltern-Linien“ und „Hier
-  lohnt sich die Suche“ in drei Spalten nebeneinander.
+  Vorschläge mit 44 px Tippfläche. Seitenbreite `breit`: Kennzahlen in
+  `cols-metric`; „Vollständigkeit je Generation“, „Die vier
+  Großeltern-Linien“ und „Hier lohnt sich die Suche“ im Raster
+  `cols-panel` (ab 25rem) — so viele nebeneinander, wie Platz haben.
 
 ### `/kinship` — `app/kinship/page.tsx`
 
@@ -789,6 +808,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   Kontexthilfe `dublettenKi`), `DuplicateList`, Zahl der als „kein
   Duplikat“ markierten Paare. Der Filter grenzt nur ein — Klasse und
   Reihenfolge bleiben.
+- **Breite:** Seitenbreite `breit`; die Paare stehen in so vielen Spalten,
+  wie Platz ist (`cols-entry` in `DuplicateList`).
 
 ### `/research/connect` — `app/research/connect/page.tsx`
 
@@ -804,8 +825,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   (40 je Seite), `deleted` (Titel einer eben gelöschten Quelle).
 - **Daten:** `listSources`; eine Seitenzahl jenseits des Endes lädt die
   letzte Seite mit denselben Filtern. **Anzeige:** Suchformular, Liste,
-  „Quelle anlegen“ nur bei `canCreateSources`. Kacheln ein- bis dreispaltig,
-  ab `2xl` vierspaltig.
+  „Quelle anlegen“ nur bei `canCreateSources`. Kacheln im fließenden
+  Raster `cols-source` (Spalten ab 20rem); das Suchfeld höchstens `max-w-xl`.
 
 ### `/sources/new` — `app/sources/new/page.tsx`
 
@@ -826,9 +847,14 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   Internetadresse), Abschrift, Hauptscan und weitere Bilder
   (`AttachedMedia`), Belege gruppiert je Person bzw. Beziehung (gesperrte
   als Platzhalter, `CitationLink`, Bilder je Beleg), Zahl der verborgenen
-  Belege, `DeleteSourceButton`. Ab `2xl` (Seitenbreite `breit`) stehen
-  Abschrift und Bilder links, die Belege rechts (5 : 7); darunter
-  untereinander.
+  Belege, `DeleteSourceButton`. Fließende Aufteilung (Seitenbreite `breit`):
+  Abschrift und Bilder als Randspalte links (`split-side-wide
+  split-side-read`: ab 28rem, wächst mit 30 % der Breite bis höchstens
+  48rem — Lesebreite), daneben die Belege, sobald beide passen, sonst
+  untereinander. Jede Belegsgruppe (Person bzw. Beziehung) ist eine
+  eigene Karte im Raster `cols-source`. Der Scan steht neben der Abschrift,
+  wenn die Karte Platz hat, sonst darunter. Die Angaben im Kopf höchstens
+  20rem je Spalte.
 
 ### `/sources/[id]/edit` — `app/sources/[id]/edit/page.tsx`
 
@@ -885,8 +911,10 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 ### `/admin/users` — `app/admin/users/page.tsx`
 
 - **Rechte:** `user:manage`, sonst `/tree?denied=1`.
-- **Breite:** Seitenbreite `breit` (die Tabelle bekommt ab `2xl` mehr
-  Luft); Erklärtexte darüber und darunter ab `2xl` auf Lesebreite.
+- **Breite:** Seitenbreite `breit`, der Inhalt aber höchstens 90rem (eine
+  Tabelle zum Bearbeiten gewinnt darüber nichts, die Zeilen würden nur
+  auseinandergezogen); Einladeformular und Erklärtexte auf Lesebreite
+  (`max-w-3xl`).
 - **Daten:** direkt aus der Datenbank: alle Benutzer mit Rolle, Status,
   letzter Anmeldung, KI-Recht, eigener Person, Zahl aktiver Schlüssel,
   verknüpfter Anmeldekonten und Familien; `listPickablePersons` für

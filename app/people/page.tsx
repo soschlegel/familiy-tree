@@ -138,7 +138,7 @@ export default async function PeoplePage({
         aria-label="Personen filtern"
         className="card flex flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
       >
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="min-w-0 max-w-xl flex-1 basis-56">
           <label htmlFor="people-q" className="field-label">
             Name
           </label>
@@ -237,7 +237,7 @@ export default async function PeoplePage({
         </div>
       ) : (
         <ul
-          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+          className="cols-person gap-2"
           aria-label="Personenliste"
           data-testid="people-list"
         >

@@ -120,7 +120,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
       {stats.families.length > 1 && (
         <form
           aria-label="Statistik filtern"
-          className="card flex flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
+          className="card flex flex-wrap items-end gap-3 p-3 sm:w-fit max-sm:[&>div]:grow max-sm:[&_.field]:w-full"
           data-testid="stats-filter"
         >
           <div>
@@ -152,7 +152,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         </div>
       ) : (
         <>
-          <section aria-label="Kennzahlen" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats-key-figures">
+          <section aria-label="Kennzahlen" className="cols-metric gap-3" data-testid="stats-key-figures">
             <KeyFigure
               label="Personen"
               value={formatCount(total)}
@@ -185,7 +185,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
             </p>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+          <div className="flow-panels">
             <StatsCard
               id="stats-places"
               title="Geburtsorte"

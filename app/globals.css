@@ -426,6 +426,144 @@ h3 {
   .eyebrow {
     @apply font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-700 dark:text-accent-300;
   }
+
+  /*
+   * Fließende Spalten: Die Spaltenzahl ergibt sich aus dem Platz, nicht aus
+   * Breakpoints. Je Inhaltsart eine Mindestbreite — passt eine weitere Spalte
+   * dieser Breite hinein, entsteht sie; jede Spalte ist deshalb höchstens
+   * knapp doppelt so breit wie ihre Mindestbreite. `min(100%, …)` lässt auf
+   * dem Telefon eine Spalte in voller Breite zu. Abstände (gap-*) setzt die
+   * Seite. Übersicht: components/pageWidth.ts.
+   *
+   * auto-fill: lange Listen (leere Spuren bleiben, Karten werden nicht
+   * überbreit). auto-fit: wenige, feste Blöcke (füllen die Zeile).
+   */
+  /* Personenkarte in Listen (Personenliste, Verwandte). */
+  .cols-person {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  }
+  /* Quellenkarte (Quellenliste) — etwas breiter für Titel und Archiv. */
+  .cols-source {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  }
+  /* Kennzahl (große Zahl mit Unterzeile). */
+  .cols-metric {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  /* Wenige, feste Hinweise und Gruppen (Hinweiskarten der Recherche, Familie
+     auf der Personenseite, „Demnächst“) — füllen die Zeile. */
+  .cols-hint {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  }
+  /* Aufklappkarten in wechselnder Zahl (Datenlücken, Widersprüche) — eine
+     einzelne Karte bleibt schmal. */
+  .cols-card {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  }
+  /* Wenige, feste Auswertungskarten nebeneinander (Forschungs-Fortschritt). */
+  .cols-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  }
+  /* Mehrzeilige Listeneinträge (Dubletten-Paare). */
+  .cols-entry {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
+  }
+  /* Ganze Abschnitte nebeneinander (Recherche: Lücken und Dubletten). */
+  .cols-section {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  }
+
+  /*
+   * Auswertungskarten unterschiedlicher Höhe (Statistik, Rekorde,
+   * Startseite) im Mehrspaltensatz: Spalten ab 25rem, so viele wie passen,
+   * die Karten füllen sie von oben nach unten ohne Lücken.
+   */
+  .flow-panels {
+    columns: 25rem;
+    column-gap: 1.5rem;
+  }
+  .flow-panels > * {
+    break-inside: avoid;
+    margin-bottom: 1.5rem;
+  }
+  .flow-panels > :last-child {
+    margin-bottom: 0;
+  }
+
+  /*
+   * Hauptspalte und Randspalte: Die Randspalte steht daneben, sobald beide
+   * Mindestbreiten nebeneinander passen, sonst darunter (in voller Breite).
+   * Keine Breakpoints — nur Flex-Umbruch. DOM-Reihenfolge = Lesereihenfolge.
+   *   .split-main  wächst, Mindestbreite 36rem; mit .split-main-read höchstens
+   *                60rem (Lebenslauf, Ereignisse) — den Rest bekommt die
+   *                Randspalte.
+   *   .split-side  Randspalte ab 18rem (Einstieg auf der Startseite).
+   *   .split-side-wide ab 28rem (Personen je Familie, Abschrift); mit
+   *                .split-side-read wächst sie mit dem Fenster (30 %) bis
+   *                höchstens 48rem (Fließtext).
+   *   .split-side-broad ab 40rem (Personenseite: Familie, Quellen, Bilder …)
+   *                — erst ab etwa 1250 px Inhaltsbreite daneben, sonst steht
+   *                alles untereinander in voller Breite.
+   */
+  .split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .split-main {
+    flex: 999 1 0;
+    min-width: min(100%, 36rem);
+  }
+  .split-main-read {
+    max-width: 60rem;
+  }
+  .split-side {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  .split-side-wide {
+    flex: 1 1 28rem;
+    min-width: 0;
+  }
+  .split-side-read {
+    flex-basis: clamp(28rem, 30%, 48rem);
+    max-width: 48rem;
+  }
+  .split-side-broad {
+    flex: 1 1 40rem;
+    min-width: 0;
+  }
+
+  /*
+   * Wenige Karten im Mehrspaltensatz (Startseite, vier Karten): Der Satz
+   * gleicht die Spaltenhöhen aus und ließe auf sehr breiten Fenstern Spalten
+   * leer. Sobald alle vier nebeneinander ihre Mindestbreite haben (4 × 25rem
+   * plus Abstände), stehen sie deshalb als eine Reihe. Der Behälter mit
+   * .flow-host misst die Breite (Container-Query).
+   */
+  .flow-host {
+    container-type: inline-size;
+  }
+}
+
+@container (min-width: 104.5rem) {
+  .flow-panels-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    gap: 1.5rem;
+  }
+  .flow-panels-4 > * {
+    margin-bottom: 0;
+  }
 }
 
 /* React Flow bringt eigene Styles mit; nur die Fläche anpassen. */

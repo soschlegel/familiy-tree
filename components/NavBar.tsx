@@ -72,7 +72,7 @@ export function NavBar({
           Logo und Seitentitel auf einer Kante stehen. */}
       <nav
         aria-label="Hauptnavigation"
-        className={`mx-auto flex ${PAGE_WIDTH_CLASS[pageWidthFor(pathname)]} items-center gap-2 px-4 py-2.5 max-md:py-[5px]`}
+        className={`mx-auto flex ${PAGE_WIDTH_CLASS[pageWidthFor(pathname)]} items-center gap-2 py-2.5 max-md:py-[5px]`}
       >
         <Link href="/" className="mr-4 flex items-center gap-2 max-lg:-my-2 max-lg:py-2" aria-label="Stammbaum — Startseite">
           <BrandMark />
@@ -235,8 +235,8 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
 
 /**
  * Inhaltsbereich. Die Breite hängt von der Seite ab (components/pageWidth.ts):
- * Baum und Karte nutzen die volle Breite, Übersichten ab 2xl mehr Platz,
- * alle anderen Seiten bleiben bei der bisherigen Breite.
+ * Baum und Karte nutzen die volle Breite, Übersichten die Fensterbreite mit
+ * mitwachsendem Rand, alle anderen Seiten bleiben bei 72rem.
  */
 export function MainContainer({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -258,7 +258,7 @@ export function MainContainer({ children }: { children: React.ReactNode }) {
       className={
         width === "voll"
           ? "w-full flex-1 px-2 py-3 sm:px-4"
-          : `mx-auto w-full ${PAGE_WIDTH_CLASS[width]} flex-1 px-4 py-6`
+          : `mx-auto w-full ${PAGE_WIDTH_CLASS[width]} flex-1 py-6`
       }
     >
       {children}

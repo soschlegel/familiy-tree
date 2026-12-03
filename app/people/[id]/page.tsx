@@ -283,7 +283,7 @@ function Group({
       {children.length === 0 ? (
         <p className="text-sm muted">{empty}</p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">{children}</ul>
+        <ul className="cols-person gap-2">{children}</ul>
       )}
     </section>
   );
@@ -614,7 +614,7 @@ export default async function PersonPage({
           </div>
         </div>
 
-        <dl className="relative mt-6 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-3 dark:border-stone-800">
+        <dl className="relative mt-6 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-[repeat(3,minmax(0,24rem))] dark:border-stone-800">
           <div>
             <dt className="eyebrow">Geboren</dt>
             <dd className="mt-1">
@@ -641,11 +641,15 @@ export default async function PersonPage({
         </dl>
       </header>
 
-      {/* Ab 2xl zwei Spalten: links Lebenslauf und Ereignisse, rechts die
-          Familie. Die Reihenfolge im DOM bleibt dieselbe wie auf schmalen
-          Bildschirmen (Spalten sind zusammenhängende Abschnitte). */}
-      <div className="space-y-8 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_36rem] 2xl:items-start 2xl:gap-8 2xl:space-y-0">
-        <div className="space-y-8">
+      {/* Fließend (app/globals.css): links Lebenslauf und Ereignisse
+          (höchstens 60rem breit), rechts als Randspalte Familie, Wurzeln,
+          Quellen, Bilder, Herkunft und Änderungen, sobald beide
+          nebeneinander passen — sonst alles untereinander in voller Breite.
+          Die Randspalte bekommt den übrigen Platz und verteilt ihre Blöcke
+          auf so viele Spalten, wie hineinpassen. Die Reihenfolge im DOM
+          bleibt dieselbe wie auf schmalen Bildschirmen. */}
+      <div className="split gap-8">
+        <div className="split-main split-main-read space-y-8">
           {biography && (
             <PersonBiography
               biography={biography}
@@ -678,12 +682,12 @@ export default async function PersonPage({
           <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
         </div>
 
-        <div className="space-y-8">
+        <div className="split-side-broad cols-section items-start gap-8">
           <section aria-labelledby="family-h" className="space-y-5">
             <h2 id="family-h" className="section-title">
               Familie
             </h2>
-            <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-1">
+            <div className="cols-hint items-start gap-6">
               <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
                 {detail.parents.map((r) => (
                   <RelativeCard
@@ -787,8 +791,6 @@ export default async function PersonPage({
           </section>
 
           {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
-        </div>
-      </div>
 
       <CitationSection
         personId={person.id}
@@ -801,8 +803,6 @@ export default async function PersonPage({
         origin={origin?.chips}
       />
 
-      {/* Ab 2xl: Bilder links, Herkunft und Änderungen rechts. */}
-      <div className={`space-y-8 ${origin || canEdit ? "2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-8 2xl:space-y-0" : ""}`}>
         <div className="space-y-8">
           {documentImages.size > 0 && <DocumentImages items={[...documentImages.values()]} />}
 
@@ -829,10 +829,11 @@ export default async function PersonPage({
             {canEdit && <PersonChanges personId={person.id} />}
           </div>
         )}
+        </div>
       </div>
 
       {canEdit && (
-        <section aria-labelledby="manage-h" className="space-y-6 rounded-2xl border border-stone-200 bg-stone-100/50 p-5 dark:border-stone-800 dark:bg-stone-900/40">
+        <section aria-labelledby="manage-h" className="max-w-6xl space-y-6 rounded-2xl border border-stone-200 bg-stone-100/50 p-5 dark:border-stone-800 dark:bg-stone-900/40">
           <div>
             <h2 id="manage-h" className="section-title">
               Verwaltung

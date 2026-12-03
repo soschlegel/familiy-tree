@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { PAGE_WIDTH_CLASS, pageWidthFor } from "@/components/pageWidth";
@@ -7,13 +10,25 @@ describe("Breitenstufen der Seiten", () => {
     for (const p of ["/tree", "/tree/print", "/map"]) expect(pageWidthFor(p)).toBe("voll");
   });
 
-  it("Übersichten und Detailseiten werden ab 2xl breiter", () => {
-    for (const p of ["/", "/people", "/people/abc", "/sources", "/sources/xyz", "/statistics", "/records", "/progress", "/research", "/admin/users"]) {
+  it("Übersichten und Detailseiten nutzen die Fensterbreite", () => {
+    for (const p of [
+      "/",
+      "/people",
+      "/people/abc",
+      "/sources",
+      "/sources/xyz",
+      "/statistics",
+      "/records",
+      "/progress",
+      "/research",
+      "/research/duplicates",
+      "/admin/users",
+    ]) {
       expect(pageWidthFor(p)).toBe("breit");
     }
   });
 
-  it("Formulare, Hilfe und Textseiten bleiben bei der bisherigen Breite", () => {
+  it("Formulare, Hilfe und Textseiten bleiben bei 72rem", () => {
     for (const p of [
       "/people/new",
       "/people/merge",
@@ -28,7 +43,7 @@ describe("Breitenstufen der Seiten", () => {
       "/admin/settings",
       "/admin/changes",
       "/admin/places",
-      "/research/duplicates",
+      "/research/connect",
       "/kinship",
       "/mapping",
       "/trees",
@@ -37,8 +52,19 @@ describe("Breitenstufen der Seiten", () => {
     }
   });
 
-  it("bis 2xl ist „breit“ genau so breit wie „standard“", () => {
-    expect(PAGE_WIDTH_CLASS.breit.split(" ")[0]).toBe(PAGE_WIDTH_CLASS.standard);
-    expect(PAGE_WIDTH_CLASS.breit).toMatch(/^max-w-6xl 2xl:/);
+  it("„breit“ hat keine feste Obergrenze, nur einen mitwachsenden Rand", () => {
+    expect(PAGE_WIDTH_CLASS.standard).toContain("max-w-6xl");
+    expect(PAGE_WIDTH_CLASS.breit).toContain("max-w-none");
+    expect(PAGE_WIDTH_CLASS.breit).toMatch(/px-\[clamp\(/);
+    expect(PAGE_WIDTH_CLASS.breit).not.toMatch(/\b(sm|md|lg|xl|2xl):max-w/);
+  });
+
+  it("die fließenden Raster sind zentral in globals.css benannt", () => {
+    const css = readFileSync(path.join(__dirname, "..", "app", "globals.css"), "utf8").replace(/\r\n/g, "\n");
+    for (const name of ["cols-person", "cols-source", "cols-metric", "cols-hint", "cols-card", "cols-panel", "cols-entry", "cols-section"]) {
+      expect(css).toMatch(new RegExp(`\\.${name} \\{[^}]*repeat\\(auto-(fill|fit), minmax\\(min\\(100%, [0-9.]+rem\\), 1fr\\)\\)`));
+    }
+    expect(css).toMatch(/\.flow-panels \{[^}]*columns: 25rem/);
+    expect(css).toMatch(/\.split \{[^}]*flex-wrap: wrap/);
   });
 });

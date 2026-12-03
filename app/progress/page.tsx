@@ -253,7 +253,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
         </div>
       ) : (
         <>
-          <section aria-label="Überblick" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="progress-key-figures">
+          <section aria-label="Überblick" className="cols-metric gap-3" data-testid="progress-key-figures">
             <KeyFigure
               label="Vorfahren gefunden"
               value={`${formatCount(r.total.found)} von ${formatCount(r.total.places)}`}
@@ -280,9 +280,9 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
             />
           </section>
 
-          {/* Ab 2xl: beide Auswertungen und die Vorschläge in drei Spalten. */}
-          <div className="space-y-6 2xl:grid 2xl:grid-cols-3 2xl:items-start 2xl:gap-6 2xl:space-y-0">
-            <div className="grid gap-6 lg:grid-cols-2 2xl:col-span-2">
+          {/* Fließend (app/globals.css): beide Auswertungen und die Vorschläge
+              nebeneinander, so viele, wie Platz haben. */}
+          <div className="cols-panel items-start gap-6">
               <StatsCard
                 id="progress-generations"
                 title="Vollständigkeit je Generation"
@@ -348,7 +348,6 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               </StatsCard>
-            </div>
 
             <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
               <div>

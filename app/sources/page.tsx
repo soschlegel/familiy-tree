@@ -78,7 +78,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
       </div>
 
       <form role="search" aria-label="Quellen filtern" className="card flex flex-wrap items-end gap-3 p-3 max-sm:[&>div]:grow max-sm:[&_.field]:w-full">
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="min-w-0 max-w-xl flex-1 basis-56">
           <label htmlFor="sources-q" className="field-label">
             Suche
           </label>
@@ -122,7 +122,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Quellenliste" data-testid="sources-list">
+        <ul className="cols-source gap-2" aria-label="Quellenliste" data-testid="sources-list">
           {items.map((s) => {
             const where = [s.repository, s.callNumber].filter(Boolean).join(" · ");
             const date = formatDateOf(s, "date");

@@ -51,16 +51,18 @@ export default async function UsersPage({
   const activeAdmins = users.filter((u) => u.role === "ADMIN" && u.status === "ACTIVE").length;
 
   return (
-    <div className="space-y-4">
+    // Breite Seite, aber höchstens 90rem: eine Tabelle zum Bearbeiten gewinnt
+    // über diese Breite nichts — die Zeilen würden nur auseinandergezogen.
+    <div className="max-w-[90rem] space-y-4">
       <div>
         <p className="eyebrow">Verwaltung</p>
         <h1 className="page-title">Benutzer</h1>
-        <p className="mt-1 text-sm muted 2xl:max-w-3xl">
+        <p className="mt-1 text-sm muted max-w-3xl">
           Nur hier eingetragene E-Mail-Adressen können sich anmelden — ein
           gültiges Google- oder GitHub-Konto allein genügt nicht.
         </p>
         {emailLoginMode() && (
-          <p className="mt-1 text-sm muted 2xl:max-w-3xl">
+          <p className="mt-1 text-sm muted max-w-3xl">
             Wer kein Google- oder GitHub-Konto hat, meldet sich auf der
             Anmeldeseite mit „Link zusenden“ an: Die App schickt dann einen
             Anmeldelink an die eingeladene Adresse. Beim Einladen selbst geht
