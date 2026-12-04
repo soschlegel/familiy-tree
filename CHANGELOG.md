@@ -17,6 +17,23 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-04.3 — Eine Bezugsperson für Baum, Karte und Fortschritt
+
+- **Eine Bezugsperson überall:** Im Stammbaum, auf der Karte (auch beim
+  Lebensweg) und im Forschungs-Fortschritt steht jetzt dieselbe Leiste
+  „Bezugsperson“. Mit „Andere Person …“ wählst du dort eine andere Person —
+  sie gilt danach auf allen diesen Seiten. „zurück zu mir“ stellt überall
+  wieder deine eigene Person ein.
+- **Der Baum öffnet bei der Bezugsperson:** Der Stammbaum merkt sich nicht
+  mehr, wen du zuletzt angeklickt hast. Beim Öffnen steht immer die
+  Bezugsperson in der Mitte; durch den Baum klicken kannst du wie bisher.
+- **Lebensweg einer anderen Person:** Öffnest du von einer Personenseite
+  aus ihren Lebensweg, bleibt deine Bezugsperson unverändert. Die Leiste
+  zeigt „Nur hier“ und bietet an, die Person als Bezugsperson zu übernehmen.
+- **Suche und Belege ohne Zeichensalat:** Texte aus Importen zeigen keine
+  Reste wie „&lt;br&gt;“ mehr, sondern saubere Zeilenumbrüche. Die Suche
+  baut ihr Verzeichnis dafür einmal neu auf; das kann eine Weile dauern.
+
 ## 2026-12-04.2 — App jederzeit installieren, aufgeräumte Benutzerverwaltung
 
 - **Als App installieren:** Unter „Verwaltung“ gibt es jetzt den Eintrag
