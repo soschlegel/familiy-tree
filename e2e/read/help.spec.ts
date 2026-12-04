@@ -26,6 +26,7 @@ const TOPICS = [
   "suche",
   "favoriten",
   "benachrichtigungen",
+  "benutzer-und-zugriffe",
 ];
 
 test.describe("Hilfe als Betrachter", () => {
