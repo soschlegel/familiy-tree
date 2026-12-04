@@ -17,6 +17,22 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-04.2 — App jederzeit installieren, aufgeräumte Benutzerverwaltung
+
+- **Als App installieren:** Unter „Verwaltung“ gibt es jetzt den Eintrag
+  „App installieren“. Dort kannst du den Stammbaum jederzeit als App auf
+  dein Gerät holen — auch wenn du den Hinweis auf der Startseite schon
+  weggeklickt hast. Wo dein Browser es nicht direkt anbietet, steht eine
+  kurze Anleitung.
+- **Kopfzeile:** Logo und Menü stehen auf jeder Seite an derselben Stelle
+  und springen beim Seitenwechsel nicht mehr.
+- **Für Administratoren – Benutzer einladen:** Rolle, Familien und die
+  zugehörige Person lassen sich gleich beim Einladen festlegen.
+- **Für Administratoren – Benutzer und Zugriffe:** Beide Seiten nutzen die
+  ganze Breite und zeigen je Benutzer eine Karte, auch auf dem Telefon gut
+  bedienbar. Sperren und Löschen fragen nach und sagen, was gelöscht wird
+  und was bleibt.
+
 ## 2026-12-04.1 — Große Importe ohne Stillstand
 
 - **Importe:** Große GEDCOM-Dateien brauchen deutlich weniger

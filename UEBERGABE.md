@@ -13,7 +13,20 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-04.1** (Import-Speicher gesenkt: Schreiben
+- Letztes Release: **2026-12-04.2** (Seite „Als App installieren“
+  `/als-app` mit Menüeintrag „App installieren“ —
+  `components/pwa/InstallApp.tsx`, gemeinsamer Stand
+  `components/pwa/install-state.ts`; Kopfzeile auf jeder Seite an
+  derselben Kante — `NAV_WIDTH_CLASS` in `components/pageWidth.ts`;
+  Benutzerverwaltung: `/admin/users` und `/admin/families` als Karten über
+  die ganze Breite (`cols-user`, `cols-field`, `components/UserIdentity.tsx`),
+  Einladen in einem Schritt (`POST /api/users` mit `userInviteInput`),
+  Rückfragen über `components/ConfirmDialog.tsx`, Anwender-Hilfe
+  `docs/anwender/20-benutzer-und-zugriffe.md`). Ungeprüft: Installation
+  auf echten Geräten. Bekannt, nicht untersucht: `npm run dev:mock`
+  lieferte in einem Worktree Fehler 500 auf `/login` (Modul `http` über
+  `instrumentation.ts`); der Produktions-Build läuft.
+  Am selben Tag **.1** (Import-Speicher gesenkt: Schreiben
   in Stücken, Rechenschleifen mit Pausen — `lib/pace.ts`, Messpunkte
   `lib/gedcom-import/probe.ts`, Messskript
   `scripts/bench-import-memory.ts` mit Vorher-Nachher-Vergleich;
