@@ -13,7 +13,20 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-03.1** (Karte mit neuem Kartengrund,
+- Letztes Release: **2026-12-04.1** (Import-Speicher gesenkt: Schreiben
+  in Stücken, Rechenschleifen mit Pausen — `lib/pace.ts`, Messpunkte
+  `lib/gedcom-import/probe.ts`, Messskript
+  `scripts/bench-import-memory.ts` mit Vorher-Nachher-Vergleich;
+  Speicherschutz der Vorschläge `pairBudget` in
+  `lib/services/import-suggestions.ts` — bei zu wenig freiem Speicher wird
+  der Abgleich mit Meldung ausgelassen, vom Eigentümer so bestätigt;
+  Suchindex wartet während Importen — `lib/search/hold.ts`,
+  `lib/search/throttle.ts`, Modell mit einem Thread,
+  `SEARCH_EMBED_THREADS`). Auslöser: Importe machten die Produktion sehr
+  langsam bis zum Absturz; nachgestellt als „heap out of memory“ mit
+  knapper Heap-Grenze, auf dem Server selbst nicht gemessen. Für die
+  Pausen und den Speicherschutz gibt es keine eigenen Vitest-Tests.
+  Davor **2026-12-03.1** (Karte mit neuem Kartengrund,
   Ländernamen, Ortsnamen und Maßstab — `components/MapBackdrop.tsx`,
   `lib/map/labels.ts`; Seitenbreiten in Stufen mit fließenden Spalten —
   `components/pageWidth.ts`, Raster-Klassen `cols-*` in `app/globals.css`;

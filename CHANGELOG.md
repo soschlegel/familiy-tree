@@ -17,6 +17,19 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-04.1 — Große Importe ohne Stillstand
+
+- **Importe:** Große GEDCOM-Dateien brauchen deutlich weniger
+  Arbeitsspeicher und laufen schneller durch. Die App bleibt währenddessen
+  bedienbar, statt sekundenlang stillzustehen oder abzubrechen.
+- **Vorschläge bei sehr großen Dateien:** Reicht der Arbeitsspeicher des
+  Servers für den Abgleich mit den vorhandenen Personen nicht aus, sagt die
+  Vorschau das jetzt ausdrücklich. Die Personen werden dann neu angelegt;
+  „Importe verbinden“ bringt sie danach zusammen.
+- **Suche:** Während ein Import läuft, wartet der Aufbau des Suchindex und
+  holt danach von selbst nach. Administratoren sehen das unter
+  „Einstellungen“ im Abschnitt „Suchindex“.
+
 ## 2026-12-03.1 — Schönere Karte, mehr Platz auf großen Bildschirmen, neue Personenseite
 
 - **Karte:** Die Karte sieht jetzt aus wie eine richtige Landkarte — mit
