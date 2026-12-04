@@ -956,9 +956,14 @@ Browser nutzbar.
 **Wichtige Funktionen/Typen:** `LineKey` (`FF`, `FM`, `MF`, `MM`),
 `LINE_KEYS`, `LINE_CODE` (Kurzzeichen VV/VM/MV/MM, damit die Linie nie nur
 an der Farbe hängt), `LINE_LABEL`, Cookie-Namen `REFERENCE_COOKIE`
-(`tree-bezug`) und `LINES_COOKIE` (`tree-lines`), `REFERENCE_SELF`
-(`ich`), `REFERENCE_ID_PATTERN`, `RelativeInfo`, `ReferenceView`,
-`edgeLine`, `bloodRelationsFrom`, `parentSlots`, `relationsFromReference`.
+(`tree-bezug`, die eine Bezugsperson für Baum, Karte und Fortschritt) und
+`LINES_COOKIE` (`tree-lines`), `REFERENCE_SELF` (`ich`),
+`REFERENCE_ID_PATTERN`, `RelativeInfo`, `ReferenceView`,
+`ReferenceSummary` (Kurzangabe für die Leiste „Bezugsperson“),
+`oneOffPerson` (ist `?person=` auf Karte/Fortschritt eine einmalige
+Ansicht? — nur, wenn die gezeigte Person aus der Adresse stammt und nicht
+die Bezugsperson ist), `edgeLine`, `bloodRelationsFrom`, `parentSlots`,
+`relationsFromReference`.
 
 **Regeln und Algorithmen:**
 - Statt paarweiser Aufrufe **eine** Suche von der Bezugsperson: (1)
@@ -978,7 +983,8 @@ an der Farbe hängt), `LINE_LABEL`, Cookie-Namen `REFERENCE_COOKIE`
 - `edgeLine`: eine Eltern-Kind-Verbindung wird nur gefärbt, wenn Eltern-
   und Kindseite **genau eine** Linie teilen.
 
-**Benutzt von:** Baum, Karte, `ReferencePanel`, `ReferenceChip`,
+**Benutzt von:** Baum, Karte, Fortschritt, `ReferencePanel`, `ReferenceChip`,
+`ReferenceBar`, `reference-cookie`,
 `ReferenceLines`, `ParentEdge`, `FamilyTree`, `MapExplorer`,
 `map/build`, `map/year`, Dienste `reference`, `map`, `index`,
 `app/api/map/route.ts`.
@@ -1543,7 +1549,7 @@ bereits maskierten Baumdaten.
 
 **Wichtige Funktionen/Typen:** `TreeView` (`focus`, `generations`,
 `timeline`, `rings` — letztere ohne Fokus-Ausschnitt, siehe
-`lib/ancestor-rings.ts`), `FOCUS_COOKIE` (`tree-focus`, auch Mitte der Ringe), `FOCUS_DEPTH` (1–4, Standard 2
+`lib/ancestor-rings.ts`), `FOCUS_DEPTH` (1–4, Standard 2
 je Richtung), `parseDepth`, `FocusRole`, `FocusMember` (Rolle, relative
 Generation, verdeckte Eltern/Kinder), `focusSubgraph`, `defaultFocusId`,
 `FOCUS_ROW_GAP`, `layoutFocus`.

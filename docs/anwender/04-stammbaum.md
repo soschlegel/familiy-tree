@@ -6,7 +6,7 @@ Die vier Ansichten Fokus, Generationen, Zeitstrahl und Ringe (Vorfahren oder Nac
 
 Oben im Baum wählst du die Ansicht:
 
-- **Fokus** (Start): eine Person in der Mitte, darüber ihre Vorfahren, darunter ihre Nachkommen, dazu Partner und Geschwister. Mit „Vorfahren“ und „Nachkommen“ stellst du ein, wie viele Generationen (1 bis 4) zu sehen sind. Ein Klick auf eine Karte stellt diese Person in die Mitte — so wanderst du durch die Familie. Die Personenseite öffnet das kleine Symbol in der Kartenecke.
+- **Fokus** (Start): eine Person in der Mitte, darüber ihre Vorfahren, darunter ihre Nachkommen, dazu Partner und Geschwister. Mit „Vorfahren“ und „Nachkommen“ stellst du ein, wie viele Generationen (1 bis 4) zu sehen sind. Ein Klick auf eine Karte stellt diese Person in die Mitte — so wanderst du durch die Familie. Die Personenseite öffnet das kleine Symbol in der Kartenecke. Öffnest du den Stammbaum, steht immer deine [Bezugsperson](04-stammbaum.md#bezugsperson) in der Mitte (ohne Bezugsperson eine Person mit vielen Verwandten). Wohin du dich geklickt hast, gilt nur, solange du auf der Seite bist; die Zurück-Taste führt Schritt für Schritt zurück.
 - **Generationen**: der ganze Baum, Generation für Generation. Hier öffnet ein Klick auf die Karte die Personenseite, das Ecksymbol stellt die Person in die Fokus-Ansicht.
 - **Zeitstrahl**: der ganze Baum an einer Jahresachse — wer früher geboren ist, steht weiter oben; Hochzeiten stehen als eigene Ereignisse an ihrem Jahr.
 - **Ringe**: die Vorfahren oder die Nachfahren einer Person als Kreis, von innen nach außen — mehr dazu unter [Ringe](04-stammbaum.md#ringe).
@@ -98,13 +98,25 @@ Auf manchen Handys verschwinden im Vollbild zusätzlich die Adress- und die Stat
 
 ## Bezugsperson
 
-Die **Bezugsperson** ist die Person, aus deren Sicht der Baum Verwandtschaften benennt — normalerweise du selbst.
+Die **Bezugsperson** ist die Person, aus deren Sicht die App Verwandtschaften benennt — normalerweise du selbst. Es gibt nur **eine** Bezugsperson, und sie gilt überall gleich: im Stammbaum (in allen Ansichten), auf der [Karte](05-karte.md) samt Lebensweg und im [Forschungs-Fortschritt](13-statistik.md#forschungs-fortschritt).
 
 - **Das bin ich**: Öffne deine eigene Personenseite und tippe im Abschnitt **Verwandtschaft** auf „Das bin ich“. Ab dann ist sie deine Bezugsperson, auf jedem Gerät. (Alternativ kann dich der Administrator in der Benutzerverwaltung deiner Person zuordnen.) „Das bin ich nicht“ hebt das wieder auf.
-- **Baum aus dieser Sicht**: Auf jeder Personenseite schaltet dieser Knopf **vorübergehend** auf die Sicht einer anderen Person um — etwa, um deinem Sohn den Baum aus seiner Sicht zu zeigen. Oben steht dann deutlich „Sicht von: …“; mit „zurück zu mir“ kehrst du zu dir zurück. Dieses Gerät merkt sich die vorübergehende Sicht, bis du sie aufhebst.
-- **Wie sind wir verwandt?**: Dieser Knopf daneben erklärt die Verwandtschaft zwischen der Person und deiner Bezugsperson ausführlich und zeichnet den Weg — mehr dazu unter [Wie sind wir verwandt?](15-verwandtschaft.md).
+- **Wie sind wir verwandt?**: Dieser Knopf auf jeder Personenseite erklärt die Verwandtschaft zwischen der Person und deiner Bezugsperson ausführlich und zeichnet den Weg — mehr dazu unter [Wie sind wir verwandt?](15-verwandtschaft.md).
 
-Die Bezugsperson ist im Baum gestrichelt umrandet und mit „Bezugsperson“ (bzw. „ich · Bezugsperson“) beschriftet. Ohne andere Wahl steht sie in der Fokus-Ansicht in der Mitte.
+Die Bezugsperson ist im Baum gestrichelt umrandet und mit „Bezugsperson“ (bzw. „ich · Bezugsperson“) beschriftet. Beim Öffnen des Stammbaums steht sie in der Mitte — in der Fokus-Ansicht, bei den Ringen und auf der Druckseite.
+
+### Bezugsperson wählen
+
+Oben im Stammbaum, auf der Karte und im Forschungs-Fortschritt steht dieselbe Leiste:
+
+- **Bezugsperson: Anna Beispiel (ich)** — du selbst bist die Bezugsperson.
+- **Sicht von: Jonas Beispiel · zurück zu mir** — gerade gilt eine andere Person, etwa um deinem Sohn den Baum aus seiner Sicht zu zeigen. **zurück zu mir** macht dich überall wieder zur Bezugsperson. Hast du keine eigene Person, steht dort **aufheben**.
+- **Andere Person …** öffnet ein Suchfeld: Namen eingeben, Person antippen. Sie ist sofort die Bezugsperson — im Baum rückt sie in die Mitte, und Karte und Fortschritt zeigen ab dann ebenfalls sie. Wählst du dich selbst, bist du wieder bei dir.
+- Ohne Bezugsperson steht dort **Bezugsperson: keine** und der Knopf heißt **Person wählen …** — so kannst du auch ohne eigene Person aus der Sicht von jemandem schauen.
+
+Auch **Baum aus dieser Sicht** auf einer Personenseite macht diese Person zur Bezugsperson und öffnet den Baum mit ihr in der Mitte.
+
+Dieses Gerät merkt sich deine Wahl, bis du sie mit „zurück zu mir“ aufhebst; auf einem anderen Gerät gilt wieder deine eigene Person. Wählen kannst du nur Personen, die für dich freigegeben sind.
 
 ## Verwandtschaftsgrad
 

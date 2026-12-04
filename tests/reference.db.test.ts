@@ -23,7 +23,13 @@ import {
   scopeForEmail,
   ServiceError,
 } from "@/lib/services";
-import { referenceView, resolveReference, setSelfPerson } from "@/lib/services/reference";
+import {
+  loadReferenceSummary,
+  referenceView,
+  resolveReference,
+  setSelfPerson,
+  summarizeReference,
+} from "@/lib/services/reference";
 import { mockData } from "./helpers";
 
 const skipReason = await mockDbSkipReason();
@@ -91,6 +97,36 @@ describe.skipIf(Boolean(skipReason))("Bezugsperson (Testdatenbank)", () => {
 
     await setSelfPerson(viewer, null);
     expect((await prisma.user.findUnique({ where: { email } }))?.personId).toBeNull();
+  });
+
+  it("Leiste „Bezugsperson“: Kurzangabe nur für sichtbare Personen, mit und ohne Graph", async () => {
+    const own = await person("Selbst", [FAMILY_A]);
+    const hidden = await person("Verborgen", [FAMILY_D]);
+    const other = mockData().landmarks.founders.A;
+    await setSelfPerson(viewer, own);
+
+    expect(await loadReferenceSummary(viewer, {})).toEqual({
+      id: own,
+      name: `Selbst Bezugprobe${tag}`,
+      source: "self",
+      selfId: own,
+    });
+    // Gemerkte andere Person (Cookie) — dieselbe Angabe auf Baum, Karte und Fortschritt.
+    const fromCookie = await loadReferenceSummary(viewer, { cookie: other });
+    expect(fromCookie).toMatchObject({ id: other, source: "cookie", selfId: own });
+    // Gesperrt und unbekannt sehen gleich aus: es bleibt die eigene Person.
+    expect(await loadReferenceSummary(viewer, { cookie: hidden })).toMatchObject({ id: own, source: "self" });
+    expect(await loadReferenceSummary(viewer, { cookie: "gibt-es-nicht" })).toMatchObject({ id: own, source: "self" });
+
+    // Mit Graph derselbe Name ohne eigene Abfrage; eine gesperrte Wahl ergibt nichts.
+    const graph = await loadGraph(viewer);
+    const choice = await resolveReference(viewer, { cookie: other }, (id) => graph.persons.get(id)?.visible ?? false);
+    expect(await summarizeReference(choice, graph)).toEqual(fromCookie);
+    expect(await summarizeReference({ id: hidden, source: "param", selfId: null }, graph)).toBeNull();
+    expect(await summarizeReference({ id: null, source: null, selfId: null })).toBeNull();
+
+    await setSelfPerson(viewer, null);
+    expect(await loadReferenceSummary(viewer, {})).toBeNull();
   });
 
   it("keine Durchsickerung: kein Weg und keine Angabe über gesperrte Personen", async () => {

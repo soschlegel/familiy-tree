@@ -18,10 +18,11 @@ import {
   referenceView,
   resolvePersonRedirect,
   resolveReference,
+  summarizeReference,
   type TreeCounts,
 } from "@/lib/services";
 import { LINES_COOKIE, REFERENCE_COOKIE, type ReferenceView } from "@/lib/reference";
-import { FOCUS_COOKIE, FOCUS_DEPTH, parseDepth, type TreeView } from "@/lib/focus-tree";
+import { FOCUS_DEPTH, parseDepth, type TreeView } from "@/lib/focus-tree";
 import { ORIGIN_PARAM } from "@/lib/origin";
 import { HISTORY_COOKIE, historyEnabled } from "@/lib/history/events";
 import {
@@ -38,7 +39,7 @@ import { AncestorRings } from "@/components/AncestorRings";
 import { FamilyTree } from "@/components/FamilyTree";
 import { BrandMark } from "@/components/NavBar";
 import { PageLoading } from "@/components/PageLoading";
-import { ReferenceChip } from "@/components/ReferenceChip";
+import { ReferenceBar } from "@/components/ReferenceBar";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Baum" };
@@ -46,10 +47,11 @@ export const metadata = { title: "Baum" };
 /**
  * Ansicht aus der URL:
  * - `view=generations|timeline` — ganzer Baum (`focus` zentriert nur darauf)
- * - sonst Fokus-Ansicht: `focus` (sonst die zuletzt fokussierte Person aus
- *   dem Cookie, sonst eine Startperson), Tiefe über `up` und `down`.
- * - `bezug` — vorübergehende Bezugsperson (docs/fachlich/bezugsperson.md); ohne
- *   `focus` steht sie auch im Mittelpunkt. `bezug=ich` kehrt zur eigenen
+ * - sonst Fokus-Ansicht: `focus` (sonst die Bezugsperson, ohne sie eine
+ *   Startperson), Tiefe über `up` und `down`. Der Fokus wird nicht gemerkt:
+ *   der Baum öffnet immer bei der Bezugsperson.
+ * - `bezug` — andere Bezugsperson (docs/fachlich/bezugsperson.md), wird wie
+ *   die Wahl über „Andere Person …“ gemerkt. `bezug=ich` kehrt zur eigenen
  *   Person zurück.
  * - `herkunft=1` — Schalter „Herkunft“: Importe je Person als Chips. Nur für
  *   Bearbeiter und Administratoren; die Zuordnung wird nur dann geladen.
@@ -131,7 +133,6 @@ async function TreeContent({
     { param: params.bezug ?? null, cookie: jar.get(REFERENCE_COOKIE)?.value ?? null },
     graph ? (id) => graph.persons.get(id)?.visible ?? false : undefined,
   );
-  const bezugParam = params.bezug && choice.source === "param" ? choice.id : null;
   const initialLines = jar.get(LINES_COOKIE)?.value === "1";
   // Herkunft: Schalter standardmäßig aus; ohne Recht wirkt auch die Adresse nicht.
   const canOrigin = canSeeOrigin(scope);
@@ -152,14 +153,13 @@ async function TreeContent({
   if (!noAccess && rings) {
     const direction = parseRingsDirection(params[RINGS_DIRECTION_PARAM]);
     const generations = parseRingsGeneration(params[RINGS_GENERATION_PARAM], ringsDefaultGeneration(direction));
-    const remembered = jar.get(FOCUS_COOKIE)?.value;
-    // Wie die Fokus-Ansicht: angefragte Person → `bezug` → gemerkte Person →
-    // Bezugsperson → Startperson. Eine angefragte Person muss sichtbar sein.
+    // Wie die Fokus-Ansicht: angefragte Person → Bezugsperson → Startperson.
+    // Eine angefragte Person muss sichtbar sein.
     const { data, notFound } = await loadRingsView(scope, {
       direction,
       generations,
       requested,
-      candidates: [bezugParam, remembered && ID_PATTERN.test(remembered) ? remembered : null, choice.id],
+      candidates: [choice.id],
     });
     if (notFound) {
       content = <NotFound rings={direction} />;
@@ -167,16 +167,11 @@ async function TreeContent({
       content = <AncestorRings data={data} initialColoring={parseRingsColoring(params[RINGS_COLORING_PARAM])} />;
     }
   } else if (!noAccess && view === "focus") {
-    const remembered = jar.get(FOCUS_COOKIE)?.value;
     const result = await loadFocusTree(scope, {
       graph: graph ?? undefined,
-      // Ohne Vorgabe und ohne gemerkte Person: die Bezugsperson in die Mitte.
-      focusId:
-        requested ??
-        bezugParam ??
-        (remembered && ID_PATTERN.test(remembered) ? remembered : null) ??
-        choice.id,
-      // Eine gemerkte Person darf verschwunden sein; eine angefragte nicht.
+      // Ohne Vorgabe in der Adresse: die Bezugsperson in die Mitte.
+      focusId: requested ?? choice.id,
+      // Ohne Bezugsperson die Startperson; eine angefragte Person muss es geben.
       fallback: !requested,
       up: parseDepth(params.up, FOCUS_DEPTH.up),
       down: parseDepth(params.down, FOCUS_DEPTH.down),
@@ -217,15 +212,18 @@ async function TreeContent({
       // Zeitgeschichte für den Zeitstrahl (Wechsel Generationen ↔ Zeitstrahl ohne Neuladen);
       // Ereignisse ohne Bezug zu den Orten der sichtbaren Personen werden blasser.
       const history = graph ? await listHistoryEventsForTree(graph) : await listHistoryEvents();
+      // Ohne `focus` in der Adresse auf die Bezugsperson zentriert; neu
+      // aufgebaut, wenn sie wechselt (die Mitte wird nur beim Aufbau gewählt).
+      const fullFocus = requested ?? choice.id ?? undefined;
       content = (
         <FamilyTree
           history={history}
           initialHistory={historyEnabled(jar.get(HISTORY_COOKIE)?.value)}
-          key="full"
+          key={`full:${fullFocus ?? ""}`}
           view={view}
           data={data}
           families={families}
-          focusId={requested ?? bezugParam ?? undefined}
+          focusId={fullFocus}
           reference={reference}
           initialLines={initialLines}
           canOrigin={canOrigin}
@@ -235,6 +233,10 @@ async function TreeContent({
       );
     }
   }
+
+  // Leiste „Bezugsperson“ in allen Ansichten — auch ohne Bezugsperson, damit
+  // sie sich hier wählen lässt.
+  const referenceSummary = noAccess ? null : await summarizeReference(choice, graph);
 
   // Die Seite füllt genau den Bildschirm unter der Kopfzeile (55px) samt
   // Innenabstand von <main> (2 × 12px) und über der Fußzeile mit der
@@ -264,19 +266,10 @@ async function TreeContent({
             </p>
           )}
         </div>
-        {reference ? (
+        {!noAccess && (
           <div className="min-w-0 max-sm:order-last max-sm:w-full sm:ml-auto">
-            <ReferenceChip
-              id={reference.id}
-              name={reference.name}
-              source={reference.source}
-              hasSelf={reference.hasSelf}
-              param={params.bezug ?? null}
-            />
+            <ReferenceBar reference={referenceSummary} param={params.bezug ?? null} />
           </div>
-        ) : (
-          // Ohne wirksame Bezugsperson nur, um `?bezug=ich` ein gemerktes Cookie vergessen zu lassen.
-          params.bezug && <ReferenceChip id={null} name={null} source={null} hasSelf={false} param={params.bezug} />
         )}
         {canCreate && (
           <Link href="/people/new" className="btn-primary">

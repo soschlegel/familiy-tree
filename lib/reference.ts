@@ -48,8 +48,39 @@ export const LINE_LABEL: Record<LineKey, string> = {
   MM: "Großmutter mütterlicherseits",
 };
 
-/** Cookie mit der vorübergehenden Bezugsperson (nur die Kennung). */
+/**
+ * Cookie mit der gewählten Bezugsperson (nur die Kennung) — eine für Baum,
+ * Karte, Forschungs-Fortschritt und Personenseiten.
+ */
 export const REFERENCE_COOKIE = "tree-bezug";
+
+/**
+ * Kurzangabe der wirksamen Bezugsperson für die Leiste „Bezugsperson“
+ * (components/ReferenceBar.tsx), erzeugt von `summarizeReference`.
+ */
+export type ReferenceSummary = {
+  id: string;
+  name: string;
+  source: ReferenceSource;
+  /** Eigene Person, falls gesetzt und sichtbar. */
+  selfId: string | null;
+};
+/**
+ * Einmalige Ansicht per Adresse (`?person=` auf Karte und Fortschritt): die
+ * gezeigte Person, wenn sie aus der Adresse stammt und nicht ohnehin die
+ * Bezugsperson ist — sonst null. Eine unbekannte oder gesperrte Kennung hat
+ * der Dienst schon still durch die Bezugsperson ersetzt; dann gibt es keine
+ * einmalige Ansicht.
+ */
+export function oneOffPerson(
+  param: string | null | undefined,
+  shown: { id: string; name: string } | null,
+  reference: { id: string } | null,
+): { id: string; name: string } | null {
+  if (!param || !shown || shown.id === reference?.id) return null;
+  return { id: shown.id, name: shown.name };
+}
+
 /** Cookie für den Schalter „Linien färben“ ("1" = an). */
 export const LINES_COOKIE = "tree-lines";
 /** Wert von `?bezug=`, der zur eigenen Person zurückführt. */

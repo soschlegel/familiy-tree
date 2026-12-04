@@ -9,8 +9,8 @@ import { defaultDescendantRingsRootId, loadDescendantRings, type DescendantRings
  * (app/tree/print/page.tsx), damit beide genau dieselben Personen nach
  * denselben Regeln zeigen.
  *
- * Reihenfolge wie in der Fokus-Ansicht: angefragte Person → weitere
- * Kandidaten (`bezug`, gemerkte Person, Bezugsperson) → Startperson. Eine
+ * Reihenfolge wie in der Fokus-Ansicht: angefragte Person (`focus`) →
+ * weitere Kandidaten (die Bezugsperson) → Startperson. Eine
  * angefragte Person muss sichtbar sein; fehlt sie oder ist sie gesperrt,
  * heißt das Ergebnis `notFound` (beides gleich, damit sich die Existenz
  * gesperrter Personen nicht abfragen lässt). Rechte prüfen die Dienste

@@ -61,7 +61,6 @@ import {
 } from "@/lib/tree-layout";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
 import {
-  FOCUS_COOKIE,
   FOCUS_DEPTH,
   layoutFocus,
   type FocusTreeData,
@@ -343,18 +342,14 @@ function TreeCanvas({
     [focusData, currentFocus, focusHref, onFocusClick],
   );
 
-  // Fokus-Ansicht: Person merken (Einstieg beim nächsten Öffnen), Adresse
-  // vervollständigen, wenn der Server die Person selbst gewählt hat — sonst
-  // führte „Zurück“ später auf eine andere Person —, und den Verlauf führen.
+  // Fokus-Ansicht: Adresse vervollständigen, wenn der Server die Person
+  // selbst gewählt hat — sonst führte „Zurück“ später auf eine andere Person —,
+  // und den Verlauf führen. Gemerkt wird der Fokus nicht: der Baum öffnet
+  // immer bei der Bezugsperson (docs/fachlich/fokus-ansicht.md).
   const [recent, setRecent] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     if (!focusData) return;
     const id = focusData.focusId;
-    try {
-      document.cookie = `${FOCUS_COOKIE}=${encodeURIComponent(id)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
-    } catch {
-      // ohne Cookie beginnt die Ansicht beim nächsten Mal bei der Startperson
-    }
     const url = new URL(window.location.href);
     if (url.searchParams.get("focus") !== id) {
       window.history.replaceState(null, "", tUrl({ focus: id, up: focusData.up, down: focusData.down }));

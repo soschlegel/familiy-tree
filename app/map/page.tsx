@@ -2,12 +2,13 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { requireScope } from "@/lib/session";
-import { REFERENCE_COOKIE } from "@/lib/reference";
+import { oneOffPerson, REFERENCE_COOKIE } from "@/lib/reference";
 import { loadMapView, type MapMode } from "@/lib/services/map";
+import { loadReferenceSummary } from "@/lib/services/reference";
 import { listHistoryEvents } from "@/lib/services/history";
 import { HISTORY_COOKIE, historyEnabled } from "@/lib/history/events";
 import { MapExplorer } from "@/components/MapExplorer";
-import { MapPersonChooser } from "@/components/MapPersonChooser";
+import { ReferenceBar } from "@/components/ReferenceBar";
 import { HelpLink } from "@/components/HelpLink";
 import { LifePathMap } from "@/components/LifePathMap";
 import type { Scope } from "@/lib/scope";
@@ -50,8 +51,12 @@ function ModeSwitch({ personParam, current }: { personParam: string; current: Ma
 /**
  * Karte „Wurzeln nach Jahr“ (docs/fachlich/karte-und-orte.md).
  * Adresse: /map?person=<id>&mode=vorfahren|alle|lebensweg&jahr=<JJJJ>&art=…
- * - person: Ausgangsperson; ohne Angabe die Bezugsperson (Cookie bzw. „das
- *   bin ich“). Ändert die Bezugsperson des Baums nicht.
+ * - Ausgangsperson ist die Bezugsperson (Cookie bzw. „das bin ich“), gewählt
+ *   über die Leiste „Bezugsperson“ (components/ReferenceBar.tsx) — dieselbe
+ *   wie im Baum und im Forschungs-Fortschritt.
+ * - person: einmalige Ansicht einer anderen Person per Adresse (Lesezeichen,
+ *   „Lebensweg auf der Karte“ der Personenseite); ändert die Bezugsperson
+ *   nicht, die Leiste sagt das und bietet „als Bezugsperson übernehmen“.
  * - mode: Vorfahren der Ausgangsperson (Standard), alle sichtbaren Personen
  *   oder „lebensweg“ (eigene Betriebsart, siehe LifePathPage).
  * - jahr: Startjahr (sonst das Jahr mit den meisten Personen auf der Karte).
@@ -78,16 +83,16 @@ export default async function MapPage({
   }
   const mode: MapMode | undefined = params.mode === "alle" ? "all" : params.mode === "vorfahren" ? "ancestors" : undefined;
 
-  const view = await loadMapView(scope, {
-    person,
-    cookie: jar.get(REFERENCE_COOKIE)?.value ?? null,
-    mode,
-  });
+  const cookie = jar.get(REFERENCE_COOKIE)?.value ?? null;
+  const [view, reference] = await Promise.all([
+    loadMapView(scope, { person, cookie, mode }),
+    loadReferenceSummary(scope, { cookie }),
+  ]);
   const p = view.payload;
   const requestedYear = Number(params.jahr);
   const initialYear = Number.isInteger(requestedYear) && requestedYear > 0 ? requestedYear : p.defaultYear;
-  const modeParam = view.mode === "all" ? "alle" : "vorfahren";
-  const personParam = person && view.person?.id === person ? `person=${encodeURIComponent(person)}&` : "";
+  const shown = oneOffPerson(person, view.person, reference);
+  const personParam = shown ? `person=${encodeURIComponent(shown.id)}&` : "";
   // Linien gibt es nur mit Ausgangsperson; auf der Karte immer an.
   const linesOn = view.person !== null;
 
@@ -104,34 +109,13 @@ export default async function MapPage({
       </div>
 
       <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="map-controls">
-        <div className="min-w-0">
-          <span className="muted">Ausgangsperson: </span>
-          {view.person ? (
-            <>
-              <Link href={`/people/${view.person.id}`} className="font-medium text-accent-700 hover:underline dark:text-accent-300" data-testid="map-person">
-                {view.person.name}
-              </Link>
-              {view.person.isSelf && <span className="muted"> (ich)</span>}
-              {!view.person.isSelf && view.person.source !== "param" && <span className="muted"> (Bezugsperson)</span>}
-            </>
-          ) : (
-            <span className="muted" data-testid="map-person">
-              keine — „Das bin ich“ auf der eigenen Personenseite setzen oder eine Person wählen
-            </span>
-          )}
-        </div>
-        <MapPersonChooser mode={modeParam} />
-        {person && (
-          <Link href={`/map?mode=${modeParam}`} className="btn-link">
-            zurück zur Bezugsperson
-          </Link>
-        )}
+        <ReferenceBar reference={reference} shown={shown} />
         <ModeSwitch personParam={personParam} current={view.mode} />
       </div>
 
       {view.mode === "ancestors" && !view.person ? (
         <p className="card p-4 text-sm" data-testid="map-empty">
-          Für „Vorfahren“ fehlt eine Ausgangsperson. Wähle oben eine Person oder zeige{" "}
+          Für „Vorfahren“ fehlt eine Bezugsperson. Wähle oben mit „Person wählen …“ eine oder zeige{" "}
           <Link href="/map?mode=alle" className="btn-link">
             alle sichtbaren Personen
           </Link>
@@ -221,8 +205,12 @@ async function LifePathPage({
   cookie: string | null;
   kind: LifePathKind;
 }) {
-  const view = await loadLifePathView(scope, { person, cookie, kind });
-  const personParam = person && view.person?.id === person ? `person=${encodeURIComponent(person)}&` : "";
+  const [view, reference] = await Promise.all([
+    loadLifePathView(scope, { person, cookie, kind }),
+    loadReferenceSummary(scope, { cookie }),
+  ]);
+  const shown = oneOffPerson(person, view.person, reference);
+  const personParam = shown ? `person=${encodeURIComponent(shown.id)}&` : "";
   const kinds: { kind: LifePathKind; label: string }[] = [
     { kind: "person", label: "Person" },
     { kind: "father", label: "Vaterlinie" },
@@ -242,28 +230,7 @@ async function LifePathPage({
       </div>
 
       <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="map-controls">
-        <div className="min-w-0">
-          <span className="muted">Person: </span>
-          {view.person ? (
-            <>
-              <Link href={`/people/${view.person.id}`} className="font-medium text-accent-700 hover:underline dark:text-accent-300" data-testid="map-person">
-                {view.person.name}
-              </Link>
-              {view.person.isSelf && <span className="muted"> (ich)</span>}
-              {!view.person.isSelf && view.person.source !== "param" && <span className="muted"> (Bezugsperson)</span>}
-            </>
-          ) : (
-            <span className="muted" data-testid="map-person">
-              keine — „Das bin ich“ auf der eigenen Personenseite setzen oder eine Person wählen
-            </span>
-          )}
-        </div>
-        <MapPersonChooser mode="lebensweg" art={ART_OF[kind]} />
-        {person && (
-          <Link href={`/map?mode=lebensweg&art=${ART_OF[kind]}`} className="btn-link">
-            zurück zur Bezugsperson
-          </Link>
-        )}
+        <ReferenceBar reference={reference} shown={shown} />
         <ModeSwitch personParam={personParam} current="lifepath" />
       </div>
 
@@ -286,7 +253,7 @@ async function LifePathPage({
         <LifePathMap key={`${view.person.id}-${kind}`} path={view.path} kind={kind} lineEnd={view.lineEnd} />
       ) : (
         <p className="card p-4 text-sm" data-testid="map-empty">
-          Für den Lebensweg fehlt eine Person. Wähle oben eine Person.
+          Für den Lebensweg fehlt eine Bezugsperson. Wähle oben mit „Person wählen …“ eine.
         </p>
       )}
 

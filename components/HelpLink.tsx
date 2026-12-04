@@ -31,11 +31,13 @@ export function HelpLink({
   label = "Wie funktioniert das?",
   compact = false,
   className = "",
+  testId = "help-link",
 }: {
   to: HelpLinkKey;
   label?: string;
   compact?: boolean;
   className?: string;
+  testId?: string;
 }) {
   const href = HELP_LINKS[to];
   if (compact) {
@@ -43,7 +45,7 @@ export function HelpLink({
       <Link
         href={href}
         title={label}
-        data-testid="help-link"
+        data-testid={testId}
         className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-accent-700 ring-1 ring-accent-300 hover:bg-accent-50 max-md:h-11 max-md:w-11 dark:text-accent-300 dark:ring-accent-700 dark:hover:bg-accent-900/40 ${className}`}
       >
         <span aria-hidden>?</span>
@@ -52,7 +54,7 @@ export function HelpLink({
     );
   }
   return (
-    <Link href={href} data-testid="help-link" className={`btn-link inline-flex items-center gap-1 ${className}`}>
+    <Link href={href} data-testid={testId} className={`btn-link inline-flex items-center gap-1 ${className}`}>
       <span
         aria-hidden
         className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold ring-1 ring-current"

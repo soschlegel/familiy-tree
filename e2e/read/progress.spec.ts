@@ -35,7 +35,8 @@ test.describe("Forschungs-Fortschritt als Admin", () => {
     await expect(page.getByTestId("help-link").first()).toHaveAttribute("href", "/hilfe/statistik#forschungs-fortschritt");
     // Der Admin hat keine eigene Person: freundlicher Hinweis mit Auswahl.
     await expect(page.getByTestId("progress-no-root")).toContainText("Das bin ich");
-    await expect(page.getByTestId("progress-choose-person")).toHaveText("Person wählen …");
+    await expect(page.getByTestId("reference-none")).toHaveText("Bezugsperson: keine");
+    await expect(page.getByTestId("reference-choose")).toHaveText("Person wählen …");
     await expect(page.getByTestId("progress-generation-row")).toHaveCount(0);
 
     await page.goto("/research");
@@ -46,8 +47,10 @@ test.describe("Forschungs-Fortschritt als Admin", () => {
   });
 
   test("Balken mit Zahlen, Linien, Vorschläge verlinken; Tiefe und Person wählbar", async ({ page }) => {
+    // Altes Lesezeichen mit ?person=: einmalige Ansicht, ausdrücklich so beschriftet.
     await page.goto(`/progress?person=${L.selfEditor}`);
-    await expect(page.getByTestId("progress-person")).toHaveText(fullName(L.selfEditor));
+    await expect(page.getByTestId("reference-oneoff")).toContainText("Nur hier:");
+    await expect(page.getByTestId("reference-oneoff-name")).toHaveText(fullName(L.selfEditor));
     const rows = page.getByTestId("progress-generation-row");
     await expect(rows).toHaveCount(6);
     await expect(rows.first()).toContainText("Eltern");
@@ -77,18 +80,20 @@ test.describe("Forschungs-Fortschritt als Admin", () => {
     await expect(rows).toHaveCount(8);
     await expect(page.getByTestId("progress-depth-8")).toHaveAttribute("aria-current", "true");
 
-    // Andere Person über die Suche; die Tiefe bleibt erhalten.
+    // „Andere Person …“ wählt die Bezugsperson (gemerkt, nicht in der Adresse); die Tiefe bleibt.
     const target = person(L.founders.A);
-    await waitForHydration(page, '[data-testid="progress-choose-person"]');
-    await page.getByTestId("progress-choose-person").click();
-    await page.getByPlaceholder("Name eingeben…").fill(`${target.givenName} ${target.familyName}`);
-    await page.getByRole("button", { name: new RegExp(`^${target.givenName} ${target.familyName}`) }).first().click();
-    await expect(page).toHaveURL(new RegExp(`/progress\\?generationen=8&person=${L.founders.A}$`));
-    await expect(page.getByTestId("progress-person")).toHaveText(fullName(L.founders.A));
-    await expect(rows).toHaveCount(8);
-    await page.getByTestId("progress-back").click();
+    await waitForHydration(page, '[data-testid="reference-choose"]');
+    await page.getByTestId("reference-choose").click();
+    await page.getByTestId("reference-choose-input").fill(`${target.givenName} ${target.familyName}`);
+    await page.locator(`[data-testid="reference-choose-hit"][data-person-id="${L.founders.A}"]`).click();
     await expect(page).toHaveURL(/\/progress\?generationen=8$/);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+    await expect(rows).toHaveCount(8);
+    // Ohne eigene Person heißt das Zurücksetzen „aufheben“.
+    await expect(page.getByTestId("reference-chip-reset")).toHaveText("aufheben");
+    await page.getByTestId("reference-chip-reset").click();
     await expect(page.getByTestId("progress-no-root")).toBeVisible();
+    await expect(page).toHaveURL(/\/progress\?generationen=8$/);
 
     await page.goto(`/progress?person=${L.selfEditor}`);
     await expectNoA11yViolations(page);
@@ -105,8 +110,8 @@ test.describe("Forschungs-Fortschritt mit eingeschränkten Rechten", () => {
   test("Bearbeiter: eigene Person, gesperrte Großeltern nur „nicht freigegeben“, keine fremden Namen", async ({ loginAs }) => {
     const { page } = await loginAs("editor");
     await page.goto("/progress");
-    await expect(page.getByTestId("progress-person")).toHaveText(fullName(L.selfEditor));
-    await expect(page.getByTestId("progress-controls")).toContainText("ich");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.selfEditor));
+    await expect(page.getByTestId("reference-chip")).toContainText("(ich)");
     await expect(page.getByTestId("progress-restricted")).toContainText("dort wird nicht weitergezählt");
     const grandparents = page.getByTestId("progress-generation-row").nth(1);
     await expect(grandparents.getByTestId("progress-found")).toHaveText("2 von 4");
@@ -132,7 +137,7 @@ test.describe("Forschungs-Fortschritt auf dem Telefon", () => {
       await page.goto("/progress");
       await expect(page.getByTestId("progress-generation-row").first()).toBeVisible();
       await expectNoHorizontalOverflow(page);
-      for (const id of ["progress-depth-4", "progress-depth-10", "progress-choose-person", "progress-to-research"]) {
+      for (const id of ["progress-depth-4", "progress-depth-10", "reference-choose", "reference-help", "progress-to-research"]) {
         const box = (await page.getByTestId(id).boundingBox())!;
         expect(box.height, id).toBeGreaterThanOrEqual(44);
         expect(box.width, id).toBeGreaterThanOrEqual(44);

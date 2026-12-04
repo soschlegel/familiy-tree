@@ -35,7 +35,7 @@ import {
   type RingsDirection,
 } from "@/lib/ancestor-rings";
 import { descendantsCapNotice, descendantsSummary } from "@/lib/descendant-rings";
-import { FOCUS_COOKIE, type TreeView } from "@/lib/focus-tree";
+import { type TreeView } from "@/lib/focus-tree";
 import { LINE_CODE, LINE_KEYS, LINE_LABEL } from "@/lib/reference";
 import { personName, ringSegments, shownRingCount, slotKey, type RingSegment as Segment, type RingsData } from "@/lib/rings-segments";
 import { ringsPrintUrl } from "@/lib/rings-print";
@@ -154,14 +154,9 @@ export function AncestorRings({
     [router],
   );
 
-  // Ausgangsperson merken (gleicher Speicher wie die Fokus-Ansicht) und die
   // Adresse vervollständigen, wenn der Server die Person selbst gewählt hat.
+  // Gemerkt wird sie nicht — ohne `focus` gilt die Bezugsperson.
   useEffect(() => {
-    try {
-      document.cookie = `${FOCUS_COOKIE}=${encodeURIComponent(rootId)}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
-    } catch {
-      // ohne Cookie beginnt die Ansicht beim nächsten Mal bei der Startperson
-    }
     const url = new URL(window.location.href);
     if (url.searchParams.get("focus") !== rootId) window.history.replaceState(null, "", tUrl());
     // Nur bei neuer Ausgangsperson.

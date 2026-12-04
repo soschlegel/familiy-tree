@@ -1,4 +1,11 @@
-import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import {
+  test,
+  expect,
+  authFile,
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+  waitForHydration,
+} from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, forbiddenNamesFor, fullName, mock, person } from "../support/mock";
 
@@ -25,7 +32,7 @@ test.describe("Lebensweg als Bearbeiter", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Lebensweg" })).toBeVisible();
     await expect(page.getByTestId("map-mode-lifepath")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("lifepath-kind-person")).toHaveAttribute("aria-current", "true");
-    await expect(page.getByTestId("map-person")).toHaveText(fullName(L.selfEditor));
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.selfEditor));
 
     // Stammvater A: Geburt vorn, Tod und Beerdigung hinten, Beruf ohne Datum.
     const founder = L.founders.A;
@@ -89,21 +96,36 @@ test.describe("Lebensweg als Bearbeiter", () => {
     await api.dispose();
   });
 
-  test("Einstieg von der Personenseite, Art bleibt beim Wechsel der Person", async ({ page }) => {
+  test("Einstieg von der Personenseite: einmalige Ansicht, „als Bezugsperson übernehmen“", async ({ page }) => {
     await page.goto(`/people/${L.founders.A}`);
     await page.getByTestId("person-lifepath-link").click();
     await expect(page).toHaveURL(new RegExp(`person=${L.founders.A}&mode=lebensweg`));
     await expect(page.getByTestId("lifepath-station").first()).toContainText("Geburt");
+    // Die Bezugsperson bleibt — die Seite sagt deutlich, dass das nur hier gilt.
+    await expect(page.getByTestId("reference-oneoff")).toContainText("Nur hier:");
+    await expect(page.getByTestId("reference-oneoff-name")).toHaveText(fullName(L.founders.A));
+    // Die Art des Wegs behält die einmalige Person.
+    await expect(page.getByTestId("lifepath-kind-vaterlinie")).toHaveAttribute(
+      "href",
+      `/map?person=${L.founders.A}&mode=lebensweg&art=vaterlinie`,
+    );
 
-    // Andere Person wählen: die Art (hier Vaterlinie) bleibt.
+    // Übernehmen: ab jetzt überall die Bezugsperson; die Art bleibt.
     await page.goto(`/map?person=${L.founders.A}&mode=lebensweg&art=vaterlinie`);
-    const target = person(L.selfEditor);
-    await page.getByTestId("map-choose-person").click();
-    await page.getByPlaceholder("Name eingeben…").fill(`${target.givenName} ${target.familyName}`);
-    await page.getByRole("button", { name: new RegExp(`^${target.givenName} ${target.familyName}`) }).first().click();
-    await expect(page).toHaveURL(new RegExp(`person=${L.selfEditor}&mode=lebensweg&art=vaterlinie`));
+    await waitForHydration(page, '[data-testid="reference-oneoff-adopt"]');
+    await page.getByTestId("reference-oneoff-adopt").click();
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+    await expect(page).toHaveURL(/\/map\?mode=lebensweg&art=vaterlinie$/);
     await expect(page.getByTestId("lifepath-kind-vaterlinie")).toHaveAttribute("aria-current", "true");
 
+    // Andere Person über die Leiste wählen: wieder sich selbst — zurück bei mir.
+    const target = person(L.selfEditor);
+    await waitForHydration(page, '[data-testid="reference-choose"]');
+    await page.getByTestId("reference-choose").click();
+    await page.getByTestId("reference-choose-input").fill(`${target.givenName} ${target.familyName}`);
+    await page.locator(`[data-testid="reference-choose-hit"][data-person-id="${L.selfEditor}"]`).click();
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "self");
+    await expect(page.getByTestId("lifepath-kind-vaterlinie")).toHaveAttribute("aria-current", "true");
   });
 });
 
