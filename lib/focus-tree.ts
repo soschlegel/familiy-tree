@@ -25,9 +25,6 @@ import type { TreeData, TreePerson } from "./tree-layout";
  */
 export type TreeView = "focus" | "generations" | "timeline" | "rings";
 
-/** Cookie mit der zuletzt fokussierten Person — Einstieg beim nächsten Öffnen. */
-export const FOCUS_COOKIE = "tree-focus";
-
 /** Erlaubte Tiefe je Richtung — klein gehalten, sonst wäre es wieder der Gesamtbaum. */
 export const FOCUS_DEPTH = { min: 1, max: 4, up: 2, down: 2 } as const;
 

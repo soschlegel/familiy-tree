@@ -43,6 +43,7 @@ test("Betrachter: „Das bin ich“ auf der Personenseite, danach Verwandtschaft
   await page.goto("/tree");
   await waitForTree(page);
   await expect(page.getByTestId("reference-chip")).toHaveCount(0);
+  await expect(page.getByTestId("reference-none")).toBeVisible();
 });
 
 test("Schnittstelle: nur sichtbare Personen; unbekannt und gesperrt sind gleich 404", async ({ consoleGuard }) => {

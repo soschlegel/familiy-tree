@@ -1206,7 +1206,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
   ausgeblendete Einträge.
 - **`map.spec.ts`** — Karte „Wurzeln nach Jahr“ je Rolle und auf dem Telefon,
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
-  Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen).
+  Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
+  Person …“ wechselt die Bezugsperson auch für den Baum, altes Lesezeichen
+  `?person=` als einmalige Ansicht.
 - **`mcp-http.spec.ts`** — `/api/mcp` nur über HTTP mit den festen
   Testschlüsseln (401/403/200, Werkzeuglisten, Sitzungs-Cookie meldet nicht
   an).
@@ -1252,7 +1254,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`quality.spec.ts`** — Barrierefreiheit (axe) und Telefonbreite quer über
   die Seiten.
 - **`reference.spec.ts`** — Bezugsperson und Ahnenlinien, keine
-  Durchsickerung, Telefon.
+  Durchsickerung, Telefon; eine Bezugsperson für alles: im Baum gewählt →
+  Mitte, Karte, Lebensweg, Fortschritt, Ringe und Druckseite zeigen
+  dieselbe, „zurück zu mir“ überall; ohne eigene Person im Baum wählen.
 - **`research.spec.ts`** — Recherche-Seite als Admin und Betrachter.
 - **`rings.spec.ts`** — Ansicht „Ringe“ der Baumseite: wählbar, Flächen mit
   Namen und Verwandtschaftsstufe, „Nicht freigegeben“ ohne Angaben und ohne
@@ -1281,9 +1285,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`sources-list.spec.ts`** — Quellenliste: eine Seite jenseits des Endes
   zeigt die letzte Seite mit Einträgen.
 - **`progress.spec.ts`** — Seite „Forschungs-Fortschritt“: Einstiege von
-  Recherche und Startseite, Hinweis ohne Ausgangsperson, Balken mit Zahlen
+  Recherche und Startseite, Hinweis ohne Bezugsperson, Balken mit Zahlen
   je Generation und Linie, Vorschläge verlinken auf Personenseiten, Tiefe
-  und Person wählbar (Adresse), eingeschränkter Benutzer (eigene Person,
+  wählbar (Adresse), Bezugsperson über die Leiste wählen und „aufheben“,
+  altes Lesezeichen `?person=` als einmalige Ansicht, eingeschränkter Benutzer (eigene Person,
   „nicht freigegeben“, keine fremden Namen), 390 px hell/dunkel ohne
   Querscrollen mit Tippflächen ≥ 44 px, axe.
 - **`records.spec.ts`** — Seite „Rekorde“: Einstieg von der Startseite,
@@ -1305,7 +1310,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Einträge, „Weitere … anzeigen“, Tag blättern und zurück zu heute, Einstieg und Logo,
   Betrachter ohne fremde Namen, leerer Tag mit nächstem Jahrestag, ohne
   Familie nur Hinweis, 390 px hell/dunkel mit Tippflächen, axe.
-- **`tree-focus.spec.ts`** — Fokus-Ansicht ab fester Person, Startperson.
+- **`tree-focus.spec.ts`** — Fokus-Ansicht ab fester Person, Startperson;
+  der Fokus wird nicht gemerkt (kein Cookie `tree-focus`).
 - **`tree-whole.spec.ts`** — Gesamtansichten Generationen und Zeitstrahl.
 
 ### Ändernde Tests (`e2e/write/`, Dateien parallel, Tests einer Datei seriell)

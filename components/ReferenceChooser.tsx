@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useDismiss } from "./useDismiss";
@@ -9,34 +8,31 @@ type Hit = { id: string; givenName: string; familyName: string | null; birthDate
 
 const year = (iso: string | null) => (iso ? iso.slice(0, 4) : "");
 
+/** Breite des Suchfelds (22rem) und Mindestabstand zum Bildrand in px. */
+const BOX_WIDTH = 352;
+const EDGE = 16;
+
 /**
- * Ausgangsperson der Karte wählen: Suchfeld über die sichtbaren Personen
- * (/api/persons?q=), Auswahl führt zu /map?person=<id>&mode=…(&art=… beim
- * Lebensweg). Ändert die Bezugsperson des Baums nicht.
- *
- * Auch für andere Seiten mit Ausgangsperson in der Adresse (z.B.
- * „Forschungs-Fortschritt“): `target` ist dann der Pfad samt übrigen
- * Suchparametern, an den `person=<id>` angehängt wird.
+ * Knopf „Andere Person …“ der Leiste „Bezugsperson“ (components/ReferenceBar.tsx):
+ * öffnet ein Suchfeld über die sichtbaren Personen (/api/persons?q=) und
+ * meldet die gewählte Person an `onPick`. Was dann geschieht — Bezugsperson
+ * merken und die Seite neu zeigen —, entscheidet die Leiste.
  */
-export function MapPersonChooser({
-  mode,
-  art,
-  target,
+export function ReferenceChooser({
   label = "Andere Person …",
-  testId = "map-choose-person",
+  testId = "reference-choose",
+  disabled = false,
+  onPick,
 }: {
-  mode?: "vorfahren" | "alle" | "lebensweg";
-  art?: string;
-  target?: string;
   label?: string;
   testId?: string;
+  disabled?: boolean;
+  onPick: (id: string) => void;
 }) {
-  const hrefFor = (id: string) =>
-    target
-      ? `${target}${target.includes("?") ? "&" : "?"}person=${encodeURIComponent(id)}`
-      : `/map?person=${encodeURIComponent(id)}&mode=${mode ?? "vorfahren"}${art ? `&art=${encodeURIComponent(art)}` : ""}`;
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  // Verschiebung des Suchfelds nach links, damit es ganz im Bild bleibt —
+  // der Knopf steht je nach Seite und Breite links oder rechts.
+  const [shift, setShift] = useState(0);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [busy, setBusy] = useState(false);
@@ -47,7 +43,7 @@ export function MapPersonChooser({
   useDismiss(open, () => setOpen(false), [boxRef, toggleRef], toggleRef);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (open) inputRef.current?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -79,10 +75,18 @@ export function MapPersonChooser({
       <button
         ref={toggleRef}
         type="button"
-        className="btn-secondary"
+        className="btn-secondary max-md:min-h-11"
         aria-expanded={open}
         aria-controls={`${ids}-box`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open && toggleRef.current) {
+            const left = toggleRef.current.getBoundingClientRect().left;
+            const width = Math.min(BOX_WIDTH, window.innerWidth - 2 * EDGE);
+            setShift(Math.max(EDGE - left, Math.min(0, window.innerWidth - EDGE - left - width)));
+          }
+          setOpen((o) => !o);
+        }}
+        disabled={disabled}
         data-testid={testId}
       >
         {label}
@@ -91,7 +95,8 @@ export function MapPersonChooser({
         <div
           ref={boxRef}
           id={`${ids}-box`}
-          className="absolute left-0 top-full z-20 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-stone-200 bg-surface p-2 shadow-lg dark:border-stone-700"
+          style={{ left: shift }}
+          className="absolute top-full z-30 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-stone-200 bg-surface p-2 shadow-lg dark:border-stone-700"
         >
           <label htmlFor={`${ids}-q`} className="sr-only">
             Person suchen
@@ -104,6 +109,7 @@ export function MapPersonChooser({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             autoComplete="off"
+            data-testid={`${testId}-input`}
           />
           <ul className="mt-1 max-h-72 overflow-auto" aria-busy={busy}>
             {hits.map((h) => (
@@ -111,9 +117,12 @@ export function MapPersonChooser({
                 <button
                   type="button"
                   className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-900/5 max-md:min-h-11 dark:hover:bg-white/10"
+                  data-testid={`${testId}-hit`}
+                  data-person-id={h.id}
                   onClick={() => {
                     setOpen(false);
-                    router.push(hrefFor(h.id));
+                    setQ("");
+                    onPick(h.id);
                   }}
                 >
                   <span className="font-medium">{[h.givenName, h.familyName].filter(Boolean).join(" ")}</span>

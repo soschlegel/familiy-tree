@@ -8,6 +8,7 @@ import {
   relationsFromReference,
   type LineKey,
   type ReferenceSource,
+  type ReferenceSummary,
   type ReferenceView,
   type RelativeInfo,
 } from "../reference";
@@ -86,6 +87,33 @@ const nameOf = (graph: LoadedGraph, id: string) => {
   const p = graph.persons.get(id)!;
   return [p.givenName, p.familyName].filter(Boolean).join(" ");
 };
+
+/**
+ * Name zur aufgelösten Bezugsperson — aus dem schon geladenen Graphen oder
+ * mit einer kleinen Abfrage. Die Wahl ist bereits auf Sichtbarkeit geprüft
+ * (resolveReference).
+ */
+export async function summarizeReference(choice: ReferenceChoice, graph?: LoadedGraph | null): Promise<ReferenceSummary | null> {
+  if (!choice.id) return null;
+  let name: string;
+  if (graph) {
+    if (!graph.persons.get(choice.id)?.visible) return null;
+    name = nameOf(graph, choice.id);
+  } else {
+    const p = await prisma.person.findUnique({ where: { id: choice.id }, select: { givenName: true, familyName: true } });
+    if (!p) return null;
+    name = [p.givenName, p.familyName].filter(Boolean).join(" ");
+  }
+  return { id: choice.id, name, source: choice.source ?? "self", selfId: choice.selfId };
+}
+
+/** Bezugsperson auflösen und kurz beschreiben (Karte, Fortschritt). */
+export async function loadReferenceSummary(
+  scope: Scope,
+  input: { param?: string | null; cookie?: string | null },
+): Promise<ReferenceSummary | null> {
+  return summarizeReference(await resolveReference(scope, input));
+}
 
 /**
  * Verwandtschaft und Linien für die Anzeige. `onlyIds`: nur diese Personen

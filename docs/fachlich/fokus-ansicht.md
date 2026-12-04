@@ -23,11 +23,15 @@ Nachkommen — für die Startperson der Mock-Daten 23 Personen auf rund
   Zurück/Vor, Neuladen und „Im Stammbaum zeigen“ auf der Personenseite führen
   dorthin. Den ganzen Baum zeigen `/tree?view=generations` bzw.
   `/tree?view=timeline` (mit `focus=<id>` darauf zentriert).
-- **Einstieg** — ohne `focus` die zuletzt fokussierte Person (Cookie
-  `tree-focus`, wird serverseitig auf Sichtbarkeit geprüft), sonst die
+- **Einstieg** — ohne `focus` steht immer die [Bezugsperson](bezugsperson.md)
+  im Mittelpunkt (ebenso bei den Ringen und auf der Druckseite), ohne sie die
   sichtbare Person, deren Ausschnitt die meisten Generationen und darin die
-  meisten sichtbaren Verwandten zeigt. Ohne gemerkte Person steht die
-  [Bezugsperson](bezugsperson.md) im Mittelpunkt.
+  meisten sichtbaren Verwandten zeigt. Der Fokus wird **nicht gemerkt**
+  (Entscheidung des Eigentümers; das frühere Cookie `tree-focus` entfällt):
+  Klicks im Baum sind Navigation über die Adresse und gelten nur, solange man
+  auf der Seite ist — Zurück/Vor und Neuladen bleiben dabei. Wird die
+  Bezugsperson über die Leiste „Bezugsperson“ gewechselt, fällt `focus` aus
+  der Adresse, und die neue Bezugsperson rückt in die Mitte.
 - **Suche** — durchsucht in der Fokus-Ansicht den ganzen sichtbaren Bestand
   (`/api/persons?q=`) und stellt den Treffer in den Mittelpunkt.
 - **Gesperrte Personen** erscheinen wie im ganzen Baum als Platzhalter (ohne

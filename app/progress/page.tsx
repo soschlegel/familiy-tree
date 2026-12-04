@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { requireScope } from "@/lib/session";
-import { REFERENCE_COOKIE, REFERENCE_SELF, type LineKey } from "@/lib/reference";
+import { oneOffPerson, REFERENCE_COOKIE, type LineKey } from "@/lib/reference";
 import {
   PROGRESS_DEFAULT_GENERATION,
   PROGRESS_GENERATION_PARAM,
@@ -15,8 +15,9 @@ import {
   type Suggestion,
 } from "@/lib/research-progress";
 import { getResearchProgress } from "@/lib/services/research-progress";
+import { loadReferenceSummary } from "@/lib/services/reference";
 import { HelpLink } from "@/components/HelpLink";
-import { MapPersonChooser } from "@/components/MapPersonChooser";
+import { ReferenceBar } from "@/components/ReferenceBar";
 import { LineCode } from "@/components/ReferenceLines";
 import { EmptyHint, formatCount, KeyFigure, StatsCard } from "@/components/StatisticsCharts";
 
@@ -125,8 +126,10 @@ const QUALITY_RULES: { label: string; points: string }[] = [
 
 /**
  * Forschungs-Fortschritt: Wie vollständig sind die Vorfahren der
- * Ausgangsperson erforscht — je Generation und je Großeltern-Linie — und wo
- * lohnt sich das Weitersuchen? Adresse: /progress?person=<id>&generationen=<4…10>.
+ * Bezugsperson erforscht — je Generation und je Großeltern-Linie — und wo
+ * lohnt sich das Weitersuchen? Adresse: /progress?generationen=<4…10>; die
+ * Bezugsperson wählt die Leiste „Bezugsperson“ (wie Baum und Karte),
+ * `person=<id>` zeigt einmalig eine andere Person (alte Lesezeichen).
  * Rechnung: lib/research-progress.ts, Laden und Rechte:
  * lib/services/research-progress.ts.
  */
@@ -135,28 +138,26 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const jar = await cookies();
   const personRaw = first(params.person);
-  const page = await getResearchProgress(scope, {
-    person: personRaw,
-    cookie: jar.get(REFERENCE_COOKIE)?.value ?? null,
-    generations: first(params.generationen),
-  });
+  const cookie = jar.get(REFERENCE_COOKIE)?.value ?? null;
+  const [page, reference] = await Promise.all([
+    getResearchProgress(scope, { person: personRaw, cookie, generations: first(params.generationen) }),
+    loadReferenceSummary(scope, { cookie }),
+  ]);
   const n = page.generations;
   const root = page.root;
   const r = page.progress;
-  // Die Person bleibt nur in der Adresse, wenn sie ausdrücklich gewählt war
-  // (auch die eigene oder „ich“ — sonst gälte beim Umschalten wieder das Cookie).
-  const personParam = root && personRaw && (personRaw === root.id || personRaw === REFERENCE_SELF) ? personRaw : null;
+  // Einmalige Ansicht per Adresse (Lesezeichen): bleibt beim Umschalten der
+  // Tiefe in der Adresse; sonst gilt die Bezugsperson.
+  const oneOff = oneOffPerson(personRaw, root, reference);
+  const personParam = oneOff ? personRaw! : null;
 
-  const hrefFor = (next: { generations?: number; person?: string | null }) => {
+  const hrefFor = (next: { generations: number }) => {
     const sp = new URLSearchParams();
-    const person = next.person === undefined ? personParam : next.person;
-    if (person) sp.set("person", person);
-    const g = next.generations ?? n;
-    if (g !== PROGRESS_DEFAULT_GENERATION) sp.set(PROGRESS_GENERATION_PARAM, String(g));
+    if (personParam) sp.set("person", personParam);
+    if (next.generations !== PROGRESS_DEFAULT_GENERATION) sp.set(PROGRESS_GENERATION_PARAM, String(next.generations));
     const s = sp.toString();
     return s ? `/progress?${s}` : "/progress";
   };
-  const chooserTarget = n !== PROGRESS_DEFAULT_GENERATION ? `/progress?${PROGRESS_GENERATION_PARAM}=${n}` : "/progress";
 
   const depths = Array.from(
     { length: PROGRESS_MAX_GENERATION - PROGRESS_MIN_GENERATION + 1 },
@@ -183,33 +184,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
       </div>
 
       <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="progress-controls">
-        <div className="min-w-0">
-          <span className="muted">Ausgangsperson: </span>
-          {root ? (
-            <>
-              <Link
-                href={`/people/${root.id}`}
-                className="font-medium text-accent-700 hover:underline dark:text-accent-300"
-                data-testid="progress-person"
-              >
-                {root.name}
-              </Link>
-              {root.lifespan && <span className="muted"> ({root.lifespan})</span>}
-              {root.isSelf && <span className="muted"> · ich</span>}
-              {!root.isSelf && root.source !== "param" && <span className="muted"> · Bezugsperson</span>}
-            </>
-          ) : (
-            <span className="muted" data-testid="progress-person">
-              keine
-            </span>
-          )}
-        </div>
-        <MapPersonChooser target={chooserTarget} label={root ? "Andere Person …" : "Person wählen …"} testId="progress-choose-person" />
-        {personParam && (
-          <Link href={hrefFor({ person: null })} className="btn-link inline-flex min-h-11 items-center" data-testid="progress-back">
-            zurück zur Bezugsperson
-          </Link>
-        )}
+        <ReferenceBar reference={reference} shown={oneOff} />
         <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
           <span className="muted" id="progress-depth-label">
             Generationen:
@@ -247,8 +222,9 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
         <div className="card space-y-2 px-6 py-8 text-center" data-testid="progress-no-root">
           <p className="font-serif text-lg">Von wem aus soll gezählt werden?</p>
           <p className="mx-auto max-w-xl text-sm muted">
-            Wähle oben mit <strong>Person wählen …</strong> eine Person — oder öffne deine eigene Personenseite und
-            klicke dort auf <strong>Das bin ich</strong>. Dann zeigt diese Seite immer gleich deine Vorfahren.
+            Wähle oben mit <strong>Person wählen …</strong> eine Bezugsperson — sie gilt dann auch im Stammbaum und
+            auf der Karte. Oder öffne deine eigene Personenseite und klicke dort auf <strong>Das bin ich</strong>. Dann
+            zeigt diese Seite immer gleich deine Vorfahren.
           </p>
         </div>
       ) : (

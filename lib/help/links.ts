@@ -15,6 +15,7 @@ export const HELP_LINKS = {
   ringe: "/hilfe/stammbaum#ringe",
   ringeDrucken: "/hilfe/stammbaum#ringe-drucken",
   bezugsperson: "/hilfe/stammbaum#bezugsperson",
+  bezugspersonWaehlen: "/hilfe/stammbaum#bezugsperson-waehlen",
   herkunft: "/hilfe/stammbaum#herkunft",
   herkunftPerson: "/hilfe/personen#herkunft",
   lebenslauf: "/hilfe/personen#lebenslauf",

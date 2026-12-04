@@ -4,7 +4,6 @@ import { permanentRedirect } from "next/navigation";
 
 import { requireScope } from "@/lib/session";
 import { resolvePersonRedirect, resolveReference } from "@/lib/services";
-import { FOCUS_COOKIE } from "@/lib/focus-tree";
 import { REFERENCE_COOKIE } from "@/lib/reference";
 import { formatPrintDate, parseRingsPrintParams, RINGS_PRINT_PATH } from "@/lib/rings-print";
 import { loadRingsView } from "@/lib/services/rings-view";
@@ -12,8 +11,6 @@ import { RingsPrintSheet } from "@/components/RingsPrintSheet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ringe drucken" };
-
-const ID_PATTERN = /^[\w-]{1,64}$/;
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
 
@@ -49,13 +46,13 @@ export default async function RingsPrintPage({ searchParams }: { searchParams: P
   let view: Awaited<ReturnType<typeof loadRingsView>> = { data: null, notFound: false };
   if (!noAccess) {
     const jar = await cookies();
+    // Ohne `focus` die Bezugsperson, ohne sie die Startperson — wie die Ringe.
     const choice = await resolveReference(scope, { param: null, cookie: jar.get(REFERENCE_COOKIE)?.value ?? null });
-    const remembered = jar.get(FOCUS_COOKIE)?.value;
     view = await loadRingsView(scope, {
       direction: settings.direction,
       generations: settings.generations,
       requested: settings.focus,
-      candidates: [remembered && ID_PATTERN.test(remembered) ? remembered : null, choice.id],
+      candidates: [choice.id],
     });
   }
 

@@ -123,10 +123,24 @@ test("Zurück und Vor im Browser wandern durch die Fokus-Personen", async ({ pag
   await expectFocus(page, parentId);
   await page.reload();
   await expectFocus(page, parentId);
+});
 
-  // Die zuletzt fokussierte Person ist beim nächsten Öffnen der Einstieg.
+test("der Fokus wird nicht gemerkt: /tree öffnet wieder beim Einstieg", async ({ page }) => {
+  // Einstieg ohne Adresse (Admin ohne Bezugsperson: die Startperson).
   await page.goto("/tree");
+  const startId = await (await waitForTree(page)).getAttribute("data-focus-id");
+  expect(startId).toMatch(/^mock-p-\d{3}$/);
+
+  // Woanders hingeklickt …
+  const parentId = firstParentId(START) === startId ? START : firstParentId(START);
+  await page.goto(`/tree?focus=${parentId}`);
   await expectFocus(page, parentId);
+
+  // … beim nächsten Öffnen gilt das nicht mehr.
+  await page.goto("/tree");
+  await expectFocus(page, startId!);
+  const cookies = await page.context().cookies();
+  expect(cookies.map((c) => c.name)).not.toContain("tree-focus");
 });
 
 test("Suche springt zu einer Person außerhalb des Ausschnitts", async ({ page }) => {

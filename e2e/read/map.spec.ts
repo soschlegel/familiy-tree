@@ -1,4 +1,12 @@
-import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import {
+  test,
+  expect,
+  authFile,
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+  waitForHydration,
+  waitForTree,
+} from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, fullName, mock, person, visibleFor } from "../support/mock";
 
@@ -20,7 +28,8 @@ test.describe("Karte als Bearbeiter", () => {
   test("zeigt seine Vorfahren mit Linien, Jahr wechselt ohne Neuladen", async ({ page }) => {
     await page.goto("/map");
     await expect(page.getByRole("heading", { level: 1, name: "Wurzeln nach Jahr" })).toBeVisible();
-    await expect(page.getByTestId("map-person")).toHaveText(fullName(L.selfEditor));
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "self");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.selfEditor));
     await expect(page.getByTestId("map-mode-ancestors")).toHaveAttribute("aria-current", "true");
     await expect(page.getByTestId("map-countries").locator("path").first()).toBeAttached();
     await expect(page.getByTestId("map-circle").first()).toBeAttached();
@@ -199,17 +208,49 @@ test.describe("Karte als Bearbeiter", () => {
     await api.dispose();
   });
 
-  test("andere Ausgangsperson wählen", async ({ page }) => {
+  test("„Andere Person …“ wechselt die Bezugsperson — auch für den Baum", async ({ page }) => {
     const target = person(L.founders.A);
     await page.goto("/map");
-    await page.getByTestId("map-choose-person").click();
-    await page.getByPlaceholder("Name eingeben…").fill(`${target.givenName} ${target.familyName}`);
-    await page.getByRole("button", { name: new RegExp(`^${target.givenName} ${target.familyName}`) }).first().click();
-    await expect(page).toHaveURL(new RegExp(`person=${L.founders.A}`));
-    await expect(page.getByTestId("map-person")).toHaveText(fullName(L.founders.A));
+    await waitForHydration(page, '[data-testid="reference-choose"]');
+    await page.getByTestId("reference-choose").click();
+    await page.getByTestId("reference-choose-input").fill(`${target.givenName} ${target.familyName}`);
+    await page.locator(`[data-testid="reference-choose-hit"][data-person-id="${L.founders.A}"]`).click();
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "cookie");
+    // Keine eigene Ausgangsperson mehr in der Adresse — die Wahl ist gemerkt.
+    expect(new URL(page.url()).searchParams.get("person")).toBeNull();
     await page.getByTestId("map-mode-all").click();
     await expect(page.getByTestId("map-mode-all")).toHaveAttribute("aria-current", "true");
     await expect(page).toHaveURL(/mode=alle/);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+
+    // Der Baum öffnet bei ihr, der Fortschritt zählt von ihr aus.
+    await page.goto("/tree");
+    await waitForTree(page);
+    await expect(page.getByTestId("family-tree")).toHaveAttribute("data-focus-id", L.founders.A);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+    await page.goto("/progress");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.founders.A));
+
+    // „zurück zu mir“ setzt überall zurück.
+    await page.getByTestId("reference-chip-reset").click();
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "self");
+    await page.goto("/map");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.selfEditor));
+  });
+
+  test("alte Lesezeichen mit ?person=: einmalige Ansicht, Bezugsperson bleibt", async ({ page }) => {
+    await page.goto(`/map?person=${L.founders.A}&mode=vorfahren`);
+    const oneOff = page.getByTestId("reference-oneoff");
+    await expect(oneOff).toContainText("Nur hier:");
+    await expect(page.getByTestId("reference-oneoff-name")).toHaveText(fullName(L.founders.A));
+    // Die Betriebsart behält die einmalige Person.
+    await expect(page.getByTestId("map-mode-all")).toHaveAttribute("href", `/map?person=${L.founders.A}&mode=alle`);
+    await waitForHydration(page, '[data-testid="reference-oneoff-back"]');
+    await page.getByTestId("reference-oneoff-back").click();
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(L.selfEditor));
+    await expect(page.getByTestId("reference-oneoff")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("person")).toBeNull();
   });
 });
 

@@ -66,7 +66,7 @@ Unter jeder Überschrift steht in einem Satz, wie gezählt wird, und die Grundla
 
 Die Seite **Forschungs-Fortschritt** zeigt auf einen Blick, wie vollständig deine Vorfahren erforscht sind — und schlägt vor, wo sich das Weitersuchen am meisten lohnt. Du erreichst sie unter **Recherche** mit **Fortschritt ansehen** oder über die Kachel **Forschungs-Fortschritt** auf der Startseite.
 
-**Von wem aus?** Gezählt wird von deiner eigenen Person aus („Das bin ich“ auf deiner Personenseite) — oder von der Person, aus deren Sicht du gerade den Stammbaum ansiehst. Mit **Andere Person …** wählst du jemand anderen, **zurück zur Bezugsperson** kehrt zurück. Hast du noch keine eigene Person, bittet die Seite dich, eine zu wählen. Unter **Generationen** stellst du ein, wie weit zurück gezählt wird (4 bis 10, anfangs 6). Person und Tiefe stehen in der Adresse — ein geteilter Link zeigt dieselbe Auswahl, aber nur mit dem, was der andere sehen darf.
+**Von wem aus?** Gezählt wird von deiner [Bezugsperson](04-stammbaum.md#bezugsperson) aus — derselben wie im Stammbaum und auf der Karte, normalerweise du selbst („Das bin ich“ auf deiner Personenseite). Oben steht dieselbe Leiste wie dort: Mit **Andere Person …** wählst du eine andere Bezugsperson (sie gilt dann auch im Stammbaum und auf der Karte), **zurück zu mir** kehrt überall zu dir zurück. Hast du keine Bezugsperson, wählst du mit **Person wählen …** eine. Unter **Generationen** stellst du ein, wie weit zurück gezählt wird (4 bis 10, anfangs 6); die Tiefe steht in der Adresse.
 
 **Was die Seite zeigt:**
 

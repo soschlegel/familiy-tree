@@ -11,7 +11,9 @@ import { kinshipHref } from "./kinship-url";
 
 /**
  * Bezugsperson auf der Personenseite (docs/fachlich/bezugsperson.md): was diese
- * Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus ihrer Sicht“.
+ * Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus ihrer Sicht“
+ * (macht sie zur Bezugsperson — überall, nicht nur im Baum; der Baum öffnet
+ * mit ihr in der Mitte).
  * Eigene Komponente, damit die Personenseite nur eine Zeile dazubekommt;
  * eine Karte wie die übrigen Abschnitte (Überschrift „Verwandtschaft“).
  *
@@ -95,7 +97,7 @@ export async function ReferencePanel({
         />
         {!isRef && (
           <Link
-            href={`/tree?focus=${encodeURIComponent(personId)}&bezug=${encodeURIComponent(personId)}`}
+            href={`/tree?bezug=${encodeURIComponent(personId)}`}
             data-testid="person-reference-view"
             className="btn-secondary"
           >

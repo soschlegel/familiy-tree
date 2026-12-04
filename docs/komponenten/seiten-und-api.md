@@ -100,7 +100,7 @@ Alle Seiten außer `/login`, `/login/email` und der Weiterleitung `/` sind
 | `/research/connect` | Importe verbinden | nur Admin (sonst 404) |
 | `/statistics` | Statistik: Diagramme über den sichtbaren Teil des Stammbaums | angemeldet |
 | `/records` | Rekorde: Bestwerte des sichtbaren Stammbaums mit Namen | angemeldet |
-| `/progress` | Forschungs-Fortschritt: Vollständigkeit der Vorfahren je Generation und Linie, Vorschläge zum Weitersuchen | angemeldet; Ausgangsperson muss sichtbar sein |
+| `/progress` | Forschungs-Fortschritt: Vollständigkeit der Vorfahren je Generation und Linie, Vorschläge zum Weitersuchen | angemeldet; Bezugsperson muss sichtbar sein |
 | `/kinship` | „Wie sind wir verwandt?“: Verwandtschaft zweier Personen in Worten und als Zeichnung | angemeldet; gewählte Personen müssen sichtbar sein |
 | `/sources` | Quellenliste | angemeldet |
 | `/sources/new` | Quelle anlegen | Bearbeiter in ≥ 1 Familie, sonst → `/sources` |
@@ -373,7 +373,9 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
     64). Im ganzen Baum zentriert die Ansicht darauf.
   - `up`, `down` — Tiefe der Fokus-Ansicht (`parseDepth`, Grenzen und
     Standard aus `FOCUS_DEPTH` in `lib/focus-tree.ts`).
-  - `bezug` — vorübergehende Bezugsperson; `bezug=ich` zurück zur eigenen.
+  - `bezug` — andere Bezugsperson („Baum aus dieser Sicht“), wird wie eine
+    Wahl über „Andere Person …“ im Cookie gemerkt; `bezug=ich` zurück zur
+    eigenen.
   - `herkunft=1` — Schalter „Herkunft“ (Chips je Import an den Karten).
     Wirkt nur für Bearbeiter und Administratoren (`canSeeOrigin`); für
     Betrachter gibt es weder Schalter noch Daten.
@@ -386,8 +388,8 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
     in `lib/ancestor-rings.ts`). Ohne `richtung` die Vorfahren wie bisher.
     Die Färbung schaltet der Browser um; der Server liefert beides.
   - `denied` — Hinweis nach einer Umleitung wegen fehlender Rechte.
-- **Cookies:** `tree-focus` (zuletzt fokussierte Person), `tree-bezug`
-  (Bezugsperson), `tree-lines` (Großeltern-Linien an/aus), `zeitgeschichte`
+- **Cookies:** `tree-bezug` (Bezugsperson, dieselbe für Karte und
+  Fortschritt; die Mitte des Baums wird nicht gemerkt), `tree-lines` (Großeltern-Linien an/aus), `zeitgeschichte`
   (`0` = Zeitgeschichte aus; gilt auch für Karte und Lebenslauf).
 - **Daten:** `loadGraph` (ein Graph für Baum und Bezugsperson),
   `resolveReference` (Vorrang Adresse vor Cookie vor eigener Person; nur
@@ -395,10 +397,9 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
   Favoriten, nur sichtbare; an `FamilyTree` gehen nur die Kennungen, die im
   gezeigten Baum bzw. Ausschnitt vorkommen — Stern an der Karte; die Ringe
   laden keine). Fokus-Ansicht: `loadFocusTree` mit
-  Mittelpunkt aus `focus`, sonst `bezug`, sonst Cookie, sonst
-  Bezugsperson; eine angefragte, aber unbekannte oder gesperrte Person
-  ergibt den Hinweis „Person nicht gefunden“ (gemerkte Personen dürfen
-  fehlen, dann Ersatzperson). Ringe: weder `loadGraph` noch `listFamilies`
+  Mittelpunkt aus `focus`, sonst die Bezugsperson, sonst die
+  Startperson; eine angefragte, aber unbekannte oder gesperrte Person
+  ergibt den Hinweis „Person nicht gefunden“. Ringe: weder `loadGraph` noch `listFamilies`
   noch `referenceView` — `loadAncestorRings` lädt nur die Vorfahren der
   Mitte generationsweise, mit `richtung=nachfahren` stattdessen
   `loadDescendantRings` nur die Nachkommen; Mitte in derselben Reihenfolge
@@ -406,7 +407,8 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
   `defaultDescendantRingsRootId` (gemeinsam mit der Druckansicht in
   `loadRingsView`, `lib/services/rings-view.ts`); eine angefragte, aber fehlende oder
   gesperrte Person ergibt „Person nicht gefunden“ (Link „Ringe öffnen“, in
-  derselben Richtung). Ganzer Baum: `loadTree` und `listHistoryEvents`
+  derselben Richtung). Ganzer Baum: zentriert auf `focus`, sonst die
+  Bezugsperson (neu aufgebaut, wenn sie wechselt); `loadTree` und `listHistoryEvents`
   (Zeitgeschichte für den Zeitstrahl — auch in „Generationen“ geladen, weil
   der Wechsel zum Zeitstrahl ohne Neuladen geschieht). Verwandtschaftsgrade
   und Linien über `referenceView` — in der Fokus-Ansicht nur für die
@@ -414,7 +416,8 @@ Der Stammbaum in vier Ansichten (Fokus, Generationen, Zeitstrahl, Ringe). Bedien
   `loadTreeOrigin`, ebenfalls auf den Ausschnitt begrenzt; sonst wird keine
   Herkunft geladen.
 - **Anzeige:** Überschrift mit Zählung („n Personen (m weitere nicht
-  freigegeben) · k Beziehungen“), `ReferenceChip` („Sicht von: …“),
+  freigegeben) · k Beziehungen“), Leiste `ReferenceBar` in allen Ansichten
+  (Bezugsperson, „Andere Person …“; Name über `summarizeReference`),
   „Person anlegen“ (nur mit Bearbeitungsrecht), `FamilyTree` mit Ansicht,
   Daten, Familienauswahl, Bezugsperson und Linienstatus. Leerer Bestand →
   Hinweiskarte. Ringe: ohne Zählzeile, statt `FamilyTree` `AncestorRings`
@@ -429,8 +432,7 @@ Knopf „Drucken“ der Ringe-Ansicht.
 
 - **Rechte:** angemeldet (`requireScope`). Daten über dieselben Dienste und
   dieselbe Wahl der Mitte wie die Ringe (`loadRingsView`): angefragte
-  Person (muss sichtbar sein), sonst gemerkte Person (`tree-focus`), sonst
-  Bezugsperson, sonst Startperson. Gesperrte Vorfahren bzw. Nachkommen nur
+  Person (muss sichtbar sein), sonst Bezugsperson, sonst Startperson. Gesperrte Vorfahren bzw. Nachkommen nur
   als „nicht freigegeben“ ohne Angaben; eine angefragte gesperrte oder
   unbekannte Person ergibt „Person nicht gefunden“ (`print-missing`), ohne
   freigegebene Familie „Nichts zu drucken“. Mehr als die Ringe-Ansicht ist
@@ -454,27 +456,28 @@ Knopf „Drucken“ der Ringe-Ansicht.
 Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md)).
 
 - **Rechte:** angemeldet; gezählt werden nur sichtbare Personen.
-- **Suchparameter:** `person` (Ausgangsperson; ändert die Bezugsperson des
-  Baums nicht), `mode` = `vorfahren` (Standard), `alle` oder `lebensweg`,
+- **Suchparameter:** `person` (einmalige Ansicht einer anderen Person —
+  alte Lesezeichen, „Lebensweg auf der Karte“ der Personenseite; ändert die
+  Bezugsperson nicht, siehe `ReferenceBar`), `mode` = `vorfahren` (Standard), `alle` oder `lebensweg`,
   `jahr` (Startjahr; sonst das Jahr mit den meisten Personen), beim
   Lebensweg `art` = `person` (Standard), `vaterlinie` oder `mutterlinie`.
 - **Daten:** `loadMapView` (aus `lib/services/map.ts`) mit Person, Cookie
-  der Bezugsperson und Modus; beim Lebensweg stattdessen nur
+  der Bezugsperson und Modus, dazu `loadReferenceSummary` für die Leiste; beim Lebensweg stattdessen nur
   `loadLifePathView` (`lib/services/life-path.ts`) — die Kartendaten der
   anderen Betriebsarten werden dann nicht geladen. Außer beim Lebensweg
   zusätzlich `listHistoryEvents` (Zeitgeschichte) und das Cookie
   `zeitgeschichte`.
-- **Anzeige:** Ausgangsperson mit Link („ich“ bzw. „Bezugsperson“),
-  `MapPersonChooser`, Umschalter Vorfahren/alle/Lebensweg (`ModeSwitch`,
-  auf beiden Ansichten), `MapExplorer` (Karte, Zeitstrahl-Regler mit
+- **Anzeige:** Leiste `ReferenceBar` (Bezugsperson bzw. „Nur hier: …“ bei
+  `?person=`), Umschalter Vorfahren/alle/Lebensweg (`ModeSwitch`, auf
+  beiden Ansichten; nimmt `person` nur bei einer einmaligen Ansicht mit), `MapExplorer` (Karte, Zeitstrahl-Regler mit
   Abspielen, Liste „Wer lebte …?“, Zeile „In diesem Jahr“, Zeile
   „Zeitgeschichte <Jahr>“ mit Marken am Zeitstrahl; Linien nur mit
-  Ausgangsperson). Ohne Ausgangsperson im Modus Vorfahren ein Hinweis statt
+  Bezugsperson). Ohne Bezugsperson im Modus Vorfahren ein Hinweis statt
   Karte. Für Administratoren ein Hinweis auf Ortstexte ohne Koordinaten mit
   Link nach `/admin/places`. Aufklappbare Zählregeln (auch Alter und „In
   diesem Jahr“), Quellenangabe der Geodaten, Rechenzeit.
 - **Lebensweg** (`LifePathPage` in derselben Datei): Überschrift
-  „Lebensweg“, Person mit „Andere Person …“, Umschalter
+  „Lebensweg“, dieselbe Leiste `ReferenceBar`, Umschalter
   Person/Vaterlinie/Mutterlinie (Links, `aria-current`), `LifePathMap`;
   ohne sichtbare Person ein Hinweis. Aufklappbar „Wie entsteht der Weg?“
   mit Kontexthilfe (`lebensweg`).
@@ -725,21 +728,22 @@ Die Personenseite.
   auf `/research` (`research-progress-link`) und die Kachel
   „Forschungs-Fortschritt“ der Startseite (`start-progress`); zurück über
   „← Recherche“ (`progress-to-research`).
-- **Parameter:** `person` (Ausgangsperson; ohne Angabe die Bezugsperson:
-  Cookie „Baum aus dieser Sicht“, sonst „Das bin ich“ — `resolveReference`;
-  `ich` übergeht das Cookie), `generationen` (4…10, Standard 6). Die
-  Adresse ist teilbar; der Empfänger sieht dieselbe Auswahl mit seinen
-  Rechten. Eine unbekannte oder nicht sichtbare Person meldet „nicht
-  gefunden“ (`progress-notfound`) und fällt auf die Bezugsperson zurück.
+- **Parameter:** `generationen` (4…10, Standard 6). Gezählt wird von der
+  Bezugsperson aus (Cookie, sonst „Das bin ich“ — `resolveReference`),
+  derselben wie in Baum und Karte. `person` (alte Lesezeichen) zeigt
+  einmalig eine andere Person, ohne die Bezugsperson zu ändern (`ich`
+  übergeht das Cookie); eine unbekannte oder nicht sichtbare Person meldet
+  „nicht gefunden“ (`progress-notfound`) und fällt auf die Bezugsperson
+  zurück.
 - **Daten:** `getResearchProgress` (`lib/services/research-progress.ts`),
-  Regeln in `lib/research-progress.ts`.
+  Regeln in `lib/research-progress.ts`; `loadReferenceSummary` für die
+  Leiste.
 - **Anzeige:** Kopf mit Kontexthilfe (`HelpLink` →
   `/hilfe/statistik#forschungs-fortschritt`); Bedienzeile
-  (`progress-controls`) mit Ausgangsperson (Link, „ich“ bzw.
-  „Bezugsperson“), „Andere Person …“ (`MapPersonChooser` mit `target`,
-  `progress-choose-person`), „zurück zur Bezugsperson“ (`progress-back`,
-  nur bei gewählter Person) und den Tiefen 4…10 als Links mit
-  `aria-current` (`progress-depth-<n>`). Ohne Ausgangsperson nur ein
+  (`progress-controls`) mit der Leiste `ReferenceBar` (Bezugsperson,
+  „Andere Person …“, bei `?person=` „Nur hier: …“) und den Tiefen 4…10 als
+  Links mit `aria-current` (`progress-depth-<n>`; `person` bleibt nur bei
+  einer einmaligen Ansicht in der Adresse). Ohne Bezugsperson nur ein
   freundlicher Hinweis (`progress-no-root`) mit „Person wählen …“. Sonst:
   vier Kennzahlen (`KeyFigure`: Vorfahren gefunden, Daten vollständig, Mit
   Beleg, Nicht freigegeben), Karte „Vollständigkeit je Generation“

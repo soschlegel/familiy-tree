@@ -8,11 +8,15 @@ der Personen wächst, eingefärbt nach den vier Großeltern-Linien der
 im Baum, zusätzlich ein Muster je Linie; gemischte Orte als Tortenstücke). Ein
 Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
 
-- **Ausgangsperson** — ohne Angabe die Bezugsperson (Adresse vor Cookie
-  `tree-bezug` vor „das bin ich“), sonst „Andere Person …“ (`?person=<id>`;
-  ändert die Bezugsperson des Baums nicht). **Auswahl** „Vorfahren“
-  (Standard, samt Ausgangsperson) oder „Alle sichtbaren Personen“
-  (`?mode=vorfahren|alle`; ohne Ausgangsperson „alle“, dann ohne Linien).
+- **Ausgangsperson** ist die [Bezugsperson](bezugsperson.md) — dieselbe wie
+  im Baum und im Fortschritt (Cookie `tree-bezug` vor „das bin ich“). Die
+  Leiste „Bezugsperson“ über der Karte wählt mit „Andere Person …“ eine
+  andere; das gilt dann überall. `?person=<id>` (alte Lesezeichen, „Lebensweg
+  auf der Karte“ der Personenseite) zeigt einmalig eine andere Person, ohne
+  die Bezugsperson zu ändern, und sagt das („Nur hier: …“). **Auswahl**
+  „Vorfahren“ (Standard, samt Ausgangsperson) oder „Alle sichtbaren
+  Personen“ (`?mode=vorfahren|alle`; ohne Ausgangsperson „alle“, dann ohne
+  Linien).
   `?jahr=` gibt das Jahr vor; beim Verstellen schreibt die Seite es in die
   Adresse, ohne neu zu laden.
 - **Lebend** im Jahr J: Beginn ≤ J ≤ Ende. Beginn = Geburtsjahr, sonst das
@@ -91,8 +95,9 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   Zeitgeschichte kostet bei rund 800 Orten rund 10 KB (1,56 MB statt
   1,55 MB), das Ordnen der Zeitgeschichte rund 0,2 ms je Jahr.
 
-**Lebensweg** (`/map?mode=lebensweg&person=<id>&art=person|vaterlinie|mutterlinie`,
-eigene Betriebsart der Karte, Einstieg auch von der Personenseite): die Orte
+**Lebensweg** (`/map?mode=lebensweg&art=person|vaterlinie|mutterlinie`,
+eigene Betriebsart der Karte; Person ist die Bezugsperson, von der
+Personenseite aus einmalig `&person=<id>` wie oben): die Orte
 eines Lebens bzw. einer Linie als Weg — nummerierte Punkte, Linie mit
 Pfeilen, Beschriftung mit Jahr (bei Linien Name und Jahr), daneben die Liste
 der Stationen; Liste und Karte wählen gegenseitig.

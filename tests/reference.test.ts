@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildGraphIndex, type GraphEdge } from "@/lib/graph";
 import { findBloodRelation, type Sex } from "@/lib/kinship";
-import { bloodRelationsFrom, edgeLine, relationsFromReference, type RelativeInfo } from "@/lib/reference";
+import { bloodRelationsFrom, edgeLine, oneOffPerson, relationsFromReference, type RelativeInfo } from "@/lib/reference";
 import { kinshipInGraph } from "@/lib/services/kinship";
 import type { GraphPerson, LoadedGraph } from "@/lib/services/graph-data";
 import { mockData, mockEdges } from "./helpers";
@@ -311,6 +311,28 @@ describe("Farbe der Verbindungen (edgeLine)", () => {
   it("Paarkarte als Kindseite: Linie der Eltern des einen Partners", () => {
     // Karte „GV + GM“, Eltern von GV darüber.
     expect(edgeLine(relatives, ["UV"], ["GV", "GM"])).toBe("FF");
+  });
+});
+
+describe("Einmalige Ansicht per Adresse (oneOffPerson)", () => {
+  const a = { id: "p-a", name: "Anna Probe" };
+  const b = { id: "p-b", name: "Bert Probe" };
+
+  it("nur, wenn die Person aus der Adresse stammt und nicht die Bezugsperson ist", () => {
+    expect(oneOffPerson("p-b", b, a)).toEqual(b);
+    // Ohne Bezugsperson ist jede Person aus der Adresse eine einmalige Ansicht.
+    expect(oneOffPerson("p-b", b, null)).toEqual(b);
+    // „ich“ zeigt die eigene Person, auch wenn eine andere gemerkt ist.
+    expect(oneOffPerson("ich", a, b)).toEqual(a);
+  });
+
+  it("keine, wenn die Adresse leer ist oder ohnehin die Bezugsperson zeigt", () => {
+    expect(oneOffPerson(null, a, a)).toBeNull();
+    expect(oneOffPerson(undefined, b, a)).toBeNull();
+    expect(oneOffPerson("p-a", a, a)).toBeNull();
+    // Gesperrt oder unbekannt: der Dienst zeigt still die Bezugsperson.
+    expect(oneOffPerson("gesperrt", a, a)).toBeNull();
+    expect(oneOffPerson("p-b", null, null)).toBeNull();
   });
 });
 

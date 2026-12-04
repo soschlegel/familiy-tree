@@ -19,7 +19,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
 - [Stammbaum und Karte](#stammbaum-und-karte) — `FamilyTree`, `AncestorRings`, `RingsSlotLabel`, `RingsPrintSheet`, `TreeViewSwitch`, `tree-url`, `useTreeFullscreen`, `PersonNode`,
   `OriginChips`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `ReferenceLines`,
   `ReferenceChip`, `ReferencePanel`, `KinshipPersonField`, `KinshipDiagram`,
-  `kinship-url`, `MapExplorer`, `MapBackdrop`, `MapPersonChooser`, `LifePathMap`, `Avatar`, `gender-style`,
+  `kinship-url`, `MapExplorer`, `MapBackdrop`, `ReferenceBar` (mit `ReferenceChooser`, `reference-cookie`), `LifePathMap`, `Avatar`, `gender-style`,
   `TimelineHistory`, `HistoryToggle`, `HistoryAiNote`
 - [Gestaltungssystem: app/globals.css](#gestaltungssystem-appglobalscss)
 - [Personen, Ereignisse, Quellen und Medien](#personen-ereignisse-quellen-und-medien)
@@ -44,7 +44,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
 
 ### Zusammenspiel der Stammbaum-Ansichten
 
-Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adresse, welche Daten sie lädt, und übergibt sie an eine Client-Komponente: `FamilyTree` für Fokus, Generationen und Zeitstrahl, `AncestorRings` für die Ansicht „Ringe“. Die drei React-Flow-Ansichten teilen sich Werkzeugleiste, Knoten- und Kantentypen; sie unterscheiden sich nur in Datenmenge und Layout. Die Ringe sind ein eigenes Inline-SVG mit eigener, schmalerer Werkzeugleiste; Ansichtsumschalter (`TreeViewSwitch`), Adressbau (`components/tree-url.ts`), Vollbild (`useTreeFullscreen`) und die gemerkte Ausgangsperson (Cookie `tree-focus`) sind gemeinsam.
+Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adresse, welche Daten sie lädt, und übergibt sie an eine Client-Komponente: `FamilyTree` für Fokus, Generationen und Zeitstrahl, `AncestorRings` für die Ansicht „Ringe“. Die drei React-Flow-Ansichten teilen sich Werkzeugleiste, Knoten- und Kantentypen; sie unterscheiden sich nur in Datenmenge und Layout. Die Ringe sind ein eigenes Inline-SVG mit eigener, schmalerer Werkzeugleiste; Ansichtsumschalter (`TreeViewSwitch`), Adressbau (`components/tree-url.ts`), Vollbild (`useTreeFullscreen`) und die Leiste „Bezugsperson“ (`ReferenceBar`) sind gemeinsam. Die Mitte wird nicht gemerkt: ohne `focus` steht die Bezugsperson in der Mitte.
 
 **URL-Parameter und Cookies**
 
@@ -52,26 +52,26 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - `focus` — Fokusperson (Fokus-Ansicht), Person, auf die der ganze Baum zentriert wird, bzw. Mitte der Ringe. Geprüft gegen ein ID-Muster.
 - `richtung=nachfahren` (Standard „vorfahren“), `generationen` (3–7, Standard 5, bei den Nachfahren 4) und `farbe=wurzeln` (Standard „nach Linie“) — nur Ansicht „Ringe“ (`RINGS_DIRECTION_PARAM`, `RINGS_GENERATION_PARAM`, `RINGS_COLORING_PARAM` in `lib/ancestor-rings.ts`); Standardwerte lässt `treeUrl` weg.
 - `up`, `down` — Tiefe der Vorfahren bzw. Nachkommen in der Fokus-Ansicht (1–4, Standard 2, `FOCUS_DEPTH` in `lib/focus-tree.ts`). Standardwerte lässt `treeUrl` (exportiert aus `FamilyTree.tsx`) weg, damit Adressen kurz bleiben.
-- `bezug` — vorübergehende Bezugsperson; `bezug=ich` kehrt zur eigenen Person zurück.
+- `bezug` — andere Bezugsperson (Einstieg „Baum aus dieser Sicht“); `ReferenceChip` merkt sie im Cookie wie eine Wahl über „Andere Person …“. `bezug=ich` kehrt zur eigenen Person zurück.
 - `herkunft=1` — Schalter „Herkunft“ (`ORIGIN_PARAM` in `lib/origin.ts`). Nur für Bearbeiter und Administratoren (`canSeeOrigin`); bei anderen wirkt die Adresse nicht. Nur dann lädt der Server die Zuordnung (`loadTreeOrigin`, in der Fokus-Ansicht nur für den Ausschnitt). `treeUrl` trägt den Parameter bei allen Baum-Links mit, solange der Schalter an ist; kein Cookie.
 - `vollbild=1` — Vollbild der Baumfläche (`FULLSCREEN_PARAM` in `components/useTreeFullscreen.ts`). Wertet nur der Browser aus (`useSearchParams`), der Server ignoriert ihn. `treeUrl` trägt ihn wie `herkunft=1` bei allen Baum-Links mit, solange das Vollbild an ist.
 - `denied` — nur für den Hinweis „fehlende Berechtigung“ der Seite.
-- Cookies: `tree-focus` (zuletzt fokussierte Person bzw. Mitte der Ringe, `FOCUS_COOKIE`), `tree-lines` (Schalter „Linien“, `LINES_COOKIE`), `tree-bezug` (vorübergehende Bezugsperson, `REFERENCE_COOKIE`), `zeitgeschichte` (Schalter „Zeitgeschichte“, `HISTORY_COOKIE`; `0` = aus, gilt auch für Karte und Lebenslauf). Gesetzt werden sie im Browser von `FamilyTree`, `AncestorRings`, `ReferenceChip` bzw. `useHistoryToggle`, gelesen vom Server.
+- Cookies: `tree-lines` (Schalter „Linien“, `LINES_COOKIE`), `tree-bezug` (gewählte Bezugsperson für Baum, Karte, Fortschritt und Personenseiten, `REFERENCE_COOKIE`), `zeitgeschichte` (Schalter „Zeitgeschichte“, `HISTORY_COOKIE`; `0` = aus, gilt auch für Karte und Lebenslauf). Gesetzt werden sie im Browser von `FamilyTree`, `ReferenceBar`/`ReferenceChip` (über `components/reference-cookie.ts`) bzw. `useHistoryToggle`, gelesen vom Server. Das frühere Cookie `tree-focus` (gemerkte Mitte) gibt es nicht mehr; ein alter Wert im Browser wird ignoriert.
 
 **Datenfluss**
 
 - Der Server lädt einmal den Graphen der sichtbaren Personen (`loadGraph` aus `lib/services`) und bestimmt die Bezugsperson (`resolveReference`, Vorrang Adresse vor Cookie vor eigener Person).
-- **Fokus-Ansicht:** `loadFocusTree` liefert nur den Ausschnitt um die Fokusperson (Personen, Beziehungen und je Person Generation, Rolle sowie Anzahl verborgener Eltern/Kinder jenseits des Ausschnitts). Ohne `focus` gilt: angefragte Person → `bezug` → gemerkte Person aus dem Cookie → Bezugsperson; ein nicht vorhandener oder gesperrter `focus` ergibt den Hinweis „Person nicht gefunden“ statt eines Baums.
+- **Fokus-Ansicht:** `loadFocusTree` liefert nur den Ausschnitt um die Fokusperson (Personen, Beziehungen und je Person Generation, Rolle sowie Anzahl verborgener Eltern/Kinder jenseits des Ausschnitts). Mitte: `focus` aus der Adresse, sonst die Bezugsperson, ohne sie die Startperson; ein nicht vorhandener oder gesperrter `focus` ergibt den Hinweis „Person nicht gefunden“ statt eines Baums.
 - **Generationen/Zeitstrahl:** `loadTree` liefert den ganzen (maskierten) Bestand; gesperrte Personen sind Platzhalter mit `restricted`. Dazu die Zeitgeschichte (`listHistoryEventsForTree`, wenige Dutzend Einträge; Ereignisse ohne Bezug zu den Orten der sichtbaren Personen mit `foreign`) für die Marken am Zeitstrahl. Zwischen Generationen und Zeitstrahl wechselt der Browser ohne neues Laden (nur die Adresse wird per `replaceState` nachgeführt); der Wechsel zwischen Fokus und ganzem Baum ist eine Navigation, weil sich die Daten ändern.
 - Zur Bezugsperson berechnet der Server `referenceView` (Verwandtschaftsbegriffe je sichtbarer Person, vier Großeltern, Ahnenlinien je Person) — in der Fokus-Ansicht beschränkt auf die Personen des Ausschnitts.
-- **Ringe:** kein `loadGraph`, kein `referenceView`, keine Familienliste und keine Zählzeile über dem Baum. `loadAncestorRings` (`lib/services/ancestor-rings.ts`) lädt nur die Vorfahren der Mitte, Generation für Generation. Mitte wie in der Fokus-Ansicht: angefragte Person → `bezug` → gemerkte Person → Bezugsperson → `defaultRingsRootId` (jüngste sichtbare Person mit leiblichen Eltern); eine angefragte, aber fehlende oder gesperrte Person ergibt „Person nicht gefunden“ (mit Link „Ringe öffnen“). Die Bezugsperson wird dafür ohne Graph geprüft (`resolveReference` mit Datenbankabfrage je Kandidat).
+- **Ringe:** kein `loadGraph`, kein `referenceView`, keine Familienliste und keine Zählzeile über dem Baum. `loadAncestorRings` (`lib/services/ancestor-rings.ts`) lädt nur die Vorfahren der Mitte, Generation für Generation. Mitte wie in der Fokus-Ansicht: angefragte Person (`focus`) → Bezugsperson → `defaultRingsRootId` (jüngste sichtbare Person mit leiblichen Eltern); eine angefragte, aber fehlende oder gesperrte Person ergibt „Person nicht gefunden“ (mit Link „Ringe öffnen“). Die Bezugsperson wird dafür ohne Graph geprüft (`resolveReference` mit Datenbankabfrage je Kandidat).
 
 **Layout (lib/)**
 
 - `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `displayName`, `lifeSpan`, `formatDate`.
 - `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Spuren) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
-- `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `FOCUS_COOKIE`, `parseDepth`, Typ `TreeView`.
-- `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen.
+- `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `parseDepth`, Typ `TreeView`.
+- `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen, Typ `ReferenceSummary` und `oneOffPerson` (einmalige Ansicht per `?person=`).
 - `lib/partner-labels.ts` — Symbole, Bezeichnungen und Linienbild je Partnerschaftsart (verheiratet, unverheiratet, geschieden, Ehestand unbekannt).
 - `lib/graph.ts` bzw. `lib/services/graph-data.ts` — Graph-Index, auf dem Server-Dienste (Fokus, Bezugsperson, Karte) rechnen; von den Komponenten nicht direkt benutzt.
 
@@ -98,7 +98,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - Favoriten des Benutzers (nur sichtbare, nur die im gezeigten Baum) kommen als Kennungsliste `favoriteIds` vom Server und werden über `FavoritesContext` (aus `PersonNode.tsx`) verteilt — ebenfalls ohne Knotendaten. Die Karte trägt dann einen kleinen Stern unten rechts am Porträt (`tree-favorite`, `data-favorite`); er belegt keine Stelle, die Linien (oben, links), Herkunft (unten rechts) oder Randhinweise (oben/unten links) nutzen, und wird mit der Karte gedimmt. Die Ringe zeigen keine Sterne (eigene SVG-Ansicht ohne Karten).
 - Jede sichtbare Karte zeigt darunter den Verwandtschaftsbegriff zur Bezugsperson; die Bezugsperson selbst ist gestrichelt umrandet („Bezugsperson“ bzw. „ich · Bezugsperson“).
 - Mit „Linien“ tragen Vorfahren Tönung, Randstreifen und Kurzzeichen ihrer Großeltern-Linie; die Legende nennt die vier Großeltern (`LineLegend`).
-- Oben auf der Seite zeigt `ReferenceChip`, aus wessen Sicht der Baum gerade gezeigt wird.
+- Oben auf der Seite zeigt die Leiste `ReferenceBar` in allen vier Ansichten, aus wessen Sicht der Baum gerade gezeigt wird, und wählt mit „Andere Person …“ eine andere Bezugsperson (sie rückt dann in die Mitte). Den Namen liefert `summarizeReference` (bei den Ringen ohne Graph mit einer kleinen Abfrage).
 
 **Herkunft (Schalter „Herkunft“)**
 
@@ -139,7 +139,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** `GET /api/persons?q=…&limit=8` (Suche in der Fokus-Ansicht); Porträts indirekt über die Karten (`/api/media/<id>?variant=thumb`). Navigation über den Next-Router.
 
-**Tests:** `e2e/read/tree-focus.spec.ts` (Startperson, Fokus-Klick, Verlauf, Tiefe, Zurück/Vor, Suche, „Ganzer Baum“, gesperrte Personen), `e2e/read/tree-whole.spec.ts` (Ansichtswechsel, Hochzeitsknoten im Zeitstrahl, Suche, Familienfilter, „Ehen zeigen“, Legende), `e2e/read/reference.spec.ts` (Schalter „Linien“, farbige Kanten, Linienlegende), `e2e/read/origin.spec.ts` und `e2e/write/origin.spec.ts` (Schalter „Herkunft“, Rechte, Legende, Hervorheben, mit „Linien“ zugleich, Telefonbreite), `e2e/read/permissions.spec.ts` (keine fremden Namen, Suche), `e2e/read/mobile.spec.ts` und `e2e/read/quality.spec.ts` (Tippziele, Bildschirmhöhe, axe; Vollbild bei 360 px: ein/aus, Escape, Zurück, Karte antippen, `inert`, axe), `e2e/read/tree-whole.spec.ts` auch Vollbild per Adresse im dunklen Schema (MiniMap unter dem Knopf, Beenden ohne Verlaufsschritt), `e2e/read/navigation.spec.ts` (Fußzeile auf der Baumseite). Layout-Logik: `tests/layout.test.ts`, `tests/focus.test.ts`, `tests/focus.db.test.ts`.
+**Tests:** `e2e/read/tree-focus.spec.ts` (Startperson, Fokus-Klick, Verlauf, Tiefe, Zurück/Vor, Fokus wird nicht gemerkt, Suche, „Ganzer Baum“, gesperrte Personen), `e2e/read/tree-whole.spec.ts` (Ansichtswechsel, Hochzeitsknoten im Zeitstrahl, Suche, Familienfilter, „Ehen zeigen“, Legende), `e2e/read/reference.spec.ts` (Schalter „Linien“, farbige Kanten, Linienlegende), `e2e/read/origin.spec.ts` und `e2e/write/origin.spec.ts` (Schalter „Herkunft“, Rechte, Legende, Hervorheben, mit „Linien“ zugleich, Telefonbreite), `e2e/read/permissions.spec.ts` (keine fremden Namen, Suche), `e2e/read/mobile.spec.ts` und `e2e/read/quality.spec.ts` (Tippziele, Bildschirmhöhe, axe; Vollbild bei 360 px: ein/aus, Escape, Zurück, Karte antippen, `inert`, axe), `e2e/read/tree-whole.spec.ts` auch Vollbild per Adresse im dunklen Schema (MiniMap unter dem Knopf, Beenden ohne Verlaufsschritt), `e2e/read/navigation.spec.ts` (Fußzeile auf der Baumseite). Layout-Logik: `tests/layout.test.ts`, `tests/focus.test.ts`, `tests/focus.db.test.ts`.
 
 ### components/TimelineHistory.tsx
 
@@ -195,7 +195,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Angaben:* ab `md` links neben dem Kreis (`rings-info`, mit Hinweis, solange nichts gewählt ist); auf dem Telefon als Karte unten über der Fläche (`rings-info-mobile`), sobald etwas angetippt ist, mit Knopf „×“ zum Schließen. Darunter bzw. links die Legende: „nach Linie“ die vier Großeltern-Linien (Kurzzeichen VV/VM/MV/MM, Bezeichnung, Name bzw. „nicht erfasst“/„nicht freigegeben“), „nach Wurzeln“ die Länder mit Zahl der Plätze; immer „nicht freigegeben“ und „nicht erfasst“. Nachfahren (`DescendantLegend`): „nach Linie“ je Kind der Mitte Farbfeld, Name (bzw. „nicht freigegeben“) und Zahl der Flächen seiner Linie, ab neun Kindern der Hinweis, dass sich die Farben wiederholen; „nach Wurzeln“ wie oben; „nicht erfasst“ entfällt, ein eigener Eintrag „nicht freigegeben“ nur bei „nach Wurzeln“ (mit Zahl) oder bei „nach Linie“, wenn es gesperrte Flächen jenseits der Kinder gibt (gesperrte Kinder stehen dort schon als eigene Linie).
 - *Färbung:* Mischung der Farbe mit der Kartenfläche (CSS `color-mix`, Anteil gedämpft über `--rings-strength`): „nach Linie“ Linienfarbe (`--line-ff` …) je Großelternteil, nach außen heller (`lineTint`), Vater und Mutter in der Mischfarbe ihrer Seite; bei den Nachfahren je Kind der Mitte eine der acht Diagrammfarben (`chartColor`, ab dem neunten Kind wiederholt), nach außen ebenso heller; „nach Wurzeln“ die Diagrammfarbe des Landes (`--chart-*`, Grautöne für „Unbekannt“/„Ort nicht zugeordnet“/„Sonstige“). Schrift in `--rings-ink` (hell: fast schwarz, dunkel: fast weiß) — die Flächen bleiben dafür höchstens etwa halb gesättigt. Nichts hängt nur an der Farbe: Legende, Bogentext und zugänglicher Name.
 - *Zusammenfassung* unter dem Kreis (`ringsSummary`): „23 von 62 Vorfahren bis zur 5. Generation bekannt“, ggf. „, davon 2 nicht freigegeben“; Nachfahren (`descendantsSummary`): „47 Nachkommen in 4 Generationen“ (tiefste Generation mit Nachkommen) bzw. „Keine Nachkommen erfasst“. Greift die Obergrenze der Flächen, steht darunter ein Hinweis (`rings-capped`, `descendantsCapNotice`): „… siehst du 5 statt 7 Generationen.“
-- *Adresse und Gedächtnis:* Mitte im Cookie `tree-focus` (wie die Fokus-Ansicht); hat der Server die Mitte selbst gewählt, ergänzt `replaceState` die Adresse. Richtung in `richtung=nachfahren` (Standard „vorfahren“ bleibt weg). Neue Mitte, Richtung oder Tiefe heben die Auswahl auf.
+- *Adresse:* Mitte in `focus`, ohne Angabe die Bezugsperson (wie die Fokus-Ansicht; gemerkt wird die Mitte nicht); hat der Server die Mitte selbst gewählt, ergänzt `replaceState` die Adresse. Richtung in `richtung=nachfahren` (Standard „vorfahren“ bleibt weg). Neue Mitte, Richtung oder Tiefe heben die Auswahl auf.
 - *Vollbild:* wie in `FamilyTree` (`useTreeFullscreen`, Hülle `tree-shell`, Knopf `tree-fullscreen` oben rechts über der Fläche, die Fläche selbst rollt auf dem Telefon senkrecht). „In die Mitte“ bleibt im Vollbild.
 - *Drucken:* unter der Legende ein Link „Drucken“ (`rings-print`) zur Druckansicht `app/tree/print` mit derselben Mitte, Richtung, Tiefe und Färbung (`ringsPrintUrl`, `lib/rings-print.ts`) — bewusst nicht in der Werkzeugleiste, die auf dem Telefon schon voll ist.
 - *Telefonbreite:* keine waagerechte Scrollleiste, Kreis in voller Breite, Bedienelemente ≥ 44 px.
@@ -374,20 +374,19 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 ### components/ReferenceChip.tsx
 
-**Zweck:** Hinweis, aus wessen Sicht Baum bzw. Personenseite gerade gezeigt werden, und Pflege des Cookies der vorübergehenden Bezugsperson.
+**Zweck:** Hinweis, aus wessen Sicht Baum, Karte, Fortschritt bzw. Personenseite gerade gezeigt werden, mit „zurück zu mir“; pflegt das Cookie, wenn die Bezugsperson per Adresse (`?bezug=`) kommt.
 
-**Wo eingesetzt:** `app/tree/page.tsx` (Kopfzeile; ohne wirksame Bezugsperson nur, damit `?bezug=ich` das Cookie löscht) und in `ReferencePanel` auf `app/people/[id]/page.tsx`.
+**Wo eingesetzt:** in `ReferenceBar` (Baum, Karte, Fortschritt; ohne wirksame Bezugsperson nur, damit `?bezug=ich` das Cookie löscht) und in `ReferencePanel` auf `app/people/[id]/page.tsx`.
 
 **Props/Daten:** ID und Name der Bezugsperson, ihre Herkunft (Adresse, Cookie, eigene Person), ob eine eigene Person zugeordnet ist, und der rohe Wert von `?bezug=`.
 
-**Verhalten:** Kommt die Bezugsperson aus der Adresse, wird sie im Cookie gespeichert (ein Jahr); `?bezug=ich` oder eine Adresse, die zur eigenen Person führt, löscht das Cookie. Vorübergehende Bezugsperson: deutliche Plakette „Sicht von: <Name> · zurück zu mir“ (ohne eigene Person „aufheben“) mit `role="status"`; der Knopf löscht Cookie und Parameter und lädt per Router neu. Eigene Person: zurückhaltend „Bezugsperson: <Name> (ich)“, auf dem Telefon ausgeblendet. Ohne Angaben rendert sie nichts. Telefon: Knopf mit 44 px Tippziel.
+**Verhalten:** Kommt die Bezugsperson aus der Adresse, wird sie im Cookie gespeichert (ein Jahr); `?bezug=ich` oder eine Adresse, die zur eigenen Person führt, löscht das Cookie. Andere Bezugsperson: deutliche Plakette „Sicht von: <Name> · zurück zu mir“ (ohne eigene Person „aufheben“) mit `role="status"`; der Knopf löscht das Cookie, entfernt `bezug`, `focus` und `person` aus der Adresse und lädt per Router neu — die Bezugsperson ist damit überall zurückgesetzt, im Baum steht die eigene Person in der Mitte. Eigene Person: zurückhaltend „Bezugsperson: <Name> (ich)“, auch auf dem Telefon sichtbar. Ohne Angaben rendert sie nichts. Telefon: Knopf mit 44 px Tippziel.
 
 **Server oder Client:** Client.
 
-**Ruft auf:** keine API; nur Router (`replace`, `refresh`) und `document.cookie`.
+**Ruft auf:** keine API; nur Router (`replace`, `refresh`) und `components/reference-cookie.ts`.
 
-**Tests:** `e2e/read/reference.spec.ts` (Quelle `param`/`cookie`/`self`, „zurück zu mir“, Telefonbreite), `e2e/write/reference.spec.ts`.
-
+**Tests:** `e2e/read/reference.spec.ts` (Quelle `param`/`cookie`/`self`, „zurück zu mir“, Telefonbreite), `e2e/read/map.spec.ts`, `e2e/read/progress.spec.ts`, `e2e/write/reference.spec.ts`.
 ### components/ReferencePanel.tsx
 
 **Zweck:** Karte „Verwandtschaft“ auf der Personenseite (Überschrift in der Karte wie bei den übrigen Abschnitten, Region über die Überschrift benannt): was diese Person für die Bezugsperson ist, „Das bin ich“ und „Baum aus dieser Sicht“.
@@ -396,7 +395,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Props/Daten:** Berechtigungsbereich des Benutzers, ID und Name der Person, roher Wert von `?bezug=`.
 
-**Verhalten:** Liest das Bezugsperson-Cookie, berechnet über `loadReferenceFor` (nur über sichtbare Personen) die Sicht. Drei Fälle: Person ist selbst Bezugsperson („… ist die Bezugsperson — das bist du.“), Verwandtschaftsbegriff (oder „keine Verwandtschaft über freigegebene Personen bekannt“), keine Bezugsperson (Hinweis auf „Das bin ich“). Bindet `ReferenceChip` (nur bei nicht-eigener Bezugsperson mit Namen) und `SelfPersonButton` ein; „Baum aus dieser Sicht“ führt zu `/tree?focus=<id>&bezug=<id>` und fehlt, wenn die Person schon Bezugsperson ist. „Wie sind wir verwandt?“ (`person-kinship-link`) führt immer zu `/kinship?a=<diese Person>&b=<Bezugsperson>` — ohne `b`, wenn es keine Bezugsperson gibt oder die Person selbst sie ist. Oben rechts „Wie funktioniert das?“ (`HelpLink`) zu `/hilfe/stammbaum#bezugsperson`.
+**Verhalten:** Liest das Bezugsperson-Cookie, berechnet über `loadReferenceFor` (nur über sichtbare Personen) die Sicht. Drei Fälle: Person ist selbst Bezugsperson („… ist die Bezugsperson — das bist du.“), Verwandtschaftsbegriff (oder „keine Verwandtschaft über freigegebene Personen bekannt“), keine Bezugsperson (Hinweis auf „Das bin ich“). Bindet `ReferenceChip` (nur bei nicht-eigener Bezugsperson mit Namen) und `SelfPersonButton` ein; „Baum aus dieser Sicht“ führt zu `/tree?bezug=<id>` (macht die Person zur Bezugsperson — überall; der Baum öffnet mit ihr in der Mitte) und fehlt, wenn die Person schon Bezugsperson ist. „Wie sind wir verwandt?“ (`person-kinship-link`) führt immer zu `/kinship?a=<diese Person>&b=<Bezugsperson>` — ohne `b`, wenn es keine Bezugsperson gibt oder die Person selbst sie ist. Oben rechts „Wie funktioniert das?“ (`HelpLink`) zu `/hilfe/stammbaum#bezugsperson`.
 
 **Server oder Client:** Server-Komponente (async, kein `"use client"`).
 
@@ -412,7 +411,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Props/Daten:** `slot` (`a`/`b`), Beschriftung, gewählte Person (Kennung, Name, Lebensjahre) oder keine, `notFound`, die Kennung der anderen gewählten Person, die eigene Person (`self`).
 
-**Verhalten:** Gewählt: Name und Lebensjahre mit „ändern“; sonst Suchfeld (`.field`, 16 px/44 px) — ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre), „Niemand gefunden.“; die Treffer stehen als Knopfliste unter dem Feld (kein schwebendes Fenster, auf dem Telefon 44 px). Auswahl schreibt die Person per Router in die Adresse (`kinshipHref`), die andere bleibt erhalten. „mich wählen (Name)“, wenn eine eigene Person gesetzt ist und noch nicht gewählt; „abbrechen“ bzw. Escape beim Ändern. Hinweis „Diese Person wurde nicht gefunden“ (`alert-warning`) für eine nicht sichtbare oder unbekannte Kennung aus der Adresse. Wie `MapPersonChooser` ohne Listbox-Rollen.
+**Verhalten:** Gewählt: Name und Lebensjahre mit „ändern“; sonst Suchfeld (`.field`, 16 px/44 px) — ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre), „Niemand gefunden.“; die Treffer stehen als Knopfliste unter dem Feld (kein schwebendes Fenster, auf dem Telefon 44 px). Auswahl schreibt die Person per Router in die Adresse (`kinshipHref`), die andere bleibt erhalten. „mich wählen (Name)“, wenn eine eigene Person gesetzt ist und noch nicht gewählt; „abbrechen“ bzw. Escape beim Ändern. Hinweis „Diese Person wurde nicht gefunden“ (`alert-warning`) für eine nicht sichtbare oder unbekannte Kennung aus der Adresse. Wie `ReferenceChooser` ohne Listbox-Rollen.
 
 **Server oder Client:** Client.
 
@@ -454,9 +453,9 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Zweck:** Interaktive Karte „Wurzeln nach Jahr“ mit Zeitreise: eigene SVG-Karte ohne fremde Kachelserver, Kreise je Ort für das gewählte Jahr, Zeitstrahl-Regler mit Abspielen, Liste „Wer lebte …?“ mit Alter und Ort, Zeile „In diesem Jahr“, Legende und eine Ortstabelle als zugängliche Alternative.
 
-**Wo eingesetzt:** `app/map/page.tsx` (nicht, wenn „Vorfahren“ ohne Ausgangsperson gewählt ist).
+**Wo eingesetzt:** `app/map/page.tsx` (nicht, wenn „Vorfahren“ ohne Bezugsperson gewählt ist).
 
-**Props/Daten:** Kartendaten aller Jahre (Orte mit Koordinaten und Genauigkeit, Personen mit Lebensspanne, Ortsverlauf, Linienbits und Geburtsjahr-Angaben fürs Alter, Hochzeiten, Jahresbereich, Zahl ohne Lebensdaten), Startjahr, Großeltern der Ausgangsperson und ob Linien gezeigt werden; `history` (Zeitgeschichte) und `initialHistory` (Schalter aus dem Cookie, Standard an).
+**Props/Daten:** Kartendaten aller Jahre (Orte mit Koordinaten und Genauigkeit, Personen mit Lebensspanne, Ortsverlauf, Linienbits und Geburtsjahr-Angaben fürs Alter, Hochzeiten, Jahresbereich, Zahl ohne Lebensdaten), Startjahr, Großeltern der Bezugsperson (bzw. der einmalig per Adresse gezeigten Person) und ob Linien gezeigt werden; `history` (Zeitgeschichte) und `initialHistory` (Schalter aus dem Cookie, Standard an).
 
 **Verhalten:**
 
@@ -503,22 +502,50 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Tests:** Hilfsrechnungen in `tests/map.test.ts` („Kartengrund“); Darstellung indirekt über `e2e/read/map.spec.ts` und `e2e/read/lifepath.spec.ts`.
 
-### components/MapPersonChooser.tsx
+### components/ReferenceBar.tsx
 
-**Zweck:** Knopf „Andere Person …“ mit aufklappendem Suchfeld, um die Ausgangsperson der Karte zu wählen (ändert die Bezugsperson des Baums nicht) — ebenso auf dem Forschungs-Fortschritt.
+**Zweck:** Leiste „Bezugsperson“ — eine Komponente für alle Stellen, an denen die Bezugsperson gilt und gewählt wird: Baum (alle vier Ansichten), Karte (Vorfahren, alle, Lebensweg) und Forschungs-Fortschritt. Es gibt nur eine Bezugsperson (Cookie `tree-bezug`, sonst „Das bin ich“); Fachliches: [bezugsperson.md](../fachlich/bezugsperson.md).
 
-**Wo eingesetzt:** `app/map/page.tsx`, `app/progress/page.tsx`.
+**Wo eingesetzt:** `app/tree/page.tsx` (Kopfzeile, ab breiten Bildschirmen rechtsbündig; nicht ohne freigegebene Familie), `app/map/page.tsx` (beide Betriebsarten, in `map-controls`), `app/progress/page.tsx` (in `progress-controls`).
 
-**Props/Daten:** die aktuelle Auswahl (`vorfahren`, `alle` oder `lebensweg`) und beim Lebensweg die Art (`art`: `person`, `vaterlinie`, `mutterlinie`), die bei der Navigation erhalten bleiben. Für andere Seiten: `target` (Pfad samt übrigen Suchparametern, an den `person=<id>` angehängt wird), `label` (Knopftext) und `testId`.
+**Props/Daten:** `reference` (`ReferenceSummary` aus `lib/reference.ts`: Kennung, Name, Herkunft, eigene Person; oder null), im Baum der rohe Wert von `?bezug=`, auf Karte und Fortschritt `shown` (einmalige Ansicht, siehe unten).
 
-**Verhalten:** Öffnen setzt den Fokus ins Suchfeld; ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre; auf dem Telefon je 44 px hoch), „Niemand gefunden.“ bei leerem Ergebnis. Auswahl führt zu `/map?person=<id>&mode=…` (beim Lebensweg mit `&art=…`) bzw. zu `target` mit `person=<id>`. Schließen bei Klick daneben, Escape oder Fokusverlust (`useDismiss`). Telefon: Box höchstens Bildschirmbreite minus Rand; Feld nutzt `.field` (16 px, 44 px). Liste mit `aria-busy`; die Trefferliste ist eine einfache Knopfliste ohne Listbox-Rolle.
+**Verhalten:**
+- Zeigt die Bezugsperson über `ReferenceChip` („Bezugsperson: <Name> (ich)“ bzw. „Sicht von: <Name> · zurück zu mir“/„aufheben“); ohne Bezugsperson „Bezugsperson: keine“ (`reference-none`).
+- `ReferenceChooser` („Andere Person …“, ohne Bezugsperson „Person wählen …“): die gewählte Person wird im Cookie gemerkt (die eigene Person löscht es stattdessen), dann zeigt der Router die aktuelle Adresse ohne `bezug`, `focus` und `person` neu (`push` + `refresh`) — im Baum rückt die neue Bezugsperson so in die Mitte, Betriebsart, Tiefe, Ansicht und Vollbild bleiben.
+- `shown` — einmalige Ansicht per Adresse (`?person=` auf Karte und Fortschritt; Einstieg „Lebensweg auf der Karte“ der Personenseite, alte Lesezeichen): statt des Chips „Nur hier: <Name> · als Bezugsperson übernehmen · zurück zur Bezugsperson“ (`reference-oneoff`, `-adopt`, `-back`). Übernehmen merkt die Person wie eine Wahl; „zurück“ entfernt nur `person` aus der Adresse (fehlt ohne Bezugsperson). Ob eine Ansicht einmalig ist, entscheidet `oneOffPerson` (`lib/reference.ts`): Person aus der Adresse, sichtbar und nicht ohnehin die Bezugsperson.
+- Kontexthilfe „?“ (`HelpLink` mit `testId="reference-help"`) zu `/hilfe/stammbaum#bezugsperson-waehlen`.
+- Während der Navigation `aria-busy`, Knöpfe gesperrt. Telefon: alle Knöpfe 44 px hoch, Leiste bricht um.
+
+**Server oder Client:** Client.
+
+**Ruft auf:** `GET /api/persons?q=…&limit=8` (über `ReferenceChooser`); Router; Cookie über `components/reference-cookie.ts`.
+
+**Datenschutz:** Die Suche liefert nur sichtbare Personen; der Server prüft die gemerkte Kennung bei jedem Aufruf erneut (`resolveReference`) — eine gesperrte oder unbekannte fällt still weg.
+
+**Tests:** `e2e/read/reference.spec.ts` (Wahl im Baum → Karte, Lebensweg, Fortschritt, Ringe, Druckseite zeigen dieselbe; „zurück zu mir“; ohne eigene Person wählen und aufheben), `e2e/read/map.spec.ts` (Wahl auf der Karte → Baum öffnet bei ihr; altes Lesezeichen `?person=`), `e2e/read/lifepath.spec.ts` (Einstieg von der Personenseite, „als Bezugsperson übernehmen“), `e2e/read/progress.spec.ts` (Wahl, „aufheben“, Tiefe bleibt, Tippziele); `tests/reference.test.ts` (`oneOffPerson`), `tests/reference.db.test.ts` (`summarizeReference`, `loadReferenceSummary`).
+
+### components/ReferenceChooser.tsx
+
+**Zweck:** Knopf „Andere Person …“ mit aufklappendem Suchfeld der Leiste `ReferenceBar` (früher `MapPersonChooser`, eigene Ausgangsperson der Karte — entfallen).
+
+**Wo eingesetzt:** nur in `ReferenceBar`.
+
+**Props/Daten:** `label`, `testId` (Standard `reference-choose`; Feld `-input`, Treffer `-hit` mit `data-person-id`), `disabled`, `onPick(id)` — was nach der Wahl geschieht, entscheidet die Leiste.
+
+**Verhalten:** Öffnen setzt den Fokus ins Suchfeld; ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre; auf dem Telefon je 44 px hoch), „Niemand gefunden.“ bei leerem Ergebnis. Schließen bei Klick daneben, Escape oder Fokusverlust (`useDismiss`). Das Suchfeld wird beim Öffnen so verschoben, dass es ganz im Bild bleibt (Knopf links oder rechts, 16 px Rand); Box höchstens Bildschirmbreite minus Rand; Feld nutzt `.field` (16 px, 44 px). Liste mit `aria-busy`; die Trefferliste ist eine einfache Knopfliste ohne Listbox-Rolle.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `GET /api/persons?q=…&limit=8`.
 
-**Tests:** `e2e/read/map.spec.ts` („andere Ausgangsperson wählen“); `e2e/read/lifepath.spec.ts` (Art bleibt beim Wechsel der Person erhalten); `e2e/read/progress.spec.ts` (Person wählen, Tiefe bleibt erhalten).
+**Tests:** über `ReferenceBar` (siehe dort).
 
+### components/reference-cookie.ts
+
+**Zweck:** Browser-Helfer der Bezugsperson: `rememberReference(id | null)` schreibt bzw. löscht das Cookie `tree-bezug` (ein Jahr), `REFERENCE_DROP_PARAMS` (`bezug`, `focus`, `person`) und `addressWithout(names)` (aktuelle Adresse ohne diese Parameter).
+
+**Wo eingesetzt:** `ReferenceBar`, `ReferenceChip`.
 ### components/LifePathMap.tsx
 
 **Zweck:** Betriebsart „Lebensweg“ der Karte: die Orte eines Lebens bzw. die Geburtsorte einer Vater- oder Mutterlinie als Weg mit nummerierten Punkten und Pfeilen, daneben die Liste der Stationen. Regeln und Datenschutz: [dienste.md](dienste.md#libserviceslife-pathts), Logik `lib/map/life-path.ts`.
@@ -1732,7 +1759,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/useDismiss.ts
 
 - **Zweck:** Gemeinsames Schließverhalten für Menüs und Aufklapplisten.
-- **Wo eingesetzt:** `NavBar`, dazu `FamilyTree`, `MapPersonChooser` und `PersonPicker` (andere Bereiche).
+- **Wo eingesetzt:** `NavBar`, dazu `FamilyTree`, `ReferenceChooser` und `PersonPicker` (andere Bereiche).
 - **Export:** `useDismiss(open, close, inside, trigger?)`.
   - `inside`: Refs aller Elemente, die als „innen“ gelten (Menü und Auslöser).
   - `trigger`: optional; erhält bei Escape den Fokus zurück.

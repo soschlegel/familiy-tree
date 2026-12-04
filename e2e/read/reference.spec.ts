@@ -6,6 +6,7 @@ import {
   authFile,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
+  waitForHydration,
   waitForTree,
 } from "../support/fixtures";
 import { L, fullName, mock, person, visibleFor } from "../support/mock";
@@ -171,6 +172,7 @@ test.describe("Bezugsperson: keine Durchsickerung (Betrachter Familie A)", () =>
     await page.goto(`/tree?bezug=${hidden}`);
     await waitForTree(page);
     await expect(page.getByTestId("reference-chip")).toHaveCount(0);
+    await expect(page.getByTestId("reference-none")).toBeVisible();
     await expect(page.getByTestId("tree-kinship")).toHaveCount(0);
     await expect(page.getByTestId("tree-lines-toggle")).toHaveCount(0);
   });
@@ -191,7 +193,68 @@ test.describe("Bezugsperson: keine Durchsickerung (Betrachter Familie A)", () =>
     const legend = page.getByTestId("tree-line-legend");
     await expect(legend.locator('[data-line="MF"]')).toContainText("nicht erfasst");
   });
+
+  test("ohne eigene Person: im Baum eine Bezugsperson wählen und wieder aufheben", async ({ page }) => {
+    await page.goto("/tree");
+    await waitForTree(page);
+    await expect(page.getByTestId("reference-none")).toBeVisible();
+    await expect(page.getByTestId("reference-choose")).toHaveText("Person wählen …");
+    await choose(page, SELF);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(SELF));
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "cookie");
+    await expect(page.getByTestId("family-tree")).toHaveAttribute("data-focus-id", SELF);
+    await expect(card(page, SELF)).toHaveAttribute("data-reference", "true");
+
+    await page.getByTestId("reference-chip-reset").click();
+    await expect(page.getByTestId("reference-none")).toBeVisible();
+    await expect(page.getByTestId("tree-kinship")).toHaveCount(0);
+  });
 });
+
+test.describe("Eine Bezugsperson für Baum, Karte und Fortschritt", () => {
+  test.use({ storageState: authFile("editor") });
+
+  test("im Baum gewählt: rückt in die Mitte, Karte und Fortschritt zeigen dieselbe", async ({ page }) => {
+    // Zuerst woanders hingeklickt — die neue Bezugsperson ersetzt den Fokus.
+    await page.goto(`/tree?focus=${GRANDFATHER}`);
+    await waitForTree(page);
+    await choose(page, UNCLE);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(UNCLE));
+    await expect(page.getByTestId("family-tree")).toHaveAttribute("data-focus-id", UNCLE);
+    await expect(card(page, FATHER)).toHaveAttribute("data-kinship", "Bruder");
+
+    await page.goto("/map");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(UNCLE));
+    await page.goto("/map?mode=lebensweg");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(UNCLE));
+    await page.goto("/progress");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(UNCLE));
+
+    // Ringe und Druckseite gehen ohne Adresse ebenfalls von ihr aus.
+    await page.goto("/tree?view=rings");
+    await expect(page.getByTestId("ancestor-rings")).toHaveAttribute("data-focus-id", UNCLE);
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(UNCLE));
+    await page.goto("/tree/print");
+    await expect(page.getByTestId("print-sheet-title")).toContainText(fullName(UNCLE));
+
+    // „zurück zu mir“ im Baum: überall wieder die eigene Person, sie steht in der Mitte.
+    await page.goto(`/tree?focus=${GRANDFATHER}`);
+    await waitForTree(page);
+    await page.getByTestId("reference-chip-reset").click();
+    await expect(page.getByTestId("reference-chip")).toHaveAttribute("data-source", "self");
+    await expect(page.getByTestId("family-tree")).toHaveAttribute("data-focus-id", SELF);
+    await page.goto("/progress");
+    await expect(page.getByTestId("reference-chip-name")).toHaveText(fullName(SELF));
+  });
+});
+
+async function choose(page: Page, id: string) {
+  const p = person(id);
+  await waitForHydration(page, '[data-testid="reference-choose"]');
+  await page.getByTestId("reference-choose").click();
+  await page.getByTestId("reference-choose-input").fill(`${p.givenName} ${p.familyName}`);
+  await page.locator(`[data-testid="reference-choose-hit"][data-person-id="${id}"]`).click();
+}
 
 test.describe("Bezugsperson auf dem Telefon (390 px)", () => {
   test.use({ storageState: authFile("editor"), viewport: { width: 390, height: 844 }, hasTouch: true });

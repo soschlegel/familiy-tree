@@ -1391,13 +1391,20 @@ verbundene Zusammenführungen, unbrauchbare Audit-Einträge, KI-Zugang);
 
 ### lib/services/reference.ts
 
-**Zweck:** Bezugsperson eines Benutzers („das bin ich“ bzw. vorübergehend eine
-andere Person) und die Verwandtschaft und Linien aller Personen von ihr aus.
+**Zweck:** Bezugsperson eines Benutzers („das bin ich“ bzw. eine gewählte
+andere Person — eine für Baum, Karte, Fortschritt und Personenseiten) und die
+Verwandtschaft und Linien aller Personen von ihr aus.
 
 **Wichtige Funktionen:**
 - `resolveReference(scope, {param, cookie}, visible?)` — wirksame
   Bezugsperson: Adresse vor Cookie vor eigener Person; „ich“ in der Adresse
-  übergeht ein gemerktes Cookie.
+  übergeht ein gemerktes Cookie. Karte, Lebensweg und Fortschritt geben ihr
+  `?person=` als Adresse mit — so entsteht die einmalige Ansicht (siehe
+  `ReferenceBar`).
+- `summarizeReference(choice, graph?)` / `loadReferenceSummary(scope, input)`
+  — Kurzangabe (`ReferenceSummary`: Kennung, Name, Herkunft, eigene Person)
+  für die Leiste `ReferenceBar`; mit Graph ohne eigene Abfrage, sonst eine
+  kleine Abfrage nach dem Namen; null ohne (sichtbare) Bezugsperson.
 - `referenceView(graph, choice, onlyIds?)` — Bezeichnungen und Linien für die
   Anzeige, Großeltern je Linie; `onlyIds` liefert nur diese Personen aus
   (berechnet wird trotzdem in einem Durchgang).
@@ -1422,8 +1429,9 @@ Benutzerverwaltung unter `app/api/users`).
 
 **Protokoll:** `UPDATE User` mit der neuen `personId`.
 
-**Benutzt von:** `app/tree/page.tsx`, `app/api/me/person/route.ts`,
-`components/ReferencePanel.tsx` (Server-Komponente); `map.ts`;
+**Benutzt von:** `app/tree/page.tsx`, `app/tree/print/page.tsx`,
+`app/map/page.tsx`, `app/progress/page.tsx`, `app/api/me/person/route.ts`,
+`components/ReferencePanel.tsx` (Server-Komponente); `map.ts`, `life-path.ts`;
 `research-progress.ts` (Ausgangsperson des Forschungs-Fortschritts);
 `lib/reference.ts` (`visibleIndex`).
 
@@ -1437,7 +1445,8 @@ einmal auf dem Server gerechnet (`buildMapData` in `lib/map/build.ts`).
 
 **Wichtige Funktionen:**
 - `loadMapView(scope, {person, cookie, mode, currentYear})` — Ausgangsperson
-  (wie die Bezugsperson aufgelöst), Modus `ancestors` (Vorfahren samt
+  (wie die Bezugsperson aufgelöst; `person` nur für die einmalige Ansicht
+  per Adresse, sonst ist es die Bezugsperson), Modus `ancestors` (Vorfahren samt
   Ausgangsperson) oder `all` (alle sichtbaren Personen; Standard ohne
   Ausgangsperson), Großeltern je Linie, Kartendaten, Zahl der ausgewählten
   Personen, Laufzeit.
@@ -2055,9 +2064,10 @@ mit Name, Lebensjahren, „ich“ und Herkunft der Wahl oder `null`,
 aus der Adresse (`parseProgressGeneration`: 4…10, Standard 6).
 
 **Regeln:**
-- **Ausgangsperson:** `resolveReference` (`reference.ts`) — Adresse vor
-  Cookie „Baum aus dieser Sicht“ vor „Das bin ich“; unbekannte und
-  gesperrte Kennungen fallen still weg und setzen nur `notFound`.
+- **Ausgangsperson:** `resolveReference` (`reference.ts`) — `?person=`
+  (einmalige Ansicht, alte Lesezeichen) vor der gemerkten Bezugsperson
+  (Cookie) vor „Das bin ich“; unbekannte und gesperrte Kennungen fallen
+  still weg und setzen nur `notFound`.
 - **Eltern:** nur `PARENT_OF` mit Untertyp `BIOLOGICAL` (wie „Ringe“ und
   „Wurzeln“), Reihenfolge nach Anlage.
 - **Laden:** Generation für Generation eine Abfrage der Eltern der zuletzt
