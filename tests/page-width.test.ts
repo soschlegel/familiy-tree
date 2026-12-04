@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { PAGE_WIDTH_CLASS, pageWidthFor } from "@/components/pageWidth";
+import { NAV_WIDTH_CLASS, PAGE_WIDTH_CLASS, pageWidthFor } from "@/components/pageWidth";
 
 describe("Breitenstufen der Seiten", () => {
   it("Baum und Karte nutzen die volle Breite", () => {
@@ -50,6 +50,10 @@ describe("Breitenstufen der Seiten", () => {
     ]) {
       expect(pageWidthFor(p)).toBe("standard");
     }
+  });
+
+  it("die Kopfzeile hat auf jeder Seite dieselbe Kante", () => {
+    expect(NAV_WIDTH_CLASS).toBe(PAGE_WIDTH_CLASS.breit);
   });
 
   it("„breit“ hat keine feste Obergrenze, nur einen mitwachsenden Rand", () => {

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RINGS_PRINT_PATH } from "@/lib/rings-print-path";
-import { PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
+import { NAV_WIDTH_CLASS, PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
 import { useDismiss } from "./useDismiss";
 
 /** `group: "admin"` = im Untermenü „Verwaltung“ statt in der Hauptzeile. */
@@ -72,7 +72,9 @@ export function NavBar({
           Logo und Seitentitel auf einer Kante stehen. */}
       <nav
         aria-label="Hauptnavigation"
-        className={`mx-auto flex ${PAGE_WIDTH_CLASS[pageWidthFor(pathname)]} items-center gap-2 py-2.5 max-md:py-[5px]`}
+        // Immer dieselbe Kante, unabhängig von der Breitenstufe der Seite —
+        // sonst springt die Kopfzeile beim Seitenwechsel (pageWidth.ts).
+        className={`mx-auto flex ${NAV_WIDTH_CLASS} items-center gap-2 py-2.5 max-md:py-[5px]`}
       >
         <Link href="/" className="mr-4 flex items-center gap-2 max-lg:-my-2 max-lg:py-2" aria-label="Stammbaum — Startseite">
           <BrandMark />

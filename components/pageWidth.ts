@@ -33,6 +33,14 @@ export const PAGE_WIDTH_CLASS: Record<PageWidth, string> = {
   voll: "max-w-none px-4",
 };
 
+/**
+ * Kopfzeile: auf jeder Seite dieselbe Kante (ganze Breite mit dem
+ * mitwachsenden Rand von `breit`). Sie folgt bewusst NICHT der Stufe der
+ * Seite — sonst springen Logo und Menü beim Wechsel zwischen zentrierten und
+ * breiten Seiten (Rückmeldung des Eigentümers, 04.12.2026).
+ */
+export const NAV_WIDTH_CLASS = PAGE_WIDTH_CLASS.breit;
+
 /** Übersichten, die die Breite nutzen (exakter Pfad). */
 const BREIT_EXACT = new Set([
   "/",
