@@ -10,12 +10,16 @@
  * Außerhalb eines Messlaufs tut `importStep` nichts. Verschachtelte Läufe
  * (Vorschau → Probelauf) zählen zum äußeren.
  *
- * Blockade: `monitorEventLoopDelay` misst prozessweit — Importe laufen
- * nacheinander, die Zuordnung zum Schritt stimmt also; was andere Anfragen
- * gleichzeitig rechnen, zählt mit.
+ * Blockade: ein eigener Takt (alle 25 ms) misst, wie lange die
+ * Ereignisschleife zwischen zwei Takten nicht drankam. `monitorEventLoopDelay`
+ * taugt dafür nicht: Es verbucht eine Blockade erst beim nächsten Takt — ein
+ * Schrittwechsel mitten in einer langen synchronen Rechnung setzte den Wert
+ * vorher zurück, und die Blockade fehlte ganz. Je Schritt zählt der Anteil
+ * innerhalb des Schritts; die längste zusammenhängende Blockade des ganzen
+ * Laufs (auch über Schrittgrenzen) steht in der Logzeile. Prozessweit —
+ * was andere Anfragen gleichzeitig rechnen, zählt mit.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
 
 export type ImportStepStat = {
   name: string;
@@ -23,24 +27,30 @@ export type ImportStepStat = {
   /** Heap bzw. RSS am Ende des Schritts (MB). */
   heapMb: number;
   rssMb: number;
-  /** Höchstwerte während des Schritts (Stichproben alle 50 ms und an den Grenzen). */
+  /** Höchstwerte während des Schritts (Stichproben je Takt und an den Grenzen). */
   heapPeakMb: number;
   rssPeakMb: number;
-  /** Längste Verzögerung der Ereignisschleife im Schritt (ms). */
+  /** Längste Blockade der Ereignisschleife innerhalb des Schritts (ms). */
   blockMs: number;
 };
+
+const TICK_MS = 25;
 
 type Run = {
   label: string;
   steps: ImportStepStat[];
-  cur: { name: string; t0: number; heapPeak: number; rssPeak: number } | null;
-  hist: IntervalHistogram;
+  cur: { name: string; t0: number; heapPeak: number; rssPeak: number; block: number } | null;
+  /** Letzter Takt (bzw. Schrittgrenze) und letzter echter Takt. */
+  lastMark: number;
+  lastTick: number;
+  /** Längste zusammenhängende Blockade des Laufs. */
+  longest: number;
 };
 
 const als = new AsyncLocalStorage<Run>();
 const mb = (b: number) => Math.round(b / 1048576);
 
-type Sink = (label: string, steps: ImportStepStat[]) => void;
+type Sink = (label: string, steps: ImportStepStat[], longestBlockMs: number) => void;
 const g = globalThis as unknown as { __importProbeSink?: Sink | null };
 
 /** Nur für Messskripte: jede abgeschlossene Messung zusätzlich hierhin. */
@@ -55,27 +65,39 @@ function sample(run: Run) {
   run.cur.rssPeak = Math.max(run.cur.rssPeak, m.rss);
 }
 
+function tick(run: Run) {
+  const now = performance.now();
+  run.longest = Math.max(run.longest, now - run.lastTick - TICK_MS);
+  if (run.cur) run.cur.block = Math.max(run.cur.block, now - run.lastMark - TICK_MS);
+  run.lastTick = now;
+  run.lastMark = now;
+  sample(run);
+}
+
 function close(run: Run) {
   const c = run.cur;
   if (!c) return;
   sample(run);
+  const now = performance.now();
+  // Synchrone Rechnung seit dem letzten Takt gehört noch zu diesem Schritt.
+  c.block = Math.max(c.block, now - run.lastMark - TICK_MS);
+  run.lastMark = now;
   const m = process.memoryUsage();
   run.steps.push({
     name: c.name,
-    ms: Math.round(performance.now() - c.t0),
+    ms: Math.round(now - c.t0),
     heapMb: mb(m.heapUsed),
     rssMb: mb(m.rss),
     heapPeakMb: mb(c.heapPeak),
     rssPeakMb: mb(c.rssPeak),
-    blockMs: Math.round(run.hist.max / 1e6),
+    blockMs: Math.max(0, Math.round(c.block)),
   });
   run.cur = null;
 }
 
 function open(run: Run, name: string) {
   const m = process.memoryUsage();
-  run.hist.reset();
-  run.cur = { name, t0: performance.now(), heapPeak: m.heapUsed, rssPeak: m.rss };
+  run.cur = { name, t0: performance.now(), heapPeak: m.heapUsed, rssPeak: m.rss, block: 0 };
 }
 
 /** Nächster Schritt des laufenden Imports (außerhalb eines Messlaufs: nichts). */
@@ -87,12 +109,13 @@ export function importStep(name: string): void {
 }
 
 /** Kurzform eines Messlaufs fürs Log: „Einlesen 812 ms · … | Heap max …“. */
-export function formatImportSteps(steps: ImportStepStat[]): string {
+export function formatImportSteps(steps: ImportStepStat[], longestBlockMs?: number): string {
   if (!steps.length) return "";
   const worst = steps.reduce((a, b) => (b.blockMs > a.blockMs ? b : a));
   const heap = Math.max(...steps.map((s) => s.heapPeakMb));
   const rss = Math.max(...steps.map((s) => s.rssPeakMb));
-  return `${steps.map((s) => `${s.name} ${s.ms} ms`).join(" · ")} | Heap max ${heap} MB, RSS max ${rss} MB, längste Blockade ${worst.blockMs} ms (${worst.name})`;
+  const longest = longestBlockMs !== undefined ? `, längste Blockade insgesamt ${Math.round(longestBlockMs)} ms` : "";
+  return `${steps.map((s) => `${s.name} ${s.ms} ms`).join(" · ")} | Heap max ${heap} MB, RSS max ${rss} MB, längste Blockade je Schritt ${worst.blockMs} ms (${worst.name})${longest}`;
 }
 
 /**
@@ -101,10 +124,9 @@ export function formatImportSteps(steps: ImportStepStat[]): string {
  */
 export async function withImportSteps<T>(label: string, fn: () => Promise<T>): Promise<T> {
   if (als.getStore()) return fn();
-  const hist = monitorEventLoopDelay({ resolution: 10 });
-  hist.enable();
-  const run: Run = { label, steps: [], cur: null, hist };
-  const timer = setInterval(() => sample(run), 50);
+  const now = performance.now();
+  const run: Run = { label, steps: [], cur: null, lastMark: now, lastTick: now, longest: 0 };
+  const timer = setInterval(() => tick(run), TICK_MS);
   timer.unref?.();
   open(run, "Start");
   try {
@@ -112,11 +134,12 @@ export async function withImportSteps<T>(label: string, fn: () => Promise<T>): P
   } finally {
     close(run);
     clearInterval(timer);
-    hist.disable();
+    // Eine Blockade bis zum Ende des Laufs fängt kein Takt mehr ab.
+    run.longest = Math.max(run.longest, performance.now() - run.lastTick - TICK_MS);
     const steps = run.steps.filter((s) => s.name !== "Start" || s.ms > 0);
-    console.log(`[import] Schritte ${label}: ${formatImportSteps(steps)}`);
+    console.log(`[import] Schritte ${label}: ${formatImportSteps(steps, run.longest)}`);
     try {
-      g.__importProbeSink?.(label, steps);
+      g.__importProbeSink?.(label, steps, Math.max(0, Math.round(run.longest)));
     } catch {
       // Messung darf den Import nie scheitern lassen.
     }

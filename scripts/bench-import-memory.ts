@@ -80,11 +80,13 @@ const gc = runInNewContext("gc") as () => void;
 const mb = (b: number) => Math.round(b / 1048576);
 
 type Step = { name: string; ms: number; heapMb: number; rssMb: number; heapPeakMb: number; rssPeakMb: number; blockMs: number };
-const runs: { label: string; steps: Step[] }[] = [];
+const runs: { label: string; steps: Step[]; longest: number }[] = [];
 
-function table(label: string, steps: Step[]) {
+function table(label: string, steps: Step[], longest: number) {
   const total = steps.reduce((a, s) => a + s.ms, 0);
-  console.log(`\n### ${label} (${(total / 1000).toFixed(1)} s)\n`);
+  const heap = Math.max(...steps.map((s) => s.heapPeakMb));
+  const rss = Math.max(...steps.map((s) => s.rssPeakMb));
+  console.log(`\n### ${label} (${(total / 1000).toFixed(1)} s, Heap max ${heap} MB, RSS max ${rss} MB, längste Blockade ${longest} ms)\n`);
   console.log("| Schritt | Zeit | Heap max | RSS max | Heap danach | längste Blockade |");
   console.log("|---|---|---|---|---|---|");
   for (const s of steps) console.log(`| ${s.name} | ${s.ms} ms | ${s.heapPeakMb} MB | ${s.rssPeakMb} MB | ${s.heapMb} MB | ${s.blockMs} ms |`);
@@ -102,9 +104,9 @@ async function main() {
   const { startGedcomImport, applyGedcomImport } = await import("../lib/services/gedcom-import");
   const { setImportProbeSink, withImportSteps } = await import("../lib/gedcom-import/probe");
   const { syncSearchIndex } = await import("../lib/search/sync");
-  setImportProbeSink((label, steps) => {
-    runs.push({ label, steps });
-    table(label, steps);
+  setImportProbeSink((label, steps, longest) => {
+    runs.push({ label, steps, longest });
+    table(label, steps, longest);
   });
 
   const admin = await scopeForEmail("admin@example.test");
