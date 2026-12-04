@@ -21,6 +21,9 @@ import type { Scope } from "@/lib/scope";
 import { scopeForEmail, searchNotes, searchIndexInfo } from "@/lib/services";
 import { setEmbedderForTests, EMBEDDING_DIMENSIONS, type EmbedFn } from "@/lib/search/embedder";
 import { syncSearchIndex } from "@/lib/search/sync";
+import { importLockHeld, markImportInTx, searchHeld, withSearchHold } from "@/lib/search/hold";
+import { indexerStatus, runSearchSyncNow } from "@/lib/search/schedule";
+import { applyGenealogyImport } from "@/lib/services/import-apply";
 import { clearVectorCache } from "@/lib/search/vector-cache";
 import { fold } from "@/lib/search/text";
 import { createMcpServer } from "@/mcp/register";
@@ -291,4 +294,64 @@ describe.skipIf(skipReason)("Suche über die Freitexte (Mock-DB)", () => {
     expect(info.embedded).toBeGreaterThan(0);
     await expect(searchIndexInfo(viewerA)).rejects.toThrow(/Berechtigung/);
   });
+  it("Import hält den Index zurück: Sperre sichtbar für andere Verbindungen, frei nach Rollback", async () => {
+    expect(await importLockHeld()).toBe(false);
+    const ROLLBACK = new Error("rollback");
+    let seenInside = false;
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await markImportInTx(tx);
+        // importLockHeld fragt über eine andere Verbindung — wie ein anderer Prozess.
+        seenInside = await importLockHeld();
+        throw ROLLBACK;
+      }),
+    ).rejects.toBe(ROLLBACK);
+    expect(seenInside).toBe(true);
+    expect(await importLockHeld()).toBe(false);
+  });
+
+  it("Import-Dienst (auch Vorschau mit dryRun) setzt beide Zeichen und gibt sie wieder frei", async () => {
+    let insideDb = false;
+    const ROLLBACK = new Error("rollback");
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await applyGenealogyImport(admin, {}, { tx, onInvalid: "skip", dryRun: true });
+        insideDb = await importLockHeld();
+        throw ROLLBACK;
+      }),
+    ).rejects.toBe(ROLLBACK);
+    expect(insideDb).toBe(true);
+    // Ohne äußere Transaktion: im Prozess gehalten, solange er läuft; danach frei.
+    const running = applyGenealogyImport(admin, {}, { onInvalid: "skip" });
+    expect(await searchHeld()).toBe(true);
+    await running;
+    expect(await searchHeld()).toBe(false);
+  });
+
+  it("Abgleich während eines Imports: hört auf (deferred), schreibt nichts, holt danach nach", async () => {
+    await prisma.event.create({ data: { id: `${P}e4`, personId: `${P}a1`, type: "CUSTOM", label: "Notiz", notes: "Ofensetzerzunft" } });
+    const held = await syncSearchIndex({ shouldYield: async () => true });
+    expect(held).toMatchObject({ deferred: true, changed: 0, chunksWritten: 0, embedded: 0 });
+    expect((await searchNotes(admin, { q: "Ofensetzerzunft" })).hits).toEqual([]);
+    const free = await syncSearchIndex({ shouldYield: async () => false, pause: async () => undefined });
+    expect(free.deferred).toBe(false);
+    expect(free.changed).toBeGreaterThanOrEqual(1);
+    expect(free.reconcileMs + free.embedMs).toBeLessThanOrEqual(free.ms);
+    expect((await searchNotes(admin, { q: "Ofensetzerzunft" })).hits.map((h) => h.personId)).toEqual([`${P}a1`]);
+  });
+
+  it("Zeitplan: wartet während eines Imports sichtbar, läuft danach wieder", async () => {
+    await prisma.event.create({ data: { id: `${P}e5`, personId: `${P}a1`, type: "CUSTOM", label: "Notiz", notes: "Glockengießerei" } });
+    await withSearchHold(async () => {
+      expect(indexerStatus().waiting).toBe(true);
+      await runSearchSyncNow();
+      const st = indexerStatus();
+      expect(st.waiting).toBe(true);
+      expect(st.waitingSince).not.toBeNull();
+      expect((await searchNotes(admin, { q: "Glockengießerei" })).hits).toEqual([]);
+    });
+    await runSearchSyncNow();
+    expect(indexerStatus().waiting).toBe(false);
+    expect((await searchNotes(admin, { q: "Glockengießerei" })).hits.map((h) => h.personId)).toEqual([`${P}a1`]);
+  }, 60_000);
 });

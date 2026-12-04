@@ -6,7 +6,7 @@
  */
 
 export * from "./types";
-export { parseGedcom, readGedcomTree, type GedcomInput, type ParseOptions, type ParseResultWithTrace } from "./parse";
+export { parseGedcom, parseGedcomPaced, readGedcomTree, type GedcomInput, type ParseOptions, type ParseResultWithTrace } from "./parse";
 export { writeGedcom, type WriteOptions, type WriteResult } from "./writer";
 export {
   parseGedcomDate,
@@ -30,9 +30,9 @@ export {
   type RelationshipsInput,
 } from "./relationships";
 export { partnerStatusFromLabel, computeFamilyStatus } from "./status";
-export { diagnoseGedcom, type GedcomDiagnostic, type DiagnosticCode, type DiagnosticSeverity } from "./diagnostics";
+export { diagnoseGedcom, diagnoseGedcomPaced, type GedcomDiagnostic, type DiagnosticCode, type DiagnosticSeverity } from "./diagnostics";
 export { diffDocuments, identityKey, type DocumentDiff, type RecordDiff, type RecordChange, type DiffKey } from "./diff";
-export { verifyLossless, type LosslessReport } from "./lossless";
+export { verifyLossless, verifyLosslessPaced, type LosslessReport } from "./lossless";
 export { htmlToText, looksLikeHtml } from "./html";
 export { decodeAnsel, encodeAnsel } from "./ansel";
 export { encodeUtf8 } from "./encoding";

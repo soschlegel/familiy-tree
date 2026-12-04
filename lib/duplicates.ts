@@ -46,6 +46,7 @@
 import { formatFuzzyDate, formatFuzzyYear, isPreciseDate, minYearDistance, sameFuzzyDate, type FuzzyDate } from "./dates";
 import { datesCompatible } from "./merge-rules";
 import { editDistance, firstGivenKey, nameKey, placeCompareKey } from "./name-keys";
+import { runSync, type Steps } from "./pace";
 
 export type DupPerson = {
   id: string;
@@ -102,9 +103,18 @@ export type ScoreOptions = { maxYearDiff?: number; lineage?: Lineage };
  */
 export function lineageFromParents(parentsOf: (id: string) => readonly string[] | undefined): Lineage {
   const memo = new Map<string, Set<string>>();
+  // Der Merkzettel ist ein reiner Zwischenspeicher: In tiefen Bäumen hat jede
+  // geprüfte Person Tausende Vorfahren — für Zehntausende Personen sprengte
+  // das den Arbeitsspeicher. Wird er zu groß, fängt er von vorn an (gleiches
+  // Ergebnis, nur neu berechnet).
+  let memoEntries = 0;
   const ancestors = (id: string): Set<string> => {
     let seen = memo.get(id);
     if (seen) return seen;
+    if (memoEntries > LINEAGE_MEMO_MAX_ENTRIES) {
+      memo.clear();
+      memoEntries = 0;
+    }
     seen = new Set<string>();
     const stack = [...(parentsOf(id) ?? [])];
     while (stack.length) {
@@ -119,10 +129,14 @@ export function lineageFromParents(parentsOf: (id: string) => readonly string[] 
       for (const p of parentsOf(cur) ?? []) if (!seen.has(p)) stack.push(p);
     }
     memo.set(id, seen);
+    memoEntries += seen.size;
     return seen;
   };
   return (a, b) => ancestors(a).has(b) || ancestors(b).has(a);
 }
+
+/** Höchstzahl gemerkter Vorfahren (Summe über alle Mengen, etwa 50 MB). */
+const LINEAGE_MEMO_MAX_ENTRIES = 2_000_000;
 
 /**
  * Abstammung nur über die übergebenen Personen und ihre `parents`: Eine Kette
@@ -353,16 +367,41 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
 
 export type DupPair = DupScore & { a: string; b: string };
 
+type FindOptions = ScoreOptions & {
+  minScore?: number;
+  include?: (a: DupPerson, b: DupPerson) => boolean;
+  /**
+   * Höchstzahl gefundener Paare; darüber bricht der Abgleich mit
+   * `TooManyPairsError` ab, statt den Arbeitsspeicher zu sprengen. Ohne
+   * Angabe unbegrenzt (bisheriges Verhalten).
+   */
+  maxPairs?: number;
+};
+
+/** Der Abgleich fände mehr Paare als `maxPairs` erlaubt. */
+export class TooManyPairsError extends Error {
+  constructor(readonly maxPairs: number) {
+    super(`Mehr als ${maxPairs} mögliche Paare`);
+    this.name = "TooManyPairsError";
+  }
+}
+
 /**
  * Alle Kandidatenpaare (a < b nach ID) ab `minScore`, nach Klasse und Punkten
  * sortiert. `include(a, b)` filtert vorab (z.B. nur Paare über zwei Bäume,
  * ohne „kein Duplikat“-Markierungen). Ohne `lineage` gilt die Abstammung über
  * die übergebenen Personen (lineageOf).
  */
-export function findDuplicatePairs(
-  people: DupPerson[],
-  options: ScoreOptions & { minScore?: number; include?: (a: DupPerson, b: DupPerson) => boolean } = {},
-): DupPair[] {
+export function findDuplicatePairs(people: DupPerson[], options: FindOptions = {}): DupPair[] {
+  return runSync(findDuplicatePairsSteps(people, options));
+}
+
+/**
+ * Ablauf von `findDuplicatePairs` als Schritt-Generator (lib/pace.ts):
+ * `yield` zwischen Stücken des Vergleichs, damit große Abgleiche die
+ * Ereignisschleife nicht am Stück blockieren. Gleiches Ergebnis.
+ */
+export function* findDuplicatePairsSteps(people: DupPerson[], options: FindOptions = {}): Steps<DupPair[]> {
   const minScore = options.minScore ?? 0.5;
   const scoreOptions: ScoreOptions = { maxYearDiff: options.maxYearDiff, lineage: options.lineage ?? lineageOf(people) };
   const blocks = new Map<string, DupPerson[]>();
@@ -373,17 +412,24 @@ export function findDuplicatePairs(
       else blocks.set(k, [p]);
     }
   }
+  yield;
   const seen = new Set<string>();
   const out: DupPair[] = [];
   const consider = (x: DupPerson, y: DupPerson) => {
     if (x === y) return;
     const [a, b] = x.id < y.id ? [x, y] : [y, x];
+    // Erst filtern (include ist eine reine Prüfung), dann merken: Paare, die
+    // ohnehin ausscheiden (z.B. zwei vorhandene Personen beim Importabgleich),
+    // füllen so nicht die Menge der gesehenen Paare.
+    if (options.include && !options.include(a, b)) return;
     const key = `${a.id}|${b.id}`;
     if (seen.has(key)) return;
     seen.add(key);
-    if (options.include && !options.include(a, b)) return;
     const s = scoreDuplicate(a, b, scoreOptions);
-    if (s && s.score >= minScore) out.push({ ...s, a: a.id, b: b.id });
+    if (s && s.score >= minScore) {
+      out.push({ ...s, a: a.id, b: b.id });
+      if (options.maxPairs !== undefined && out.length > options.maxPairs) throw new TooManyPairsError(options.maxPairs);
+    }
   };
   for (const group of blocks.values()) {
     // Innerhalb eines Vornamens nur Paare mit gleichem oder ähnlichem
@@ -393,18 +439,33 @@ export function findDuplicatePairs(
     for (const p of group) {
       const keys = prep(p).surnames.map((x) => x.key);
       if (!keys.length) noSurname.push(p);
-      for (const k of keys) bySurname.set(k, [...(bySurname.get(k) ?? []), p]);
+      for (const k of keys) {
+        const list = bySurname.get(k);
+        if (list) list.push(p);
+        else bySurname.set(k, [p]);
+      }
     }
     const keys = [...bySurname.keys()];
     for (let i = 0; i < keys.length; i++) {
       const own = bySurname.get(keys[i])!;
-      for (let x = 0; x < own.length; x++) for (let y = x + 1; y < own.length; y++) consider(own[x], own[y]);
+      for (let x = 0; x < own.length; x++) {
+        for (let y = x + 1; y < own.length; y++) consider(own[x], own[y]);
+        yield;
+      }
       for (let j = i + 1; j < keys.length; j++) {
         if (!similarKeys(keys[i], keys[j])) continue;
-        for (const x of own) for (const y of bySurname.get(keys[j])!) consider(x, y);
+        for (const x of own) {
+          for (const y of bySurname.get(keys[j])!) consider(x, y);
+          yield;
+        }
       }
+      yield;
     }
-    for (const x of noSurname) for (const y of group) consider(x, y);
+    for (const x of noSurname) {
+      for (const y of group) consider(x, y);
+      yield;
+    }
+    yield;
   }
   const rank: Record<Confidence, number> = { high: 0, medium: 1, low: 2 };
   return out.sort((x, y) => rank[x.confidence] - rank[y.confidence] || y.score - x.score || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));

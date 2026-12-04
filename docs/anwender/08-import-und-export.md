@@ -70,6 +70,8 @@ Mit **Alle sicheren auswählen** wählst du in einem Schritt alle Vorschläge de
 
 **Was „verknüpfen“ bewirkt:** Die vorhandene Person bleibt, wie sie ist, und wird nur ergänzt. Leere Angaben werden aus der Datei gefüllt, von zwei passenden Daten gewinnt das genauere („12.03.1850“ statt „um 1850“). Weicht etwas ab, bleibt der Wert der App, und die Angabe aus der Datei kommt als **Zweitangabe** dazu (z.B. ein abweichendes Sterbedatum) bzw. als weiterer Name. Ereignisse, Namen und Belege aus der Datei hängen danach an der vorhandenen Person; ein Ereignis oder Name, den sie schon genauso hat, wird nicht doppelt angelegt. Die Familien der vorhandenen Person ändern sich nicht. Die Person trägt danach beide Importe als **Herkunft**, und in den **Änderungen** steht je verknüpfter Person ein Eintrag „Beim Import mit einer Person aus der Datei verknüpft“ mit vorher → nachher.
 
+Bei sehr großen Dateien kann die Vorschau den Vergleich auslassen — etwa wenn es zu viele mögliche Paare gäbe, als der Server auf einmal bearbeiten kann. Dann steht der Grund oben in der Vorschau, und alle neuen Personen werden wie gewohnt neu angelegt. Zusammenbringen kannst du sie danach mit [Importe verbinden](07-dubletten.md).
+
 Beim Ausführen prüft die App jede Wahl noch einmal. Hat sich seit der Vorschau etwas geändert (die vorhandene Person wurde bearbeitet, zusammengeführt oder gelöscht, oder sie passt jetzt schlechter), wird **gar nichts importiert**: Die Vorschau nennt die betroffenen Personen, setzt genau diese Wahl zurück, und du entscheidest neu.
 
 ### Wiederholte Importe

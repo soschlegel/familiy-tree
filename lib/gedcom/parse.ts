@@ -1,3 +1,4 @@
+import { runPaced, runSync, type Steps } from "../pace";
 import { decodeGedcomBytes } from "./encoding";
 import { Interpreter } from "./interpret";
 import { createTokenizerState, readRecords } from "./tokenizer";
@@ -51,6 +52,19 @@ export interface ParseResultWithTrace extends GedcomParseResult {
  * Dateiinhalts — Probleme stehen in `warnings`.
  */
 export function parseGedcom(input: GedcomInput, options: ParseOptions = {}): ParseResultWithTrace {
+  return runSync(parseGedcomSteps(input, options));
+}
+
+/**
+ * Wie `parseGedcom`, gibt aber zwischen den Datensätzen der Ereignisschleife
+ * Zeit (lib/pace.ts) — für große Dateien auf dem Server.
+ */
+export function parseGedcomPaced(input: GedcomInput, options: ParseOptions = {}): Promise<ParseResultWithTrace> {
+  return runPaced(parseGedcomSteps(input, options));
+}
+
+/** Gemeinsamer Ablauf beider Formen: `yield` nach jedem Datensatz. */
+function* parseGedcomSteps(input: GedcomInput, options: ParseOptions): Steps<ParseResultWithTrace> {
   const sink = new WarningSink(options.warningCap);
   const { text, encoding } = toText(input, sink);
   const state = createTokenizerState();
@@ -59,6 +73,7 @@ export function parseGedcom(input: GedcomInput, options: ParseOptions = {}): Par
   for (const record of readRecords(text, sink, state)) {
     raw?.push(record);
     interp.record(record);
+    yield;
   }
   interp.finish();
   if (!encoding.declared && interp.doc.header.charset) encoding.declared = interp.doc.header.charset;

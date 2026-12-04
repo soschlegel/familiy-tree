@@ -1,13 +1,17 @@
 import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
 import { formatFuzzyDate, formatFuzzyYear, sameFuzzyDate, type FuzzyDate } from "../dates";
-import { relativeNameKey, type Confidence, type DupPerson } from "../duplicates";
-import { evidenceSentence, linkImports, type LinkPair, type LinkPerson } from "../import-linking";
+import { relativeNameKey, TooManyPairsError, type Confidence, type DupPerson } from "../duplicates";
+import { getHeapStatistics } from "node:v8";
+
+import { evidenceSentence, linkImportsPaced, type LinkPair, type LinkPerson } from "../import-linking";
 import { nameKey, placeCompareKey } from "../name-keys";
 import { bulkToFuzzy } from "../gedcom-import/dates";
 import type { MappedImport } from "../gedcom-import/mapping";
 import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
+import { importStep } from "../gedcom-import/probe";
+import { pace } from "../pace";
 import { loadImportDirectory } from "./origin";
 
 /**
@@ -72,6 +76,20 @@ export const MAX_LINK_PERSONS = 100_000;
 export const MAX_SUGGESTIONS_PER_PERSON = 3;
 
 export const fileLinkId = (ref: string) => `@datei:${ref}`;
+
+/** Geschätzter Heap je gefundenem Paar (gemessen: gut 1 KB samt Zwischenstufen, mit Reserve). */
+const BYTES_PER_PAIR = 1500;
+
+/**
+ * Wie viele Paare der Abgleich höchstens bilden darf: 60 % des noch freien
+ * Heaps (bis zur Grenze von V8) geteilt durch BYTES_PER_PAIR, mindestens
+ * 10 000. Bei üblicher Heap-Grenze weit über dem, was echte Stammbäume
+ * ergeben.
+ */
+export function pairBudget(stats = getHeapStatistics()): number {
+  const free = Math.max(0, stats.heap_size_limit - stats.used_heap_size);
+  return Math.max(10_000, Math.floor((free * 0.6) / BYTES_PER_PAIR));
+}
 const FILE_GROUP = "@datei";
 
 export function suggestionClass(p: Pick<LinkPair, "confidence" | "veryLikely">): SuggestionClass {
@@ -138,6 +156,7 @@ export async function suggestImportLinks(
   };
   if (!newRefs.size) return result;
 
+  importStep("Vorschläge: Bestand laden");
   const { graph, people } = await loadDuplicatePeople(scope);
   result.summary.compared.existing = people.length;
   if (people.length + newRefs.size > MAX_LINK_PERSONS) {
@@ -230,7 +249,24 @@ export async function suggestImportLinks(
   const dismissed = new Set(dismissedRows.map((d) => `${d.personAId}|${d.personBId}`));
   const all = [...appPeople, ...filePeople.values()];
   const focus = new Set([...filePeople.values()].map((p) => p.id));
-  const res = linkImports(all, { focus, dismissed });
+  importStep("Vorschläge: Abgleich");
+  // Schutz für kleine Server: Jedes gefundene Paar kostet Speicher (Gründe,
+  // Klassen, Ausbreitung). Reicht der freie Heap nicht für die Paare, wird
+  // der Abgleich ausgelassen und das gemeldet — wie bei MAX_LINK_PERSONS —,
+  // statt den Prozess mit „heap out of memory“ zu beenden. Mit genug
+  // Speicher ändert sich nichts.
+  const maxPairs = pairBudget();
+  let res: Awaited<ReturnType<typeof linkImportsPaced>>;
+  try {
+    res = await linkImportsPaced(all, { focus, dismissed, maxPairs });
+  } catch (err) {
+    if (!(err instanceof TooManyPairsError)) throw err;
+    console.warn(`[import] Vorschläge ausgelassen: mehr als ${maxPairs} mögliche Paare für den freien Arbeitsspeicher`);
+    result.summary.skipped = `Abgleich mit vorhandenen Personen ausgelassen: Es gäbe mehr als ${maxPairs.toLocaleString("de-DE")} mögliche Paare — dafür reicht der Arbeitsspeicher des Servers nicht. Die Personen werden neu angelegt; „Importe verbinden“ kann sie danach zusammenbringen.`;
+    result.summary.durationMs = Math.round(performance.now() - started);
+    return result;
+  }
+  importStep("Vorschläge: Ergebnis");
 
   // Nur vorhandene Personen, die der Importierende sehen UND bearbeiten darf.
   const editable = (id: string) => {
@@ -238,9 +274,20 @@ export async function suggestImportLinks(
     return Boolean(gp?.visible && canEditPerson(scope, gp.familyIds));
   };
   const importDir = await loadImportDirectory();
-  const originOf = (p: LinkPerson) =>
-    p.trees.length ? p.trees.map((t) => `Import ${importDir.label(scope, t)}`).join(" + ") : MANUAL_ORIGIN_LABEL;
+  // Je Herkunft einmal (die Bezeichnung formatiert Datumsangaben — teuer bei
+  // zehntausenden Paaren).
+  const originCache = new Map<string, string>();
+  const originOf = (p: LinkPerson) => {
+    const key = p.trees.join("\u0000");
+    let label = originCache.get(key);
+    if (label === undefined) {
+      label = p.trees.length ? p.trees.map((t) => `Import ${importDir.label(scope, t)}`).join(" + ") : MANUAL_ORIGIN_LABEL;
+      originCache.set(key, label);
+    }
+    return label;
+  };
   for (const pair of res.pairs) {
+    await pace();
     const fileSide = focus.has(pair.a) ? pair.a : focus.has(pair.b) ? pair.b : null;
     if (!fileSide) continue;
     const appSide = fileSide === pair.a ? pair.b : pair.a;

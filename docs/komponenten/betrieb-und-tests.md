@@ -144,6 +144,62 @@ Normalbetrieb nicht nötig** — die App erzeugt und speichert ihr Paar selbst;
 nur für eine bewusste Übersteuerung per Variablen. Dann einmal erzeugen und
 behalten (jeder Wechsel meldet alle Geräte ab); nicht im Image.
 
+### `scripts/bench-import-memory.ts`
+
+Messung „Arbeitsspeicher und Blockaden beim GEDCOM-Import“, nur gegen die
+Mock-Datenbank (vorher und danach `npm run mock:setup`), ohne Suchmodell.
+Ablauf über dieselben Dienste wie die App: Datei A (`--persons`) Vorschau +
+Übernehmen, dieselbe Datei erneut, Datei B (`--second`, andere Kennung,
+Vorschläge gegen den Bestand), Volltext-Abgleich. Je Schritt Dauer, Heap,
+RSS und längste Blockade (`lib/gedcom-import/probe.ts`); mit
+`IMPORT_PROBE_TRACE=1` zusätzlich jeder Schrittbeginn (zeigt, wo ein Lauf
+abbricht). `--dump datei.json` schreibt ein kanonisches Abbild aller
+Ergebnisse (Pläne, Datensätze, Herkunft, Rohdaten, Protokoll; IDs als
+stabile Namen), `--compare a.json b.json` vergleicht zwei Stände — so wird
+belegt, dass eine Änderung am Import das Ergebnis nicht ändert. Knappe
+Heap-Grenze: `NODE_OPTIONS=--max-old-space-size=512 npx tsx …`. Testdaten
+aus `scripts/synthetic-gedcom.ts` (erfunden; Datei B ist für den
+Dublettenabgleich ein Extremfall, jede Person hat Hunderte gleiche
+Doppelgänger im Bestand).
+
+**Messwerte (04.12.2026, Entwicklungsrechner, Node 26, Mock-Datenbank in
+Docker):** je Lauf Zeit, Heap-Spitze, RSS-Spitze, längste Blockade der
+Ereignisschleife. „vorher“ = Stand vor der Speichersenkung, „nachher“ =
+mit Stücken, Pausen und Freigaben; Ergebnis-Abbild beider Stände identisch
+(3 000/1 500 und 10 000/5 000 Personen).
+
+| Lauf | Heap-Grenze | vorher | nachher |
+|---|---|---|---|
+| A 3 000: Vorschau | Standard | 6,3 s · 361 MB · 544 MB · 1 797 ms | 2,4 s · 385 MB · 535 MB · 77 ms |
+| A 3 000: Übernehmen | Standard | 41,7 s · 271 MB · 1 239 MB · 2 257 ms | 22,3 s · 361 MB · 713 MB · 134 ms |
+| A 3 000 erneut: Übernehmen | Standard | 17,2 s · 616 MB · 1 009 MB · 1 696 ms | 10,7 s · 324 MB · 634 MB · 102 ms |
+| B 1 500 gegen 3 000: Vorschau | Standard | 20,0 s · 381 MB · 868 MB · 13 350 ms | 4,7 s · 346 MB · 616 MB · 229 ms |
+| alle Läufe 3 000/1 500 | 512 MB | läuft, RSS bis 1 215 MB, Blockaden bis 9,9 s | läuft, Heap ≤ 282 MB, RSS ≤ 629 MB, Blockaden ≤ 255 ms |
+| A 10 000: Vorschau | Standard | 13,2 s · 1 679 MB · 1 989 MB · 3 322 ms | 8,3 s · 565 MB · 816 MB · 315 ms |
+| A 10 000: Übernehmen | Standard | 95,0 s · 560 MB · 3 651 MB · 3 789 ms | 71,7 s · 1 148 MB · 1 436 MB · 165 ms |
+| B 5 000 gegen 10 000: Vorschau | Standard | 139,7 s · 2 028 MB · 2 841 MB · 109 360 ms | 36,3 s · 1 803 MB · 2 189 MB · 1 744 ms |
+| 10 000/5 000 | 1 024 MB | bricht ab („heap out of memory“) in der Vorschau von B | läuft; Abgleich für B ausgelassen (Meldung), RSS ≤ 978 MB, Blockaden ≤ 612 ms |
+| 10 000/5 000 | 512 MB | bricht ab („heap out of memory“) schon in der ersten Vorschau | läuft; Abgleich für B ausgelassen (Meldung), RSS ≤ 924 MB, Blockaden ≤ 663 ms |
+
+Heap-Spitzen mit Standardgrenze (hier gut 4 GB) sind wenig aussagekräftig —
+V8 räumt dann spät auf; maßgeblich ist, ob der Lauf mit knapper Grenze
+durchkommt. Die RSS-Spitzen vorher kamen vor allem aus den riesigen
+Sammel-Einfügungen (Datenbank-Engine). Verbleibende längere Blockaden:
+Abgleich mit sehr großen Bäumen (alle Herkunftsangaben des Baums in einer
+Abfrage, etwa 0,3–0,4 s bei 10 000 Personen) und das Sortieren von über
+einer Million Kandidatenpaaren im Extremfall B.
+
+**Betrieb:** Das Image setzt keine Heap-Grenze; Node bemisst sie selbst
+nach dem Arbeitsspeicher (bei 2–4 GB etwa 0,5–1 GB). Mit den Stücken und
+Pausen kommen auch 10 000 Personen mit 512 MB durch; reicht der Heap für
+die Vorschläge nicht, lässt die Vorschau den Abgleich mit Meldung aus
+(`pairBudget` in `lib/services/import-suggestions.ts`), statt den Prozess
+zu beenden. Wer auf einem Server mit viel Speicher die Vorschläge auch für
+riesige Dateien will, kann im Stack `NODE_OPTIONS=--max-old-space-size=…`
+setzen — nötig ist es nicht. Jede Vorschau und jedes Übernehmen schreibt
+eine Zeile `[import] Schritte …` ins Log (Dauer je Schritt, Heap, RSS,
+längste Blockade).
+
 ### `scripts/backup.sh`
 
 Löst die Datenbanksicherung im laufenden Produktivstack aus, indem es den
@@ -591,6 +647,7 @@ selbst gelesen, nicht im eigenen Code.
 | `PLACE_AUTO_ASSIGN` | `off` schaltet die automatische Zuordnung neuer Ortstexte nach dem Speichern/Import ab (Standard an; `vitest.config.ts` setzt `off`) | `lib/services/places.ts` |
 | `SEARCH_EMBEDDINGS` | `off` = Modell der sinngemäßen Suche nie laden, nur Volltext (in der App Standard an; `docker-compose.yml` reicht es durch und setzt für den Server Standard `off` — Entscheidung des Eigentümers zum ersten Ausrollen wegen des Arbeitsspeichers, Einschalten mit `SEARCH_EMBEDDINGS=on` im Stack) | `lib/search/embedder.ts` |
 | `SEARCH_MIN_SIMILARITY` | Mindest-Ähnlichkeit sinngemäßer Treffer (Standard 0,80, 0 = aus, Komma oder Punkt; leer = Standard) | `lib/search/search.ts` |
+| `SEARCH_EMBED_THREADS` | Rechen-Threads des Modells (1–32; leer oder ungültig = Standard **1**, schont eine kleine NAS; mehr = Index schneller fertig, belegt mehr Kerne); `docker-compose.yml` reicht es leer durch ([suche.md](suche.md#drosseln-und-zurückhalten)) | `lib/search/embedder.ts` (`embedThreads`) |
 | `SEARCH_INDEX_AUTO` | `off` = kein automatischer Abgleich des Suchindex (nach Änderungen, beim Start, Wächter); Vitest setzt `off` | `lib/search/schedule.ts` |
 | `PUSH_NOTIFICATIONS` | `off` (auch `false`, `0`, `aus`) schaltet Push insgesamt ab (Seite zeigt „abgeschaltet“, kein Schlüssel, kein Zeitplan); leer = an | `lib/notifications/vapid.ts` (`pushSwitchedOff`) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | **Optional.** Ohne sie erzeugt die App ihr Schlüsselpaar selbst und speichert es verschlüsselt (`AppSetting` `push.vapid`). Gesetzt (beide Schlüssel gültig, base64url) übersteuern sie das gespeicherte Paar; nur einer oder ungültig → ignoriert (Warnung). `VAPID_SUBJECT` (`mailto:…`/`https://…`) allein setzt nur den Kontakt, sonst `AUTH_URL` (https) bzw. Platzhalter. Wechsel des Paars meldet alle Geräte ab. `docker-compose.yml` reicht sie durch; die Mock-Umgebung setzt eigene (außer `MOCK_VAPID=auto`) ([benachrichtigungen.md](benachrichtigungen.md#einrichtung-vapid)) | `lib/notifications/vapid.ts` (`resolvePushConfig`) |

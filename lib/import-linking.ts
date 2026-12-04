@@ -31,8 +31,9 @@
  */
 import { datesCompatible } from "./merge-rules";
 import { minYearDistance } from "./dates";
-import { findDuplicatePairs, lineageOf, scoreDuplicate, type Confidence, type DupPerson, type Lineage } from "./duplicates";
+import { findDuplicatePairsSteps, lineageOf, scoreDuplicate, type Confidence, type DupPerson, type Lineage } from "./duplicates";
 import { firstGivenKey, nameKey } from "./name-keys";
+import { runPaced, runSync, type Steps } from "./pace";
 
 export type LinkPerson = DupPerson & { group: string };
 
@@ -75,6 +76,8 @@ export type LinkResult = {
 };
 
 export type LinkOptions = {
+  /** Höchstzahl der Ankerpaare (`findDuplicatePairs`, wirft `TooManyPairsError`); ohne Angabe unbegrenzt. */
+  maxPairs?: number;
   /** Gruppen, die verglichen werden; leer = alle. */
   groups?: string[];
   /** Innerhalb derselben Gruppe vergleichen („Dubletten in diesem Import“). */
@@ -156,6 +159,18 @@ function components(people: LinkPerson[], extraEdges: [string, string][] = []) {
 }
 
 export function linkImports(people: LinkPerson[], options: LinkOptions = {}): LinkResult {
+  return runSync(linkImportsSteps(people, options));
+}
+
+/**
+ * Wie `linkImports`, gibt aber zwischendurch der Ereignisschleife Zeit
+ * (lib/pace.ts) — für große Abgleiche auf dem Server. Gleiches Ergebnis.
+ */
+export function linkImportsPaced(people: LinkPerson[], options: LinkOptions = {}): Promise<LinkResult> {
+  return runPaced(linkImportsSteps(people, options));
+}
+
+function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<LinkResult> {
   const t0 = performance.now();
   const byId = new Map(people.map((p) => [p.id, p]));
   const groups = options.groups?.length ? new Set(options.groups) : null;
@@ -164,6 +179,7 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
   // Abstammung über ALLE übergebenen Personen, nicht nur die gewählten Gruppen:
   // Die Kette kann über Personen anderer Importe laufen.
   const lineage = options.lineage ?? lineageOf(people);
+  yield;
   const focus = options.focus;
   const allowed = (a: LinkPerson, b: LinkPerson) =>
     inScope(a) &&
@@ -174,7 +190,14 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
 
   // 1. Anker
   const cand = new Map<string, LinkPair>();
-  for (const p of findDuplicatePairs(people.filter(inScope), { include: (x, y) => allowed(x as LinkPerson, y as LinkPerson), minScore: 0.5, lineage })) {
+  const anchors = yield* findDuplicatePairsSteps(people.filter(inScope), {
+    include: (x, y) => allowed(x as LinkPerson, y as LinkPerson),
+    minScore: 0.5,
+    lineage,
+    maxPairs: options.maxPairs,
+  });
+  for (const p of anchors) {
+    yield;
     let confidence = p.confidence;
     const reasons = [...p.reasons];
     // „wahrscheinlich“ nur mit einem Beleg über Name und ungefähres Jahr
@@ -222,7 +245,14 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
 
   const ordered = [...cand.values()].sort((x, y) => RANK[x.confidence] - RANK[y.confidence] || y.score - x.score || x.a.localeCompare(y.a));
   const byPerson = new Map<string, LinkPair[]>();
-  for (const p of ordered) for (const id of [p.a, p.b]) byPerson.set(id, [...(byPerson.get(id) ?? []), p]);
+  for (const p of ordered) {
+    for (const id of [p.a, p.b]) {
+      const list = byPerson.get(id);
+      if (list) list.push(p);
+      else byPerson.set(id, [p]);
+    }
+    yield;
+  }
   const queue: LinkPair[] = [];
   const tryAccept = (p: LinkPair, pool: LinkPair[]) => {
     const a = byId.get(p.a)!;
@@ -243,10 +273,14 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
     setMatch(p);
     queue.push(p);
   };
-  for (const p of ordered) tryAccept(p, [...(byPerson.get(p.a) ?? []), ...(byPerson.get(p.b) ?? [])]);
+  for (const p of ordered) {
+    tryAccept(p, [...(byPerson.get(p.a) ?? []), ...(byPerson.get(p.b) ?? [])]);
+    yield;
+  }
 
   // Ausbreitung über Verwandte
   while (queue.length) {
+    yield;
     const base = queue.shift()!;
     const a = byId.get(base.a)!;
     const b = byId.get(base.b)!;
@@ -300,6 +334,7 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
   // 4. Cluster prüfen
   let changed = true;
   while (changed) {
+    yield;
     changed = false;
     const live = [...accepted.values()];
     const uf = new Map<string, string>();
@@ -316,6 +351,7 @@ export function linkImports(people: LinkPerson[], options: LinkOptions = {}): Li
     const members = new Map<string, string[]>();
     for (const id of new Set(live.flatMap((e) => [e.a, e.b]))) members.set(find(id), [...(members.get(find(id)) ?? []), id]);
     for (const list of members.values()) {
+      yield;
       if (list.length <= 2) continue;
       const seenGroups = new Set<string>();
       let bad = false;

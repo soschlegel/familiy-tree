@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `plural`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -1810,8 +1810,11 @@ der Personenseite.
 
 **Wichtige Funktionen/Typen:** `DupPerson`, `Confidence` (`high`,
 `medium`, `low`), `CONFIDENCE_LABEL` („sicher“, „wahrscheinlich“, „unklar —
-bitte prüfen“), `scoreDuplicate`, `findDuplicatePairs`,
-`lineageFromParents`, `lineageOf`, `blockKeys`, `relativeNameKey`.
+bitte prüfen“), `scoreDuplicate`, `findDuplicatePairs`, `findDuplicatePairsSteps`
+(derselbe Ablauf als Schritt-Generator für `lib/pace.ts`; ein Paar wird
+erst nach `include` als „gesehen“ gemerkt, damit ausgeschlossene Paare
+keinen Speicher belegen), `lineageFromParents`, `lineageOf`, `blockKeys`,
+`relativeNameKey`.
 
 **Regeln — Punkte (am Ende auf 0…1 begrenzt):**
 - **Vorname** (Pflicht: gemeinsamer erster Vorname, auch aus
@@ -1929,7 +1932,9 @@ Gründe, Widersprüche, `viaRelative`, `bridge`, `veryLikely`),
 `relaxedMatch` (gelockerte Prüfung für Verwandte; vergibt nie eine Klasse),
 `LinkResult` (Paare, sichere Cluster, Teile vorher/nachher, Brücken je
 Gruppenpaar, Dauer), `LinkOptions` (Gruppen, `withinGroup`, `dismissed`,
-`lineage`, `focus`), `linkImports`, `evidenceSentence`.
+`lineage`, `focus`), `linkImports`, `linkImportsPaced` (gleicher Ablauf
+mit Pausen für die Ereignisschleife, `lib/pace.ts` — für die
+Importvorschläge auf dem Server), `evidenceSentence`.
 
 **Option `focus`** (Menge von Personen-IDs): nur Paare, an denen eine dieser
 Personen beteiligt ist — für die Importvorschau (neue Personen der Datei
@@ -2160,8 +2165,10 @@ Zeilennummer, Rest gezählt und als Sammelmeldung ausgegeben.
 #### lib/gedcom/parse.ts
 **Zweck:** Einstieg Lesen: `parseGedcom(input, options)` → Dokument,
 Warnungen, unbekannte Tags, Kodierung, Statistik; optional Rohbaum und
-Menge der verstandenen Knoten (für Tests). `readGedcomTree` nur
-Tokenizer.
+Menge der verstandenen Knoten (für Tests und die Verlustfreiheit der
+Vorschau). `parseGedcomPaced` liest gleich, gibt aber nach jedem Datensatz
+der Ereignisschleife Zeit (`lib/pace.ts`, für den Import großer Dateien).
+`readGedcomTree` nur Tokenizer.
 **Benutzt von:** `cli`, `lossless`, `index`, Tests und Messskript.
 **Tests:** `tests/gedcom-parser.test.ts`, `tests/gedcom-interpret.test.ts`,
 `tests/gedcom-writer.test.ts`, `tests/gedcom-diagnostics.test.ts`,
@@ -2299,7 +2306,10 @@ der Tod herabgestuft, bis die Regeln aus `lib/validation.ts` erfüllt sind.
 **Zweck:** Zwischenmodell → Eingabe für `applyGenealogyImport`
 (`lib/services/import-apply.ts`). Rein; Abgleich mit dem Bestand, Vorschau
 und Schreiben macht `lib/services/gedcom-import.ts`.
-**Wichtige Funktionen/Typen:** `mapGedcomDocument` (liefert Personen,
+**Wichtige Funktionen/Typen:** `mapGedcomDocument` bzw.
+`mapGedcomDocumentPaced` (gleich, mit Pausen für die Ereignisschleife;
+Option `rawContent: false` lässt die Inhalte der Rohdaten leer — für die
+Vorschau, die keine schreibt; sonst ist alles gleich) (liefert Personen,
 Namen, Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen, Rohdaten,
 Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
 `pickMain`, `pickPrimaryName`, `sourceKind`, `personKey`, `pairKey`,
@@ -2339,6 +2349,23 @@ Quellenarten ohne unabhängigen Beweiswert kommen aus
 **Benutzt von:** Dienste `gedcom-import`, `gedcom-export`,
 `gedcom-photos`.
 **Tests:** `tests/gedcom-mapping.test.ts`, `tests/gedcom-import.db.test.ts`.
+
+#### lib/gedcom-import/probe.ts
+**Zweck:** Schritte eines Imports messen — Dauer, Heap und RSS (am Ende und
+Höchstwert), längste Blockade der Ereignisschleife je Schritt und
+insgesamt. Eine Zeile `[import] Schritte Vorschau|Übernehmen: …` ins Log,
+ohne Namen oder Inhalte (Betrieb: wo bleibt Zeit und Speicher auf dem
+Server?).
+**Wichtige Funktionen:** `withImportSteps(label, fn)` (Messlauf; innerhalb
+eines laufenden nur `fn`), `importStep(name)` (nächster Schritt, auch tief
+in aufgerufenen Funktionen über AsyncLocalStorage; außerhalb eines Laufs
+wirkungslos), `formatImportSteps`, `setImportProbeSink` (nur Messskripte).
+**Regeln:** Blockaden misst ein eigener Takt (25 ms) — `monitorEventLoopDelay`
+verbucht eine Blockade erst beim nächsten Takt und verlor sie beim
+Schrittwechsel. Je Schritt zählt der Anteil im Schritt; die Logzeile nennt
+zusätzlich die längste zusammenhängende Blockade des Laufs.
+**Benutzt von:** Dienste `gedcom-import`, `import-apply`,
+`import-suggestions`; `scripts/bench-import-memory.ts`.
 
 Vorschläge, welche Person der Datei eine schon vorhandene sein könnte, gibt
 es keine eigene Heuristik mehr (früher `lib/gedcom-import/suggest.ts`, nur
@@ -3138,6 +3165,27 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 
 **Benutzt von:** `GedcomImport`, `ImportHistory`, `PersonNode`,
 `lib/services/merge.ts`, `lib/services/changes.ts`.
+
+### lib/pace.ts
+**Zweck:** Lange Rechnungen in Abschnitte teilen, damit die
+Ereignisschleife drankommt (andere Anfragen, Zeitgeber, Antworten der
+Datenbank) — vor allem beim GEDCOM-Import großer Dateien auf einem kleinen
+Server.
+
+**Wichtige Funktionen:** `pace()` (in Schleifen einer async-Funktion: gibt
+nach höchstens `PACE_BUDGET_MS` = 40 ms Rechenzeit einmal per
+`setImmediate` ab, sonst nur ein Zeitvergleich; Zeitpunkt der letzten
+Abgabe prozessweit), `Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
+
+**Regeln:** Was auch synchron gebraucht wird (Parser, Abbildung,
+Dublettenabgleich, „Importe verbinden“), ist ein Generator, der zwischen
+Stücken `yield` sagt; `runSync` rechnet ihn in einem Zug (wie bisher),
+`runPaced` mit Pausen. Beide laufen über denselben Code — das Ergebnis ist
+dasselbe, nur die Pausen unterscheiden sich.
+
+**Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom-import/mapping.ts`,
+`lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
+`import-apply`, `import-suggestions`, `imports`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.

@@ -6,6 +6,7 @@
  * verworfene Zeilen.
  */
 
+import { runPaced, runSync, type Steps } from "../pace";
 import type { ParseResultWithTrace } from "./parse";
 import type { GedcomNode } from "./types";
 
@@ -45,9 +46,33 @@ function addTree(node: GedcomNode, out: Set<GedcomNode>): void {
 }
 
 export function verifyLossless(result: ParseResultWithTrace): LosslessReport {
+  return runSync(verifyLosslessSteps(result));
+}
+
+/** Wie `verifyLossless`, mit Pausen für die Ereignisschleife (große Dateien). */
+export function verifyLosslessPaced(result: ParseResultWithTrace): Promise<LosslessReport> {
+  return runPaced(verifyLosslessSteps(result));
+}
+
+function* verifyLosslessSteps(result: ParseResultWithTrace): Steps<LosslessReport> {
   if (!result.raw || !result.consumed) throw new Error("verifyLossless braucht parseGedcom(…, { keepRaw: true }).");
   const preservedSet = new Set<GedcomNode>();
-  collectPreserved(result.document, preservedSet);
+  // Wie collectPreserved(result.document, …), nur mit einer Pause nach jedem
+  // Datensatz der obersten Listen — dieselbe Reihenfolge, dieselbe Menge.
+  const seen = new Set<object>([result.document]);
+  for (const [key, v] of Object.entries(result.document as unknown as Record<string, unknown>)) {
+    if (/[eE]xtensions$/.test(key) && Array.isArray(v)) {
+      for (const e of v as { node: GedcomNode }[]) addTree(e.node, preservedSet);
+    } else if (key === "unknownRecords" && Array.isArray(v)) {
+      for (const n of v as GedcomNode[]) addTree(n, preservedSet);
+    } else if (Array.isArray(v) && !seen.has(v)) {
+      seen.add(v);
+      for (const x of v) {
+        collectPreserved(x, preservedSet, seen);
+        yield;
+      }
+    } else collectPreserved(v, preservedSet, seen);
+  }
   const report: LosslessReport = {
     nodes: 0,
     consumed: 0,
@@ -70,7 +95,10 @@ export function verifyLossless(result: ParseResultWithTrace): LosslessReport {
     } else report.lost.push({ line: n.line, path: p });
     for (const c of n.children) walk(c, p);
   };
-  for (const r of result.raw) walk(r, "");
+  for (const r of result.raw) {
+    walk(r, "");
+    yield;
+  }
   const s = result.stats;
   report.linesBalanced =
     s.lines === report.nodes + s.continuationLines + s.blankLines + s.repairedLines + s.skippedLines && s.nodes === report.nodes;

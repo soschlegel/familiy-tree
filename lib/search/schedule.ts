@@ -15,11 +15,19 @@
  *   Mock-Daten) —, und spätestens alle FULL_MS ein ganzer Abgleich.
  * - Höchstens ein Lauf zugleich; eine Anfrage während eines Laufs hängt
  *   genau einen Folgelauf an.
+ * - Zurückhalten (hold.ts): Solange ein Import läuft (Vorschau oder
+ *   Übernehmen, in diesem oder einem anderen Prozess), startet kein Lauf und
+ *   ein laufender hört nach dem aktuellen Stapel auf (`waiting` im Status).
+ *   Nach dem Import geht es von selbst weiter: sofort, wenn der Import in
+ *   diesem Prozess lief (Beobachter), sonst spätestens nach HOLD_POLL_MS.
+ * - Zeitmessung im Log je Lauf: Abgleich (Volltext) und Einbetten getrennt,
+ *   ohne Namen oder Inhalte.
  *
  * SEARCH_INDEX_AUTO=off schaltet alles Automatische ab (Tests; der Abgleich
  * lässt sich dann nur ausdrücklich starten).
  */
 import { prisma } from "../prisma";
+import { localHold, onSearchHoldReleased, searchHeld } from "./hold";
 import type { SyncProgress, SyncResult } from "./sync";
 
 /** Umgebungsvariablen (process.env oder ein Ersatz in Tests). */
@@ -29,6 +37,8 @@ const SYNC_DELAY_MS = 1500;
 const WATCH_MS = 30_000;
 const FULL_MS = 60 * 60_000;
 const START_DELAY_MS = 5000;
+/** Während eines Imports: so oft nachsehen, ob er fertig ist. */
+const HOLD_POLL_MS = 5000;
 
 export type IndexerStatus = {
   running: boolean;
@@ -36,6 +46,9 @@ export type IndexerStatus = {
   lastRunAt: string | null;
   lastResult: SyncResult | null;
   lastError: string | null;
+  /** Zurückgehalten, solange ein Import läuft (seit wann, ISO). */
+  waiting: boolean;
+  waitingSince: string | null;
 };
 
 const state = globalThis as unknown as {
@@ -47,6 +60,8 @@ const state = globalThis as unknown as {
     started: boolean;
     lastSignature: string | null;
     lastFullAt: number;
+    holdTimer: NodeJS.Timeout | null;
+    unlisten: (() => void) | null;
   };
 };
 
@@ -55,11 +70,17 @@ function s() {
     timer: null,
     running: null,
     again: false,
-    status: { running: false, progress: null, lastRunAt: null, lastResult: null, lastError: null },
+    status: { running: false, progress: null, lastRunAt: null, lastResult: null, lastError: null, waiting: false, waitingSince: null },
     started: false,
     lastSignature: null,
     lastFullAt: 0,
+    holdTimer: null,
+    unlisten: null,
   };
+  // Endet ein Import in diesem Prozess, sofort nachholen (falls gewartet wurde).
+  state.__searchSched.unlisten ??= onSearchHoldReleased(() => {
+    if (state.__searchSched?.status.waiting) requestSearchSync();
+  });
   return state.__searchSched;
 }
 
@@ -69,7 +90,43 @@ export function autoIndexEnabled(env: Env = process.env): boolean {
 }
 
 export function indexerStatus(): IndexerStatus {
-  return { ...s().status };
+  const st = s().status;
+  // Ein Import in diesem Prozess hält schon zurück, bevor der nächste Lauf es merkt.
+  const local = localHold();
+  if (!st.waiting && local.held && !st.running) {
+    return { ...st, waiting: true, waitingSince: new Date(local.since ?? Date.now()).toISOString() };
+  }
+  return { ...st };
+}
+
+function setWaiting(waiting: boolean) {
+  const st = s();
+  if (waiting && !st.status.waiting) {
+    st.status.waiting = true;
+    st.status.waitingSince = new Date().toISOString();
+    console.log("[suche] Abgleich zurückgehalten — ein Import läuft; danach geht es von selbst weiter.");
+  } else if (!waiting && st.status.waiting) {
+    const since = st.status.waitingSince ? Date.parse(st.status.waitingSince) : Date.now();
+    st.status.waiting = false;
+    st.status.waitingSince = null;
+    console.log(`[suche] Import beendet — Abgleich geht weiter (gewartet ${Math.round((Date.now() - since) / 1000)} s).`);
+  }
+  if (!waiting && st.holdTimer) {
+    clearInterval(st.holdTimer);
+    st.holdTimer = null;
+  }
+  if (waiting && !st.holdTimer) {
+    // Sicherheitsnetz für Importe anderer Prozesse (kein Beobachter dort).
+    st.holdTimer = setInterval(() => {
+      void searchHeld().then((held) => {
+        if (held) return;
+        if (st.holdTimer) clearInterval(st.holdTimer);
+        st.holdTimer = null;
+        void runSearchSyncNow();
+      });
+    }, HOLD_POLL_MS);
+    st.holdTimer.unref?.();
+  }
 }
 
 /** Einen Lauf starten bzw. einen Folgelauf anhängen; liefert, wenn er fertig ist. */
@@ -82,6 +139,12 @@ export function runSearchSyncNow(): Promise<void> {
   st.running = (async () => {
     do {
       st.again = false;
+      // Läuft ein Import? Dann gar nicht erst anfangen (setWaiting holt nach).
+      if (await searchHeld()) {
+        setWaiting(true);
+        break;
+      }
+      setWaiting(false);
       st.status.running = true;
       st.status.lastError = null;
       try {
@@ -90,15 +153,21 @@ export function runSearchSyncNow(): Promise<void> {
           onProgress: (p) => {
             st.status.progress = p;
           },
+          shouldYield: searchHeld,
         });
         st.status.lastResult = result;
-        st.lastFullAt = Date.now();
-        if (result.changed || result.removed || result.embedded) {
+        if (!result.deferred) st.lastFullAt = Date.now();
+        if (result.changed || result.removed || result.embedded || result.deferred) {
           console.log(
-            `[suche] Index abgeglichen: ${result.changed} geändert, ${result.removed} entfernt, ` +
-              `${result.chunksWritten} Abschnitte, ${result.embedded} eingebettet (${result.ms} ms)` +
-              (result.embeddingsSkipped ? " — ohne Modell, nur Volltext" : ""),
+            `[suche] Index ${result.deferred ? "teilweise " : ""}abgeglichen: ${result.changed} geändert, ${result.removed} entfernt, ` +
+              `${result.chunksWritten} Abschnitte, ${result.embedded} eingebettet — ` +
+              `Abgleich ${result.reconcileMs} ms, Einbetten ${result.embedMs} ms, gesamt ${result.ms} ms` +
+              (result.embeddingsSkipped ? " (ohne Modell, nur Volltext)" : ""),
           );
+        }
+        if (result.deferred) {
+          setWaiting(true);
+          st.again = false;
         }
       } catch (err) {
         st.status.lastError = (err as Error).message;
@@ -148,6 +217,8 @@ async function watch(): Promise<void> {
     const sig = await watchSignature();
     const changed = st.lastSignature !== null && sig !== st.lastSignature;
     st.lastSignature = sig;
+    // Während eines Imports wartet der Zeitplan ohnehin (setWaiting).
+    if (st.status.waiting) return;
     if (changed || Date.now() - st.lastFullAt > FULL_MS) requestSearchSync();
   } catch (err) {
     console.error("[suche] Prüfung auf Änderungen fehlgeschlagen:", (err as Error).message);
