@@ -245,7 +245,7 @@ async function TreeContent({
   // installierten App kommen die sicheren Bereiche oben und unten dazu
   // (--safe-top/--safe-bottom, sonst 0).
   return (
-    <div className="flex h-[calc(100dvh-79px-var(--footer-h)-var(--safe-top)-var(--safe-bottom))] flex-col gap-3">
+    <div className="flex h-[calc(100dvh-79px-var(--footer-h)-var(--safe-top)-var(--safe-bottom))] flex-col gap-2 sm:gap-3">
       {params.denied && (
         <p role="alert" className="alert-warning">
           Für die aufgerufene Seite fehlt dir die Berechtigung. Du wurdest zum
@@ -253,7 +253,8 @@ async function TreeContent({
         </p>
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
+      {/* Auf dem Telefon engere Abstände: Die Leiste „Bezugsperson“ braucht dort eine eigene Zeile, die Baumfläche soll trotzdem in der oberen Bildschirmhälfte beginnen (e2e/read/quality.spec.ts). */}
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1 px-1 sm:gap-y-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold tracking-tight">Stammbaum</h1>
           {/* Die Ringe zählen nicht den ganzen Bestand — sie nennen unter dem Kreis, wie viele Vorfahren bzw. Nachkommen bekannt sind. */}
