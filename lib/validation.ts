@@ -339,6 +339,28 @@ export const userInput = z.object({
   role: z.enum(["ADMIN", "EDITOR", "VIEWER"]),
 });
 
+/**
+ * Einladen in einem Schritt (POST /api/users): zusätzlich zu E-Mail, Name und
+ * Rolle gleich die Familienrechte und die eigene Person. Familien ohne
+ * Zugriff werden nicht mitgeschickt; jede Familie höchstens einmal.
+ */
+export const userInviteInput = userInput.extend({
+  /** Leerer Name = keiner (die Anmeldung übernimmt dann den Namen des Kontos). */
+  name: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  families: z
+    .array(z.object({ familyId: z.string().min(1).max(64), role: z.enum(["EDITOR", "VIEWER"]) }))
+    .max(500)
+    .refine((list) => new Set(list.map((f) => f.familyId)).size === list.length, "Jede Familie nur einmal angeben")
+    .default([]),
+  personId: z.string().min(1).max(64).nullable().optional(),
+});
+
 export const userPatch = z.object({
   role: z.enum(["ADMIN", "EDITOR", "VIEWER"]).optional(),
   status: z.enum(["INVITED", "ACTIVE", "BLOCKED"]).optional(),
