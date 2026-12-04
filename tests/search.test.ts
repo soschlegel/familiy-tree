@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { fold, makeSnippet, matchRanges, queryTokens, toTsQuery } from "@/lib/search/text";
+import { fold, makeSnippet, matchRanges, parseQuery, queryTokens, toTsQuery } from "@/lib/search/text";
 import { reciprocalRankFusion } from "@/lib/search/rrf";
 import { passageText, splitText } from "@/lib/search/chunk";
 import { bytesToVector, dot, EMBEDDING_DIMENSIONS, embeddingsEnabled, vectorToBytes } from "@/lib/search/embedder";
@@ -57,6 +57,74 @@ describe("Ausschnitt mit Hervorhebung", () => {
   it("ohne Fundstelle (nur sinngemäß): Anfang, nichts markiert", () => {
     const s = makeSnippet("Er arbeitete als Schuster.", ["schuhmacher"]);
     expect(s.parts).toEqual([{ text: "Er arbeitete als Schuster.", mark: false }]);
+  });
+});
+
+describe("Wortfolgen in Anführungszeichen (parseQuery)", () => {
+  it("ohne Anführungszeichen: wie bisher nur Suchwörter", () => {
+    expect(parseQuery("Wer ist nach Amerika ausgewandert?")).toEqual({
+      phrases: [],
+      phraseWords: [],
+      tokens: ["amerika", "ausgewandert"],
+      plain: "Wer ist nach Amerika ausgewandert?",
+    });
+  });
+  it("gerade und typografische Anführungszeichen, gefaltet, Leerraum zusammengezogen", () => {
+    for (const q of [`"Jörg  Kesselring"`, "„Jörg Kesselring“", "“Jörg Kesselring”", "»Jörg Kesselring«", "«Jörg Kesselring»"]) {
+      const p = parseQuery(q);
+      expect(p.phrases, q).toEqual(["joerg kesselring"]);
+      expect(p.phraseWords, q).toEqual([["joerg", "kesselring"]]);
+      expect(p.tokens, q).toEqual([]);
+      expect(p.plain, q).toBe("Jörg Kesselring");
+    }
+  });
+  it("gemischt: Wortfolge Pflicht, übrige Wörter getrennt; mehrere Wortfolgen, Doppelte einmal", () => {
+    const p = parseQuery(`"Jörg Kesselring" Schmied "am Mühlbach" "jörg  kesselring"`);
+    expect(p.phrases).toEqual(["joerg kesselring", "am muehlbach"]);
+    expect(p.phraseWords).toEqual([["joerg", "kesselring"], ["am", "muehlbach"]]);
+    expect(p.tokens).toEqual(["schmied"]);
+  });
+  it("Wortfolge behält Füllwörter und kurze Wörter; ein Wort allein ist auch eine Wortfolge", () => {
+    expect(parseQuery(`"von der Au"`).phraseWords).toEqual([["von", "der", "au"]]);
+    expect(parseQuery(`"Kesselring"`)).toMatchObject({ phrases: ["kesselring"], tokens: [] });
+  });
+  it("nicht geschlossen: der Rest ist die Wortfolge; leere Anführungszeichen zählen nicht", () => {
+    expect(parseQuery(`Schmied "Jörg Kesselring`)).toMatchObject({ phrases: ["joerg kesselring"], tokens: ["schmied"] });
+    expect(parseQuery(`Schmied "" „ “ "?!"`)).toMatchObject({ phrases: [], tokens: ["schmied"] });
+    expect(parseQuery(`"`)).toMatchObject({ phrases: [], tokens: [], plain: "" });
+  });
+  it("tsquery-Operatoren in der Wortfolge bleiben Text (phraseto_tsquery kennt keine)", () => {
+    const p = parseQuery(`"Bauer & !Knecht <-> (x)" a | b`);
+    expect(p.phraseWords).toEqual([["bauer", "knecht", "x"]]);
+    expect(p.tokens).toEqual([]);
+  });
+  it("lange Eingabe mit vielen Anführungszeichen: linear, kein Hängen", () => {
+    const q = `${'"a '.repeat(5000)}"`;
+    const t = Date.now();
+    const p = parseQuery(q);
+    expect(Date.now() - t).toBeLessThan(500);
+    expect(p.phrases).toEqual(["a"]);
+  });
+});
+
+describe("Hervorhebung von Wortfolgen", () => {
+  it("markiert die Wortfolge als ein Stück, nicht die einzelnen Wörter anderswo", () => {
+    const s = makeSnippet("Jörg kam spät. Später heiratete Jörg Kesselring die Witwe.", [], undefined, [["joerg", "kesselring"]]);
+    expect(s.parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["Jörg Kesselring"]);
+  });
+  it("übrige Suchwörter weiter markiert; genaue Wörter in der Wortfolge (kein Präfix)", () => {
+    const s = makeSnippet("Jörg Kesselringer, Jörg Kesselring, Schmiedemeister.", ["schmied"], undefined, [["joerg", "kesselring"]]);
+    expect(s.parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["Jörg Kesselring", "Schmiedemeister"]);
+  });
+  it("über Satzzeichen und Bindestrich hinweg wie im Index", () => {
+    const s = makeSnippet("Taufpate: Hans-Jörg, Kesselring.", [], undefined, [["joerg", "kesselring"]]);
+    expect(s.parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["Jörg, Kesselring"]);
+  });
+  it("langer Text: Ausschnitt um die Wortfolge, nicht um ein früheres Einzelwort", () => {
+    const text = `Jörg ${"Lorem ipsum dolor sit amet. ".repeat(30)}Hier steht Jörg Kesselring am Ende. ${"Weiter im Text. ".repeat(30)}`;
+    const s = makeSnippet(text, [], 120, [["joerg", "kesselring"]]);
+    expect(s.text.startsWith("…")).toBe(true);
+    expect(s.parts.some((p) => p.mark && p.text === "Jörg Kesselring")).toBe(true);
   });
 });
 

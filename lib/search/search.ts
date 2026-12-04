@@ -4,6 +4,9 @@
  *
  * - Volltext: `tsv @@ to_tsquery('simple', …)` über die gefaltete Form
  *   (text.ts), Wörter mit ODER, ab 4 Zeichen Präfix; bis zu 50 Kandidaten.
+ *   Wortfolgen in Anführungszeichen sind Pflicht (`phraseto_tsquery`, `<->`);
+ *   dann zählen die übrigen Wörter nur für den Rang, und die sinngemäße
+ *   Suche ordnet nur noch Abschnitte mit der Wortfolge mit ein.
  *   Rang ts_rank (normalisiert nach Länge) statt ts_rank_cd wie im Vorbild:
  *   bei häufigen Wörtern (zehntausende Treffer) gemessen 40-mal schneller.
  * - Sinngemäß: Anfrage mit `query: ` einbetten, Kosinus-Ähnlichkeit gegen die
@@ -21,13 +24,15 @@
 /** Umgebungsvariablen (process.env oder ein Ersatz in Tests). */
 type Env = Record<string, string | undefined>;
 
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
 import { SEARCH_KINDS, SEARCH_KIND_LABEL, type SearchKind } from "./documents";
 import { dot, getEmbedder } from "./embedder";
 import { reciprocalRankFusion } from "./rrf";
-import { makeSnippet, queryTokens, toTsQuery, type Snippet } from "./text";
+import { makeSnippet, parseQuery, toTsQuery, type Snippet } from "./text";
 import { vectorsFor } from "./vector-cache";
 import { stillVisibleSql, visibleChunks } from "./visibility";
 
@@ -108,15 +113,28 @@ function kindsFor(filter: SearchFilter | null | undefined): SearchKind[] {
   return filter ? FILTER_KINDS[filter] : [...SEARCH_KINDS];
 }
 
-async function textCandidates(scope: Scope, tsq: string, kinds: SearchKind[]): Promise<number[]> {
+/**
+ * Wortvergleich. Ohne Wortfolgen: Wörter mit ODER (`tsq`). Mit Wortfolgen:
+ * jede ist Pflicht (`phraseto_tsquery`, mit UND verknüpft), die übrigen
+ * Wörter zählen nur für den Rang. `phraseto_tsquery` zerlegt den Text mit
+ * demselben Zerleger wie der Index und kennt keine Operatoren — die Eingabe
+ * geht als Parameter hinein, nichts wird zusammengeklebt.
+ */
+async function textCandidates(scope: Scope, tsq: string | null, phrases: string[], kinds: SearchKind[]): Promise<number[]> {
+  const words = tsq ? Prisma.sql`to_tsquery('simple', ${tsq})` : null;
+  const must = phrases.length
+    ? Prisma.join(phrases.map((p) => Prisma.sql`phraseto_tsquery('simple', ${p})`), " && ")
+    : words;
+  if (!must) return [];
+  const rank = phrases.length && words ? Prisma.sql`(${must}) || ${words}` : must;
   // Rang in einer schmalen Zwischenmenge (Kennung, Rang) — sonst sortiert
   // Postgres die ganzen Zeilen samt tsvector (gemessen: Sekunden statt ms).
   const vis = visibleChunks(scope, kinds);
   const rows = await prisma.$queryRaw<{ id: number }[]>`
     WITH ${vis.cte},
     m AS MATERIALIZED (
-      SELECT c.id, ts_rank(c.tsv, q, 1) AS r FROM "SearchChunk" c, to_tsquery('simple', ${tsq}) q
-      WHERE c.tsv @@ q AND ${vis.cond}
+      SELECT c.id, ts_rank(c.tsv, x.rq, 1) AS r FROM "SearchChunk" c, (SELECT ${must} AS q, ${rank} AS rq) x
+      WHERE c.tsv @@ x.q AND ${vis.cond}
     )
     SELECT id FROM m ORDER BY r DESC, id LIMIT ${CANDIDATES}`;
   return rows.map((r) => r.id);
@@ -175,15 +193,24 @@ export async function searchNotes(
   const limit = Math.max(1, Math.min(50, Math.floor(input.limit ?? DEFAULT_LIMIT)));
   if (!q) return { query: q, hits: [], semantic: "aus" };
   const kinds = kindsFor(input.filter);
-  const tokens = queryTokens(q);
+  const { tokens, phrases, phraseWords, plain } = parseQuery(q);
   const tsq = toTsQuery(tokens);
 
-  const [textIds, qv] = await Promise.all([tsq ? textCandidates(scope, tsq, kinds) : Promise.resolve([]), queryVector(q)]);
+  const [textIds, qv] = await Promise.all([
+    textCandidates(scope, tsq, phrases, kinds),
+    plain ? queryVector(plain) : Promise.resolve(null),
+  ]);
   let semantic: SearchResult["semantic"] = "aus";
   let vec = { ids: [] as number[], sims: new Map<number, number>(), any: false };
   if (qv) {
     vec = await vectorCandidates(scope, qv, kinds);
     semantic = vec.any ? "aktiv" : "leer";
+    // Mit Wortfolge: Bedeutung nur als Rangsignal für Abschnitte, die die
+    // Wortfolge(n) enthalten — nie ein Treffer ohne sie.
+    if (phrases.length) {
+      const allowed = new Set(textIds);
+      vec.ids = vec.ids.filter((id) => allowed.has(id));
+    }
   }
 
   const fused = reciprocalRankFusion<number>([textIds, vec.ids]);
@@ -223,7 +250,7 @@ export async function searchNotes(
       href: d.href,
       personId: d.personId,
       source: d.source,
-      snippet: makeSnippet(p.chunk.content, tokens),
+      snippet: makeSnippet(p.chunk.content, tokens, undefined, phraseWords),
       match: inText && inVec ? "beides" : inText ? "text" : "sinn",
       similarity: vec.sims.get(p.chunk.id) ?? null,
       score: p.score,

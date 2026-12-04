@@ -14,6 +14,10 @@
  * - Wörter mit ODER verknüpft: Fragen in natürlicher Sprache enthalten selten
  *   alle Wörter wörtlich; die Rangfolge (mehr Treffer = weiter vorn) und die
  *   Zusammenführung mit der sinngemäßen Suche sortieren das aus.
+ * - Wortfolgen in Anführungszeichen (`parseQuery`, wie bei Google): Pflicht,
+ *   genau in dieser Reihenfolge direkt hintereinander, ohne Präfix und ohne
+ *   Füllwort-Filter. Postgres baut sie selbst (`phraseto_tsquery`, siehe
+ *   search.ts) — derselbe Zerleger wie beim Index, kein Zusammenkleben.
  */
 
 const STOPWORDS_RAW =
@@ -83,6 +87,55 @@ export function queryTokens(query: string): string[] {
   return out;
 }
 
+/**
+ * Anführungszeichen, die eine Wortfolge öffnen oder schließen: gerade (")
+ * und typografische („“ ” » «). Nachsichtig: Jedes davon wechselt zwischen
+ * „außen“ und „innen“ — auch ungleiche Paare wie „…" gelten. Einfache
+ * Anführungszeichen bewusst nicht (Apostroph in Namen und Abkürzungen).
+ */
+const QUOTE_CHARS = /["„“”»«]/;
+
+export type ParsedQuery = {
+  /** Wortfolgen in Vergleichsform (gefaltet, Leerraum zusammengezogen), ohne Doppelte — jede ist Pflicht. */
+  phrases: string[];
+  /** Je Wortfolge ihre Wörter (Buchstaben/Ziffern) — für die Hervorhebung. */
+  phraseWords: string[][];
+  /** Suchwörter außerhalb der Anführungszeichen (`queryTokens`). */
+  tokens: string[];
+  /** Anfrage ohne Anführungszeichen (für die sinngemäße Suche). */
+  plain: string;
+};
+
+/**
+ * Zerlegt die Anfrage in Wortfolgen (in Anführungszeichen) und übrige
+ * Suchwörter. Ein nicht geschlossenes Anführungszeichen macht den Rest zur
+ * Wortfolge; leere Anführungszeichen (auch nur Satzzeichen darin) zählen
+ * nicht. Ein Durchlauf über die Zeichen, keine Rückverfolgung.
+ */
+export function parseQuery(query: string): ParsedQuery {
+  const segments = query.split(QUOTE_CHARS);
+  const outside: string[] = [];
+  const phrases: string[] = [];
+  const phraseWords: string[][] = [];
+  segments.forEach((segment, i) => {
+    if (i % 2 === 0) {
+      outside.push(segment);
+      return;
+    }
+    const folded = fold(segment).replace(/\s+/g, " ").trim();
+    const words = folded.match(/[\p{L}\p{N}]+/gu);
+    if (!words || phrases.includes(folded)) return;
+    phrases.push(folded);
+    phraseWords.push(words);
+  });
+  return {
+    phrases,
+    phraseWords,
+    tokens: queryTokens(outside.join(" ")),
+    plain: segments.join(" ").replace(/\s+/g, " ").trim(),
+  };
+}
+
 /** Ab dieser Länge sucht ein Wort auch als Wortanfang („Schmied“ → „Schmiedemeister“). */
 export const PREFIX_MIN = 4;
 
@@ -105,31 +158,77 @@ export type Snippet = { parts: SnippetPart[]; text: string };
 
 type Range = [number, number];
 
+/**
+ * Fundstellen im Ausgangstext, aufsteigend und ohne Überlappung:
+ * Wortfolgen als ein Bereich vom ersten bis zum letzten Wort (genaue Wörter,
+ * direkt hintereinander), dazu einzelne Wörter, die ein Suchwort treffen
+ * (ab `PREFIX_MIN` Zeichen auch als Wortanfang). `firstPhrase` ist der
+ * Anfang der ersten Wortfolge (sonst null).
+ */
+export function findMatches(
+  text: string,
+  tokens: readonly string[],
+  phrases: readonly (readonly string[])[] = [],
+): { ranges: Range[]; firstPhrase: number | null } {
+  if (tokens.length === 0 && phrases.length === 0) return { ranges: [], firstPhrase: null };
+  const { folded, map } = foldWithMap(text);
+  const words: { w: string; a: number; b: number }[] = [];
+  const re = /[\p{L}\p{N}]+/gu;
+  for (let m = re.exec(folded); m; m = re.exec(folded)) words.push({ w: m[0], a: m.index, b: m.index + m[0].length });
+
+  // Je Wort: Ende der Wortfolge, die hier beginnt (Index des letzten Worts), sonst -1.
+  // Aufwand Wörter × Länge der Wortfolgen — beides begrenzt (Abschnitt, Anfrage).
+  const phraseEnd = new Array<number>(words.length).fill(-1);
+  for (const pw of phrases) {
+    if (pw.length === 0) continue;
+    for (let i = 0; i + pw.length <= words.length; i++) {
+      let k = 0;
+      while (k < pw.length && words[i + k].w === pw[k]) k++;
+      if (k === pw.length) phraseEnd[i] = Math.max(phraseEnd[i], i + k - 1);
+    }
+  }
+
+  const ranges: Range[] = [];
+  let firstPhrase: number | null = null;
+  for (let i = 0; i < words.length; i++) {
+    const j = phraseEnd[i];
+    if (j >= 0) {
+      const a = map[words[i].a];
+      ranges.push([a, map[words[j].b]]);
+      if (firstPhrase === null) firstPhrase = a;
+      i = j; // Wörter innerhalb der Wortfolge nicht noch einmal
+      continue;
+    }
+    const word = words[i].w;
+    if (tokens.some((t) => (t.length >= PREFIX_MIN ? word.startsWith(t) : word === t))) {
+      ranges.push([map[words[i].a], map[words[i].b]]);
+    }
+  }
+  return { ranges, firstPhrase };
+}
+
 /** Wortbereiche (im Ausgangstext) der Wörter, die ein Suchwort treffen. */
 export function matchRanges(text: string, tokens: readonly string[]): Range[] {
-  if (tokens.length === 0) return [];
-  const { folded, map } = foldWithMap(text);
-  const out: Range[] = [];
-  const re = /[\p{L}\p{N}]+/gu;
-  for (let m = re.exec(folded); m; m = re.exec(folded)) {
-    const word = m[0];
-    const hit = tokens.some((t) => (t.length >= PREFIX_MIN ? word.startsWith(t) : word === t));
-    if (hit) out.push([map[m.index], map[m.index + word.length]]);
-  }
-  return out;
+  return findMatches(text, tokens).ranges;
 }
 
 /**
- * Ausschnitt um die erste Fundstelle eines Suchworts (sonst der Anfang),
- * etwa `max` Zeichen, Leerraum zusammengezogen; Fundstellen als `mark`.
+ * Ausschnitt um die erste Fundstelle einer Wortfolge bzw. eines Suchworts
+ * (sonst der Anfang), etwa `max` Zeichen, Leerraum zusammengezogen;
+ * Fundstellen als `mark` (eine Wortfolge als ein Stück).
  */
-export function makeSnippet(content: string, tokens: readonly string[], max = 280): Snippet {
+export function makeSnippet(
+  content: string,
+  tokens: readonly string[],
+  max = 280,
+  phrases: readonly (readonly string[])[] = [],
+): Snippet {
   const text = content.replace(/\s+/g, " ").trim();
-  const ranges = matchRanges(text, tokens);
+  const { ranges, firstPhrase } = findMatches(text, tokens, phrases);
   let start = 0;
   let end = text.length;
   if (text.length > max) {
-    const first = ranges.length ? ranges[0][0] : 0;
+    const first = firstPhrase ?? (ranges.length ? ranges[0][0] : 0);
     start = first <= 0 ? 0 : Math.max(0, first - Math.floor(max / 3));
     if (start > 0) {
       const sp = text.indexOf(" ", start);

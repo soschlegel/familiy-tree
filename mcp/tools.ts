@@ -1195,12 +1195,14 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
         "and citations (page/entry and transcription). Hybrid: full-text (German umlauts folded, prefix match from 4 letters, " +
         "words OR-combined) plus semantic similarity (multilingual embedding model, only matches above a similarity " +
         "threshold), merged by reciprocal rank fusion. Natural-language questions work (\"who emigrated to America?\"). " +
+        "Words in double quotes are an exact phrase (consecutive, in this order, no prefix match): every quoted phrase is " +
+        "required and no hit lacks it (no semantic-only hits then); the other words only affect the ranking. " +
         "One hit per entry with a short snippet; `match` says whether it matched literally (text), by meaning (sinn) or both. " +
         "`semantic`: aktiv = semantic search ran; aus = model unavailable (full-text only); leer = no embeddings yet. " +
         "Use get_person / get_source with the returned IDs for the full record. Hidden persons and everything attached " +
         "to them never appear.",
       inputSchema: {
-        query: z.string().min(1).max(200).describe("Words or a question in German."),
+        query: z.string().min(1).max(200).describe("Words or a question in German; \"…\" for an exact phrase."),
         kind: z
           .enum(SEARCH_FILTERS)
           .optional()

@@ -54,10 +54,23 @@ Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; zuletzt auf
   englisch, gefaltet), höchstens 24; `toTsQuery` verknüpft mit ODER — tsquery-
   Operatoren lassen sich so nicht einschleusen, der Text geht trotzdem als
   Parameter an Postgres.
-- `makeSnippet`: Ausschnitt (~280 Zeichen) um die erste Fundstelle, ganze
-  Wörter, die ein Suchwort treffen, als `mark` (über `foldWithMap` auch bei
-  Umlauten an der richtigen Stelle). Sinngemäße Treffer ohne gemeinsames Wort
-  zeigen den Anfang ohne Markierung.
+- `parseQuery`: zerlegt die Anfrage in **Wortfolgen** (Teile in
+  Anführungszeichen, wie bei Google) und übrige Suchwörter (`queryTokens`).
+  Als Anführungszeichen zählen `"` und die typografischen „ “ ” » «; jedes
+  wechselt nachsichtig zwischen außen und innen (auch ungleiche Paare),
+  einfache Anführungszeichen bewusst nicht (Apostroph in Namen). Ein nicht
+  geschlossenes Anführungszeichen macht den Rest zur Wortfolge; leere (oder
+  nur Satzzeichen) zählen nicht; Doppelte einmal. Wortfolgen behalten
+  Füllwörter und kurze Wörter. Ein Durchlauf, keine Rückverfolgung.
+  `plain` = Anfrage ohne Anführungszeichen (für die sinngemäße Suche).
+- `makeSnippet` (über `findMatches`): Ausschnitt (~280 Zeichen) um die erste
+  Fundstelle einer Wortfolge, sonst eines Suchworts; Wortfolgen als **ein**
+  `mark` vom ersten bis zum letzten Wort (genaue Wörter, direkt
+  hintereinander — Satzzeichen dazwischen zählen wie im Index nicht), die
+  übrigen Suchwörter einzeln (über `foldWithMap` auch bei Umlauten an der
+  richtigen Stelle). Einzelne Wörter einer Wortfolge außerhalb von ihr werden
+  nicht markiert. Aufwand Wörter des Abschnitts × Länge der Wortfolgen.
+  Sinngemäße Treffer ohne gemeinsames Wort zeigen den Anfang ohne Markierung.
 
 ## Sinngemäße Suche (`lib/search/embedder.ts`, `vector-cache.ts`)
 
@@ -99,11 +112,28 @@ Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; zuletzt auf
 2. **Volltext:** bis zu 50 Kandidaten, `tsv @@ to_tsquery('simple', …)`,
    Rang `ts_rank(tsv, q, 1)` (nach Länge normalisiert). Bewusst nicht
    `ts_rank_cd` wie im Vorbild: Bei häufigen Wörtern mit zehntausenden
-   Treffern gemessen 1,8 s statt 0,05 s.
-3. **Sinngemäß:** Anfrage als `query: …` einbetten (wartet höchstens 4 s auf
-   das Modell, sonst nur Volltext), Kennungen aller sichtbaren Abschnitte mit
-   Vektor als ein Feld (`array_agg`) holen, Skalarprodukt, Schwelle, bis zu 50
-   Kandidaten.
+   Treffern gemessen 1,8 s statt 0,05 s. Wörter ohne Anführungszeichen sind
+   mit **ODER** verknüpft (ein Wort genügt, mehr Wörter = höherer Rang).
+   **Mit Wortfolge(n):** Bedingung ist `phraseto_tsquery('simple', Wortfolge)`
+   je Wortfolge, mit `&&` verknüpft (jede ist Pflicht; `<->` = direkt
+   hintereinander, genaue Wörter ohne Präfix); Rang über
+   `Wortfolgen || übrige Wörter` — die übrigen Wörter ordnen nur. Postgres
+   zerlegt die Wortfolge mit demselben Zerleger wie den Index (Bindestrich,
+   Satzzeichen, Zahlen wie im Text) und kennt in `phraseto_tsquery` keine
+   Operatoren; der Text geht als Parameter hinein, nichts wird
+   zusammengeklebt. Die Konstanten faltet der Planer, der GIN-Index wird
+   benutzt. Der Index braucht dafür Wortpositionen — `to_tsvector` speichert
+   sie (kein `strip`), also keine Migration.
+3. **Sinngemäß:** Anfrage (`plain`, ohne Anführungszeichen) als `query: …`
+   einbetten (wartet höchstens 4 s auf das Modell, sonst nur Volltext),
+   Kennungen aller sichtbaren Abschnitte mit Vektor als ein Feld
+   (`array_agg`) holen, Skalarprodukt, Schwelle, bis zu 50 Kandidaten.
+   **Mit Wortfolge:** nur Kandidaten, die auch in der Volltextliste stehen
+   (also die Wortfolgen enthalten) — die Bedeutung bleibt Rangsignal, ein
+   Treffer ohne Wortfolge ist ausgeschlossen. Gewählt statt die Vektorsuche
+   ganz wegzulassen: eine Zeile, und gemischte Anfragen
+   (`"Name" Auswanderung`) ordnen weiter nach Bedeutung; `semantic` bleibt
+   aussagekräftig.
 4. **Reciprocal Rank Fusion** (`lib/search/rrf.ts`, k = 60): Wer in beiden
    Listen steht, gewinnt; Gleichstand nach Zahl der Listen, bestem Rang, Kennung.
 5. **Zweite Rechteprüfung** der Kandidaten am heutigen Stand (siehe unten).
@@ -331,8 +361,9 @@ Einzelmessung des Modells (1 bzw. 4 Threads, 32 Abschnitte à ~500 Zeichen):
   `art`; Treffer mit Titel-Link, Art, Ausschnitt mit `<mark>`, „enthält
   deine Wörter“/„ähnliche Bedeutung“/„Wörter und Bedeutung“, bei Belegen
   Link zur Quelle; Hinweis, wenn die sinngemäße Suche nicht lief; leerer
-  Zustand mit erfundenen Beispielen; ohne Treffer Tipps und Link zur
-  Personensuche (`/people?q=`).
+  Zustand mit erfundenen Beispielen und dem Tipp zu Anführungszeichen
+  (genaue Wortfolge); ohne Treffer Tipps (bei Anführungszeichen: sie
+  weglassen) und Link zur Personensuche (`/people?q=`).
 - `/api/search-index` (GET Stand, POST `{ rebuild? }` → 202), Recht
   `setting:manage`; Oberfläche `components/SearchIndexAdmin.tsx` auf
   `/admin/settings` — zeigt während eines Imports „Wartet, solange ein Import
@@ -397,7 +428,9 @@ Bestand entschieden werden.
   verschachtelt, Freigabe auch bei Fehler, Beobachter nur bei der letzten
   Freigabe.
 - `tests/search.test.ts` — rein: `fold`, Suchwörter/tsquery (keine
-  Operatoren einschleusbar), Ausschnitt und Hervorhebung, RRF, Zerlegung,
+  Operatoren einschleusbar), Zerlegung in Wortfolgen (alle
+  Anführungszeichen, gemischt, mehrere, ein Wort, nicht geschlossen, leer,
+  Operatoren, lange Eingabe), Ausschnitt und Hervorhebung (auch Wortfolgen), RRF, Zerlegung,
   Dokumentaufbau, Speicherform der Vektoren, Schwelle, Schalter.
 - `tests/search.db.test.ts` — Mock-DB mit Ersatz-Embeddings (Wortsack mit
   Synonymen): Admin findet alles, Betrachter A nur A (nichts von B, nichts
@@ -406,7 +439,10 @@ Bestand entschieden werden.
   nichts (auch nicht sinngemäß); Umlaute/Präfix/Hervorhebung; Filter;
   sinngemäßer Treffer ohne gemeinsames Wort, Schwelle; ohne Modell nur
   Volltext; Abgleich (geändert, geleert, gelöscht, nichts doppelt, zweiter
-  Lauf ohne Arbeit); Familie entzogen wirkt sofort; Trägerwechsel ohne
+  Lauf ohne Arbeit); Wortfolge (nur direkt hintereinander, alle Arten von
+  Anführungszeichen, keine sinngemäßen Treffer ohne sie, übrige Wörter als
+  Rang, mehrere Pflicht, ein Wort ohne Präfix, Ausschnitt um die Wortfolge,
+  Rechte unverändert); Familie entzogen wirkt sofort; Trägerwechsel ohne
   Abgleich bleibt verborgen; Stand nur für Administratoren; Zurückhalten:
   Import-Sperre für andere Verbindungen sichtbar und nach Rollback frei,
   Import-Dienst (auch `dryRun`) setzt beide Zeichen, Abgleich während eines
@@ -415,5 +451,6 @@ Bestand entschieden werden.
 - `tests/mcp.db.test.ts`, `tests/mcp-http.db.test.ts` — `search_notes` in der
   Werkzeugliste.
 - `e2e/read/suche.spec.ts` — echtes Modell im Produktions-Build:
-  Menüpunkt, leerer Zustand, wörtlicher Treffer mit Hervorhebung und Link,
+  Menüpunkt, leerer Zustand (mit Tipp zu Anführungszeichen), wörtlicher
+  Treffer mit Hervorhebung und Link, Wortfolge in Anführungszeichen,
   sinngemäßer Treffer, Filter, keine Treffer, Rechte zweier Rollen.

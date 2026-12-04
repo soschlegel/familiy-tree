@@ -30,6 +30,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const q = params.q?.replace(/\s+/g, " ").trim() ?? "";
   const filter = parseSearchFilter(params.art);
   const result = q ? await searchNotes(scope, { q, filter }) : null;
+  const hasQuotes = /["„“”»«]/.test(q);
   const hrefFor = (query: string) => `/suche?${new URLSearchParams({ q: query }).toString()}`;
 
   return (
@@ -92,7 +93,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               </Link>
             ))}
           </p>
-          <p className="mt-3 text-sm muted">
+          <p className="mt-3 text-sm muted" data-testid="search-phrase-tip">
+            Tipp: Mit Anführungszeichen suchst du eine genaue Wortfolge, zum Beispiel{" "}
+            <span className="font-mono">&quot;alte Mühle&quot;</span>.
+          </p>
+          <p className="mt-1 text-sm muted">
             Personen nach ihrem Namen findest du unter{" "}
             <Link href="/people" className="btn-link">
               Personen
@@ -123,6 +128,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <p className="font-serif text-lg">Nichts gefunden.</p>
               <ul className="mx-auto mt-2 max-w-md space-y-1 text-left text-sm muted">
                 <li>• Versuche ein anderes oder kürzeres Wort — der Wortanfang genügt (ab vier Buchstaben).</li>
+                {hasQuotes && (
+                  <li>
+                    • Mit Anführungszeichen suchst du eine genaue Wortfolge. Ohne sie findest du auch Texte, die nur
+                    einzelne deiner Wörter enthalten.
+                  </li>
+                )}
                 {filter && (
                   <li>
                     • Suche{" "}
