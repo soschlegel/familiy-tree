@@ -3021,6 +3021,14 @@ zweite Heuristik. Entscheidet nichts.
   (`linkImportsPaced`); die Herkunftsbezeichnung wird je Herkunft einmal
   gebildet (sie formatiert Datumsangaben — je Paar gebildet blockierte das
   bei 1 500 neuen gegen 3 000 vorhandene Personen 13 s am Stück).
+- **Speicherschutz** (`pairBudget`): Der Abgleich darf höchstens so viele
+  Paare bilden, wie 60 % des freien Heaps tragen (rund 1,5 KB je Paar,
+  mindestens 10 000). Wird es mehr, bricht `findDuplicatePairs` ab
+  (`TooManyPairsError`), und die Vorschau lässt den Abgleich mit Grund in
+  `skipped` aus — wie bei `MAX_LINK_PERSONS`; alle neuen Personen werden
+  neu angelegt. Mit genug Speicher ändert sich nichts (bei 4 GB Heap reicht
+  es für über eine Million Paare); vorher endete ein solcher Abgleich auf
+  kleinen Servern mit „heap out of memory“.
 - Über `MAX_LINK_PERSONS` (100 000 Personen zusammen) wird nicht
   abgeglichen; `skipped` nennt den Grund, die Vorschau zeigt ihn.
 

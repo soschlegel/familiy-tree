@@ -460,19 +460,22 @@ export async function applyGenealogyImport(
   } = {},
 ): Promise<GenealogyImportResult> {
   if (!scope.isAdmin) throw forbiddenError("Daten zu importieren");
-  importStep("Eingabe prüfen");
-  const data = await parseImportInput(input);
-  if (options.releaseInput && input && typeof input === "object") {
-    for (const k of Object.keys(LIST_SCHEMAS)) if (Array.isArray((input as Record<string, unknown>)[k])) (input as Record<string, unknown>)[k] = [];
-  }
   // Suchindex zurückhalten, solange importiert wird (auch die Vorschau mit
-  // dryRun): im Prozess und — über eine geteilte Transaktions-Sperre — für
-  // andere Prozesse. Beides endet mit der Transaktion bzw. im finally.
-  const run = async (db: Db) => {
-    await markImportInTx(db);
-    return applyInTx(scope, data, db, options.onInvalid ?? "throw", options.now ?? new Date(), options.dryRun ?? false);
-  };
-  return withSearchHold(() => (options.tx ? run(options.tx) : prisma.$transaction(run, { timeout: 5 * 60_000, maxWait: 10_000 })));
+  // dryRun) — schon ab der Prüfung der Eingabe: im Prozess und — über eine
+  // geteilte Transaktions-Sperre — für andere Prozesse. Beides endet mit der
+  // Transaktion bzw. im finally.
+  return withSearchHold(async () => {
+    importStep("Eingabe prüfen");
+    const data = await parseImportInput(input);
+    if (options.releaseInput && input && typeof input === "object") {
+      for (const k of Object.keys(LIST_SCHEMAS)) if (Array.isArray((input as Record<string, unknown>)[k])) (input as Record<string, unknown>)[k] = [];
+    }
+    const run = async (db: Db) => {
+      await markImportInTx(db);
+      return applyInTx(scope, data, db, options.onInvalid ?? "throw", options.now ?? new Date(), options.dryRun ?? false);
+    };
+    return options.tx ? run(options.tx) : prisma.$transaction(run, { timeout: 5 * 60_000, maxWait: 10_000 });
+  });
 }
 
 async function applyInTx(
