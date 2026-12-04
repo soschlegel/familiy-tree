@@ -1,4 +1,4 @@
-# Übergabe (Stand 03.12.2026)
+# Übergabe (Stand 04.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,7 +13,22 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-04.2** (Seite „Als App installieren“
+- Letztes Release: **2026-12-04.3** (eine Bezugsperson für Baum, Karte
+  samt Lebensweg und Forschungs-Fortschritt: Leiste
+  `components/ReferenceBar.tsx` mit `ReferenceChooser`, gemerkt im Cookie
+  `tree-bezug`; der Baum merkt den Fokus nicht mehr und öffnet immer bei
+  der Bezugsperson — vom Eigentümer so entschieden; `?person=` auf Karte
+  und Fortschritt ist nur noch eine einmalige Ansicht „Nur hier“.
+  Mehrfach maskiertes HTML aus Importen wird ganz aufgelöst —
+  `lib/gedcom/html.ts`, Suchindex `DOC_VERSION` 2, baut sich nach dem
+  Ausrollen neu auf). Offen: Auf dem Telefon wird die Leiste mit „Sicht
+  von …“ bzw. „Nur hier …“ mehrzeilig und schiebt den Baum nach unten
+  (nicht nachgemessen). Bekannt: In der Mock-Datenbank des Hauptordners
+  steht eine Person zu viel — drei Datenbank-Tests (`map.db`,
+  `services.db`) sind dort rot, bis `npm run mock:setup` sie neu anlegt.
+  In Suchtreffern erscheint „MARR“ als Ereignisname (vermutlich beim
+  Import nicht übersetzt), nicht untersucht.
+  Am selben Tag **.2** (Seite „Als App installieren“
   `/als-app` mit Menüeintrag „App installieren“ —
   `components/pwa/InstallApp.tsx`, gemeinsamer Stand
   `components/pwa/install-state.ts`; Kopfzeile auf jeder Seite an
