@@ -51,7 +51,7 @@ export const SEARCH_KIND_LABEL: Record<SearchKind, string> = {
 };
 
 /** Version von Aufbau und Zerlegung — erhöhen, wenn sich beides ändert. */
-export const DOC_VERSION = "1";
+export const DOC_VERSION = "2";
 
 export type SearchDoc = {
   kind: SearchKind;

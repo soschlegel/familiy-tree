@@ -25,16 +25,19 @@ const NAMED: Record<string, string> = {
 const TAG_START = /<\/?(?:p|br|b|i|u|em|strong|div|span|ul|ol|li|a|font|h[1-6]|table|tr|td|th|pre|code|blockquote|sup|sub|hr|img)\b/gi;
 const ENTITY_HINT = /&(?:[a-z]+|#\d+|#x[0-9a-f]+);/i;
 
-export function looksLikeHtml(text: string): boolean {
+/** Enthält der Text ein bekanntes Formatierungs-Tag (`<br>`, `<p>` …)? */
+function hasKnownTag(text: string): boolean {
   const lastClose = text.lastIndexOf(">");
-  if (lastClose >= 0) {
-    TAG_START.lastIndex = 0;
-    const m = TAG_START.exec(text);
-    // Der früheste Tag-Anfang entscheidet: folgt ihm irgendwo ein „>“, ist
-    // es ein Tag (dazwischen kann wegen [^>]* kein weiteres „>“ stören).
-    if (m && m.index < lastClose) return true;
-  }
-  return ENTITY_HINT.test(text);
+  if (lastClose < 0) return false;
+  TAG_START.lastIndex = 0;
+  const m = TAG_START.exec(text);
+  // Der früheste Tag-Anfang entscheidet: folgt ihm irgendwo ein „>“, ist
+  // es ein Tag (dazwischen kann wegen [^>]* kein weiteres „>“ stören).
+  return m !== null && m.index < lastClose;
+}
+
+export function looksLikeHtml(text: string): boolean {
+  return hasKnownTag(text) || ENTITY_HINT.test(text);
 }
 
 export function decodeEntities(text: string): string {
@@ -135,10 +138,24 @@ function convertTags(html: string, allowLinks: boolean): string {
   return out.join("");
 }
 
-/** HTML-Fragment → lesbarer Text (Absätze, Zeilenumbrüche, Listen). */
+/** So oft wird mehrfach maskiertes HTML höchstens nachbehandelt. */
+const MAX_EXTRA_PASSES = 3;
+
+/**
+ * HTML-Fragment → lesbarer Text (Absätze, Zeilenumbrüche, Listen).
+ *
+ * Importe (MyHeritage-Belegtexte) liefern HTML teils ein- oder mehrfach
+ * maskiert, auch gemischt im selben Text (`<br>` neben `&lt;br&gt;` neben
+ * `&amp;lt;br&amp;gt;`). Kommt nach dem Auflösen der Entities ein bekanntes
+ * Formatierungs-Tag zum Vorschein, wird deshalb erneut umgewandelt —
+ * begrenzt oft, jeder Durchgang linear. Maskierter Text ohne solches Tag
+ * (`a &lt; b`, `&lt;script&gt;`) bleibt wörtlich stehen.
+ */
 export function htmlToText(html: string): string {
-  let s = convertTags(html, true);
-  s = decodeEntities(s);
+  let s = decodeEntities(convertTags(html, true));
+  for (let pass = 0; pass < MAX_EXTRA_PASSES && hasKnownTag(s); pass++) {
+    s = decodeEntities(convertTags(s, true));
+  }
   s = s.replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n[ \t\u00a0]+/g, "\n");
   s = s.replace(/\n{3,}/g, "\n\n");
   return s.trim();

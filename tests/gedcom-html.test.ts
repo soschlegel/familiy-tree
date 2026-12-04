@@ -28,6 +28,25 @@ describe("htmlToText", () => {
     expect(htmlToText("<script>bleibt sichtbar")).toBe("bleibt sichtbar");
   });
 
+  it("mehrfach maskiertes HTML aus Importen wird ganz aufgelöst", () => {
+    // Im selben Text: echtes Tag, einfach und doppelt maskiertes Tag.
+    const mixed = "Name: Erika<br>Geburt: 1876&lt;br&gt;Vater: Hans&amp;lt;br&amp;gt;Mutter: Greta &amp;amp; Co";
+    expect(htmlToText(mixed)).toBe("Name: Erika\nGeburt: 1876\nVater: Hans\nMutter: Greta & Co");
+    expect(htmlToText("&lt;p&gt;Erster&lt;/p&gt;&lt;p&gt;Zweiter&lt;/p&gt;")).toBe("Erster\n\nZweiter");
+  });
+
+  it("maskierter Text ohne Formatierungs-Tag bleibt wörtlich", () => {
+    expect(htmlToText("a &lt; b &amp; c &gt; d")).toBe("a < b & c > d");
+    expect(htmlToText("&lt;script&gt;alert(1)&lt;/script&gt;")).toBe("<script>alert(1)</script>");
+  });
+
+  it("endlos maskierte Eingabe: begrenzt viele Durchgänge", () => {
+    const deep = `&${"amp;".repeat(50)}lt;br&gt;`;
+    const { value, ms } = timed(() => htmlToText(`${deep}x`.repeat(5000)));
+    expect(value.length).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(1000);
+  });
+
   it("viele Link-Anfänge ohne „>“: linear statt kubisch", () => {
     const evil = '<a href="x" '.repeat(1500);
     const { value, ms } = timed(() => htmlToText(evil));

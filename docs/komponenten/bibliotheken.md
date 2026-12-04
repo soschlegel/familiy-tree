@@ -2232,6 +2232,12 @@ Zeichenkette (Suche nach `<`/`>` und schließenden Tags) statt über
 verschachtelte reguläre Ausdrücke — die liefen bei vielen offenen Tags
 quadratisch bis kubisch und konnten den Server minutenlang blockieren
 (ReDoS). Auch `looksLikeHtml` prüft in zwei linearen Schritten.
+**Mehrfach maskiertes HTML:** Importierte Belegtexte enthalten Tags teils
+ein- oder mehrfach maskiert, auch gemischt (`<br>` neben `&lt;br&gt;`).
+Erscheint nach dem Auflösen der Entities ein bekanntes Formatierungs-Tag,
+wandelt `htmlToText` erneut um — höchstens wenige Durchgänge, jeder linear.
+Maskierter Text ohne solches Tag (`a &lt; b`, `&lt;script&gt;`) bleibt
+wörtlich stehen.
 **Benutzt von:** `interpret`, `index`, `lib/source-classify.ts`.
 **Tests:** `tests/gedcom-interpret.test.ts`, `tests/gedcom-html.test.ts`
 (Verhalten und Laufzeit bei bösartigen Eingaben).

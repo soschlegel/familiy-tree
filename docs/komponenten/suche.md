@@ -34,7 +34,8 @@ Wissen); Verwaltungstexte nur für Administratoren (Import-Notizen,
 
 Fingerabdruck je Eintrag: `md5` in SQL über alle Felder, die Inhalt,
 Einordnung oder Träger bestimmen, plus `DOC_VERSION` (erhöhen, wenn sich
-Aufbau oder Zerlegung ändert — dann wird alles neu indexiert).
+Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; zuletzt auf
+„2“, seit `plainText` auch mehrfach maskiertes HTML auflöst).
 
 ## Zerlegung und Volltext
 
