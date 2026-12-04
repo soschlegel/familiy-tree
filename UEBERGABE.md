@@ -13,7 +13,13 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-04.3** (eine Bezugsperson für Baum, Karte
+- Letztes Release: **2026-12-04.4** (Suche: Anführungszeichen suchen eine
+  genaue Wortfolge — `parseQuery` in `lib/search/text.ts`,
+  `phraseto_tsquery` in `lib/search/search.ts`; mit Wortfolge keine rein
+  sinngemäßen Treffer; Wörter ohne Anführungszeichen bleiben mit ODER
+  verknüpft; gilt auch für das MCP-Werkzeug `search_notes`. Nicht gemessen:
+  Rang und Zeitbedarf auf dem echten Bestand).
+  Am selben Tag **.3** (eine Bezugsperson für Baum, Karte
   samt Lebensweg und Forschungs-Fortschritt: Leiste
   `components/ReferenceBar.tsx` mit `ReferenceChooser`, gemerkt im Cookie
   `tree-bezug`; der Baum merkt den Fokus nicht mehr und öffnet immer bei
