@@ -17,6 +17,15 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-04.4 — Suche nach genauer Wortfolge
+
+- **Genaue Wortfolge:** Setzt du in der Suche mehrere Wörter in
+  Anführungszeichen, findest du nur Texte, in denen sie genau so
+  hintereinander stehen — zum Beispiel "alte Mühle". Ohne Anführungszeichen
+  genügt wie bisher eines deiner Wörter.
+- **Mischen geht auch:** Wörter außerhalb der Anführungszeichen bestimmen
+  nur, welche Treffer weiter oben stehen.
+
 ## 2026-12-04.3 — Eine Bezugsperson für Baum, Karte und Fortschritt
 
 - **Eine Bezugsperson überall:** Im Stammbaum, auf der Karte (auch beim
