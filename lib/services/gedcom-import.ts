@@ -9,9 +9,9 @@ import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, type EventTypeName, type PersonNameTypeName } from "../events";
-import { diagnoseGedcom, parseGedcom, verifyLossless, type GedcomHeader, type ParseResultWithTrace } from "../gedcom";
+import { diagnoseGedcom, parseGedcom, parseGedcomPaced, verifyLossless, type GedcomHeader } from "../gedcom";
 import {
-  mapGedcomDocument,
+  mapGedcomDocumentPaced,
   RAW_TYPES,
   recentWithoutDeath,
   type MappedImport,
@@ -40,6 +40,7 @@ import { queuePlaceAutoAssign } from "./places";
 import { downloadImportPhotos, type PhotoDownloadReport } from "./gedcom-photos";
 import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
+import { pace } from "../pace";
 import { importStep, withImportSteps } from "../gedcom-import/probe";
 
 /**
@@ -212,14 +213,74 @@ const emptyCounts = () =>
 // Lesen + Abgleich (gemeinsam für Vorschau und Import)
 // ---------------------------------------------------------------------------
 
-type Parsed = { result: ParseResultWithTrace; mapped: MappedImport };
-
-function parseAndMap(bytes: Buffer, keepRaw: boolean): Parsed {
+/**
+ * Lesen und Abbilden — mit Pausen für die Ereignisschleife (große Dateien).
+ * Übernehmen und Nachprüfen brauchen nur das Abbild; der Lesebaum der Datei
+ * wird danach nicht mehr gehalten.
+ */
+async function parseAndMap(bytes: Buffer, rawContent = true): Promise<{ mapped: MappedImport }> {
   importStep("Einlesen");
-  const result = parseGedcom(bytes, { keepRaw });
+  const result = await parseGedcomPaced(bytes);
   importStep("Abbilden");
-  const mapped = mapGedcomDocument(result.document);
-  return { result, mapped };
+  return { mapped: await mapGedcomDocumentPaced(result.document, { rawContent }) };
+}
+
+/** Was die Vorschau außer dem Abbild aus der gelesenen Datei braucht. */
+type FileFacts = Pick<GedcomPlan, "header" | "diagnostics" | "warnings" | "unknownTags" | "lossless" | "records"> & {
+  detected: string | null;
+};
+
+/**
+ * Lesen und Abbilden für die Vorschau. Prüfberichte über die Datei
+ * (Verlustfreiheit, Diagnose, Warnungen, Kopf) entstehen gleich hier, damit
+ * Lesebaum und Rohbaum (keepRaw) nicht bis zum Ende der Vorschau im Speicher
+ * bleiben. Die Inhalte der Rohdaten braucht die Vorschau nicht (sie schreibt
+ * keine) — sie werden erst beim Übernehmen erzeugt.
+ */
+async function readForPlan(bytes: Buffer): Promise<{ mapped: MappedImport; facts: FileFacts }> {
+  importStep("Einlesen");
+  const result = await parseGedcomPaced(bytes, { keepRaw: true });
+  importStep("Abbilden");
+  const mapped = await mapGedcomDocumentPaced(result.document, { rawContent: false });
+  importStep("Prüfberichte Datei");
+  const doc = result.document;
+  const lossless = verifyLossless(result);
+  await pace();
+  const diagGroups = new Map<string, GedcomPlan["diagnostics"][number]>();
+  for (const dg of diagnoseGedcom(doc)) {
+    const g = diagGroups.get(dg.code) ?? { code: dg.code, severity: dg.severity, count: 0, examples: [] };
+    g.count++;
+    if (g.examples.length < 10) g.examples.push(dg.message);
+    diagGroups.set(dg.code, g);
+  }
+  const h = doc.header;
+  return {
+    mapped,
+    facts: {
+      detected: detectSourceTreeId(h),
+      header: {
+        producer: h.sourceId ?? null,
+        producerName: h.sourceName ?? null,
+        version: h.sourceVersion ?? null,
+        gedcomVersion: h.gedcomVersion ?? null,
+        charset: result.encoding.encoding,
+        exportDate: h.exportDate ?? null,
+        dialect: h.dialect,
+      },
+      diagnostics: [...diagGroups.values()],
+      warnings: group(result.warnings),
+      unknownTags: result.unknownTags.map((t) => ({ tag: t.tag, count: t.count, examplePath: t.examplePath })),
+      lossless: { nodes: lossless.nodes, consumed: lossless.consumed, preserved: lossless.preserved, lost: lossless.lost.length, linesBalanced: lossless.linesBalanced },
+      records: {
+        persons: doc.persons.length,
+        families: doc.families.length,
+        sources: doc.sources.length,
+        notes: doc.notes.length,
+        media: doc.media.length,
+        unknown: doc.unknownRecords.length,
+      },
+    },
+  };
 }
 
 type Match = {
@@ -289,6 +350,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
       .map((item) => ({ item, l: byKey.get(`${KIND_ENTITY[kind]}|${item.ref}`) }))
       .sort((a, b) => Number(Boolean(a.l?.mergedFromId)) - Number(Boolean(b.l?.mergedFromId)));
     for (const { item, l } of hits) {
+      await pace();
       const id = l ? entityId(l) : null;
       if (l && id) take(kind, item.ref, id, l.id, Boolean(l.mergedFromId));
     }
@@ -305,6 +367,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     const byUid = new Map<string, (typeof hits)[number]>();
     for (const h of hits) byUid.set(h.value.toUpperCase(), h);
     for (const m of pending) {
+      await pace();
       const h = byUid.get(m.uid!.toUpperCase());
       if (!h?.personId) continue;
       // Mehrere Links je Person (nach dem Zusammenführen): ein Link dieses
@@ -331,6 +394,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     const relKey = (type: string, a: string, b: string) => (type === "PARTNER_OF" ? `${type}|${[a, b].sort().join("|")}` : `${type}|${a}|${b}`);
     const byPair = new Map(rels.map((r) => [relKey(r.type, r.fromPersonId, r.toPersonId), r]));
     for (const r of mapped.relationships) {
+      await pace();
       if (ids.relationships.has(r.ref)) continue;
       const a = ids.persons.get(r.fromRef);
       const b = ids.persons.get(r.toRef);
@@ -384,6 +448,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
   const missing: Match["missing"] = [];
   const kindOf = Object.fromEntries(PLAN_KINDS.map((k) => [KIND_ENTITY[k], k])) as Record<string, PlanKind>;
   for (const l of links) {
+    await pace();
     const kind = kindOf[l.entityType];
     const id = entityId(l);
     if (!kind || !id || usedLinks.has(l.id) || claimed.has(id)) continue;
@@ -562,9 +627,8 @@ const rssMb = () => Math.round(process.memoryUsage().rss / 1048576);
 async function computePlanHeld(scope: Scope, batch: { id: string; fileName: string }, bytes: Buffer, choiceInput: unknown): Promise<GedcomPlan> {
   const started = performance.now();
   const choice = parseOrThrow(treeChoiceSchema.safeParse(choiceInput ?? undefined));
-  const { result, mapped } = parseAndMap(bytes, true);
-  const doc = result.document;
-  const detected = detectSourceTreeId(doc.header);
+  const { mapped, facts } = await readForPlan(bytes);
+  const detected = facts.detected;
   importStep("Bäume");
   const candidates = await treeCandidates(mapped);
 
@@ -596,8 +660,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   importStep("Abgleich");
   const match = await matchExisting(mapped, sourceTreeId);
   importStep("Probelauf");
-  const input = buildInput(mapped, match, batch.id, sourceTreeId, { forPreview: true });
-  const dry = await dryRun(scope, input);
+  const dry = await dryRun(scope, buildInput(mapped, match, batch.id, sourceTreeId, { forPreview: true }));
   importStep("Einträge");
 
   // --- Einträge ------------------------------------------------------------------
@@ -671,6 +734,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   }
   for (const kind of PLAN_KINDS) {
     for (const x of mapped[kind] as Record<string, unknown>[]) {
+      await pace();
       const ref = x.ref as string;
       const outcome = dry.outcomes[kind][ref] ?? "invalid";
       const quietMerged = outcome === "skippedEdited" && mergedIds.has(match.ids[kind].get(ref) ?? "");
@@ -736,17 +800,6 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     where: { sourceTreeId, entityType: "MEDIA", externalKey: { in: mapped.photos.map((p) => p.key) } },
   });
 
-  const lossless = verifyLossless(result);
-  const diagnostics = diagnoseGedcom(doc);
-  const diagGroups = new Map<string, GedcomPlan["diagnostics"][number]>();
-  for (const dg of diagnostics) {
-    const g = diagGroups.get(dg.code) ?? { code: dg.code, severity: dg.severity, count: 0, examples: [] };
-    g.count++;
-    if (g.examples.length < 10) g.examples.push(dg.message);
-    diagGroups.set(dg.code, g);
-  }
-
-  const h = doc.header;
   return {
     version: PLAN_VERSION,
     batchId: batch.id,
@@ -758,30 +811,15 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     detectedTreeId: detected,
     isUpdate: candidates.some((c) => c.sourceTreeId === sourceTreeId),
     treeCandidates: candidates,
-    header: {
-      producer: h.sourceId ?? null,
-      producerName: h.sourceName ?? null,
-      version: h.sourceVersion ?? null,
-      gedcomVersion: h.gedcomVersion ?? null,
-      charset: result.encoding.encoding,
-      exportDate: h.exportDate ?? null,
-      dialect: h.dialect,
-    },
+    header: facts.header,
     counts,
     items,
-    diagnostics: [...diagGroups.values()],
-    warnings: group(result.warnings),
+    diagnostics: facts.diagnostics,
+    warnings: facts.warnings,
     mappingNotes: group(mapped.notes),
-    unknownTags: result.unknownTags.map((t) => ({ tag: t.tag, count: t.count, examplePath: t.examplePath })),
-    lossless: { nodes: lossless.nodes, consumed: lossless.consumed, preserved: lossless.preserved, lost: lossless.lost.length, linesBalanced: lossless.linesBalanced },
-    records: {
-      persons: doc.persons.length,
-      families: doc.families.length,
-      sources: doc.sources.length,
-      notes: doc.notes.length,
-      media: doc.media.length,
-      unknown: doc.unknownRecords.length,
-    },
+    unknownTags: facts.unknownTags,
+    lossless: facts.lossless,
+    records: facts.records,
     privacy: {
       marked: privacyMarked.length,
       markedNew: privacyMarked.filter((m) => newPersons.has(m.ref)).length,
@@ -843,13 +881,50 @@ async function appLabels(missing: Match["missing"]): Promise<Map<string, { label
 }
 
 async function savePlan(plan: GedcomPlan) {
+  dropPlanCache(plan.batchId);
   await putObject(planKey(plan.batchId), Buffer.from(JSON.stringify(plan), "utf8"));
 }
 
-async function loadPlan(batchId: string): Promise<GedcomPlan> {
+/**
+ * Zuletzt gelesener Plan, kurz im Speicher: Die Vorschau fragt ihre Einträge
+ * seitenweise ab (mehrere Gruppen zugleich, Suche bei jeder Eingabe) — ohne
+ * Zwischenspeicher läse und zerlegte jede Abfrage die ganze Plan-Datei, bei
+ * großen Dateien Dutzende MB je Klick. Ein Eintrag, verfällt nach
+ * PLAN_CACHE_IDLE_MS ohne Abfrage; neu berechnen oder verwerfen leert ihn.
+ * Leser verändern den Plan nicht. Über globalThis, damit alle Routen
+ * denselben sehen.
+ */
+const PLAN_CACHE_IDLE_MS = 2 * 60_000;
+type PlanCacheEntry = { batchId: string; plan: Promise<GedcomPlan>; timer: ReturnType<typeof setTimeout> | null };
+const planCacheHolder = globalThis as unknown as { __gedcomPlanCache?: PlanCacheEntry | null };
+
+function dropPlanCache(batchId?: string) {
+  const c = planCacheHolder.__gedcomPlanCache;
+  if (!c || (batchId && c.batchId !== batchId)) return;
+  if (c.timer) clearTimeout(c.timer);
+  planCacheHolder.__gedcomPlanCache = null;
+}
+
+async function readPlan(batchId: string): Promise<GedcomPlan> {
   const buf = await getObjectBuffer(planKey(batchId));
   if (!buf) throw notFoundError("Importvorschau");
   return JSON.parse(buf.toString("utf8")) as GedcomPlan;
+}
+
+function loadPlan(batchId: string): Promise<GedcomPlan> {
+  let c = planCacheHolder.__gedcomPlanCache;
+  if (!c || c.batchId !== batchId) {
+    dropPlanCache();
+    const entry: PlanCacheEntry = { batchId, plan: readPlan(batchId), timer: null };
+    entry.plan.catch(() => {
+      if (planCacheHolder.__gedcomPlanCache === entry) dropPlanCache();
+    });
+    planCacheHolder.__gedcomPlanCache = c = entry;
+  }
+  if (c.timer) clearTimeout(c.timer);
+  c.timer = setTimeout(() => dropPlanCache(batchId), PLAN_CACHE_IDLE_MS);
+  c.timer.unref?.();
+  return c.plan;
 }
 
 const summaryOf = (plan: GedcomPlan): GedcomPlanSummary => {
@@ -1031,18 +1106,20 @@ async function applyGedcomImportHeld(
     throw validationError([{ path: "family", message: "Eine Familie mit diesem Namen gibt es schon" }]);
   }
 
-  const { mapped } = parseAndMap(await batchBytes(scope, batchId, b.fileName), false);
+  const { mapped } = await parseAndMap(await batchBytes(scope, batchId, b.fileName));
   importStep("Abgleich");
   const plain = await matchExisting(mapped, sourceTreeId);
   // Jede gewählte Verknüpfung exakt nachprüfen — bei einer Abweichung wird
   // nichts importiert (auch nicht still neu angelegt), sondern gemeldet.
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, sourceTreeId);
-  importStep("Abgleich");
-  const match = await matchExisting(
-    mapped,
-    sourceTreeId,
-    Object.fromEntries(Object.entries(decisions.suggestions).map(([ref, s]) => [ref, s.personId])),
-  );
+  // Ohne gewählte Verknüpfungen ergäbe ein zweiter Abgleich genau `plain`
+  // (gleiche Eingabe, dazwischen wird nichts geschrieben) — nicht doppelt rechnen.
+  const chosenPersons = Object.fromEntries(Object.entries(decisions.suggestions).map(([ref, s]) => [ref, s.personId]));
+  let match = plain;
+  if (Object.keys(chosenPersons).length) {
+    importStep("Abgleich mit Verknüpfungen");
+    match = await matchExisting(mapped, sourceTreeId, chosenPersons);
+  }
   await linkEqualSubRecords(mapped, match, decisions.suggestions);
 
   // Fremdkennungen nur, wo sie fehlen
@@ -1302,7 +1379,7 @@ export async function checkGedcomDecisions(scope: Scope, batchId: string, decisi
   const b = await pendingBatch(batchId);
   if (b.status !== "PENDING") return;
   const plan = await loadPlan(batchId);
-  const { mapped } = parseAndMap(await batchBytes(scope, batchId, b.fileName), false);
+  const { mapped } = await parseAndMap(await batchBytes(scope, batchId, b.fileName), false); // nur Nachprüfung: Rohdaten-Inhalte unnötig
   const plain = await matchExisting(mapped, plan.sourceTreeId);
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, plan.sourceTreeId);
 }
@@ -1396,8 +1473,10 @@ async function changedRawRecords(
   }
   const ids = [...byCarrier.keys()];
   const existing = new Map<string, Set<string>>();
-  for (let i = 0; i < ids.length; i += 5000) {
-    const chunk = ids.slice(i, i + 5000);
+  // Rohdaten sind groß: kleine Stücke, damit die Antwort der Datenbank nicht
+  // auf einmal im Speicher liegt.
+  for (let i = 0; i < ids.length; i += 1000) {
+    const chunk = ids.slice(i, i + 1000);
     const rows = await prisma.importRawRecord.findMany({
       where: {
         supersededAt: null,
@@ -1413,6 +1492,7 @@ async function changedRawRecords(
       select: { personId: true, relationshipId: true, sourceId: true, recordType: true, content: true },
     });
     for (const row of rows) {
+      await pace();
       const id = (row.personId ?? row.relationshipId ?? row.sourceId)!;
       const set = existing.get(id) ?? new Set<string>();
       set.add(hashRaw(row.recordType, row.content));
@@ -1421,6 +1501,7 @@ async function changedRawRecords(
   }
   const out = [...fresh];
   for (const [id, list] of byCarrier) {
+    await pace();
     const have = existing.get(id);
     const same = have && have.size === list.length && list.every((r) => have.has(hashRaw(r.recordType, r.content)));
     if (!same) out.push(...list);
@@ -1431,8 +1512,15 @@ async function changedRawRecords(
       where: { personId: null, relationshipId: null, sourceId: null, batch: { sourceTreeId }, recordType: { in: Object.values(RAW_TYPES) } },
       select: { recordType: true, content: true },
     });
-    const have = new Set(rows.map((r) => hashRaw(r.recordType, r.content)));
-    out.push(...loose.filter((r) => !have.has(hashRaw(r.recordType, r.content))));
+    const have = new Set<string>();
+    for (const r of rows) {
+      await pace();
+      have.add(hashRaw(r.recordType, r.content));
+    }
+    for (const r of loose) {
+      await pace();
+      if (!have.has(hashRaw(r.recordType, r.content))) out.push(r);
+    }
   }
   return out;
 }
@@ -1542,6 +1630,7 @@ async function removePreview(id: string, storageKey: string | null) {
   if (used > 0) return;
   const r = await prisma.importBatch.deleteMany({ where: { id, status: { not: "COMPLETED" } } });
   if (r.count === 0) return;
+  dropPlanCache(id);
   await deleteObject(planKey(id)).catch(() => {});
   if (storageKey) await deleteObject(storageKey).catch(() => {});
 }

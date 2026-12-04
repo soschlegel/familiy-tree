@@ -8,6 +8,7 @@ import { audit, auditActor } from "../audit";
 import { canViewPerson, type Scope } from "../scope";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
+import { pace } from "../pace";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { getSource } from "./sources";
 
@@ -261,39 +262,49 @@ const LINK_FK: Record<ImportEntity, "personId" | "relationshipId" | "eventId" | 
 };
 export const importLinkColumn = (entity: ImportEntity) => LINK_FK[entity];
 
-/** Heutige Zeilen eines Typs (für den Fingerabdruck), nach ID. */
+const FINGERPRINT_CHUNK = 2000;
+
+/**
+ * Heutige Zeilen eines Typs (für den Fingerabdruck), nach ID. Große Listen
+ * in Stücken (kleinere Anfragen an die Datenbank-Engine, Pausen für die
+ * Ereignisschleife beim Aufbereiten der Antworten).
+ */
 export async function loadRowsForFingerprint(
   db: Prisma.TransactionClient | typeof prisma,
   entity: ImportEntity,
   ids: string[],
 ): Promise<Map<string, Record<string, unknown>>> {
-  if (ids.length === 0) return new Map();
-  const where = { id: { in: ids } };
-  let rows: { id: string }[];
-  switch (entity) {
-    case "PERSON":
-      rows = await db.person.findMany({ where });
-      break;
-    case "RELATIONSHIP":
-      rows = await db.relationship.findMany({ where });
-      break;
-    case "EVENT":
-      rows = await db.event.findMany({ where });
-      break;
-    case "PERSON_NAME":
-      rows = await db.personName.findMany({ where });
-      break;
-    case "CITATION":
-      rows = await db.citation.findMany({ where });
-      break;
-    case "SOURCE":
-      rows = await db.source.findMany({ where });
-      break;
-    case "MEDIA":
-      rows = await db.mediaAsset.findMany({ where });
-      break;
+  const out = new Map<string, Record<string, unknown>>();
+  for (let i = 0; i < ids.length; i += FINGERPRINT_CHUNK) {
+    const where = { id: { in: ids.slice(i, i + FINGERPRINT_CHUNK) } };
+    let rows: { id: string }[];
+    switch (entity) {
+      case "PERSON":
+        rows = await db.person.findMany({ where });
+        break;
+      case "RELATIONSHIP":
+        rows = await db.relationship.findMany({ where });
+        break;
+      case "EVENT":
+        rows = await db.event.findMany({ where });
+        break;
+      case "PERSON_NAME":
+        rows = await db.personName.findMany({ where });
+        break;
+      case "CITATION":
+        rows = await db.citation.findMany({ where });
+        break;
+      case "SOURCE":
+        rows = await db.source.findMany({ where });
+        break;
+      case "MEDIA":
+        rows = await db.mediaAsset.findMany({ where });
+        break;
+    }
+    for (const r of rows) out.set(r.id, r as unknown as Record<string, unknown>);
+    await pace();
   }
-  return new Map(rows.map((r) => [r.id, r as unknown as Record<string, unknown>]));
+  return out;
 }
 
 /**

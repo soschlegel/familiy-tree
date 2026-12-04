@@ -46,6 +46,7 @@ import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { markImportInTx, withSearchHold } from "../search/hold";
 import { importStep } from "../gedcom-import/probe";
+import { pace } from "../pace";
 import { changeSetIdOf } from "../change-sets";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
 import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } from "../merge-rules";
@@ -335,6 +336,66 @@ export const genealogyImportSchema = z.object({
   rawRecords: z.array(rawRecordItem).default([]),
 });
 export type GenealogyImportInput = z.input<typeof genealogyImportSchema>;
+type ImportData = z.infer<typeof genealogyImportSchema>;
+
+/** Listen der Eingabe, die stückweise geprüft werden (große Importe). */
+const LIST_SCHEMAS = {
+  persons: personItem,
+  names: personNameItem,
+  relationships: relationshipItem,
+  events: eventItem,
+  sources: sourceItem,
+  citations: citationItem,
+  externalIds: externalIdItem,
+  rawRecords: rawRecordItem,
+} as const;
+const PARSE_CHUNK = 500;
+
+/**
+ * Eingabe prüfen wie `genealogyImportSchema.safeParse`, aber die großen
+ * Listen in Stücken mit Pausen für die Ereignisschleife. Ergebnis und
+ * Fehlermeldungen (Pfade, Reihenfolge nach Feld und Index) sind dieselben:
+ * Jeder Listeneintrag wird ohnehin einzeln geprüft.
+ */
+async function parseImportInput(input: unknown): Promise<ImportData> {
+  const keys = Object.keys(LIST_SCHEMAS) as (keyof typeof LIST_SCHEMAS)[];
+  const obj = input as Record<string, unknown>;
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    keys.some((k) => obj[k] !== undefined && !Array.isArray(obj[k]))
+  ) {
+    return parseOrThrow(genealogyImportSchema.safeParse(input));
+  }
+  const rest = genealogyImportSchema.safeParse({ ...obj, ...Object.fromEntries(keys.map((k) => [k, undefined])) });
+  const issues = new Map<string, z.ZodIssue[]>();
+  const lists: Partial<Record<keyof typeof LIST_SCHEMAS, unknown[]>> = {};
+  for (const k of keys) {
+    const list = (obj[k] as unknown[] | undefined) ?? [];
+    const out: unknown[] = [];
+    const listSchema = z.array(LIST_SCHEMAS[k] as z.ZodTypeAny);
+    for (let i = 0; i < list.length; i += PARSE_CHUNK) {
+      const r = listSchema.safeParse(list.slice(i, i + PARSE_CHUNK));
+      if (r.success) {
+        for (const x of r.data) out.push(x);
+      } else {
+        const found = r.error.issues.map((x) => ({ ...x, path: [k, i + (x.path[0] as number), ...x.path.slice(1)] }));
+        issues.set(k, [...(issues.get(k) ?? []), ...found]);
+      }
+      await pace();
+    }
+    lists[k] = out;
+  }
+  if (rest.success && !issues.size) return { ...rest.data, ...lists } as ImportData;
+  // Fehler in der Reihenfolge der Felder des Schemas (wie ein Gesamtaufruf).
+  const all: z.ZodIssue[] = [];
+  for (const key of Object.keys(genealogyImportSchema.shape)) {
+    if (key in LIST_SCHEMAS) all.push(...(issues.get(key) ?? []));
+    else if (!rest.success) all.push(...rest.error.issues.filter((x) => x.path[0] === key));
+  }
+  return parseOrThrow({ success: false, error: new z.ZodError(all) });
+}
 
 // ---------------------------------------------------------------------------
 // Ergebnis
@@ -388,7 +449,7 @@ export async function applyGenealogyImport(
 ): Promise<GenealogyImportResult> {
   if (!scope.isAdmin) throw forbiddenError("Daten zu importieren");
   importStep("Eingabe prüfen");
-  const data = parseOrThrow(genealogyImportSchema.safeParse(input));
+  const data = await parseImportInput(input);
   // Suchindex zurückhalten, solange importiert wird (auch die Vorschau mit
   // dryRun): im Prozess und — über eine geteilte Transaktions-Sperre — für
   // andere Prozesse. Beides endet mit der Transaktion bzw. im finally.
@@ -401,7 +462,7 @@ export async function applyGenealogyImport(
 
 async function applyInTx(
   scope: Scope,
-  data: z.infer<typeof genealogyImportSchema>,
+  data: ImportData,
   db: Db,
   onInvalid: "throw" | "skip",
   now: Date,
@@ -553,6 +614,7 @@ async function applyInTx(
   const personCreates: Pending<z.infer<typeof personItem>>[] = [];
   const personUpdates: Pending<z.infer<typeof personItem>>[] = [];
   for (const p of data.persons) {
+    await pace();
     if (isBad("persons", p.ref)) continue;
     const birth = resolveBulkDate(p.birth);
     const death = resolveBulkDate(p.death);
@@ -585,6 +647,7 @@ async function applyInTx(
   const sourceCreates: Pending<z.infer<typeof sourceItem>>[] = [];
   const sourceUpdates: Pending<z.infer<typeof sourceItem>>[] = [];
   for (const s of data.sources) {
+    await pace();
     if (isBad("sources", s.ref)) continue;
     const date = resolveBulkDate(s.date);
     if (date.error) {
@@ -613,6 +676,7 @@ async function applyInTx(
   const relTypeById = new Map<string, RelationTypeName>();
   const batchEdges: { id: string; type: RelationTypeName; subtype: string; from: string; to: string }[] = [];
   for (const r of data.relationships) {
+    await pace();
     if (isBad("relationships", r.ref)) continue;
     const from = await pointer("persons", "person", r.fromRef, r.fromId);
     const to = await pointer("persons", "person", r.toRef, r.toId);
@@ -659,8 +723,14 @@ async function applyInTx(
     relTypeById.set(id ?? "", r.type);
     queue("relationships", r, row, relCreates, relUpdates);
   }
+  // Neue Kante → ref (erste ref mit dieser ID, wie eine Suche über alle), erst beim ersten Fehler.
+  let refOfEdge: Map<string, string> | null = null;
   await checkRelationshipRules(db, batchEdges, (edgeId, message) => {
-    const r = Object.entries(ids.relationships).find(([, v]) => v === edgeId)?.[0];
+    if (!refOfEdge) {
+      refOfEdge = new Map();
+      for (const [k, v] of Object.entries(ids.relationships)) if (!refOfEdge.has(v)) refOfEdge.set(v, k);
+    }
+    const r = refOfEdge.get(edgeId);
     if (r) bad("relationships", r, "from/to", message);
   });
 
@@ -668,6 +738,7 @@ async function applyInTx(
   const nameCreates: Pending<z.infer<typeof personNameItem>>[] = [];
   const nameUpdates: Pending<z.infer<typeof personNameItem>>[] = [];
   for (const n of data.names) {
+    await pace();
     if (isBad("names", n.ref)) continue;
     const personId = await pointer("persons", "person", n.personRef, n.personId);
     if (!personId || personId === "missing") {
@@ -698,6 +769,7 @@ async function applyInTx(
   const eventUpdates: Pending<z.infer<typeof eventItem>>[] = [];
   const eventOwner = new Map<string, { personId: string | null; relationshipId: string | null }>();
   for (const e of data.events) {
+    await pace();
     if (isBad("events", e.ref)) continue;
     const personId = await pointer("persons", "person", e.personRef, e.personId);
     const relationshipId = await pointer("relationships", "relationship", e.relationshipRef, e.relationshipId);
@@ -753,6 +825,7 @@ async function applyInTx(
   const citationCreates: Pending<z.infer<typeof citationItem>>[] = [];
   const citationUpdates: Pending<z.infer<typeof citationItem>>[] = [];
   for (const c of data.citations) {
+    await pace();
     if (isBad("citations", c.ref)) continue;
     const sourceId = await pointer("sources", "source", c.sourceRef, c.sourceId);
     if (!sourceId || sourceId === "missing" || isInvalidId("sources", sourceId)) {
@@ -825,18 +898,22 @@ async function applyInTx(
 
   // Personen
   importStep("Anlegen");
-  if (write) await db.person.createMany({ data: personCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.PersonCreateManyInput[] });
-  if (write) await db.personFamily.createMany({
-    data: personCreates.flatMap((c) => (familyOf.get(c.item.ref) ?? []).map((familyId) => ({ personId: c.id, familyId }))),
-    skipDuplicates: true,
-  });
-  if (write) await db.source.createMany({
-    data: sourceCreates.map((c) => ({ id: c.id, ...c.row, createdById: scope.userId })) as Prisma.SourceCreateManyInput[],
-  });
-  if (write) await db.relationship.createMany({ data: relCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.RelationshipCreateManyInput[] });
-  if (write) await db.personName.createMany({ data: nameCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.PersonNameCreateManyInput[] });
-  if (write) await db.event.createMany({ data: eventCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.EventCreateManyInput[] });
-  if (write) await db.citation.createMany({ data: citationCreates.map((c) => ({ id: c.id, ...c.row })) as Prisma.CitationCreateManyInput[] });
+  // In Stücken (writeChunks): Eine einzige riesige Anfrage hielt alle Zeilen
+  // zugleich im Speicher der Datenbank-Engine und blockierte beim Aufbereiten.
+  if (write) {
+    await writeChunks(personCreates, (part) => db.person.createMany({ data: part.map((c) => ({ id: c.id, ...c.row })) as Prisma.PersonCreateManyInput[] }));
+    await writeChunks(
+      personCreates.flatMap((c) => (familyOf.get(c.item.ref) ?? []).map((familyId) => ({ personId: c.id, familyId }))),
+      (part) => db.personFamily.createMany({ data: part, skipDuplicates: true }),
+    );
+    await writeChunks(sourceCreates, (part) =>
+      db.source.createMany({ data: part.map((c) => ({ id: c.id, ...c.row, createdById: scope.userId })) as Prisma.SourceCreateManyInput[] }),
+    );
+    await writeChunks(relCreates, (part) => db.relationship.createMany({ data: part.map((c) => ({ id: c.id, ...c.row })) as Prisma.RelationshipCreateManyInput[] }));
+    await writeChunks(nameCreates, (part) => db.personName.createMany({ data: part.map((c) => ({ id: c.id, ...c.row })) as Prisma.PersonNameCreateManyInput[] }));
+    await writeChunks(eventCreates, (part) => db.event.createMany({ data: part.map((c) => ({ id: c.id, ...c.row })) as Prisma.EventCreateManyInput[] }));
+    await writeChunks(citationCreates, (part) => db.citation.createMany({ data: part.map((c) => ({ id: c.id, ...c.row })) as Prisma.CitationCreateManyInput[] }));
+  }
 
   for (const [section, creates] of [
     ["persons", personCreates],
@@ -863,7 +940,7 @@ async function applyInTx(
       });
     }
   }
-  if (write) await db.importLink.createMany({ data: linkCreates });
+  if (write) await writeChunks(linkCreates, (part) => db.importLink.createMany({ data: part }));
 
   // Verknüpfen (enrich): vorhandene Namen und Ereignisse der Zielpersonen,
   // damit Zweitangaben und Namensvarianten nichts doppelt anlegen.
@@ -895,6 +972,7 @@ async function applyInTx(
     const entity = SECTION_ENTITY[section];
     const col = importLinkColumn(entity);
     for (const u of updates as Pending<{ ref: string; action: ImportAction; externalKey: string | null; sourceStamp: string | null }>[]) {
+      await pace();
       const current = existing[section].rows.get(u.id)!;
       const link = existing[section].linkBy.get(`${u.id}|${u.item.ref}`);
       const currentHash = importFingerprint(entity, current);
@@ -955,8 +1033,8 @@ async function applyInTx(
         });
     }
   }
-  if (write && enrichEventRows.length) await db.event.createMany({ data: enrichEventRows });
-  if (write && enrichNameRows.length) await db.personName.createMany({ data: enrichNameRows });
+  if (write) await writeChunks(enrichEventRows, (part) => db.event.createMany({ data: part }));
+  if (write) await writeChunks(enrichNameRows, (part) => db.personName.createMany({ data: part }));
   for (let i = 0; i < refreshOnly.length; i += 5000) {
     if (write) await db.importLink.updateMany({
       where: { id: { in: refreshOnly.slice(i, i + 5000) } },
@@ -978,6 +1056,7 @@ async function applyInTx(
   importStep("Fremdkennungen schreiben");
   const extRows: Prisma.ExternalIdCreateManyInput[] = [];
   for (const [i, x] of data.externalIds.entries()) {
+    await pace();
     const t = await targetOf(x);
     if (!t) {
       bad("externalIds", String(i), "target", `Fremdkennung ${x.system}=${x.value}: Ziel fehlt oder ungültig`);
@@ -985,7 +1064,7 @@ async function applyInTx(
     }
     extRows.push({ system: x.system, value: x.value, batchId: data.batchId ?? null, ...t });
   }
-  if (write) await db.externalId.createMany({ data: extRows });
+  if (write) await writeChunks(extRows, (part) => db.externalId.createMany({ data: part }));
 
   // --- Rohdaten ---------------------------------------------------------------
   importStep("Rohdaten schreiben");
@@ -993,6 +1072,7 @@ async function applyInTx(
   let superseded = 0;
   const replaceTargets = { personId: new Set<string>(), relationshipId: new Set<string>(), sourceId: new Set<string>() };
   for (const [i, r] of data.rawRecords.entries()) {
+    await pace();
     const json = JSON.stringify(r.content ?? null);
     const size = Buffer.byteLength(json, "utf8");
     if (size > MAX_RAW_RECORD_BYTES) {
@@ -1063,7 +1143,8 @@ async function applyInTx(
       ).count;
     }
   }
-  if (write) await db.importRawRecord.createMany({ data: rawRows });
+  // Rohdaten sind groß (ganze Datensätze als JSON): Stücke nach Größe.
+  if (write) await writeChunks(rawRows, (part) => db.importRawRecord.createMany({ data: part }), (r) => r.sizeBytes ?? 0);
 
   if (invalid.length > 0 && onInvalid === "throw") {
     throw validationError(invalid.map((i) => ({ path: [i.section, i.ref, i.path], message: i.message })));
@@ -1290,6 +1371,7 @@ async function applyInTx(
     }
     const changeSetId = await changeSetIdOf(scope, "Import");
     const actor = auditActor(scope);
+    await pace();
     const auditRows: Prisma.AuditLogCreateManyInput[] = personIds.map((personId) => {
       const t = per.get(personId)!;
       return {
@@ -1317,7 +1399,7 @@ async function applyInTx(
         createdAt: now,
       };
     });
-    for (let i = 0; i < auditRows.length; i += 2000) await db.auditLog.createMany({ data: auditRows.slice(i, i + 2000) });
+    await writeChunks(auditRows, (part) => db.auditLog.createMany({ data: part }));
   }
 
   function queue<T extends { ref: string; action: ImportAction }>(
@@ -1447,6 +1529,35 @@ async function applyInTx(
   }
 }
 
+/** Zeilen je Schreibaufruf bzw. Höchstgröße eines Stücks (Rohdaten). */
+const WRITE_CHUNK_ROWS = 1000;
+const WRITE_CHUNK_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Zeilen in Stücken schreiben (höchstens WRITE_CHUNK_ROWS Zeilen bzw. —
+ * mit `size` — etwa WRITE_CHUNK_BYTES), mit Pause für die Ereignisschleife
+ * dazwischen. Gleiche Zeilen in gleicher Reihenfolge wie ein einziger Aufruf;
+ * in derselben Transaktion, ein Fehler rollt also weiter alles zurück.
+ */
+async function writeChunks<T>(rows: T[], write: (part: T[]) => Promise<unknown>, size?: (row: T) => number): Promise<void> {
+  let start = 0;
+  while (start < rows.length) {
+    let end = start;
+    let bytes = 0;
+    while (end < rows.length && end - start < WRITE_CHUNK_ROWS) {
+      if (size) {
+        const b = size(rows[end]);
+        if (end > start && bytes + b > WRITE_CHUNK_BYTES) break;
+        bytes += b;
+      }
+      end++;
+    }
+    await write(rows.slice(start, end));
+    start = end;
+    await pace();
+  }
+}
+
 /**
  * Endung der Datensatzart für Rohdaten einer beim Import abgelehnten
  * Beziehung, die ersatzweise bei einer beteiligten Person liegen (z.B.
@@ -1550,6 +1661,7 @@ async function checkRelationshipRules(
   // Innerhalb einer Art bleibt die Reihenfolge der Datei (stabile Sortierung).
   const ordered = [...edges].sort((x, y) => Number(x.type !== "PARENT_OF") - Number(y.type !== "PARENT_OF"));
   for (const e of ordered) {
+    await pace();
     const pk = pairKey(e.from, e.to);
     const typed = `${e.type}|${pk}`;
     if (seenTyped.has(typed)) {

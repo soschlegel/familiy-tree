@@ -6,7 +6,7 @@
  */
 
 export * from "./types";
-export { parseGedcom, readGedcomTree, type GedcomInput, type ParseOptions, type ParseResultWithTrace } from "./parse";
+export { parseGedcom, parseGedcomPaced, readGedcomTree, type GedcomInput, type ParseOptions, type ParseResultWithTrace } from "./parse";
 export { writeGedcom, type WriteOptions, type WriteResult } from "./writer";
 export {
   parseGedcomDate,

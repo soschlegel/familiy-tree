@@ -2,13 +2,14 @@ import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
 import { formatFuzzyDate, formatFuzzyYear, sameFuzzyDate, type FuzzyDate } from "../dates";
 import { relativeNameKey, type Confidence, type DupPerson } from "../duplicates";
-import { evidenceSentence, linkImports, type LinkPair, type LinkPerson } from "../import-linking";
+import { evidenceSentence, linkImportsPaced, type LinkPair, type LinkPerson } from "../import-linking";
 import { nameKey, placeCompareKey } from "../name-keys";
 import { bulkToFuzzy } from "../gedcom-import/dates";
 import type { MappedImport } from "../gedcom-import/mapping";
 import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
 import { importStep } from "../gedcom-import/probe";
+import { pace } from "../pace";
 import { loadImportDirectory } from "./origin";
 
 /**
@@ -233,7 +234,7 @@ export async function suggestImportLinks(
   const all = [...appPeople, ...filePeople.values()];
   const focus = new Set([...filePeople.values()].map((p) => p.id));
   importStep("Vorschläge: Abgleich");
-  const res = linkImports(all, { focus, dismissed });
+  const res = await linkImportsPaced(all, { focus, dismissed });
   importStep("Vorschläge: Ergebnis");
 
   // Nur vorhandene Personen, die der Importierende sehen UND bearbeiten darf.
@@ -242,9 +243,20 @@ export async function suggestImportLinks(
     return Boolean(gp?.visible && canEditPerson(scope, gp.familyIds));
   };
   const importDir = await loadImportDirectory();
-  const originOf = (p: LinkPerson) =>
-    p.trees.length ? p.trees.map((t) => `Import ${importDir.label(scope, t)}`).join(" + ") : MANUAL_ORIGIN_LABEL;
+  // Je Herkunft einmal (die Bezeichnung formatiert Datumsangaben — teuer bei
+  // zehntausenden Paaren).
+  const originCache = new Map<string, string>();
+  const originOf = (p: LinkPerson) => {
+    const key = p.trees.join("\u0000");
+    let label = originCache.get(key);
+    if (label === undefined) {
+      label = p.trees.length ? p.trees.map((t) => `Import ${importDir.label(scope, t)}`).join(" + ") : MANUAL_ORIGIN_LABEL;
+      originCache.set(key, label);
+    }
+    return label;
+  };
   for (const pair of res.pairs) {
+    await pace();
     const fileSide = focus.has(pair.a) ? pair.a : focus.has(pair.b) ? pair.b : null;
     if (!fileSide) continue;
     const appSide = fileSide === pair.a ? pair.b : pair.a;

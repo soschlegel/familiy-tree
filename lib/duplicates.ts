@@ -46,6 +46,7 @@
 import { formatFuzzyDate, formatFuzzyYear, isPreciseDate, minYearDistance, sameFuzzyDate, type FuzzyDate } from "./dates";
 import { datesCompatible } from "./merge-rules";
 import { editDistance, firstGivenKey, nameKey, placeCompareKey } from "./name-keys";
+import { runSync, type Steps } from "./pace";
 
 export type DupPerson = {
   id: string;
@@ -353,16 +354,24 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
 
 export type DupPair = DupScore & { a: string; b: string };
 
+type FindOptions = ScoreOptions & { minScore?: number; include?: (a: DupPerson, b: DupPerson) => boolean };
+
 /**
  * Alle Kandidatenpaare (a < b nach ID) ab `minScore`, nach Klasse und Punkten
  * sortiert. `include(a, b)` filtert vorab (z.B. nur Paare über zwei Bäume,
  * ohne „kein Duplikat“-Markierungen). Ohne `lineage` gilt die Abstammung über
  * die übergebenen Personen (lineageOf).
  */
-export function findDuplicatePairs(
-  people: DupPerson[],
-  options: ScoreOptions & { minScore?: number; include?: (a: DupPerson, b: DupPerson) => boolean } = {},
-): DupPair[] {
+export function findDuplicatePairs(people: DupPerson[], options: FindOptions = {}): DupPair[] {
+  return runSync(findDuplicatePairsSteps(people, options));
+}
+
+/**
+ * Ablauf von `findDuplicatePairs` als Schritt-Generator (lib/pace.ts):
+ * `yield` zwischen Stücken des Vergleichs, damit große Abgleiche die
+ * Ereignisschleife nicht am Stück blockieren. Gleiches Ergebnis.
+ */
+export function* findDuplicatePairsSteps(people: DupPerson[], options: FindOptions = {}): Steps<DupPair[]> {
   const minScore = options.minScore ?? 0.5;
   const scoreOptions: ScoreOptions = { maxYearDiff: options.maxYearDiff, lineage: options.lineage ?? lineageOf(people) };
   const blocks = new Map<string, DupPerson[]>();
@@ -373,15 +382,19 @@ export function findDuplicatePairs(
       else blocks.set(k, [p]);
     }
   }
+  yield;
   const seen = new Set<string>();
   const out: DupPair[] = [];
   const consider = (x: DupPerson, y: DupPerson) => {
     if (x === y) return;
     const [a, b] = x.id < y.id ? [x, y] : [y, x];
+    // Erst filtern (include ist eine reine Prüfung), dann merken: Paare, die
+    // ohnehin ausscheiden (z.B. zwei vorhandene Personen beim Importabgleich),
+    // füllen so nicht die Menge der gesehenen Paare.
+    if (options.include && !options.include(a, b)) return;
     const key = `${a.id}|${b.id}`;
     if (seen.has(key)) return;
     seen.add(key);
-    if (options.include && !options.include(a, b)) return;
     const s = scoreDuplicate(a, b, scoreOptions);
     if (s && s.score >= minScore) out.push({ ...s, a: a.id, b: b.id });
   };
@@ -393,18 +406,33 @@ export function findDuplicatePairs(
     for (const p of group) {
       const keys = prep(p).surnames.map((x) => x.key);
       if (!keys.length) noSurname.push(p);
-      for (const k of keys) bySurname.set(k, [...(bySurname.get(k) ?? []), p]);
+      for (const k of keys) {
+        const list = bySurname.get(k);
+        if (list) list.push(p);
+        else bySurname.set(k, [p]);
+      }
     }
     const keys = [...bySurname.keys()];
     for (let i = 0; i < keys.length; i++) {
       const own = bySurname.get(keys[i])!;
-      for (let x = 0; x < own.length; x++) for (let y = x + 1; y < own.length; y++) consider(own[x], own[y]);
+      for (let x = 0; x < own.length; x++) {
+        for (let y = x + 1; y < own.length; y++) consider(own[x], own[y]);
+        yield;
+      }
       for (let j = i + 1; j < keys.length; j++) {
         if (!similarKeys(keys[i], keys[j])) continue;
-        for (const x of own) for (const y of bySurname.get(keys[j])!) consider(x, y);
+        for (const x of own) {
+          for (const y of bySurname.get(keys[j])!) consider(x, y);
+          yield;
+        }
       }
+      yield;
     }
-    for (const x of noSurname) for (const y of group) consider(x, y);
+    for (const x of noSurname) {
+      for (const y of group) consider(x, y);
+      yield;
+    }
+    yield;
   }
   const rank: Record<Confidence, number> = { high: 0, medium: 1, low: 2 };
   return out.sort((x, y) => rank[x.confidence] - rank[y.confidence] || y.score - x.score || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));

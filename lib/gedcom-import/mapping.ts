@@ -36,6 +36,7 @@ import { certainlyBefore } from "../dates";
 import { PRESUMED_LIFESPAN } from "../consistency";
 import { hasDeathDetails } from "../life-status";
 import { bulkToFuzzy, convertEventDate, convertLifeDates, type BulkDateValue, type DateConversion } from "./dates";
+import { runPaced, runSync, type Steps } from "../pace";
 
 // ---------------------------------------------------------------------------
 // Ausgabe
@@ -491,10 +492,32 @@ export function eventKeys(events: GedcomEvent[], ownerKey: string, taken?: Set<s
 // Abbildung
 // ---------------------------------------------------------------------------
 
-export type MapOptions = { now?: Date };
+export type MapOptions = {
+  now?: Date;
+  /**
+   * Inhalte der Rohdaten (Kopie der Originaldatensätze) erzeugen — Standard.
+   * `false`: `content` bleibt null, alles andere gleich; für die Vorschau,
+   * die keine Rohdaten schreibt (spart eine Kopie der ganzen Datei im Speicher).
+   */
+  rawContent?: boolean;
+};
 
 export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {}): MappedImport {
+  return runSync(mapGedcomDocumentSteps(doc, options));
+}
+
+/**
+ * Wie `mapGedcomDocument`, gibt aber zwischen den Datensätzen der
+ * Ereignisschleife Zeit (lib/pace.ts) — für große Dateien auf dem Server.
+ */
+export function mapGedcomDocumentPaced(doc: GedcomDocument, options: MapOptions = {}): Promise<MappedImport> {
+  return runPaced(mapGedcomDocumentSteps(doc, options));
+}
+
+/** Gemeinsamer Ablauf beider Formen: `yield` nach jedem Datensatz. */
+function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Steps<MappedImport> {
   const now = options.now ?? new Date();
+  const rawContent = <T>(v: T): T | null => (options.rawContent === false ? null : jsonClean(v));
   const out: MappedImport = {
     persons: [],
     names: [],
@@ -557,6 +580,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   const sourceRefById = new Map<string, string>();
   const sourceKeyTaken = new Set<string>();
   for (const s of doc.sources) {
+    yield;
     let key = `XREF:${s.id}`;
     if (sourceKeyTaken.has(key)) key = `XREF:${s.id}#${sha(JSON.stringify(s.title ?? ""))}`;
     sourceKeyTaken.add(key);
@@ -576,7 +600,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
       sourceRef: key,
       replace: true,
       reason: "Originaldatensatz der Quelle (GEDCOM) — Grundlage für den Export",
-      content: jsonClean({
+      content: rawContent({
         format: RAW_FORMAT,
         record: s,
         repositories: repos.map((id) => reposById.get(id)).filter(Boolean),
@@ -693,6 +717,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   // --- Personen -----------------------------------------------------------------
   const refById = new Map<string, string>();
   for (const p of doc.persons) {
+    yield;
     let key = personKey(p);
     if (takenKeys.has(key)) {
       note("DUPLICATE_KEY", `Kennung ${key} doppelt — Person @${p.id}@ wird über ihre Xref zugeordnet`, key);
@@ -705,6 +730,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   const derived = deriveRelationships(doc);
   const parentRefsOf = new Map<string, string[]>();
   for (const pc of derived.parentChild) {
+    yield;
     const pr = refById.get(pc.parentId);
     const cr = refById.get(pc.childId);
     if (!pr || !cr) continue;
@@ -714,6 +740,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   }
 
   for (const p of doc.persons) {
+    yield;
     const key = refById.get(p.id)!;
     const names = resolveNames(p.names);
     if (names.givenMissing) note("NAME_MISSING", `Person @${p.id}@ ohne Vornamen — als „${UNKNOWN_GIVEN_NAME}“ übernommen`, key);
@@ -867,7 +894,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
       personRef: key,
       replace: true,
       reason: "Originaldatensatz der Person (GEDCOM) — Grundlage für den Export",
-      content: jsonClean({ format: RAW_FORMAT, record: p, ...referenced(p) }),
+      content: rawContent({ format: RAW_FORMAT, record: p, ...referenced(p) }),
     });
   }
 
@@ -971,6 +998,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   const famById = new Map(doc.families.map((f) => [f.id, f]));
   const pairSeen = new Map<string, string>();
   for (const pship of derived.partnerships) {
+    yield;
     const f = famById.get(pship.familyId)!;
     const a = refById.get(pship.personIds[0]);
     const b = refById.get(pship.personIds[1]);
@@ -1036,12 +1064,14 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
     out.rawRecords.push(familyRaw(f, { relationshipRef: key }));
   }
   for (const famId of derived.singleParentFamilies) {
+    yield;
     const f = famById.get(famId)!;
     const parentRef = refById.get(f.partners[0]);
     if (f.events.length) note("SINGLE_PARENT_FAMILY_EVENTS", `Familie @${f.id}@ mit einem Elternteil: ${f.events.length === 1 ? "1 Familienereignis" : `${f.events.length} Familienereignisse`} nur in den Rohdaten`, parentRef);
     out.rawRecords.push(familyRaw(f, parentRef ? { personRef: parentRef } : {}));
   }
   for (const f of doc.families) {
+    yield;
     if (f.partners.length === 0) {
       note("FAMILY_WITHOUT_PARTNERS", `Familie @${f.id}@ ohne Partner — Kinder ohne Elternverbindung, Daten in den Rohdaten`);
       out.rawRecords.push(familyRaw(f, {}));
@@ -1067,7 +1097,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
       ...carrier,
       replace: true,
       reason: "Originaldatensatz der Familie (GEDCOM) — Grundlage für den Export",
-      content: jsonClean({ format: RAW_FORMAT, record: f, ...referenced(f), ...(Object.keys(sourceRefs).length ? { sourceRefs } : {}) }),
+      content: rawContent({ format: RAW_FORMAT, record: f, ...referenced(f), ...(Object.keys(sourceRefs).length ? { sourceRefs } : {}) }),
     };
   }
 
@@ -1081,6 +1111,7 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
   };
   const seenParent = new Set<string>();
   for (const pc of derived.parentChild) {
+    yield;
     const pr = refById.get(pc.parentId);
     const cr = refById.get(pc.childId);
     if (!pr || !cr || pr === cr) continue;
@@ -1107,19 +1138,24 @@ export function mapGedcomDocument(doc: GedcomDocument, options: MapOptions = {})
 
   // --- Rest ohne Träger -------------------------------------------------------------
   for (const r of doc.unknownRecords) {
-    out.rawRecords.push({ recordType: RAW_TYPES.unknown, xref: r.xref ?? null, content: jsonClean({ format: RAW_FORMAT, node: r }), reason: `Unbekannte Datensatzart ${r.tag}`, replace: false });
+    yield;
+    out.rawRecords.push({ recordType: RAW_TYPES.unknown, xref: r.xref ?? null, content: rawContent({ format: RAW_FORMAT, node: r }), reason: `Unbekannte Datensatzart ${r.tag}`, replace: false });
   }
   for (const s of doc.submitters) {
-    out.rawRecords.push({ recordType: RAW_TYPES.submitter, xref: s.id, content: jsonClean({ format: RAW_FORMAT, record: s }), reason: "Einsender (SUBM)", replace: false });
+    yield;
+    out.rawRecords.push({ recordType: RAW_TYPES.submitter, xref: s.id, content: rawContent({ format: RAW_FORMAT, record: s }), reason: "Einsender (SUBM)", replace: false });
   }
   for (const n of doc.notes) {
-    if (!usedNotes.has(n.id)) out.rawRecords.push({ recordType: RAW_TYPES.note, xref: n.id, content: jsonClean({ format: RAW_FORMAT, record: n }), reason: "Notiz ohne Verweis", replace: false });
+    yield;
+    if (!usedNotes.has(n.id)) out.rawRecords.push({ recordType: RAW_TYPES.note, xref: n.id, content: rawContent({ format: RAW_FORMAT, record: n }), reason: "Notiz ohne Verweis", replace: false });
   }
   for (const r of doc.repositories) {
-    if (!usedRepos.has(r.id)) out.rawRecords.push({ recordType: RAW_TYPES.repository, xref: r.id, content: jsonClean({ format: RAW_FORMAT, record: r }), reason: "Archiv ohne Verweis", replace: false });
+    yield;
+    if (!usedRepos.has(r.id)) out.rawRecords.push({ recordType: RAW_TYPES.repository, xref: r.id, content: rawContent({ format: RAW_FORMAT, record: r }), reason: "Archiv ohne Verweis", replace: false });
   }
   for (const m of doc.media) {
-    if (m.id && !usedMedia.has(m.id)) out.rawRecords.push({ recordType: RAW_TYPES.media, xref: m.id, content: jsonClean({ format: RAW_FORMAT, record: m }), reason: "Medium ohne Verweis", replace: false });
+    yield;
+    if (m.id && !usedMedia.has(m.id)) out.rawRecords.push({ recordType: RAW_TYPES.media, xref: m.id, content: rawContent({ format: RAW_FORMAT, record: m }), reason: "Medium ohne Verweis", replace: false });
   }
   if (out.counts.localMediaPaths) {
     note("LOCAL_MEDIA_PATH", out.counts.localMediaPaths === 1 ? "1 Medienverweis auf einen lokalen Dateipfad — wird nie gelesen, bleibt in den Rohdaten" : `${out.counts.localMediaPaths} Medienverweise auf lokale Dateipfade — werden nie gelesen, bleiben in den Rohdaten`);
