@@ -97,6 +97,8 @@ function close(run: Run) {
 
 function open(run: Run, name: string) {
   const m = process.memoryUsage();
+  // Nur für Messungen: Schrittbeginn sofort ausgeben (bricht der Prozess ab, sieht man, wo).
+  if (process.env.IMPORT_PROBE_TRACE === "1") console.log(`[import] → ${run.label}: ${name} (Heap ${mb(m.heapUsed)} MB, RSS ${mb(m.rss)} MB)`);
   run.cur = { name, t0: performance.now(), heapPeak: m.heapUsed, rssPeak: m.rss, block: 0 };
 }
 

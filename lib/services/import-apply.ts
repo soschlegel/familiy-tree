@@ -445,11 +445,26 @@ type Pending<T> = { item: T; id: string; row: Record<string, unknown>; hash: str
 export async function applyGenealogyImport(
   scope: Scope,
   input: unknown,
-  options: { tx?: Db; onInvalid?: "throw" | "skip"; now?: Date; dryRun?: boolean } = {},
+  options: {
+    tx?: Db;
+    onInvalid?: "throw" | "skip";
+    now?: Date;
+    dryRun?: boolean;
+    /**
+     * Nach der Prüfung die Listen der Eingabe leeren (der Aufruf arbeitet mit
+     * der geprüften Kopie weiter): Große Importe halten so nicht zwei Kopien
+     * aller Einträge bis zum Ende der Transaktion. Nur für Aufrufer, die die
+     * Eingabe danach nicht mehr brauchen (GEDCOM-Import).
+     */
+    releaseInput?: boolean;
+  } = {},
 ): Promise<GenealogyImportResult> {
   if (!scope.isAdmin) throw forbiddenError("Daten zu importieren");
   importStep("Eingabe prüfen");
   const data = await parseImportInput(input);
+  if (options.releaseInput && input && typeof input === "object") {
+    for (const k of Object.keys(LIST_SCHEMAS)) if (Array.isArray((input as Record<string, unknown>)[k])) (input as Record<string, unknown>)[k] = [];
+  }
   // Suchindex zurückhalten, solange importiert wird (auch die Vorschau mit
   // dryRun): im Prozess und — über eine geteilte Transaktions-Sperre — für
   // andere Prozesse. Beides endet mit der Transaktion bzw. im finally.
@@ -503,6 +518,7 @@ async function applyInTx(
   for (const s of sections) {
     const seen = new Set<string>();
     for (const it of data[s] as { ref: string }[]) {
+      await pace();
       if (seen.has(it.ref)) bad(s, it.ref, "ref", `ref „${it.ref}“ kommt mehrfach vor`);
       seen.add(it.ref);
     }
@@ -522,9 +538,18 @@ async function applyInTx(
     const targetIds = wanted.map((i) => i.id).filter((x): x is string => Boolean(x));
     const rows = await loadRowsForFingerprint(db, entity, targetIds);
     const col = importLinkColumn(entity);
-    const links = targetIds.length
-      ? await db.importLink.findMany({ where: { [col]: { in: targetIds } } })
-      : [];
+    // Nur die Spalten, die Abgleich und Fortschreiben brauchen, in Stücken:
+    // Bei einem erneuten Import großer Dateien sind es über 100 000 Links.
+    const linkIds = [...new Set(targetIds)];
+    const links: { id: string; sourceTreeId: string | null; externalKey: string | null; importHash: string; sourceStamp: string | null; lastBatchId: string | null }[] = [];
+    for (let i = 0; i < linkIds.length; i += FINGERPRINT_LINK_CHUNK) {
+      const part = await db.importLink.findMany({
+        where: { [col]: { in: linkIds.slice(i, i + FINGERPRINT_LINK_CHUNK) } },
+        select: { id: true, [col]: true, sourceTreeId: true, externalKey: true, importHash: true, sourceStamp: true, lastBatchId: true },
+      });
+      for (const l of part) links.push(l as unknown as (typeof links)[number]);
+      await pace();
+    }
     // Ein Datensatz kann mehrere Links haben (zusammengeführt, oder aus
     // mehreren Quell-Bäumen verknüpft). Maßgeblich ist der Link DIESES Baums
     // und DIESES Datensatzes der Quelle (externalKey); ohne passenden Schlüssel
@@ -565,7 +590,12 @@ async function applyInTx(
     ids[section][item.ref] = item.action === "create" ? newId() : (item.id ?? "");
     if (!ids[section][item.ref]) delete ids[section][item.ref];
   };
-  for (const s of sections) for (const it of data[s] as { ref: string; action: ImportAction; id?: string | null }[]) assign(s, it);
+  for (const s of sections) {
+    for (const it of data[s] as { ref: string; action: ImportAction; id?: string | null }[]) {
+      assign(s, it);
+      await pace();
+    }
+  }
 
   /** Verweis auflösen: ref (dieser Import) oder vorhandene ID. */
   async function resolve(
@@ -1528,6 +1558,9 @@ async function applyInTx(
     return n === 1 ? found : null;
   }
 }
+
+/** Herkunftsangaben je Abfrage beim Laden der vorhandenen Ziele. */
+const FINGERPRINT_LINK_CHUNK = 2000;
 
 /** Zeilen je Schreibaufruf bzw. Höchstgröße eines Stücks (Rohdaten). */
 const WRITE_CHUNK_ROWS = 1000;

@@ -103,9 +103,18 @@ export type ScoreOptions = { maxYearDiff?: number; lineage?: Lineage };
  */
 export function lineageFromParents(parentsOf: (id: string) => readonly string[] | undefined): Lineage {
   const memo = new Map<string, Set<string>>();
+  // Der Merkzettel ist ein reiner Zwischenspeicher: In tiefen Bäumen hat jede
+  // geprüfte Person Tausende Vorfahren — für Zehntausende Personen sprengte
+  // das den Arbeitsspeicher. Wird er zu groß, fängt er von vorn an (gleiches
+  // Ergebnis, nur neu berechnet).
+  let memoEntries = 0;
   const ancestors = (id: string): Set<string> => {
     let seen = memo.get(id);
     if (seen) return seen;
+    if (memoEntries > LINEAGE_MEMO_MAX_ENTRIES) {
+      memo.clear();
+      memoEntries = 0;
+    }
     seen = new Set<string>();
     const stack = [...(parentsOf(id) ?? [])];
     while (stack.length) {
@@ -120,10 +129,14 @@ export function lineageFromParents(parentsOf: (id: string) => readonly string[] 
       for (const p of parentsOf(cur) ?? []) if (!seen.has(p)) stack.push(p);
     }
     memo.set(id, seen);
+    memoEntries += seen.size;
     return seen;
   };
   return (a, b) => ancestors(a).has(b) || ancestors(b).has(a);
 }
+
+/** Höchstzahl gemerkter Vorfahren (Summe über alle Mengen, etwa 50 MB). */
+const LINEAGE_MEMO_MAX_ENTRIES = 2_000_000;
 
 /**
  * Abstammung nur über die übergebenen Personen und ihre `parents`: Eine Kette
@@ -354,7 +367,24 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
 
 export type DupPair = DupScore & { a: string; b: string };
 
-type FindOptions = ScoreOptions & { minScore?: number; include?: (a: DupPerson, b: DupPerson) => boolean };
+type FindOptions = ScoreOptions & {
+  minScore?: number;
+  include?: (a: DupPerson, b: DupPerson) => boolean;
+  /**
+   * Höchstzahl gefundener Paare; darüber bricht der Abgleich mit
+   * `TooManyPairsError` ab, statt den Arbeitsspeicher zu sprengen. Ohne
+   * Angabe unbegrenzt (bisheriges Verhalten).
+   */
+  maxPairs?: number;
+};
+
+/** Der Abgleich fände mehr Paare als `maxPairs` erlaubt. */
+export class TooManyPairsError extends Error {
+  constructor(readonly maxPairs: number) {
+    super(`Mehr als ${maxPairs} mögliche Paare`);
+    this.name = "TooManyPairsError";
+  }
+}
 
 /**
  * Alle Kandidatenpaare (a < b nach ID) ab `minScore`, nach Klasse und Punkten
@@ -396,7 +426,10 @@ export function* findDuplicatePairsSteps(people: DupPerson[], options: FindOptio
     if (seen.has(key)) return;
     seen.add(key);
     const s = scoreDuplicate(a, b, scoreOptions);
-    if (s && s.score >= minScore) out.push({ ...s, a: a.id, b: b.id });
+    if (s && s.score >= minScore) {
+      out.push({ ...s, a: a.id, b: b.id });
+      if (options.maxPairs !== undefined && out.length > options.maxPairs) throw new TooManyPairsError(options.maxPairs);
+    }
   };
   for (const group of blocks.values()) {
     // Innerhalb eines Vornamens nur Paare mit gleichem oder ähnlichem

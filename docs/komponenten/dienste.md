@@ -2827,6 +2827,15 @@ Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen und Rohdaten in
   Schreiben (die GEDCOM-Vorschau nutzt ihn in einer zurückgerollten
   Transaktion).
 - Ohne `tx` eigene Transaktion bis 5 Minuten; mit `tx` in der des Aufrufers.
+- **Große Importe** (Speicher und Rechenzeit, Messung unter
+  `gedcom-import.ts`): Die Eingabe wird in Stücken zu 500 Einträgen geprüft
+  (gleiches Ergebnis und gleiche Fehlermeldungen wie ein Gesamtaufruf);
+  alle Schleifen über Einträge geben per `pace()` (`lib/pace.ts`) der
+  Ereignisschleife Zeit; geschrieben wird in Stücken (`writeChunks`: höchstens
+  1 000 Zeilen, Rohdaten zusätzlich etwa 4 MB je Aufruf) in derselben
+  Transaktion — ein Fehler rollt weiter alles zurück. Vorhandene Zeilen für
+  den Fingerabdruck werden in Stücken zu 2 000 geladen
+  (`loadRowsForFingerprint`).
 
 **Rechte/Datenschutz:** Nur Administratoren. Unbekannte Familien →
 `VALIDATION`.
@@ -2937,6 +2946,19 @@ Administratoren.
   (`gedcom-photos.ts`).
 - Eine Vorschau lässt sich nur verwerfen, solange sie keine Spuren in den
   Daten hat und nicht gerade läuft; ausgeführte Läufe nie.
+- **Speicher und Rechenzeit:** Lesen und Abbilden laufen mit Pausen für die
+  Ereignisschleife (`parseGedcomPaced`, `mapGedcomDocumentPaced`), ebenso
+  Abgleich, Einträge der Vorschau, Rohdaten-Vergleich und Vorschläge
+  (`linkImportsPaced`). Die Vorschau erstellt ihre Prüfberichte über die
+  Datei (Verlustfreiheit, Diagnose, Warnungen, Kopf) gleich nach dem Lesen
+  (`readForPlan`) und hält Lese- und Rohbaum danach nicht mehr; Inhalte der
+  Rohdaten erzeugt erst das Übernehmen (die Vorschau schreibt keine).
+  Übernehmen gleicht nur dann ein zweites Mal ab, wenn Verknüpfungen gewählt
+  sind. Der zuletzt gelesene Plan bleibt bis zu 2 Minuten ohne Abfrage im
+  Speicher (Seitenabfragen der Einträge lasen sonst jedes Mal die ganze
+  Plan-Datei); neu berechnen oder verwerfen leert ihn. Jede Vorschau und
+  jedes Übernehmen schreibt eine Messzeile `[import] Schritte …` ins Log
+  (`lib/gedcom-import/probe.ts`).
 
 **Rechte/Datenschutz:** Nur Administratoren (alle Funktionen prüfen selbst).
 Die aufbewahrte Datei einer verworfenen Vorschau wird gelöscht, weil sie
@@ -2995,6 +3017,10 @@ zweite Heuristik. Entscheidet nichts.
   **und** bearbeiten darf; die Zahlen zählen nur diese.
 - Je Person höchstens drei Vorschläge (beste Klasse, dann Punkte); die
   Nachprüfung beim Ausführen nimmt alle.
+- Der Abgleich läuft mit Pausen für die Ereignisschleife
+  (`linkImportsPaced`); die Herkunftsbezeichnung wird je Herkunft einmal
+  gebildet (sie formatiert Datumsangaben — je Paar gebildet blockierte das
+  bei 1 500 neuen gegen 3 000 vorhandene Personen 13 s am Stück).
 - Über `MAX_LINK_PERSONS` (100 000 Personen zusammen) wird nicht
   abgeglichen; `skipped` nennt den Grund, die Vorschau zeigt ihn.
 

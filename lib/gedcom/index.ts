@@ -32,7 +32,7 @@ export {
 export { partnerStatusFromLabel, computeFamilyStatus } from "./status";
 export { diagnoseGedcom, type GedcomDiagnostic, type DiagnosticCode, type DiagnosticSeverity } from "./diagnostics";
 export { diffDocuments, identityKey, type DocumentDiff, type RecordDiff, type RecordChange, type DiffKey } from "./diff";
-export { verifyLossless, type LosslessReport } from "./lossless";
+export { verifyLossless, verifyLosslessPaced, type LosslessReport } from "./lossless";
 export { htmlToText, looksLikeHtml } from "./html";
 export { decodeAnsel, encodeAnsel } from "./ansel";
 export { encodeUtf8 } from "./encoding";

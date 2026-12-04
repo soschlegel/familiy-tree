@@ -76,6 +76,8 @@ export type LinkResult = {
 };
 
 export type LinkOptions = {
+  /** Höchstzahl der Ankerpaare (`findDuplicatePairs`, wirft `TooManyPairsError`); ohne Angabe unbegrenzt. */
+  maxPairs?: number;
   /** Gruppen, die verglichen werden; leer = alle. */
   groups?: string[];
   /** Innerhalb derselben Gruppe vergleichen („Dubletten in diesem Import“). */
@@ -188,7 +190,12 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
 
   // 1. Anker
   const cand = new Map<string, LinkPair>();
-  const anchors = yield* findDuplicatePairsSteps(people.filter(inScope), { include: (x, y) => allowed(x as LinkPerson, y as LinkPerson), minScore: 0.5, lineage });
+  const anchors = yield* findDuplicatePairsSteps(people.filter(inScope), {
+    include: (x, y) => allowed(x as LinkPerson, y as LinkPerson),
+    minScore: 0.5,
+    lineage,
+    maxPairs: options.maxPairs,
+  });
   for (const p of anchors) {
     yield;
     let confidence = p.confidence;

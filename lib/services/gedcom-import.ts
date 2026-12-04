@@ -9,7 +9,7 @@ import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, type EventTypeName, type PersonNameTypeName } from "../events";
-import { diagnoseGedcom, parseGedcom, parseGedcomPaced, verifyLossless, type GedcomHeader } from "../gedcom";
+import { diagnoseGedcom, parseGedcom, parseGedcomPaced, verifyLosslessPaced, type GedcomHeader } from "../gedcom";
 import {
   mapGedcomDocumentPaced,
   RAW_TYPES,
@@ -244,8 +244,8 @@ async function readForPlan(bytes: Buffer): Promise<{ mapped: MappedImport; facts
   const mapped = await mapGedcomDocumentPaced(result.document, { rawContent: false });
   importStep("Prüfberichte Datei");
   const doc = result.document;
-  const lossless = verifyLossless(result);
-  await pace();
+  const lossless = await verifyLosslessPaced(result);
+  importStep("Diagnose");
   const diagGroups = new Map<string, GedcomPlan["diagnostics"][number]>();
   for (const dg of diagnoseGedcom(doc)) {
     const g = diagGroups.get(dg.code) ?? { code: dg.code, severity: dg.severity, count: 0, examples: [] };
@@ -545,7 +545,7 @@ async function dryRun(scope: Scope, input: unknown): Promise<GenealogyImportResu
   try {
     await prisma.$transaction(
       async (tx) => {
-        result = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip", dryRun: true });
+        result = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip", dryRun: true, releaseInput: true });
         throw ROLLBACK;
       },
       { timeout: 10 * 60_000, maxWait: 10_000 },
@@ -1153,6 +1153,10 @@ async function applyGedcomImportHeld(
   // Rohdaten nur, wo sie sich geändert haben (je Träger alle oder keine)
   importStep("Rohdaten vergleichen");
   input.rawRecords = await changedRawRecords(mapped, match, decisions, sourceTreeId);
+  // Ab hier braucht das Übernehmen vom Abbild nur noch die Fotos: Die Einträge
+  // stecken in `input`, die Rohdaten (Kopie der ganzen Datei) nur noch, soweit
+  // sie geschrieben werden. Den Rest freigeben.
+  releaseMapped(mapped);
 
   const deleteRefs = new Set(decisions.missing.delete);
   const missingItems = plan.items.filter((i) => i.group === "missing");
@@ -1183,7 +1187,7 @@ async function applyGedcomImportHeld(
         familyIds = [f.id];
       }
       input.familyIds = familyIds;
-      state.applied = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip" });
+      state.applied = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip", releaseInput: true });
       importStep("Abschließen");
       if (toMark.length) {
         await tx.importLink.updateMany({ where: { id: { in: toMark.map((i) => i.linkId!) } }, data: { missingSinceBatchId: batchId } });
@@ -1437,6 +1441,22 @@ async function linkEqualSubRecords(mapped: MappedImport, match: Match, chosen: z
     match.ids.names.set(n.ref, id);
     match.secondary.add(`names|${n.ref}`);
   }
+}
+
+/** Listen des Abbilds leeren, die das Übernehmen nach dem Aufbau der Eingabe nicht mehr braucht (Fotos bleiben). */
+function releaseMapped(mapped: MappedImport) {
+  mapped.persons = [];
+  mapped.names = [];
+  mapped.relationships = [];
+  mapped.events = [];
+  mapped.sources = [];
+  mapped.citations = [];
+  mapped.externalIds = [];
+  mapped.rawRecords = [];
+  mapped.personMeta = [];
+  mapped.sourceMeta = [];
+  mapped.notes = [];
+  mapped.owners = {};
 }
 
 /** Rohdaten nur schicken, wo sich der Inhalt gegenüber dem gültigen Stand ändert. */
