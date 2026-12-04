@@ -29,9 +29,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   `lib/gedcom/html.ts`, Suchindex `DOC_VERSION` 2, baut sich nach dem
   Ausrollen neu auf). Offen: Auf dem Telefon wird die Leiste mit „Sicht
   von …“ bzw. „Nur hier …“ mehrzeilig und schiebt den Baum nach unten
-  (nicht nachgemessen). Bekannt: In der Mock-Datenbank des Hauptordners
-  steht eine Person zu viel — drei Datenbank-Tests (`map.db`,
-  `services.db`) sind dort rot, bis `npm run mock:setup` sie neu anlegt.
+  (nicht nachgemessen).
   In Suchtreffern erscheint „MARR“ als Ereignisname (vermutlich beim
   Import nicht übersetzt), nicht untersucht.
   Am selben Tag **.2** (Seite „Als App installieren“
