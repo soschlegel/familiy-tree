@@ -8,13 +8,16 @@
  *   Breite nur die Zeilen verlängern.
  * - `breit`: ganze Fensterbreite ohne Obergrenze, mit einem Seitenrand, der
  *   mit dem Fenster wächst (3 % der Breite, mindestens 1 rem, höchstens
- *   4 rem). Übersichten, Listen, Raster und Diagramme.
+ *   4 rem). Übersichten, Listen, Raster und Diagramme, dazu die Verwaltung
+ *   von Benutzern und Zugriffen (Karten je Benutzer). Inhalt auf einer
+ *   solchen Seite bekommt keine eigene Höchstbreite ohne `mx-auto` — sonst
+ *   klebt er links, und der Rest des Fensters bleibt leer.
  * - `voll`: ganze Fensterbreite mit schmalem Rand (Baum, Karte).
  *
  * Auf `breit`-Seiten ergibt sich die Spaltenzahl aus dem Platz: fließende
  * Raster und Aufteilungen aus app/globals.css (`cols-person`, `cols-source`,
  * `cols-metric`, `cols-hint`, `cols-card`, `cols-panel`, `cols-entry`,
- * `cols-section`, `flow-panels`, `split`) — je Inhaltsart eine benannte
+ * `cols-section`, `cols-user`, `cols-field`, `flow-panels`, `split`) — je Inhaltsart eine benannte
  * Mindestbreite statt fester Spaltenzahlen je Breakpoint.
  *
  * Fließtext bleibt innerhalb jeder Stufe auf Lesebreite (`max-w-3xl`, bei
@@ -44,6 +47,7 @@ const BREIT_EXACT = new Set([
   "/progress",
   "/sources",
   "/admin/users",
+  "/admin/families",
 ]);
 
 /** Detailseiten: /people/<id> und /sources/<id>, nicht aber …/edit, /people/new usw. */

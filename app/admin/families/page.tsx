@@ -13,19 +13,22 @@ export default async function FamiliesPage() {
       orderBy: { name: "asc" },
       include: { _count: { select: { persons: true, members: true } } },
     }),
+    // Reihenfolge wie auf „Benutzer“: Rolle, dann E-Mail.
     prisma.user.findMany({
-      orderBy: { email: "asc" },
+      orderBy: [{ role: "asc" }, { email: "asc" }],
       include: { families: { select: { familyId: true, role: true } } },
     }),
     prisma.person.count({ where: { families: { none: {} } } }),
   ]);
 
   return (
-    <div className="space-y-4">
+    // Seitenbreite „breit“ wie „Benutzer“ (components/pageWidth.ts): Familien
+    // und Benutzerkarten fließen über die ganze Breite.
+    <div className="space-y-5">
       <div>
         <p className="eyebrow">Verwaltung</p>
         <h1 className="page-title">Familien und Zugriffe</h1>
-        <p className="mt-1 text-sm muted">
+        <p className="mt-1 max-w-2xl text-sm muted">
           Personen gehören zu Familien; über die Familie entscheidet sich, wer
           sie sehen und bearbeiten darf.
         </p>
@@ -44,6 +47,7 @@ export default async function FamiliesPage() {
           email: u.email,
           name: u.name,
           isAdmin: u.role === "ADMIN",
+          status: u.status,
           roles: Object.fromEntries(
             u.families.map((f) => [f.familyId, f.role]),
           ) as Record<string, "EDITOR" | "VIEWER">,

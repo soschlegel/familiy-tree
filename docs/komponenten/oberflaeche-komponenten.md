@@ -36,7 +36,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `ImportSources`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
-  `FamilyAdmin`, `PlaceAdmin` (exportiert `PlaceAutoAssign` und `PlaceTable`),
+  `FamilyAdmin`, `UserIdentity`, `ConfirmDialog`, `PlaceAdmin` (exportiert `PlaceAutoAssign` und `PlaceTable`),
   `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin` (mit `HistoryAreaPicker`), `AiAccessManager`, `AiConnectGuide`, `ApiTokenList`,
   `PushSettings`
 
@@ -2041,32 +2041,33 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/UserAdmin.tsx
 
-- **Zweck:** Benutzerverwaltung: einladen, Rolle und Status ändern, löschen, E-Mail korrigieren, Bezugsperson zuordnen, KI-Zugang vergeben und Schlüssel anderer Benutzer einsehen bzw. widerrufen.
+- **Zweck:** Benutzerverwaltung: einladen (in einem Schritt mit Familienrechten und Person), Rolle und Status ändern, sperren, löschen, E-Mail korrigieren, Bezugsperson zuordnen, KI-Zugang vergeben und Schlüssel anderer Benutzer einsehen bzw. widerrufen.
 - **Wo eingesetzt:** `app/admin/users/page.tsx`. Laut Navigation im Layout nur mit Recht `user:manage` erreichbar.
 - **Props:**
-  - `users`: Zeilen mit E-Mail, Name, Rolle, Status, letzter Anmeldung, KI-Recht und Zahl aktiver Schlüssel. Dazu Zahl der Familienzuordnungen, `neverSignedIn`, `lastAdmin` und eigene Person.
+  - `users`: je Benutzer E-Mail, Name, Rolle, Status, letzte Anmeldung, KI-Recht, Zahl aktiver Schlüssel, Familienrechte (`families`: Name und Rolle), `neverSignedIn`, `lastAdmin` und eigene Person.
   - `currentUserId`.
-  - `people` (Auswahl für den `PersonPicker`).
+  - `people` (Auswahl für den `PersonPicker`), `families` (alle Familien, für das Einladen), `canManageFamilies`.
+- **Darstellung:** je Benutzer eine Karte (`data-testid="user-row"`, `data-email`) im fließenden Raster `cols-user` (Spalten ab 24rem, `auto-fit`: wenige Karten füllen die Zeile) — keine Tabelle, auch auf dem Telefon kein seitliches Verschieben. Kopf: `UserIdentity` (Anzeigename, E-Mail darunter, „(du)“) und Status-Abzeichen. Darunter Rolle und KI-Zugang als beschriftete Auswahlfelder (`cols-field`), dann eine Liste „Familien“ (Kurzübersicht mit Link „ändern“ nach `/admin/families#zugriff-<id>`; Administratoren „alle“), „Person“, „Anmeldung“, „Schlüssel“. Aufgeklappte Formulare (Person, E-Mail) und die Schlüsselliste stehen in der Karte; mit offener Schlüsselliste spannt die Karte die ganze Zeile (`col-span-full`), damit die Tabelle Platz hat.
 - **Verhalten:**
-  - **Einladen:** E-Mail und Rolle (Betrachter, Bearbeiter, Administrator).
+  - **Einladen:** Knopf „Benutzer einladen“ klappt ein Formular auf: E-Mail, Anzeigename (freiwillig), Rolle, je Familie „kein Zugriff“/„lesen“/„bearbeiten“ (nur mit `canManageFamilies`; bei Rolle Administrator ausgeblendet, es wird dann nichts mitgeschickt) und optional die Person im Stammbaum. Ein Aufruf `POST /api/users` legt alles in einer Transaktion an. Nach Erfolg schließt das Formular und wird geleert.
   - **Rolle:** per Auswahlfeld, das sofort speichert. Beim eigenen Zugang ist es gesperrt.
-  - **Sperren und Entsperren:** Sperren fragt nach.
-  - **Löschen:** Die Rückfrage zählt auf, was mitgelöscht wird (Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten) und was ohne Verweis bleibt. Für den eigenen Zugang und den letzten aktiven Admin ist Löschen gesperrt; ein sichtbarer Grund ist mit `aria-describedby` verbunden.
-  - **E-Mail ändern:** nur, solange sich der Benutzer nie angemeldet hat. Öffnet eine Formularzeile.
+  - **Aktionen am Kartenende:** links „E-Mail ändern“ (nur nie angemeldet) und „Sperren“/„Entsperren“ als Knöpfe, rechts abgesetzt „Löschen …“ (`btn-danger`) — nie zwei Textlinks nebeneinander. Tippflächen auf dem Telefon mindestens 44 px (`.btn`).
+  - **Sperren:** Rückfrage im `ConfirmDialog` („Zugang sperren?“: Anmeldung endet sofort, Rolle, Familien, Person und Schlüssel bleiben, Entsperren macht es rückgängig). Entsperren ohne Rückfrage.
+  - **Löschen:** Rückfrage im `ConfirmDialog` mit den Listen „Gelöscht werden“ (Zugang, Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten, Favoriten und Geräte für Benachrichtigungen — `onDelete: Cascade`) und „Erhalten bleiben“ (Personen samt zugeordneter Person; Protokoll, Bilder, Quellen, Importläufe ohne Verweis — `SetNull`) sowie dem Hinweis, lieber zu sperren. Bestätigen mit „Endgültig löschen“, der Fokus liegt zuerst auf „Abbrechen“. Für den eigenen Zugang und den letzten aktiven Admin ist der Knopf gesperrt; der sichtbare Grund ist mit `aria-describedby` verbunden.
+  - **E-Mail ändern:** nur, solange sich der Benutzer nie angemeldet hat. Öffnet ein Formular in der Karte.
   - **Person zuordnen, ändern oder aufheben:** setzt die Bezugsperson für den Verwandtschaftsgrad.
   - **KI-Zugang:** Auswahl „kein Zugang“, „lesen“ oder „lesen und schreiben“. Entziehen fragt nach und nennt dabei die Zahl der betroffenen Schlüssel. Die Erfolgsmeldung erklärt, wie ein Herabsetzen auf vorhandene Schlüssel wirkt.
   - **„Schlüssel: N aktiv“** klappt die Schlüssel des Benutzers auf; dort lassen sie sich widerrufen (mit Rückfrage). Die Liste wird nach Änderungen neu geladen.
   - Meldungen stehen in einem `aria-live`-Bereich. Jede Aktion sperrt alle Knöpfe, bis sie fertig ist.
-  - Auf dem Telefon wird jede Tabellenzeile zum Block mit vorangestellten Beschriftungen (per CSS-`content`). Die Formularzeilen sind `sticky`, damit sie im sichtbaren Teil bleiben.
 - **Server oder Client:** Client.
 - **Ruft auf:**
-  - `POST /api/users` (einladen)
+  - `POST /api/users` (einladen, mit `families` und `personId`)
   - `PATCH /api/users/[id]` (Rolle, Status, E-Mail, `personId`)
   - `DELETE /api/users/[id]` (löschen)
   - `PUT /api/users/[id]/ai-access` (KI-Zugang)
   - `GET /api/ai-tokens?all=1&userId=…` (Schlüssel eines Benutzers)
   - `DELETE /api/ai-tokens/[id]` (Schlüssel widerrufen)
-- **Tests:** `e2e/write/admin.spec.ts` (einladen, Rolle, sperren, löschen, E-Mail korrigieren, `user-delete-why`); `e2e/write/ai-access.spec.ts` (KI-Recht, Schlüsselliste); `e2e/write/reference.spec.ts` (Person zuordnen); `e2e/read/mobile.spec.ts` (Telefonbreite).
+- **Tests:** `e2e/write/admin.spec.ts` (einladen auch mit Familien und Person, Rolle, sperren, löschen mit Rückfrage, E-Mail korrigieren, `user-delete-why`); `e2e/write/ai-access.spec.ts` (KI-Recht, Schlüsselliste); `e2e/write/reference.spec.ts` (Person zuordnen); `e2e/read/mobile.spec.ts` (Telefonbreite: kein Seitwärts-Scrollen, Tippflächen).
 
 **Ergänzung (22.11.):** In der aufgeklappten Schlüsselliste eines Benutzers Verlauf-Schalter (ein gemeinsamer für alle Listen, `?verlauf=1`) und „löschen“ mit Rückfrage „… von <E-Mail> endgültig löschen?“; danach wird die Liste neu geladen.
 
@@ -2074,17 +2075,31 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 - **Zweck:** Familien anlegen und löschen; Zugriffsrechte je Benutzer und Familie festlegen.
 - **Wo eingesetzt:** `app/admin/families/page.tsx`. Laut Navigation nur mit Recht `family:manage`.
-- **Props:** `families` (mit Zahl der Personen und Mitglieder), `users` (mit Admin-Kennzeichen und Rolle je Familie), `unassignedPersons`.
+- **Props:** `families` (mit Zahl der Personen und Mitglieder), `users` (mit Admin-Kennzeichen, Status und Rolle je Familie), `unassignedPersons`.
+- **Darstellung:** wie `UserAdmin` Karten statt Tabelle. Familien als Karten im Raster `cols-card` (`data-testid="family-card"`, Name, „N Personen · M Benutzer“, „Löschen …“), die letzte Karte ist das Formular „Neue Familie“. Zugriffe als Benutzerkarten im Raster `cols-user` (`data-testid="access-card"`, Anker `id="zugriff-<id>"`, hervorgehoben per `:target`), Kopf `UserIdentity` mit Abzeichen „Administrator“ bzw. „gesperrt“, darunter je Familie ein beschriftetes Auswahlfeld (`cols-field`). Keine breite Matrix — auch auf dem Telefon nicht.
 - **Verhalten:**
   - Gibt es Personen ohne Familie, erscheint eine Warnung mit Link zur Recherche. Der Link ist ein einfaches `<a>`, kein `Link`.
   - Familie anlegen über ein Formular mit Pflichtname.
-  - Löschen fragt nach. Hängen Personen oder Benutzer an der Familie, warnt die Rückfrage, dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
-  - Rechtematrix Benutzer × Familie mit den Werten „kein Zugriff“, „lesen“ und „bearbeiten“. Bei Administratoren ist das Feld gesperrt und zeigt „alles (Admin)“. Jede Änderung speichert sofort.
-  - Auf dem Telefon wird je Benutzer ein Block mit zwei Spalten gebildet, beschriftet über `data-label`.
-  - Meldungen stehen in einem `aria-live`-Bereich. Die Auswahlfelder haben sprechende `aria-label`.
+  - Löschen fragt im `ConfirmDialog` nach: hängen Personen oder Benutzer daran, nennt die Rückfrage die Zahlen, dass die Personen bleiben und dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
+  - Zugriff je Benutzer und Familie: „kein Zugriff“, „lesen“, „bearbeiten“; jede Änderung speichert sofort. Administratoren haben keine Auswahl („Sieht und ändert alle Familien.“).
+  - Meldungen stehen in einem `aria-live`-Bereich. Die Auswahlfelder haben sprechende `aria-label` (`Zugriff von {Name oder E-Mail} auf {Familie}`). Kontexthilfe `HELP_LINKS.zugriffe`.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/families`, `DELETE /api/families/[id]?force=true`, `POST /api/families/[id]/members`. Die JSON-Inhalte werden hier von Hand gebaut, nicht über `jsonBody`.
+- **Ruft auf:** `POST /api/families`, `DELETE /api/families/[id]?force=true`, `POST /api/families/[id]/members` (alle über `jsonBody`).
 - **Tests:** `e2e/write/admin.spec.ts` (anlegen, Zugriff setzen, löschen); `e2e/read/permissions.spec.ts`; `e2e/read/navigation.spec.ts`; `e2e/read/mobile.spec.ts`. `e2e/global.setup.ts` und `e2e/write/gedcom-import.spec.ts` nutzen die Seite für ihre Vorbereitung bzw. Aufräumarbeit.
+
+### components/UserIdentity.tsx
+
+- **Zweck:** einheitliche Benennung eines Benutzers in der Verwaltung: Anzeigename fett, die E-Mail-Adresse klein darunter; ohne Namen steht die Adresse fett. Optional „(du)“ und Abzeichen (`children`). Lange Adressen brechen um.
+- **Wo eingesetzt:** `UserAdmin`, `FamilyAdmin`.
+- **Server oder Client:** ohne eigene Zustände, in beiden nutzbar. Testkennungen `user-name`, `user-email`.
+
+### components/ConfirmDialog.tsx
+
+- **Zweck:** Rückfrage als echtes `<dialog>` (`showModal`) statt `confirm()` — mit Platz für Aufzählungen „was geht, was bleibt“ und einem klar benannten Knopf.
+- **Props:** `request` (`ConfirmRequest`: `title`, `body`, `confirmLabel`, `danger`, `onConfirm`; `null` = geschlossen), `onClose`, `testId`.
+- **Verhalten:** Fokus zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich); Escape und Klick auf den Hintergrund schließen; danach Fokus zurück zum auslösenden Element. `danger` färbt den Bestätigungsknopf rot (`btn-danger`). Bestätigen schließt den Dialog und startet `onConfirm`.
+- **Wo eingesetzt:** `UserAdmin` (sperren, löschen; `user-confirm`), `FamilyAdmin` (Familie löschen; `family-confirm`).
+- **Server oder Client:** Client.
 
 ### components/SettingsAdmin.tsx
 

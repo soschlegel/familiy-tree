@@ -480,6 +480,19 @@ h3 {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   }
+  /* Benutzerkarte in der Verwaltung (Benutzer, Familien und Zugriffe) — Platz
+     für zwei Auswahlfelder nebeneinander. auto-fit: meist wenige Benutzer,
+     die die Zeile füllen sollen, statt rechts eine leere Spalte zu lassen. */
+  .cols-user {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  }
+  /* Beschriftete Auswahlfelder in Formularen und Karten (Familienrechte je
+     Familie, Rolle und KI-Zugang) — so viele nebeneinander, wie passen. */
+  .cols-field {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  }
 
   /*
    * Auswertungskarten unterschiedlicher Höhe (Statistik, Rekorde,

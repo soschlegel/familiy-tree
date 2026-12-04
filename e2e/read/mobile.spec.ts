@@ -103,26 +103,35 @@ test.describe("Telefon (390 px), als Admin", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("Benutzer und Zugriffe: Tabellen passen ohne seitliches Verschieben", async ({ page }) => {
+  test("Benutzer und Zugriffe: Karten statt Tabellen, nichts seitlich zu schieben", async ({ page }) => {
     for (const url of ["/admin/users", "/admin/families"]) {
       await page.goto(url);
-      const table = page.locator("table").first();
-      await expect(table).toBeVisible();
-      const fit = await table.evaluate((el) => {
-        const box = el.parentElement!;
-        return { scrollWidth: box.scrollWidth, clientWidth: box.clientWidth };
-      });
-      expect(fit.scrollWidth, `${url}: Breite der Tabelle im Rahmen`).toBeLessThanOrEqual(fit.clientWidth + 1);
+      await expect(page.locator("main table")).toHaveCount(0);
+      await expectNoHorizontalOverflow(page);
     }
-    // Die Aktionen der Benutzerzeile liegen im sichtbaren Bereich.
+    // Einladen aufgeklappt passt ebenfalls.
     await page.goto("/admin/users");
+    await page.getByTestId("user-invite-toggle").click();
+    await expect(page.getByRole("form", { name: "Benutzer einladen" })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    // Sperren und Löschen: getrennte Knöpfe im sichtbaren Bereich, je mindestens 44 px hoch.
     const row = page.getByTestId("user-row").filter({ hasText: "viewer@example.test" });
-    const del = row.getByRole("button", { name: "viewer@example.test löschen" });
-    await del.scrollIntoViewIfNeeded();
-    const box = (await del.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    for (const button of [row.getByTestId("user-block"), row.getByRole("button", { name: "viewer@example.test löschen" })]) {
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const block = (await row.getByTestId("user-block").boundingBox())!;
+    const del = (await row.getByRole("button", { name: "viewer@example.test löschen" }).boundingBox())!;
+    expect(del.x - (block.x + block.width), "Abstand zwischen Sperren und Löschen").toBeGreaterThanOrEqual(24);
+
+    // Die Auswahlfelder der Zugriffe sind Tippflächen.
+    await page.goto("/admin/families");
+    const select = page.getByTestId("access-card").filter({ hasText: "viewer@example.test" }).getByRole("combobox").first();
+    expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test("Baum: Bedienelemente sind Tippziele, eine Karte lässt sich antippen", async ({ page }) => {

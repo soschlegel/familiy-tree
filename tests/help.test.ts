@@ -96,6 +96,7 @@ describe("Anwender-Hilfe: Inhalte in docs/anwender/", () => {
       "suche",
       "favoriten",
       "benachrichtigungen",
+      "benutzer-und-zugriffe",
     ]);
     for (const t of topics) {
       expect(t.title, t.file).not.toBe("Hilfe");
