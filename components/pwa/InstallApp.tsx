@@ -120,7 +120,7 @@ export function InstallApp() {
       )}
 
       <details>
-        <summary className="cursor-pointer font-semibold text-accent-700 max-md:flex max-md:min-h-11 max-md:items-center dark:text-accent-300">
+        <summary className="cursor-pointer font-semibold text-accent-700 max-md:py-3 dark:text-accent-300">
           {mode === "prompt" ? "Anleitung zum Installieren von Hand" : "Andere Geräte"}
         </summary>
         <div className="mt-2 space-y-3">
