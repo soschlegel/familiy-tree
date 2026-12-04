@@ -30,7 +30,7 @@ export {
   type RelationshipsInput,
 } from "./relationships";
 export { partnerStatusFromLabel, computeFamilyStatus } from "./status";
-export { diagnoseGedcom, type GedcomDiagnostic, type DiagnosticCode, type DiagnosticSeverity } from "./diagnostics";
+export { diagnoseGedcom, diagnoseGedcomPaced, type GedcomDiagnostic, type DiagnosticCode, type DiagnosticSeverity } from "./diagnostics";
 export { diffDocuments, identityKey, type DocumentDiff, type RecordDiff, type RecordChange, type DiffKey } from "./diff";
 export { verifyLossless, verifyLosslessPaced, type LosslessReport } from "./lossless";
 export { htmlToText, looksLikeHtml } from "./html";

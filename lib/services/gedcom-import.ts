@@ -9,7 +9,7 @@ import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, type EventTypeName, type PersonNameTypeName } from "../events";
-import { diagnoseGedcom, parseGedcom, parseGedcomPaced, verifyLosslessPaced, type GedcomHeader } from "../gedcom";
+import { diagnoseGedcomPaced, parseGedcom, parseGedcomPaced, verifyLosslessPaced, type GedcomHeader } from "../gedcom";
 import {
   mapGedcomDocumentPaced,
   RAW_TYPES,
@@ -247,7 +247,7 @@ async function readForPlan(bytes: Buffer): Promise<{ mapped: MappedImport; facts
   const lossless = await verifyLosslessPaced(result);
   importStep("Diagnose");
   const diagGroups = new Map<string, GedcomPlan["diagnostics"][number]>();
-  for (const dg of diagnoseGedcom(doc)) {
+  for (const dg of await diagnoseGedcomPaced(doc)) {
     const g = diagGroups.get(dg.code) ?? { code: dg.code, severity: dg.severity, count: 0, examples: [] };
     g.count++;
     if (g.examples.length < 10) g.examples.push(dg.message);
@@ -1137,8 +1137,8 @@ async function applyGedcomImportHeld(
             : undefined;
   const existingTargets = mapped.externalIds.map(targetId).filter((x): x is string => Boolean(x));
   const have = new Set<string>();
-  for (let i = 0; i < existingTargets.length; i += 5000) {
-    const chunk = existingTargets.slice(i, i + 5000);
+  for (let i = 0; i < existingTargets.length; i += 2000) {
+    const chunk = existingTargets.slice(i, i + 2000);
     const rows = await prisma.externalId.findMany({
       where: { OR: [{ personId: { in: chunk } }, { relationshipId: { in: chunk } }, { eventId: { in: chunk } }, { sourceId: { in: chunk } }] },
       select: { system: true, value: true, personId: true, relationshipId: true, eventId: true, sourceId: true },

@@ -3,6 +3,12 @@
  * erfundene Namen, Orte und Texte, Paare mit Kindern, viele Ereignisse,
  * Belege und Notizen. Gleiche Eingaben (Anzahl, GUID, Startwert) ergeben
  * dieselbe Datei.
+ *
+ * Achtung: Der Zufallsgenerator rechnet über die Genauigkeit von Zahlen in
+ * JavaScript hinaus und wiederholt sich nach gut 10 000 Werten — etwa alle
+ * 300 Personen kehren Name, Daten und Orte wieder. Für den Dublettenabgleich
+ * ist das ein Extremfall (jede Person hat Hunderte gleiche Doppelgänger).
+ * Bewusst so belassen, damit Messungen vergleichbar bleiben.
  */
 
 

@@ -4,6 +4,7 @@
  * Protokollen stehen dürfen.
  */
 
+import { runPaced, runSync, type Steps } from "../pace";
 import { toAppDate, type AppDate, type SimpleDate } from "./dates";
 import { deriveRelationships } from "./relationships";
 import type { GedcomDocument, GedcomEvent, GedcomPerson } from "./types";
@@ -73,6 +74,15 @@ const firstEvent = (p: GedcomPerson, ...types: string[]) =>
 // ---------------------------------------------------------------------------
 
 export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
+  return runSync(diagnoseGedcomSteps(doc));
+}
+
+/** Wie `diagnoseGedcom`, mit Pausen für die Ereignisschleife (große Dateien). */
+export function diagnoseGedcomPaced(doc: GedcomDocument): Promise<GedcomDiagnostic[]> {
+  return runPaced(diagnoseGedcomSteps(doc));
+}
+
+function* diagnoseGedcomSteps(doc: GedcomDocument): Steps<GedcomDiagnostic[]> {
   const out: GedcomDiagnostic[] = [];
   const persons = new Map(doc.persons.map((p) => [p.id, p]));
   const ids = {
@@ -84,6 +94,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
 
   // --- Verweise auf fehlende Datensätze
   for (const f of doc.families) {
+    yield;
     for (const id of [...f.partners, ...f.children.map((c) => c.childId)]) {
       if (!persons.has(id)) {
         out.push({
@@ -98,6 +109,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
   }
   const families = new Set(doc.families.map((f) => f.id));
   for (const p of doc.persons) {
+    yield;
     for (const fid of [...p.parentFamilies, ...p.spouseFamilies.map((s) => s.familyId)]) {
       if (!families.has(fid)) {
         out.push({ code: "MISSING_RECORD", severity: "error", message: `Person @${p.id}@ verweist auf die Familie @${fid}@, die in der Datei fehlt.`, personIds: [p.id], recordId: fid });
@@ -124,13 +136,17 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
     for (const [k, x] of Object.entries(o)) if (k !== "extensions" && typeof x === "object") walk(x, owner);
   };
   for (const list of [doc.persons, doc.families, doc.sources, doc.notes, doc.media]) {
-    for (const r of list as { id?: string }[]) walk(r, r.id ?? "?");
+    for (const r of list as { id?: string }[]) {
+      walk(r, r.id ?? "?");
+      yield;
+    }
   }
 
   const rel = deriveRelationships(doc);
 
   // --- Familien ohne Mitglieder, Selbstbezüge
   for (const f of doc.families) {
+    yield;
     if (f.partners.length === 0 && f.children.length === 0) {
       out.push({ code: "EMPTY_FAMILY", severity: "warning", message: `Familie @${f.id}@ hat weder Partner noch Kinder.`, familyId: f.id });
     }
@@ -148,6 +164,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
   const bioParents = new Map<string, Set<string>>();
   const parentsOf = new Map<string, Set<string>>();
   for (const l of rel.parentChild) {
+    yield;
     if (l.parentId === l.childId) continue;
     let all = parentsOf.get(l.childId);
     if (!all) parentsOf.set(l.childId, (all = new Set()));
@@ -158,6 +175,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
     set.add(l.parentId);
   }
   for (const [childId, set] of bioParents) {
+    yield;
     if (set.size > 2) {
       out.push({
         code: "TOO_MANY_BIOLOGICAL_PARENTS",
@@ -172,6 +190,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
   const state = new Map<string, 1 | 2>(); // 1 = in Arbeit, 2 = fertig
   const reported = new Set<string>();
   for (const startId of parentsOf.keys()) {
+    yield;
     if (state.has(startId)) continue;
     const stack: { id: string; parents: string[]; i: number }[] = [{ id: startId, parents: [...(parentsOf.get(startId) ?? [])], i: 0 }];
     const path: string[] = [startId];
@@ -208,6 +227,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
 
   // --- Daten: Kind vor Elternteil, nach Tod des Elternteils, Tod vor Geburt
   for (const p of doc.persons) {
+    yield;
     const birth = eventRange(firstEvent(p, "BIRTH", "CHRISTENING", "BAPTISM"));
     const death = eventRange(firstEvent(p, "DEATH", "BURIAL", "CREMATION"));
     if (birth && death && death.end <= birth.start) {
@@ -215,6 +235,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
     }
   }
   for (const l of rel.parentChild) {
+    yield;
     if (l.kind !== "BIOLOGICAL") continue;
     const child = persons.get(l.childId);
     const parent = persons.get(l.parentId);
@@ -247,6 +268,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
   // --- Doppelte _UID (stört das Wiedererkennen bei späteren Importen)
   const uidOwners = new Map<string, string[]>();
   for (const r of [...doc.persons, ...doc.families, ...doc.sources]) {
+    yield;
     for (const e of r.externalIds) {
       if (e.type !== "UID") continue;
       const list = uidOwners.get(e.value) ?? [];
@@ -255,6 +277,7 @@ export function diagnoseGedcom(doc: GedcomDocument): GedcomDiagnostic[] {
     }
   }
   for (const [, owners] of uidOwners) {
+    yield;
     if (owners.length > 1) {
       out.push({
         code: "DUPLICATE_UID",
