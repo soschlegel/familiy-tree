@@ -44,6 +44,10 @@ export const HELP_LINKS = {
   sucheVerwalten: "/hilfe/suche#suchindex-fuer-administratoren",
   favoriten: "/hilfe/favoriten",
   favoritenGeburtstage: "/hilfe/favoriten#geburtstage-deiner-favoriten",
+  benutzer: "/hilfe/benutzer-und-zugriffe",
+  benutzerEinladen: "/hilfe/benutzer-und-zugriffe#jemanden-einladen",
+  zugriffe: "/hilfe/benutzer-und-zugriffe#zugriffe-je-familie",
+  sperrenLoeschen: "/hilfe/benutzer-und-zugriffe#sperren-oder-loeschen",
 } as const;
 
 export type HelpLinkKey = keyof typeof HELP_LINKS;

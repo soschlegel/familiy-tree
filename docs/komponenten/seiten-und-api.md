@@ -924,24 +924,30 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 ### `/admin/families` — `app/admin/families/page.tsx`
 
 - **Rechte:** `family:manage`, sonst `/tree?denied=1`.
+- **Breite:** Seitenbreite `breit` wie `/admin/users` (dieselbe Kante, keine
+  eigene Höchstbreite); Einleitung auf Lesebreite (`max-w-2xl`).
 - **Daten:** direkt aus der Datenbank: alle Familien mit Personen- und
-  Mitgliederzahl, alle Benutzer mit Familienrollen, Zahl der Personen ohne
-  Familie.
-- **Anzeige:** `FamilyAdmin` (nutzt `/api/families…`).
+  Mitgliederzahl, alle Benutzer (Reihenfolge wie auf „Benutzer“: Rolle, dann
+  E-Mail) mit Status und Familienrollen, Zahl der Personen ohne Familie.
+- **Anzeige:** `FamilyAdmin` (nutzt `/api/families…`). Jede Benutzerkarte hat
+  den Anker `#zugriff-<Benutzer-ID>` — Ziel des Links „ändern“ auf der
+  Benutzerkarte in `/admin/users`.
 
 ### `/admin/users` — `app/admin/users/page.tsx`
 
 - **Rechte:** `user:manage`, sonst `/tree?denied=1`.
-- **Breite:** Seitenbreite `breit`, der Inhalt aber höchstens 90rem (eine
-  Tabelle zum Bearbeiten gewinnt darüber nichts, die Zeilen würden nur
-  auseinandergezogen); Einladeformular und Erklärtexte auf Lesebreite
-  (`max-w-3xl`).
+- **Breite:** Seitenbreite `breit` ohne eigene Höchstbreite (früher 90rem
+  ohne Zentrierung — der Inhalt klebte links, der Rest des Fensters blieb
+  leer). Die Benutzerkarten fließen im Raster `cols-user` über die ganze
+  Breite; Erklärtexte auf Lesebreite (`max-w-2xl`).
 - **Daten:** direkt aus der Datenbank: alle Benutzer mit Rolle, Status,
-  letzter Anmeldung, KI-Recht, eigener Person, Zahl aktiver Schlüssel,
-  verknüpfter Anmeldekonten und Familien; `listPickablePersons` für
-  „Person zuordnen“. Daraus: „nie angemeldet“ (E-Mail korrigierbar) und
-  „letzter aktiver Admin“.
-- **Anzeige:** `UserAdmin` (nutzt `/api/users…`, `/api/ai-tokens`). Ist
+  letzter Anmeldung, KI-Recht, eigener Person, Familienrechten (Name und
+  Rolle je Familie), Zahl aktiver Schlüssel und verknüpfter Anmeldekonten;
+  alle Familien (für das Einladen); `listPickablePersons` für „Person
+  zuordnen“. Daraus: „nie angemeldet“ (E-Mail korrigierbar) und „letzter
+  aktiver Admin“. `canManageFamilies` = `can(role, "family:manage")`.
+- **Anzeige:** Einleitung mit Link zu „Familien und Zugriffe“ und
+  Kontexthilfe `HELP_LINKS.benutzer`. `UserAdmin` (nutzt `/api/users…`, `/api/ai-tokens`). Ist
   der E-Mail-Link eingerichtet (`emailLoginMode()`), ein Hinweis unter der
   Einleitung: Eingeladene ohne Google-/GitHub-Konto melden sich mit „Link
   zusenden“ an; beim Einladen selbst geht keine Mail hinaus.
@@ -1240,11 +1246,18 @@ Fehlercodes aus den Grundregeln.
   Familie oder Benutzer fehlt → 404. Audit am Benutzer.
 - **`GET /api/users`** (`user:read`): alle Benutzer mit KI-Recht und Zahl
   aktiver Schlüssel.
-- **`POST /api/users`** (`user:manage`; Felder nach `userInput`):
-  Einladung — legt den Benutzer mit Status „eingeladen“ an; vorhandene
-  E-Mail → 409. 201. Die Lesemarke der Neuigkeiten steht gleich auf dem
-  neuesten Release: „Was ist neu?“ beginnt für neue Benutzer erst mit dem
-  nächsten.
+- **`POST /api/users`** (`user:manage`; Felder nach `userInviteInput`):
+  Einladung in einem Schritt — legt den Benutzer mit Status „eingeladen“
+  an; vorhandene E-Mail → 409. 201. Optional `name` (leer = keiner, die
+  erste Anmeldung übernimmt dann den Kontonamen), `families`
+  (`[{ familyId, role: EDITOR|VIEWER }]`, jede Familie höchstens einmal —
+  braucht zusätzlich `family:manage`, sonst 403) und `personId` (eigene
+  Person). Unbekannte Familie oder Person → 404, nichts angelegt. Benutzer
+  und Familienzuordnungen in einer Transaktion. Protokoll wie bei den
+  Einzelwegen: ein `CREATE` (E-Mail, Rolle, ggf. Name und Person) und je
+  Familie ein `UPDATE` mit `familyId`, `role` und `changes.role` (von leer).
+  Die Lesemarke der Neuigkeiten steht gleich auf dem neuesten Release: „Was
+  ist neu?“ beginnt für neue Benutzer erst mit dem nächsten.
 - **`PATCH /api/users/[id]`** (`user:manage`; Felder nach `userPatch`,
   u.a. Rolle, Status, E-Mail, eigene Person): Schutzregeln mit 409 — E-Mail
   nur änderbar, solange sich der Benutzer nie angemeldet hat, und nicht auf

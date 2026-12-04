@@ -57,8 +57,11 @@ ist reiner Komfort.
 ## Benutzerverwaltung
 
 Auf `/admin/users` lädt der Administrator Benutzer per E-Mail ein (das ist
-zugleich die Freigabeliste für die Anmeldung), ändert Rolle und
-Familienrechte, sperrt und **löscht** sie. Gelöscht wird nur der Zugang
+zugleich die Freigabeliste für die Anmeldung) — in einem Schritt mit Rolle,
+Familienrechten und optional der eigenen Person —, ändert Rolle und
+Familienrechte (diese auf `/admin/families`), sperrt und **löscht** sie.
+Sperren und Löschen fragen in einem eigenen Dialog nach; Löschen zählt auf,
+was mitgeht und was bleibt. Gelöscht wird nur der Zugang
 selbst (samt Anmeldekonten, Sitzungen und KI-Schlüsseln); was der Benutzer
 angelegt hat, bleibt; seine Einträge im Änderungsprotokoll bleiben ebenfalls,
 verlieren aber den Bezug zu ihm. Den eigenen Zugang kann niemand löschen,

@@ -23,6 +23,7 @@ describe("Breitenstufen der Seiten", () => {
       "/research",
       "/research/duplicates",
       "/admin/users",
+      "/admin/families",
     ]) {
       expect(pageWidthFor(p)).toBe("breit");
     }
@@ -65,7 +66,7 @@ describe("Breitenstufen der Seiten", () => {
 
   it("die fließenden Raster sind zentral in globals.css benannt", () => {
     const css = readFileSync(path.join(__dirname, "..", "app", "globals.css"), "utf8").replace(/\r\n/g, "\n");
-    for (const name of ["cols-person", "cols-source", "cols-metric", "cols-hint", "cols-card", "cols-panel", "cols-entry", "cols-section"]) {
+    for (const name of ["cols-person", "cols-source", "cols-metric", "cols-hint", "cols-card", "cols-panel", "cols-entry", "cols-section", "cols-user", "cols-field"]) {
       expect(css).toMatch(new RegExp(`\\.${name} \\{[^}]*repeat\\(auto-(fill|fit), minmax\\(min\\(100%, [0-9.]+rem\\), 1fr\\)\\)`));
     }
     expect(css).toMatch(/\.flow-panels \{[^}]*columns: 25rem/);

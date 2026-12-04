@@ -12,6 +12,7 @@ import {
   citationInput,
   sourceInput,
   subtypeMatchesType,
+  userInviteInput,
 } from "@/lib/validation";
 
 const d = (s: string) => new Date(s);
@@ -165,5 +166,30 @@ describe("Quellen und Belege (Schemata)", () => {
     expect(citationInput.safeParse({ sourceId: "s", fact: "BIRTH" }).success).toBe(false);
     expect(citationInput.safeParse({ sourceId: "s", personId: "p", relationshipId: "r", fact: "BIRTH" }).success).toBe(false);
     expect(citationInput.parse({ sourceId: "s", personId: "p" })).toMatchObject({ fact: "OTHER", confidence: null });
+  });
+});
+
+describe("Einladen in einem Schritt (userInviteInput)", () => {
+  it("ohne Familien und Person wie bisher", () => {
+    const r = userInviteInput.parse({ email: " Neu@Example.org ", role: "VIEWER" });
+    expect(r).toMatchObject({ email: "neu@example.org", role: "VIEWER", families: [], name: null });
+  });
+  it("leerer Name zählt als keiner, Familien und Person werden übernommen", () => {
+    const r = userInviteInput.parse({
+      email: "a@example.org",
+      name: "  ",
+      role: "EDITOR",
+      families: [{ familyId: "f1", role: "EDITOR" }, { familyId: "f2", role: "VIEWER" }],
+      personId: "p1",
+    });
+    expect(r.name).toBeNull();
+    expect(r.families).toHaveLength(2);
+    expect(r.personId).toBe("p1");
+  });
+  it("lehnt doppelte Familien und unbekannte Rollen ab", () => {
+    const base = { email: "a@example.org", role: "VIEWER" };
+    expect(userInviteInput.safeParse({ ...base, families: [{ familyId: "f1", role: "VIEWER" }, { familyId: "f1", role: "EDITOR" }] }).success).toBe(false);
+    expect(userInviteInput.safeParse({ ...base, families: [{ familyId: "f1", role: "ADMIN" }] }).success).toBe(false);
+    expect(userInviteInput.safeParse({ ...base, role: "OWNER" }).success).toBe(false);
   });
 });

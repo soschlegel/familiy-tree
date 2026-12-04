@@ -661,7 +661,8 @@ Dienste und MCP.
   `eventDateIssues`.
 - Schemata: `fuzzyDateInput`, `datePhraseInput`, `personInput`,
   `personPatch`, `personCreateInput`, `relationshipInput`,
-  `relationshipPatch`, `userInput`, `userPatch`, `sourceInput`,
+  `relationshipPatch`, `userInput`, `userInviteInput` (Einladen in einem
+  Schritt: dazu Familienrechte und eigene Person), `userPatch`, `sourceInput`,
   `sourcePatch`, `citationInput`, `citationPatch`, `aiAccessInput`,
   `apiTokenCreateInput`, `eventInput`, `eventPatch`, `personNameInput`,
   `personNamePatch`.
