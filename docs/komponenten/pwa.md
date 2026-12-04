@@ -19,8 +19,10 @@ Geburtstags-Erinnerungen, die jeder Benutzer selbst einschaltet —
 | `lib/pwa/service-worker.ts` | Quelltext des Workers als reiner Text (`serviceWorkerSource`), Version (`swVersion`), Konstanten. |
 | `public/offline.html` | Offline-Seite ohne Skript, ohne Daten, Symbol als Inline-SVG. |
 | `components/pwa/PwaRegister.tsx` | Meldet den Worker an, merkt sich `beforeinstallprompt`; im Root-Layout. |
+| `components/pwa/install-state.ts` | Gemeinsamer Stand der Installation (`useInstallMode`, `promptInstall`) für Hinweis, Seite und Menü. |
 | `components/pwa/InstallHint.tsx` | Hinweis „Als App installieren“ auf der Startseite (`app/page.tsx`). |
-| `components/pwa/platform.ts` | `isStandalone()`, `isIos()` — auch für die Seite „Benachrichtigungen“. |
+| `app/als-app/page.tsx`, `components/pwa/InstallApp.tsx` | Seite „Als App installieren“ — Installation jederzeit von Hand, Menüeintrag „App installieren“. |
+| `components/pwa/platform.ts` | `isStandalone()`, `isIos()`, `isAndroid()` — `isStandalone`/`isIos` auch für die Seite „Benachrichtigungen“. |
 | `app/layout.tsx`, `app/globals.css` | Apple-Angaben, Viewport `viewport-fit=cover`, sichere Bereiche (`--safe-*`). |
 
 ## Manifest
@@ -111,10 +113,56 @@ Verhalten des Workers ändert.
 Entwicklungsserver werden vorhandene Worker abgemeldet. Fehler beim
 Anmelden werden verschluckt — die App läuft dann wie ohne Worker.
 
+## Stand der Installation (`install-state`)
+
+Hinweis, Seite und Menü lesen denselben Stand (`useInstallMode`), statt ihn
+je für sich zu ermitteln:
+
+| Stand | Bedingung (in dieser Reihenfolge) |
+|---|---|
+| `unknown` | Server und erstes Rendern im Browser — gleiche Ausgabe vor und nach der Hydration |
+| `installed` | läuft als installierte App (`display-mode: standalone`/`fullscreen`, `navigator.standalone`) |
+| `prompt` | der Browser hat `beforeinstallprompt` geliefert und das Angebot ist unverbraucht |
+| `ios` | iPhone/iPad (User-Agent, iPadOS als Mac mit Touch) |
+| `android` | Android ohne Angebot |
+| `desktop` | alles andere ohne Angebot (Firefox, Safari am Mac, schon installiert und im Browser geöffnet, Angebot verbraucht) |
+
+Der Hook folgt `INSTALL_PROMPT_EVENT` (Angebot da/weg, `appinstalled`) und
+dem Wechsel von `display-mode: standalone`. `promptInstall()` ruft
+`prompt()` auf, wartet auf `userChoice`, leert das Angebot (es gilt nur
+einmal) und meldet das allen Anzeigen über `INSTALL_PROMPT_EVENT`.
+
+## Installation von Hand (`/als-app`)
+
+Seite „Als App installieren“ (`app/als-app/page.tsx`, Inhalt `InstallApp`),
+für jeden Angemeldeten — unabhängig davon, ob der Hinweis auf der
+Startseite weggeklickt wurde. Erreichbar im Menü „Verwaltung“ (auf dem
+Telefon im „Menü“) als **App installieren**; der Eintrag trägt
+`hideWhenInstalled` und fehlt in der installierten App. Vorbild: die
+Einstellungsseite „App“ der Schwester-App des Eigentümers; hier als eigene
+Seite neben „Benachrichtigungen“, weil der Stammbaum keine
+Benutzer-Einstellungsseite hat (`/admin/settings` ist nur für
+Administratoren).
+
+- `prompt` → Knopf **Installieren** (öffnet den Dialog des Browsers),
+  darunter alle Anleitungen zum Aufklappen. Danach Rückmeldung
+  „Installiert. Öffne den Stammbaum ab jetzt über sein Symbol.“ bzw.
+  „Nicht installiert …“ und die Anleitung für dieses Gerät.
+- `ios` → Anleitung „Teilen → Zum Home-Bildschirm → Hinzufügen“ (Safari).
+- `android`, `desktop` → kurze Anleitung über das Browsermenü bzw. die
+  Adressleiste (Rechner: Chrome/Edge, Safari am Mac, Firefox nur
+  Lesezeichen) und der Satz, dass ein schon installierter Stammbaum nicht
+  noch einmal angeboten wird — kein toter Knopf.
+- `installed` → nur „Bereits installiert.“
+- Andere Geräte stehen unter „Andere Geräte“ zum Aufklappen.
+- Kontexthilfe → `HELP_LINKS.alsAppMenue` (Abschnitt „Jederzeit über das
+  Menü“). Keine Daten, kein Server-Aufruf; die Seite prüft nur die Anmeldung.
+
 ## Installationshinweis (`InstallHint`)
 
 Auf der Startseite unter der Überschrift, nur clientseitig (anfangs
-unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe):
+unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe). Zeigt
+sich nur in den Ständen `prompt` und `ios`:
 
 - **Chrome/Edge (Android, Rechner):** Hat der Browser `beforeinstallprompt`
   geliefert (`PwaRegister` hält es in `window.__stammbaumInstallPrompt` und
@@ -124,7 +172,8 @@ unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe):
   Ereignis vor der Hydration, fehlt der Knopf bis zum nächsten Laden.
 - **iPhone/iPad** (User-Agent, iPadOS als Mac mit Touch): kurze Anleitung
   „Teilen → Zum Home-Bildschirm“.
-- **Sonst** (Firefox, Safari am Mac …) unsichtbar; die Hilfe erklärt den Weg.
+- **Sonst** (Firefox, Safari am Mac …) unsichtbar; die Seite „Als App
+  installieren“ und die Hilfe erklären den Weg.
 - **Nicht mehr zeigen** merkt sich der Browser (`localStorage`,
   Schlüssel `stammbaum-installieren-hinweis`). In der installierten App
   (`display-mode: standalone`/`fullscreen`, `navigator.standalone`) nie.
@@ -185,13 +234,19 @@ unsichtbar — kein Unterschied zwischen Server- und Client-Ausgabe):
   DevTools-Protokoll an den Worker → Mitteilung.
 - `tests/csp.test.ts`: `worker-src 'self'`, `manifest-src 'self'`; Offline-Seite,
   `/sw.js` und Manifest laufen durch die Middleware.
-- `tests/help.test.ts`: Thema `als-app` und Ziel `HELP_LINKS.alsApp`.
+- `tests/help.test.ts`: Thema `als-app` und Ziele `HELP_LINKS.alsApp`,
+  `HELP_LINKS.alsAppMenue`.
 - `e2e/read/pwa.spec.ts`: Manifest, Symbole, `/sw.js` und Offline-Seite ohne
   Anmeldung (Kopfzeilen); Manifest- und Apple-Angaben auf der Anmeldeseite;
   Worker steuert die Seiten, im Cache nur die Offline-Seite; offline die
   Offline-Seite, danach „Erneut versuchen“; nach dem Abmelden (eigene
   Sitzung) nichts Persönliches im Cache; Hinweis mit nachgestelltem
-  `beforeinstallprompt`, „Nicht mehr zeigen“, iPhone-Anleitung; installierte
+  `beforeinstallprompt`, „Nicht mehr zeigen“, iPhone-Anleitung; Seite
+  „Als App installieren“ über das Menü: Anleitung ohne Angebot (auch nach
+  „Nicht mehr zeigen“), Knopf mit nachgestelltem Angebot samt Rückmeldung
+  bei Ablehnen, iPhone-Anleitung, auf dem Telefon über das Menü mit
+  44-px-Tippflächen, in der installierten App „Bereits installiert“ und
+  kein Menüeintrag; installierte
   App auf dem Telefon (sichere Bereiche 47/34 px über das DevTools-Protokoll
   von Chromium, `Emulation.setSafeAreaInsetsOverride`; `display-mode:
   standalone` lässt sich dort nicht nachstellen — die Abfrage per

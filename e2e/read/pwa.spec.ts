@@ -11,6 +11,7 @@ import {
   waitForTree,
 } from "../support/fixtures";
 import { USERS } from "../support/mock";
+import { openAdminMenu } from "../support/nav";
 
 /**
  * Installierbare App (docs/komponenten/pwa.md): Manifest, Symbole, Service
@@ -168,19 +169,28 @@ test.describe("Abmelden", () => {
   });
 });
 
-/** Ein Ereignis wie `beforeinstallprompt` von Chrome/Edge nachstellen. */
-async function fakeInstallPrompt(page: Page) {
+/**
+ * Ein Ereignis wie `beforeinstallprompt` von Chrome/Edge nachstellen —
+ * wiederholt, bis die Anzeige (`testId`) es angenommen hat (erst nach der
+ * Hydration hört sie zu). `outcome`: Antwort im Dialog des Browsers.
+ */
+async function fakeInstallPrompt(
+  page: Page,
+  { testId = "install-hint", outcome = "accepted" }: { testId?: string; outcome?: "accepted" | "dismissed" } = {},
+) {
   await expect(async () => {
-    await page.evaluate(() => {
+    await page.evaluate((outcome) => {
       const w = window as unknown as { __prompted?: number };
       const e = new Event("beforeinstallprompt", { cancelable: true }) as Event & Record<string, unknown>;
       e.prompt = async () => void (w.__prompted = (w.__prompted ?? 0) + 1);
-      e.userChoice = Promise.resolve({ outcome: "accepted" });
+      e.userChoice = Promise.resolve({ outcome });
       window.dispatchEvent(e);
-    });
-    await expect(page.getByTestId("install-hint")).toHaveAttribute("data-mode", "prompt", { timeout: 1_000 });
+    }, outcome);
+    await expect(page.getByTestId(testId)).toHaveAttribute("data-mode", "prompt", { timeout: 1_000 });
   }).toPass();
 }
+
+const prompted = (page: Page) => page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted ?? 0);
 
 test.describe("Hinweis „Als App installieren“", () => {
   test.use({ storageState: authFile("viewer") });
@@ -193,7 +203,7 @@ test.describe("Hinweis „Als App installieren“", () => {
     await expect(hint.getByRole("link", { name: "Wie funktioniert das?" })).toHaveAttribute("href", "/hilfe/als-app");
     await hint.getByRole("button", { name: "Installieren" }).click();
     await expect(hint).toHaveCount(0);
-    expect(await page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted)).toBe(1);
+    expect(await prompted(page)).toBe(1);
   });
 
   test("„Nicht mehr zeigen“ wird gemerkt", async ({ page }) => {
@@ -208,6 +218,62 @@ test.describe("Hinweis „Als App installieren“", () => {
     await page.evaluate(() => window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true })));
     await page.waitForTimeout(300);
     await expect(page.getByTestId("install-hint")).toHaveCount(0);
+  });
+});
+
+test.describe("Seite „Als App installieren“", () => {
+  test.use({ storageState: authFile("viewer") });
+
+  test("über das Menü erreichbar, auch nach „Nicht mehr zeigen“: Anleitung ohne toten Knopf", async ({ page }) => {
+    await page.goto("/");
+    await waitForStartPage(page);
+    // Hinweis auf der Startseite weggeklickt — der Weg über das Menü bleibt.
+    await page.evaluate(() => localStorage.setItem("stammbaum-installieren-hinweis", "aus"));
+    await page.goto("/people");
+    await openAdminMenu(page);
+    await page.locator("#admin-menu").getByRole("link", { name: "App installieren" }).click();
+    await expect(page).toHaveURL(/\/als-app$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Als App installieren" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Wie funktioniert das?" })).toHaveAttribute(
+      "href",
+      "/hilfe/als-app#jederzeit-ueber-das-menue",
+    );
+
+    // Headless-Chromium bietet nichts an → Anleitung für den Rechner.
+    const box = page.getByTestId("install-app");
+    await expect(box).toHaveAttribute("data-mode", "desktop");
+    await expect(box.getByTestId("install-guide-desktop")).toContainText("Adressleiste");
+    await expect(box.getByTestId("install-guide-desktop")).toContainText("Firefox");
+    await expect(box).toContainText("schon installiert");
+    await expect(box.getByRole("button")).toHaveCount(0);
+    // Die anderen Geräte zum Aufklappen.
+    await expect(box.getByTestId("install-guide-ios")).toBeHidden();
+    await box.getByText("Andere Geräte").click();
+    await expect(box.getByTestId("install-guide-ios")).toContainText("Zum Home-Bildschirm");
+    await expect(box.getByTestId("install-guide-android")).toBeVisible();
+  });
+
+  test("mit Angebot des Browsers: „Installieren“ öffnet den Dialog, Ablehnen führt zur Anleitung", async ({ page }) => {
+    await page.goto("/als-app");
+    await expect(page.getByTestId("install-app")).toHaveAttribute("data-mode", "desktop");
+    await fakeInstallPrompt(page, { testId: "install-app", outcome: "dismissed" });
+    const box = page.getByTestId("install-app");
+    await expect(box).toContainText("bietet die Installation direkt an");
+    await box.getByRole("button", { name: "Installieren" }).click();
+    // Angebot verbraucht: kein Knopf mehr, ehrliche Rückmeldung und Anleitung.
+    await expect(box).toHaveAttribute("data-mode", "desktop");
+    await expect(box.getByTestId("install-app-result")).toHaveText(/^Nicht installiert\./);
+    await expect(box.getByRole("button")).toHaveCount(0);
+    await expect(box.getByTestId("install-guide-desktop")).toBeVisible();
+    expect(await prompted(page)).toBe(1);
+  });
+
+  test("angenommen: Rückmeldung „Installiert“", async ({ page }) => {
+    await page.goto("/als-app");
+    await fakeInstallPrompt(page, { testId: "install-app", outcome: "accepted" });
+    await page.getByTestId("install-app").getByRole("button", { name: "Installieren" }).click();
+    await expect(page.getByTestId("install-app-result")).toHaveText(/^Installiert\./);
+    expect(await prompted(page)).toBe(1);
   });
 });
 
@@ -239,6 +305,46 @@ test.describe("Telefon", () => {
     } finally {
       await context.close();
     }
+  });
+
+  test("iPhone: Seite „Als App installieren“ über das Menü, Anleitung für Safari, 44-px-Tippflächen", async ({ browser }) => {
+    const context = await browser.newContext({
+      storageState: authFile("viewer"),
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent: IPHONE_UA,
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto("/people");
+      const menu = page.getByRole("button", { name: "Menü" });
+      await expect(async () => {
+        if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+        await expect(page.locator("#mobile-menu")).toBeVisible({ timeout: 1_000 });
+      }).toPass();
+      const entry = page.locator("#mobile-menu").getByRole("link", { name: "App installieren" });
+      expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await entry.click();
+      await expect(page).toHaveURL(/\/als-app$/);
+      const box = page.getByTestId("install-app");
+      await expect(box).toHaveAttribute("data-mode", "ios");
+      await expect(box.getByTestId("install-guide-ios")).toContainText("Zum Home-Bildschirm");
+      await expect(box.getByRole("button")).toHaveCount(0);
+      const others = box.getByText("Andere Geräte");
+      expect((await others.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expectNoHorizontalOverflow(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("Telefon mit Angebot des Browsers: Knopf „Installieren“ 44 px hoch, passt in die Breite", async ({ page }) => {
+    await page.goto("/als-app");
+    await fakeInstallPrompt(page, { testId: "install-app" });
+    const button = page.getByTestId("install-app").getByRole("button", { name: "Installieren" });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expectNoHorizontalOverflow(page);
   });
 
   /**
@@ -298,6 +404,22 @@ test.describe("Telefon", () => {
       await expect(page.locator("#mobile-menu")).toBeVisible({ timeout: 1_000 });
     }).toPass();
     await expect(page.locator("#mobile-menu").getByRole("link", { name: "Personen", exact: true })).toBeInViewport();
+  });
+
+  test("installierte App: „Bereits installiert“, kein Menüeintrag „App installieren“", async ({ page, context }) => {
+    await standalone(context, page);
+    await page.goto("/als-app");
+    const box = page.getByTestId("install-app");
+    await expect(box).toHaveAttribute("data-mode", "installed");
+    await expect(box).toContainText("Bereits installiert.");
+    await expect(box.getByRole("button")).toHaveCount(0);
+    const menu = page.getByRole("button", { name: "Menü" });
+    await expect(async () => {
+      if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+      await expect(page.locator("#mobile-menu")).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await expect(page.locator("#mobile-menu").getByRole("link", { name: "Benachrichtigungen" })).toBeVisible();
+    await expect(page.locator("#mobile-menu").getByRole("link", { name: "App installieren" })).toHaveCount(0);
   });
 
   test("installierte App: Baum füllt genau den Bildschirm zwischen den sicheren Bereichen", async ({ page, context }) => {

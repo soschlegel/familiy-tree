@@ -43,7 +43,7 @@ Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf 
 - **Statistik** — Diagramme über deinen Stammbaum: Geburtsorte, Namen, Lebensalter, Kinderzahl, siehe [Statistik](13-statistik.md). Von dort (und von der Startseite) erreichst du die [Rekorde](13-statistik.md#rekorde) — die Bestwerte mit Namen.
 - **Quellen** — Kirchenbücher, Urkunden, Grabsteine … siehe [Quellen und Belege](03-quellen-und-belege.md).
 - **Daten** — Export und Import, siehe [Import und Export](08-import-und-export.md).
-- **Verwaltung** — je nach Recht: KI-Zugang, Familien, Benutzer, Änderungen.
+- **Verwaltung** — je nach Recht: KI-Zugang, Familien, Benutzer, Änderungen; für alle: [App installieren](16-als-app.md#jederzeit-ueber-das-menue), [Benachrichtigungen](19-benachrichtigungen.md) und die Hilfe.
 
 Diese Hilfe erreichst du jederzeit über „Hilfe“ ganz unten auf jeder Seite.
 

@@ -27,7 +27,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
-- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint` (mit `pwa/platform`), `PageLoading`,
+- [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
@@ -1603,7 +1603,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Kopfzeile mit Hauptnavigation, Untermenü „Verwaltung“, Benutzername und Abmelde-Knopf; dazu der Inhaltsrahmen und das Logo. Das Logo („Stammbaum — Startseite“) führt auf `/`, die Startseite „Heute in der Familie“; einen eigenen Menüpunkt dafür gibt es nicht (die Hauptzeile ist voll).
 - **Wo eingesetzt:** `app/layout.tsx` (`NavBar`, `MainContainer`, Typ `NavItem`); `BrandMark` zusätzlich in `app/login/page.tsx` und `app/tree/page.tsx`.
 - **Exporte / Props:**
-  - `NavBar`: `items` (Liste von `NavItem` = Ziel, Beschriftung, optional `group: "admin"`; seit der Suche mit „Suche“ nach „Personen“), `userLabel` (Anzeigename), `signOut` (fertiges Element, kommt vom Layout).
+  - `NavBar`: `items` (Liste von `NavItem` = Ziel, Beschriftung, optional `group: "admin"` und `hideWhenInstalled` — in der installierten App ausgeblendet, Stand aus `useInstallMode`; seit der Suche mit „Suche“ nach „Personen“), `userLabel` (Anzeigename), `signOut` (fertiges Element, kommt vom Layout).
   - `BrandMark`: stilisiertes Stammbaum-Zeichen als SVG, Größe über `className`, für Screenreader ausgeblendet.
   - `MainContainer`: `<main id="inhalt">` (Ziel des Sprunglinks im Layout); Breite nach der Breitenstufe der Seite (siehe unten); auf der Druckansicht `/tree/print` (`RINGS_PRINT_PATH` aus `lib/rings-print-path.ts`) ohne Innenabstand. Dort zeigt `NavBar` gar nichts (das Blatt kommt ohne Kopfzeile aus); die Fußzeile des Layouts blendet `app/globals.css` über `body:has([data-print-page])` aus, im Druck alles außer `<main>`.
 - **Breitenstufen** (`components/pageWidth.ts`, `pageWidthFor(pathname)`, Klassen in `PAGE_WIDTH_CLASS`): `MainContainer` nimmt die Stufe der Seite. Die Kopfzeile (`<nav>`) steht dagegen auf jeder Seite an derselben Kante (`NAV_WIDTH_CLASS` = ganze Breite mit dem mitwachsenden Rand von `breit`) — früher folgte sie der Stufe und sprang beim Seitenwechsel zwischen links und zentriert. Auf `standard`-Seiten stehen Logo und Seitentitel dadurch auf sehr breiten Bildschirmen nicht mehr auf einer Kante; das ist gewollt.
@@ -1624,15 +1624,15 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - `split` mit `split-main` (ab 36rem, wächst) und Randspalte `split-side` (18rem) oder `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
   - **Lesebreite** (`max-w-3xl`, bei Seiteneinleitungen auch `max-w-2xl`, Lebenslauf `max-w-[75ch]`): keine eigene Stufe, sondern innerhalb jeder Stufe für Fließtext — Einleitungen unter Seitentiteln, Hilfetexte, Erklärungen. Zeilen sollen nicht über etwa 90 Zeichen wachsen; breite Seiten nutzen den Platz für Spalten, nicht für längere Zeilen. Formulare (Filter, Einladen, „Verwaltung“ der Personenseite) werden nicht in die Breite gezogen.
   - Neue Seiten sind automatisch `standard`; eine Übersicht wird `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
-- **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen (je nach Rechten). Ohne Anmeldung ist die Liste leer.
+- **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen, Zeitgeschichte (je nach Rechten), für alle „App installieren“ (`/als-app`, nicht in der installierten App), „Benachrichtigungen“ und „Hilfe“. Ohne Anmeldung ist die Liste leer.
 - **Verhalten:**
   - Aktiver Bereich: exakter Pfad oder Unterpfad, Link bekommt `aria-current="page"`. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
   - Ab Breite `lg`: Hauptpunkte als eine Zeile; „Verwaltung“ als Knopf mit `aria-expanded`/`aria-controls`, der eine Liste aufklappt. Der Benutzername wird gekürzt (vollständig im Tooltip).
   - Unter `lg`: Knopf „Menü“ (☰/✕, unter `md` 44 px hoch) öffnet ein Ausklappmenü. Darin stehen die Verwaltungspunkte als beschriftete Gruppe (kein zweites Aufklappen), unten Name und Abmelden. Die Kopfzeile bleibt unter `md` 55 px hoch; laut Kommentar rechnet die Baumseite mit dieser Höhe. In der installierten App kommt oben der sichere Bereich dazu (`pt-[var(--safe-top)]`, sonst 0; die Baumseite zieht ihn ebenfalls ab, [pwa.md](pwa.md)).
   - Schließen über `useDismiss`: Klick daneben, Escape (Fokus zurück auf den Auslöser), Tab aus dem Menü heraus. Nach jedem Seitenwechsel schließen beide Menüs.
 - **Server oder Client:** Client (`"use client"`; braucht `usePathname`).
-- **Ruft auf:** nichts. Navigiert nur über `next/link`.
-- **Tests:** `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current`, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
+- **Ruft auf:** `useInstallMode` (components/pwa/install-state.ts). Navigiert nur über `next/link`.
+- **Tests:** `e2e/read/pwa.spec.ts` (Eintrag „App installieren“, fehlt in der installierten App); `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current`, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
 
 ### components/pwa/PwaRegister.tsx
 
@@ -1646,14 +1646,27 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 - **Zweck:** Hinweis „Als App installieren“ — Knopf **Installieren** (Chrome/Edge mit Angebot des Browsers) bzw. Anleitung „Teilen → Zum Home-Bildschirm“ (iPhone/iPad), dazu **Nicht mehr zeigen** und die Kontexthilfe (`HELP_LINKS.alsApp`).
 - **Wo eingesetzt:** `app/page.tsx` (Startseite) unter der Überschrift.
-- **Verhalten:** Erst nach dem Laden sichtbar (anfangs nichts — gleich auf Server und Client). Unsichtbar in der installierten App (`display-mode: standalone`/`fullscreen`, `navigator.standalone`), nach „Nicht mehr zeigen“ (`localStorage`-Schlüssel `stammbaum-installieren-hinweis`, ohne Speicher nur für den Aufruf) und in Browsern ohne Angebot außer iOS. Nach **Installieren** (`prompt()`, ein Angebot gilt einmal) verschwindet er. `data-testid="install-hint"`, `data-mode` = `prompt` oder `ios`; Knöpfe auf dem Telefon 44 px hoch.
+- **Verhalten:** Stand aus `useInstallMode` (install-state), gemeinsam mit `InstallApp`. Erst nach dem Laden sichtbar (anfangs nichts — gleich auf Server und Client). Unsichtbar in der installierten App (`display-mode: standalone`/`fullscreen`, `navigator.standalone`), nach „Nicht mehr zeigen“ (`localStorage`-Schlüssel `stammbaum-installieren-hinweis`, ohne Speicher nur für den Aufruf) und in Browsern ohne Angebot außer iOS. Nach **Installieren** (`prompt()`, ein Angebot gilt einmal) verschwindet er. `data-testid="install-hint"`, `data-mode` = `prompt` oder `ios`; Knöpfe auf dem Telefon 44 px hoch.
 - **Server oder Client:** Client.
 - **Tests:** `e2e/read/pwa.spec.ts` (Installieren, Nicht mehr zeigen, iPhone, installierte App).
 
+### components/pwa/InstallApp.tsx
+
+- **Zweck:** Inhalt der Seite „Als App installieren“ (`/als-app`): die Installation jederzeit von Hand anstoßen, unabhängig vom Hinweis auf der Startseite. Gesamtbild: [pwa.md](pwa.md#installation-von-hand-als-app).
+- **Wo eingesetzt:** `app/als-app/page.tsx`.
+- **Verhalten:** je Stand aus `useInstallMode` (`data-testid="install-app"`, `data-mode`): `installed` → nur „Bereits installiert.“; `prompt` → Knopf **Installieren** (`promptInstall`), die Anleitungen aller Geräte zum Aufklappen; `ios`/`android`/`desktop` → Anleitung für dieses Gerät (`data-testid="install-guide-…"`), bei Android und Rechner der Satz zum schon installierten Stammbaum, die übrigen Geräte unter „Andere Geräte“; `unknown` (vor der Hydration) → leerer Platzhalter. Nach dem Dialog des Browsers: „Installiert …“ bzw. „Nicht installiert …“ (`install-app-result`). Tippflächen auf dem Telefon 44 px.
+- **Server oder Client:** Client.
+- **Tests:** `e2e/read/pwa.spec.ts`.
+
+### components/pwa/install-state.ts
+
+- **Zweck:** gemeinsamer Stand der Installation für `InstallHint`, `InstallApp` und `NavBar`: Typ `InstallMode` (`unknown`, `installed`, `prompt`, `ios`, `android`, `desktop`), `currentInstallMode()`, Hook `useInstallMode()` (folgt `INSTALL_PROMPT_EVENT` und `display-mode: standalone`; bis zur Hydration `unknown`) und `promptInstall()` (öffnet den Dialog, verbraucht das Angebot, meldet das über `INSTALL_PROMPT_EVENT`; Ergebnis `accepted`/`dismissed`/`null`).
+- **Server oder Client:** Client.
+
 ### components/pwa/platform.ts
 
-- **Zweck:** `isStandalone()` (installierte App: `display-mode: standalone`/`fullscreen` oder `navigator.standalone`) und `isIos()` (iPhone/iPad, iPadOS als Mac mit Touch). Nur clientseitig aufrufen.
-- **Wo eingesetzt:** `InstallHint`, `PushSettings`.
+- **Zweck:** `isStandalone()` (installierte App: `display-mode: standalone`/`fullscreen` oder `navigator.standalone`), `isIos()` (iPhone/iPad, iPadOS als Mac mit Touch) und `isAndroid()`. Nur clientseitig aufrufen.
+- **Wo eingesetzt:** `install-state`, `PushSettings`.
 
 ### components/PageLoading.tsx
 

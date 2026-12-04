@@ -6,10 +6,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RINGS_PRINT_PATH } from "@/lib/rings-print-path";
 import { NAV_WIDTH_CLASS, PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
+import { useInstallMode } from "./pwa/install-state";
 import { useDismiss } from "./useDismiss";
 
-/** `group: "admin"` = im Untermenü „Verwaltung“ statt in der Hauptzeile. */
-export type NavItem = { href: string; label: string; group?: "admin" };
+/**
+ * `group: "admin"` = im Untermenü „Verwaltung“ statt in der Hauptzeile.
+ * `hideWhenInstalled` = nur zeigen, solange die Seite nicht als installierte
+ * App läuft („App installieren“, components/pwa/install-state.ts).
+ */
+export type NavItem = { href: string; label: string; group?: "admin"; hideWhenInstalled?: boolean };
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -41,9 +46,13 @@ export function NavBar({
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, [menuRef, toggleRef], toggleRef);
 
+  // In der installierten App hat „App installieren“ nichts mehr zu tun.
+  const installed = useInstallMode() === "installed";
+  const shown = installed ? items.filter((i) => !i.hideWhenInstalled) : items;
+
   // Untermenü „Verwaltung“ (ab lg): Familien, Benutzer, Änderungen, KI-Zugang …
-  const mainItems = items.filter((i) => !i.group);
-  const adminItems = items.filter((i) => i.group === "admin");
+  const mainItems = shown.filter((i) => !i.group);
+  const adminItems = shown.filter((i) => i.group === "admin");
   const adminActive = adminItems.some((i) => isActive(pathname, i.href));
   const [adminOpen, setAdminOpen] = useState(false);
   const adminRef = useRef<HTMLUListElement>(null);

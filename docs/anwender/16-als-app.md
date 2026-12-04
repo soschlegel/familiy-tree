@@ -22,7 +22,18 @@ Auf der Startseite **Heute in der Familie** erscheint oben ein kleiner Kasten, w
 - Auf dem iPhone und iPad steht dort, wie es in Safari geht (siehe unten).
 - Mit **Nicht mehr zeigen** verschwindet der Kasten; dein Browser merkt sich das. In der installierten App erscheint er nie.
 
-Siehst du den Kasten nicht, geht es trotzdem — so wie unten beschrieben.
+Siehst du den Kasten nicht, geht es trotzdem — über das Menü (nächster Abschnitt) oder so wie unten beschrieben.
+
+## Jederzeit über das Menü
+
+Auch wenn du den Kasten weggeklickt hast: Im Menü unter **Verwaltung → App installieren** (auf dem Handy über **Menü**) kommst du jederzeit zur Seite **Als App installieren**. Sie zeigt dir, was auf deinem Gerät geht:
+
+- Bietet dein Browser die Installation an (Chrome und Edge), steht dort der Knopf **Installieren**. Tippe darauf und bestätige im Fenster des Browsers. Das Angebot gilt nur einmal — sagst du **Abbrechen**, steht danach die Anleitung zum Installieren von Hand da.
+- Auf dem iPhone und iPad steht dort die Anleitung für Safari.
+- Bietet dein Browser nichts an — zum Beispiel Firefox oder Safari am Mac, oder weil der Stammbaum auf diesem Gerät schon installiert ist —, steht dort, wie es über das Menü des Browsers geht. Ist er schon installiert, öffne ihn einfach über sein Symbol.
+- Zum Aufklappen stehen darunter die Anleitungen für die übrigen Geräte (**Andere Geräte**; bietet der Browser die Installation an: **Anleitung zum Installieren von Hand**).
+
+Läuft der Stammbaum schon als App, steht dort **Bereits installiert**, und im Menü fehlt der Eintrag **App installieren**.
 
 ## Android
 

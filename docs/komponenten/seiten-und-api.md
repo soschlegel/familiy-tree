@@ -108,6 +108,7 @@ Alle Seiten außer `/login`, `/login/email` und der Weiterleitung `/` sind
 | `/sources/[id]/edit` | Quelle bearbeiten | sichtbar (sonst 404) und bearbeitbar (sonst → Quellenseite) |
 | `/admin/data` | Export für alle; Import, Importverlauf nur Admin | angemeldet |
 | `/ai-access` | Eigener KI-Zugang und Schlüssel | angemeldet |
+| `/als-app` | Installation als App von Hand anstoßen, Anleitung je Gerät ([pwa.md](pwa.md#installation-von-hand-als-app)) | angemeldet |
 | `/benachrichtigungen` | Eigene Push-Benachrichtigungen (Geburtstage): dieses Gerät, Geräteliste, Testmitteilung ([benachrichtigungen.md](benachrichtigungen.md)) | angemeldet |
 | `/admin/families` | Familien und Zugriffe | `family:manage` (Admin) |
 | `/admin/users` | Benutzerverwaltung | `user:manage` (Admin) |
@@ -219,7 +220,8 @@ Dienst über den `Scope`.
   Personen, Suche, Recherche, Statistik, Quellen, Daten; im Untermenü „Verwaltung“:
   KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln —
   dafür eine kleine Abfrage am Benutzer), Familien, Benutzer, Änderungen,
-  Einstellungen (je nach globalem Recht) und für alle „Benachrichtigungen“
+  Einstellungen (je nach globalem Recht) und für alle „App installieren“
+  (`/als-app`, in der installierten App ausgeblendet), „Benachrichtigungen“
   (`/benachrichtigungen`) und zuletzt „Hilfe“ (`/hilfe`) — damit
   hat jeder Angemeldete das Untermenü. Dazu Benutzername mit Rolle und
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
@@ -897,6 +899,16 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   Geheimnis kommt nur aus der Antwort von `POST /api/ai-tokens` im Browser,
   nie aus dem HTML der Seite), `AiConnectGuide` (Anleitungen Handy,
   Browser/Desktop, Claude Code).
+
+### `/als-app` — `app/als-app/page.tsx`
+
+- **Zweck:** Installation als App jederzeit von Hand anstoßen — auch wenn
+  der Hinweis auf der Startseite weggeklickt ist. Fachlich:
+  [pwa.md](pwa.md#installation-von-hand-als-app).
+- **Rechte:** angemeldet (`requirePage`); keine Daten.
+- **Anzeige:** `InstallApp` (Zustände je Browser), Kontexthilfe
+  `HELP_LINKS.alsAppMenue`. Im Menü „Verwaltung“ für alle als „App
+  installieren“, in der installierten App ohne diesen Eintrag.
 
 ### `/benachrichtigungen` — `app/benachrichtigungen/page.tsx`
 
