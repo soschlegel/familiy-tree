@@ -67,8 +67,8 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Migration: `20261202000300_verstorben` (Liste aller
   Migrationen:
   [datenmodell.md](docs/komponenten/datenmodell.md#migrationen-prismamigrations)).
-- Prüfstand dieses Releases: keine neue Migration (Schema nur im
-  Kommentar geändert), Typecheck, Lint, Vitest 1581/1581 (Image für dieses
+- Prüfstand dieses Releases: keine neue Migration, Typecheck, Lint,
+  Vitest 1594/1594 (Image für dieses
   Release nicht lokal gebaut, nur in GitHub Actions);
   `npm run test:e2e` (Produktions-Build, strenger Hydration-Wächter,
   CSP-Wächter): 523
