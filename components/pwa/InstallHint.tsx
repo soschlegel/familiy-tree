@@ -3,15 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { HelpLink } from "@/components/HelpLink";
-import { isIos, isStandalone } from "./platform";
-import { INSTALL_PROMPT_EVENT } from "./PwaRegister";
+import { promptInstall, useInstallMode } from "./install-state";
 
 /** Merkt „Nicht mehr zeigen“ in diesem Browser (localStorage). */
 export const INSTALL_HINT_KEY = "stammbaum-installieren-hinweis";
 
-type Mode = "hidden" | "prompt" | "ios";
-
-function dismissed(): boolean {
+function hintDismissed(): boolean {
   try {
     return localStorage.getItem(INSTALL_HINT_KEY) === "aus";
   } catch {
@@ -25,23 +22,16 @@ function dismissed(): boolean {
  * ein Knopf „Installieren“; auf iPhone/iPad (kein solches Ereignis) eine
  * kurze Anleitung „Teilen → Zum Home-Bildschirm“. „Nicht mehr zeigen“ merkt
  * sich der Browser; in der installierten App erscheint er nie. Sonst (z. B.
- * Firefox, Safari am Mac) bleibt er unsichtbar — die Hilfe erklärt den Weg.
+ * Firefox, Safari am Mac) bleibt er unsichtbar. Dauerhaft erreichbar bleibt
+ * die Installation auf der Seite „Als App installieren“ (InstallApp).
  */
 export function InstallHint() {
-  const [mode, setMode] = useState<Mode>("hidden");
+  const mode = useInstallMode();
+  // Bis zum Lesen des Speichers ausgeblendet — kein Aufblitzen.
+  const [dismissed, setDismissed] = useState(true);
+  useEffect(() => setDismissed(hintDismissed()), []);
 
-  useEffect(() => {
-    const update = () => {
-      if (isStandalone() || dismissed()) return setMode("hidden");
-      if (window.__stammbaumInstallPrompt) return setMode("prompt");
-      setMode(isIos() ? "ios" : "hidden");
-    };
-    update();
-    window.addEventListener(INSTALL_PROMPT_EVENT, update);
-    return () => window.removeEventListener(INSTALL_PROMPT_EVENT, update);
-  }, []);
-
-  if (mode === "hidden") return null;
+  if ((mode !== "prompt" && mode !== "ios") || dismissed) return null;
 
   const dismiss = () => {
     try {
@@ -49,17 +39,7 @@ export function InstallHint() {
     } catch {
       // Ohne Speicher nur für diesen Aufruf ausblenden.
     }
-    setMode("hidden");
-  };
-
-  const install = async () => {
-    const p = window.__stammbaumInstallPrompt;
-    if (!p) return;
-    await p.prompt();
-    // Das Angebot gilt nur einmal — danach (angenommen oder nicht) ausblenden.
-    await p.userChoice.catch(() => null);
-    window.__stammbaumInstallPrompt = null;
-    setMode("hidden");
+    setDismissed(true);
   };
 
   return (
@@ -87,8 +67,9 @@ export function InstallHint() {
         <HelpLink to="alsApp" className="mt-1 text-sm" />
       </div>
       <div className="flex flex-wrap gap-2 max-sm:w-full">
+        {/* Das Angebot gilt nur einmal — danach verschwindet der Hinweis von selbst. */}
         {mode === "prompt" && (
-          <button type="button" className="btn-primary max-md:min-h-11" onClick={() => void install()}>
+          <button type="button" className="btn-primary max-md:min-h-11" onClick={() => void promptInstall()}>
             Installieren
           </button>
         )}

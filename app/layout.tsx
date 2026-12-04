@@ -124,6 +124,9 @@ export default async function RootLayout({
         ...(can(user.role, "history:manage")
           ? [{ href: "/admin/history", label: "Zeitgeschichte", group: "admin" as const }]
           : []),
+        // Installation als App von Hand anstoßen — für alle; in der
+        // installierten App ausgeblendet (docs/komponenten/pwa.md).
+        { href: "/als-app", label: "App installieren", group: "admin" as const, hideWhenInstalled: true },
         // Eigene Push-Benachrichtigungen (Geburtstage) — für alle.
         { href: "/benachrichtigungen", label: "Benachrichtigungen", group: "admin" as const },
         // Anwender-Hilfe (docs/anwender/) — für alle, zuletzt im Untermenü.
