@@ -113,6 +113,14 @@ describe.skipIf(skipReason)("Suche über die Freitexte (Mock-DB)", () => {
     await prisma.source.create({ data: { id: `${P}s2`, title: "Testquelle Suche A", notes: "Abschrift Zuckerbäckerei A" } });
     await prisma.citation.create({ data: { id: `${P}c2`, sourceId: `${P}s2`, personId: `${P}a1`, fact: "OTHER", detail: "Blatt 7", text: "Beleg Zuckerbäckerei A" } });
 
+    // Wortfolgen (erfundene Namen): nur w1, w2, w5 (und b-w) enthalten „Balduin Quastenberg“ direkt hintereinander.
+    await person("w1", [FAM_A], "Balduin Quastenberg war Hufschmied am Mühlbach.");
+    await person("w2", [FAM_A], "Balduin Quastenberg war Bäcker.");
+    await person("w3", [FAM_A], "Quastenberg und Balduin trafen sich am Mühlbach, beide Hufschmied.");
+    await person("w4", [FAM_A], "Balduin aus Quastenberg, die Quastenbergs zogen fort.");
+    await person("w5", [FAM_A], `Balduin ${"Ein langer Text über das Dorf und seine Felder. ".repeat(12)}Später heiratete Balduin Quastenberg die Witwe.`);
+    await person("bw", [FAM_B], "Balduin Quastenberg Geheimsache der Familie B.");
+
     setEmbedderForTests(fakeEmbed);
     clearVectorCache();
     await syncSearchIndex();
@@ -215,6 +223,84 @@ describe.skipIf(skipReason)("Suche über die Freitexte (Mock-DB)", () => {
     } finally {
       setEmbedderForTests(fakeEmbed);
     }
+  });
+
+  describe("Wortfolge in Anführungszeichen", () => {
+    const ids = (r: { hits: { personId: string | null }[] }) => r.hits.map((h) => h.personId).filter((id) => id?.startsWith(P));
+    const W = (...xs: string[]) => xs.map((x) => P + x);
+
+    it("ohne Anführungszeichen: Wörter mit ODER — auch Texte mit nur einem der Wörter", async () => {
+      const r = await searchNotes(viewerA, { q: "Balduin Quastenberg" });
+      expect(ids(r)).toEqual(expect.arrayContaining(W("w1", "w2", "w3", "w4", "w5")));
+    });
+
+    it("nur Texte mit den Wörtern direkt hintereinander, gleich mit welchen Anführungszeichen", async () => {
+      for (const q of [`"Balduin Quastenberg"`, "„balduin QUASTENBERG“", "»Balduin Quastenberg«", `"Balduin Quastenberg`]) {
+        expect(ids(await searchNotes(viewerA, { q })).sort(), q).toEqual(W("w1", "w2", "w5"));
+      }
+      // Umgekehrte Reihenfolge ist eine andere Wortfolge.
+      expect(ids(await searchNotes(viewerA, { q: `"Quastenberg Balduin"` }))).toEqual([]);
+    });
+
+    it("keine sinngemäßen Treffer ohne die Wortfolge — auch bei niedriger Schwelle", async () => {
+      process.env.SEARCH_MIN_SIMILARITY = "0.05";
+      try {
+        // Ohne Anführungszeichen kommt a2 („Flickschuster“) sinngemäß dazu …
+        const loose = await searchNotes(viewerA, { q: "Balduin Quastenberg Schuhmacher" });
+        expect(loose.semantic).toBe("aktiv");
+        expect(ids(loose)).toContain(`${P}a2`);
+        // … mit Wortfolge nicht, und w3/w4 (beide Wörter, aber nicht hintereinander) auch nicht.
+        const r = await searchNotes(viewerA, { q: `"Balduin Quastenberg" Schuhmacher` });
+        expect(r.semantic).toBe("aktiv");
+        expect(ids(r).sort()).toEqual(W("w1", "w2", "w5"));
+        expect(r.hits.every((h) => h.match !== "sinn")).toBe(true);
+      } finally {
+        delete process.env.SEARCH_MIN_SIMILARITY;
+      }
+    });
+
+    it("gemischt: übrige Wörter ordnen nur den Rang; mehrere Wortfolgen sind alle Pflicht", async () => {
+      const r = await searchNotes(viewerA, { q: `"Balduin Quastenberg" Hufschmied` });
+      expect(ids(r)[0]).toBe(`${P}w1`);
+      expect(ids(r).sort()).toEqual(W("w1", "w2", "w5"));
+      expect(r.hits[0].snippet.parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["Balduin Quastenberg", "Hufschmied"]);
+      expect(ids(await searchNotes(viewerA, { q: `"Balduin Quastenberg" "am Mühlbach"` }))).toEqual(W("w1"));
+      expect(ids(await searchNotes(viewerA, { q: `"Balduin Quastenberg" "Zuckerbäckerei"` }))).toEqual([]);
+    });
+
+    it("ein Wort in Anführungszeichen: genau dieses Wort, kein Wortanfang", async () => {
+      // „Quastenberg“ ohne Anführungszeichen trifft auch „Quastenbergs“ (Präfix); w4 enthält beides.
+      await prisma.person.update({ where: { id: `${P}w4` }, data: { notes: "Die Quastenbergs zogen fort." } });
+      try {
+        await syncSearchIndex();
+        expect(ids(await searchNotes(viewerA, { q: "Quastenberg" }))).toContain(`${P}w4`);
+        const exact = ids(await searchNotes(viewerA, { q: `"Quastenberg"` }));
+        expect(exact).not.toContain(`${P}w4`);
+        expect(exact).toEqual(expect.arrayContaining(W("w1", "w2", "w3", "w5")));
+      } finally {
+        await prisma.person.update({ where: { id: `${P}w4` }, data: { notes: "Balduin aus Quastenberg, die Quastenbergs zogen fort." } });
+        await syncSearchIndex();
+      }
+    });
+
+    it("Ausschnitt um die Wortfolge, nicht um das erste einzelne Wort", async () => {
+      const hit = (await searchNotes(viewerA, { q: `"Balduin Quastenberg"` })).hits.find((h) => h.personId === `${P}w5`)!;
+      expect(hit.snippet.text.startsWith("…")).toBe(true);
+      expect(hit.snippet.parts.filter((p) => p.mark).map((p) => p.text)).toEqual(["Balduin Quastenberg"]);
+    });
+
+    it("Rechte unverändert: Familie B bleibt für Betrachter A verborgen, der Admin sieht sie", async () => {
+      expect(ids(await searchNotes(viewerA, { q: `"Balduin Quastenberg"` }))).not.toContain(`${P}bw`);
+      expect(ids(await searchNotes(admin, { q: `"Balduin Quastenberg"` }))).toContain(`${P}bw`);
+      expect(await searchNotes(nobody, { q: `"Balduin Quastenberg"` })).toMatchObject({ hits: [] });
+    });
+
+    it("Operatoren in der Wortfolge sind nur Text; leere Anführungszeichen wie ohne", async () => {
+      expect((await searchNotes(viewerA, { q: `"Balduin & !Quastenberg <-> :*"` })).hits.map((h) => h.personId).sort()).toEqual(
+        W("w1", "w2", "w5"),
+      );
+      expect(ids(await searchNotes(viewerA, { q: `"" Hufschmied` })).sort()).toEqual(W("w1", "w3"));
+    });
   });
 
   it("Abgleich: Änderung, geleerter Text, gelöschter Eintrag — nichts veraltet, nichts doppelt", async () => {

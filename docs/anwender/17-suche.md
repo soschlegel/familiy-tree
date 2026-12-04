@@ -18,6 +18,21 @@ Groß- und Kleinschreibung spielt keine Rolle. Umlaute darfst du auch ausschreib
 
 Mit **Wo** grenzt du die Suche ein: **Überall**, **Notizen zu Personen**, **Lebensereignisse**, **Beziehungen**, **Quellen** oder **Belege**.
 
+## Genaue Wortfolge
+
+Ohne Anführungszeichen findet die Suche auch Texte, die nur eines deiner Wörter enthalten: `Anna Brenner` zeigt Texte mit „Anna“, Texte mit „Brenner“ und Texte, in denen beide vorkommen — die mit beiden Wörtern stehen meist weiter oben.
+
+Setzt du Wörter in Anführungszeichen, sucht die App genau diese **Wortfolge**: Die Wörter müssen direkt hintereinander und in dieser Reihenfolge im Text stehen.
+
+- `"Anna Brenner"` — nur Texte, in denen „Anna Brenner“ steht. Ein Text mit „Brenner, Anna“ oder „Anna und Karl Brenner“ erscheint nicht.
+- `"Anna Brenner" Hochzeit` — die Wortfolge muss vorkommen; Texte, in denen zusätzlich „Hochzeit“ steht, rücken nach oben.
+- `"Anna Brenner" "alte Mühle"` — beide Wortfolgen müssen vorkommen.
+- `"Brenner"` — genau dieses Wort; „Brennerei“ zählt dann nicht.
+
+Du kannst gerade Anführungszeichen (`"`) oder deutsche („ … “) nehmen. Groß- und Kleinschreibung und Umlaute behandelt die Suche wie sonst auch. Satzzeichen zwischen den Wörtern stören nicht: `"Anna Brenner"` findet auch „Anna, Brenner“. Vergisst du das schließende Anführungszeichen, gilt der Rest deiner Eingabe als Wortfolge.
+
+Sobald eine Wortfolge in der Suche steht, zeigt die Suche nur Texte, die sie enthalten — Treffer nur nach Bedeutung fallen dann weg. Im Ausschnitt ist die Wortfolge als Ganzes hervorgehoben.
+
 ## Wörter und Bedeutung
 
 Die Suche arbeitet auf zwei Wegen zugleich und mischt die Ergebnisse:
@@ -57,6 +72,7 @@ Neue oder geänderte Texte findet die Suche nach wenigen Sekunden; die Suche nac
 ## Nichts gefunden?
 
 - Versuche ein anderes oder kürzeres Wort — der Wortanfang genügt ab vier Buchstaben.
+- Hast du Wörter in Anführungszeichen gesetzt, lass sie weg — dann findest du auch Texte, in denen die Wörter nicht direkt hintereinander stehen.
 - Hast du bei **Wo** etwas eingegrenzt, suche **Überall**.
 - Suchst du eine Person mit Namen, nimm den Link „… unter Personen suchen“.
 

@@ -5,8 +5,8 @@ import { mock } from "../support/mock";
  * Suche über die Freitexte (/suche) gegen den Produktions-Build mit dem
  * ECHTEN Modell (multilingual-e5-small, lokal unter data/models): Menüpunkt,
  * leerer Zustand, wörtlicher Treffer mit Hervorhebung und Link, sinngemäßer
- * Treffer ohne gemeinsames Wort, Filter, Rechte dreier Rollen (auch über die
- * sinngemäße Suche). Ändert keine Daten — stößt nur den Abgleich des
+ * Treffer ohne gemeinsames Wort, Filter, Wortfolge in Anführungszeichen,
+ * Rechte dreier Rollen (auch über die sinngemäße Suche). Ändert keine Daten — stößt nur den Abgleich des
  * Suchindex an (abgeleitete Daten) und wartet, bis alle Abschnitte
  * eingebettet sind.
  */
@@ -48,6 +48,7 @@ test.describe("als Betrachter (Familie A)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Suche" })).toBeVisible();
     await expect(page.getByTestId("search-empty")).toContainText("Gib ein Wort oder eine Frage ein.");
     await expect(page.getByLabel("Wonach suchst du?")).toBeFocused();
+    await expect(page.getByTestId("search-phrase-tip")).toContainText("Mit Anführungszeichen suchst du eine genaue Wortfolge");
     await expect(page.getByRole("link", { name: "Wie funktioniert die Suche?" })).toHaveAttribute("href", "/hilfe/suche");
   });
 
@@ -92,6 +93,14 @@ test.describe("ohne Familie", () => {
       "href",
       "/people?q=B%C3%A4ckermeister",
     );
+    // Ohne Anführungszeichen kein Hinweis darauf.
+    await expect(page.getByText("Ohne sie findest du auch Texte")).toHaveCount(0);
+  });
+
+  test("keine Treffer mit Anführungszeichen: Hinweis, sie wegzulassen", async ({ page }) => {
+    await page.goto(q('"Bäckermeister übernahm"'));
+    await expect(page.getByTestId("search-count")).toHaveText("Keine Treffer");
+    await expect(page.getByText("Ohne sie findest du auch Texte")).toBeVisible();
   });
 });
 
@@ -106,6 +115,31 @@ test.describe("als Admin", () => {
     await expect(hit).toContainText("ähnliche Bedeutung");
     await expect(hit.locator("mark")).toHaveCount(0);
     await expect(page.getByTestId("search-semantic-note")).toHaveCount(0);
+  });
+
+  test("Wortfolge in Anführungszeichen: nur Texte mit den Wörtern direkt hintereinander, keine sinngemäßen", async ({
+    page,
+  }) => {
+    expect(baker, "Mock-Daten: Bäckermeister in Familie A").toBeTruthy();
+    // Ohne Anführungszeichen: Wörter in beliebiger Reihenfolge.
+    await page.goto(q("Betrieb elterlichen"));
+    await expect(hitFor(page, baker!.id).filter({ hasText: "Notiz zur Person" })).toHaveCount(1);
+    // Mit Anführungszeichen ist die Reihenfolge Pflicht …
+    await page.goto(q('"Betrieb elterlichen"'));
+    await expect(page.getByTestId("search-count")).toHaveText("Keine Treffer");
+    // … und jeder Treffer enthält die Wortfolge, keiner nur sinngemäß.
+    for (const query of ['"elterlichen Betrieb"', "„Elterlichen betrieb“"]) {
+      await page.goto(q(query));
+      await expect(hitFor(page, baker!.id).filter({ hasText: "Notiz zur Person" }).locator("mark")).toHaveText([
+        "elterlichen Betrieb",
+      ]);
+      const hits = page.getByTestId("search-hit");
+      const n = await hits.count();
+      for (let i = 0; i < n; i++) {
+        await expect(hits.nth(i).locator("mark")).toHaveText(["elterlichen Betrieb"]);
+        await expect(hits.nth(i)).not.toContainText("ähnliche Bedeutung");
+      }
+    }
   });
 
   test("Rechte: der Admin findet die Notiz der Person ohne Familie", async ({ page }) => {
