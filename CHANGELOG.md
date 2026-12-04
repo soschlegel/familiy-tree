@@ -31,7 +31,7 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
   aus ihren Lebensweg, bleibt deine Bezugsperson unverändert. Die Leiste
   zeigt „Nur hier“ und bietet an, die Person als Bezugsperson zu übernehmen.
 - **Suche und Belege ohne Zeichensalat:** Texte aus Importen zeigen keine
-  Reste wie „&lt;br&gt;“ mehr, sondern saubere Zeilenumbrüche. Die Suche
+  Reste von Formatierungszeichen mehr, sondern saubere Zeilenumbrüche. Die Suche
   baut ihr Verzeichnis dafür einmal neu auf; das kann eine Weile dauern.
 
 ## 2026-12-04.2 — App jederzeit installieren, aufgeräumte Benutzerverwaltung
