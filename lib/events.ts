@@ -146,6 +146,39 @@ export const PARTNERSHIP_EVENT_TYPES: readonly EventTypeName[] = [
   "ANNULMENT",
 ];
 
+/**
+ * Arten mit einem echten Wert im Feld `value` (Beruf, Religion, Titel …; die
+ * Beschriftung des Felds steht in lib/event-labels.ts). Bei allen anderen
+ * Arten (Taufe, Beerdigung, Auswanderung …) ist ein Begleittext eine
+ * Beschreibung und gehört in `notes` — der GEDCOM-Import legt ihn dort ab,
+ * der Dublettenvergleich (lib/import-equality.ts) behandelt beide Felder
+ * dann als einen Text. CUSTOM behält seinen Wert (GEDCOM FACT/EVEN).
+ */
+export const EVENT_TYPES_WITH_VALUE: readonly EventTypeName[] = [
+  "OCCUPATION",
+  "EDUCATION",
+  "GRADUATION",
+  "RELIGION",
+  "NATIONALITY",
+  "TITLE",
+  "PROPERTY",
+  "PHYSICAL_DESCRIPTION",
+  "ID_NUMBER",
+  "CASTE",
+  "CHILDREN_COUNT",
+  "MARRIAGE_COUNT",
+  "RESIDENCE",
+  "MILITARY_SERVICE",
+  "CENSUS",
+  "WILL",
+  "CUSTOM",
+];
+
+/** Hat diese Art einen echten Wert (statt einer Beschreibung)? */
+export function eventHasValue(type: string): boolean {
+  return (EVENT_TYPES_WITH_VALUE as readonly string[]).includes(type);
+}
+
 /** Arten, die an Person UND an Beziehung vorkommen (GEDCOM: an INDI und FAM). */
 const SHARED_EVENT_TYPES: readonly EventTypeName[] = ["CENSUS", "RESIDENCE", "CUSTOM"];
 

@@ -606,8 +606,27 @@ test("Bearbeiter und Betrachter sehen den GEDCOM-Import nicht und bekommen 403",
     expect((await api.post(`/api/import/gedcom/${someBatch}/apply`, { data: {} })).status(), `${role}: Ausführen`).toBe(403);
     expect((await api.get(`/api/import/batches/${someBatch}/file`)).status(), `${role}: Originaldatei`).toBe(403);
     expect((await api.post("/api/import/batches/prune", { data: { batchId: someBatch } })).status(), `${role}: Rohdaten`).toBe(403);
+    expect((await api.get("/api/import/duplicates")).status(), `${role}: doppelte Einträge suchen`).toBe(403);
+    expect((await api.post("/api/import/duplicates", { data: { events: true } })).status(), `${role}: zusammenlegen`).toBe(403);
+    await page.goto("/admin/data");
+    await expect(page.getByTestId("duplicate-cleanup")).toHaveCount(0);
     await api.dispose();
   }
+});
+
+test("Doppelte Einträge zusammenlegen: suchen ändert nichts, Zusammenlegen erst nach Ankreuzen", async ({ page }) => {
+  await page.goto("/admin/data");
+  const box = page.getByTestId("duplicate-cleanup");
+  await expect(box.getByRole("heading", { name: "Doppelte Einträge zusammenlegen" })).toBeVisible();
+  await box.getByTestId("duplicate-cleanup-search").click();
+  const preview = box.getByTestId("duplicate-cleanup-preview");
+  await expect(preview.or(box.getByTestId("duplicate-cleanup-none"))).toBeVisible({ timeout: IMPORT_TIMEOUT });
+  if (await preview.isVisible()) {
+    // Nichts vorausgewählt — ohne Häkchen kein Zusammenlegen.
+    for (const kind of ["sources", "events", "citations"]) await expect(box.getByTestId(`duplicate-cleanup-${kind}`)).not.toBeChecked();
+    await expect(box.getByTestId("duplicate-cleanup-apply")).toBeDisabled();
+  }
+  await expectNoA11yViolations(page);
 });
 
 async function streamBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {

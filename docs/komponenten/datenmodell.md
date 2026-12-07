@@ -156,7 +156,10 @@ Anbieters). Einordnung beim Import: `lib/source-classify.ts`.
 ### `CitationFact`
 Welche Angabe ein Beleg stützt: `NAME`, `BIRTH`, `DEATH`, `PARTNERSHIP`
 (nur an `PARTNER_OF`), `PARENTAGE` (nur an `PARENT_OF`), `OTHER` (Standard),
-`EVENT` (Beleg für ein Ereignis, `Citation.eventId` gesetzt).
+`EVENT` (Beleg für ein Ereignis, `Citation.eventId` gesetzt). Der GEDCOM-Import
+legt Belege an der Familie wie an der Heirat als `PARTNERSHIP` ab; ältere
+Importe hatten dort `OTHER` — der Dublettenvergleich (`lib/import-equality.ts`)
+behandelt beide an einer Partnerschaft als gleich.
 
 ### `CitationConfidence`
 `HIGH` (gesichert), `MEDIUM` (wahrscheinlich), `LOW` (unsicher); optional.

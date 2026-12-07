@@ -68,11 +68,35 @@ Je Person siehst du, worin sie übereinstimmen und worin sie abweichen (z.B. „
 
 Mit **Alle sicheren auswählen** wählst du in einem Schritt alle Vorschläge der Einstufung „sicher“; jede Wahl bleibt danach einzeln sichtbar, und du kannst sie mit **Neu anlegen** wieder abwählen. Eine vorhandene Person kannst du nur einmal wählen.
 
-**Was „verknüpfen“ bewirkt:** Die vorhandene Person bleibt, wie sie ist, und wird nur ergänzt. Leere Angaben werden aus der Datei gefüllt, von zwei passenden Daten gewinnt das genauere („12.03.1850“ statt „um 1850“). Weicht etwas ab, bleibt der Wert der App, und die Angabe aus der Datei kommt als **Zweitangabe** dazu (z.B. ein abweichendes Sterbedatum) bzw. als weiterer Name. Ereignisse, Namen und Belege aus der Datei hängen danach an der vorhandenen Person; ein Ereignis oder Name, den sie schon genauso hat, wird nicht doppelt angelegt. Die Familien der vorhandenen Person ändern sich nicht. Die Person trägt danach beide Importe als **Herkunft**, und in den **Änderungen** steht je verknüpfter Person ein Eintrag „Beim Import mit einer Person aus der Datei verknüpft“ mit vorher → nachher.
+**Was „verknüpfen“ bewirkt:** Die vorhandene Person bleibt, wie sie ist, und wird nur ergänzt. Leere Angaben werden aus der Datei gefüllt, von zwei passenden Daten gewinnt das genauere („12.03.1850“ statt „um 1850“). Weicht etwas ab, bleibt der Wert der App, und die Angabe aus der Datei kommt als **Zweitangabe** dazu (z.B. ein abweichendes Sterbedatum) bzw. als weiterer Name. Ereignisse, Namen und Belege aus der Datei hängen danach an der vorhandenen Person; was sie schon genau gleich hat, wird nicht doppelt angelegt (siehe [Gleiches wird nicht doppelt angelegt](#gleiches-wird-nicht-doppelt-angelegt)). Die Familien der vorhandenen Person ändern sich nicht. Die Person trägt danach beide Importe als **Herkunft**, und in den **Änderungen** steht je verknüpfter Person ein Eintrag „Beim Import mit einer Person aus der Datei verknüpft“ mit vorher → nachher.
 
 Bei sehr großen Dateien kann die Vorschau den Vergleich auslassen — etwa wenn es zu viele mögliche Paare gäbe, als der Server auf einmal bearbeiten kann. Dann steht der Grund oben in der Vorschau, und alle neuen Personen werden wie gewohnt neu angelegt. Zusammenbringen kannst du sie danach mit [Importe verbinden](07-dubletten.md).
 
 Beim Ausführen prüft die App jede Wahl noch einmal. Hat sich seit der Vorschau etwas geändert (die vorhandene Person wurde bearbeitet, zusammengeführt oder gelöscht, oder sie passt jetzt schlechter), wird **gar nichts importiert**: Die Vorschau nennt die betroffenen Personen, setzt genau diese Wahl zurück, und du entscheidest neu.
+
+### Gleiches wird nicht doppelt angelegt
+
+Kommt eine Person aus der Datei bei einer vorhandenen Person an — weil die App sie wiedererkennt oder weil du sie verknüpfst —, prüft der Import ihre Ereignisse, Quellen und Belege. Was es dort schon **genau gleich** gibt, legt er nicht noch einmal an, sondern verwendet den vorhandenen Eintrag. Das passiert zum Beispiel, wenn du einen Teil des Stammbaums als GEDCOM exportierst, in einem anderen Programm ergänzt und wieder einspielst.
+
+Genau gleich heißt:
+
+- **Ereignis:** gleiche Art, gleiches Datum (auch gleich genau — „1923“ und „nach 31.08.1923“ zählen als verschieden), gleicher Ort und gleiche Beschreibung. Beim Ort zählt, welchem Ort der Text zugeordnet ist: „Neudorf, Landschaft“ und „Neudorf, Kreis, Land“ sind gleich, wenn beide demselben Ort zugeordnet sind (siehe [Orte zuordnen](06-orte-zuordnen.md)). Ist nur einer der beiden Texte zugeordnet, gelten sie nicht als gleich.
+- **Quelle:** gleicher Titel, gleiche Art und gleiche übrige Angaben — und sie wird schon bei derselben Person zitiert. Eine Quelle mit gleichem Titel in einer ganz anderen Familie bleibt eine eigene Quelle.
+- **Beleg:** gleiche Quelle, gleiche Angabe (z.B. Tod oder Heirat), gleiche Fundstelle und gleicher Text.
+
+Was nur ähnlich ist, bleibt getrennt — lieber ein Eintrag zu viel als zwei falsch zusammengelegt. Der wiederverwendete Eintrag zeigt danach beide Importe als **Herkunft**. In der Vorschau stehen solche Einträge unter **Schon vorhanden** („wird wiederverwendet“), im Ergebnis als „schon vorhanden, wiederverwendet“.
+
+Eine Beschreibung zu einem Ereignis (etwa „auf dem Waldfriedhof beigesetzt“) landet immer in den **Notizen** des Ereignisses — egal, wie das andere Programm sie in die Datei geschrieben hat. Im Feld daneben stehen nur echte Werte wie Beruf oder Religion.
+
+### Doppelte Einträge zusammenlegen
+
+Ältere Importe haben manchmal Ereignisse, Quellen oder Belege doppelt angelegt. Unter **Daten**, Abschnitt **Doppelte Einträge zusammenlegen**, findest du sie nach denselben Regeln wie oben:
+
+1. **Doppelte Einträge suchen** zeigt je Art (Quellen, Ereignisse, Belege), wie viele es gibt und einige Beispiele. Dabei ändert sich noch nichts.
+2. Kreuze an, welche Arten zusammengelegt werden sollen — vorausgewählt ist nichts. Doppelte Belege werden nur entfernt, wenn du **Belege** ausdrücklich ankreuzt.
+3. **Zusammenlegen** fragt noch einmal nach. Von jeder Gruppe bleibt ein Eintrag; Belege, Bilder und die Herkunft der anderen ziehen zu ihm um. Hast du einen der Einträge von Hand geändert, bleibt bevorzugt dieser.
+
+Belege, die erst durch zusammengelegte Quellen oder Ereignisse gleich werden, zählt die Suche schon mit; zusammengelegt werden sie nur, wenn du Quellen bzw. Ereignisse mit ankreuzt. Jede Zusammenlegung steht in den **Änderungen** („… zusammengeführt“).
 
 ### Wiederholte Importe
 

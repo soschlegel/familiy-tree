@@ -192,6 +192,7 @@ Dienst über den `Scope`.
 | `GET /api/import/batches` | Importverlauf | `data:import` |
 | `GET /api/import/batches/[id]/file` | Originaldatei herunterladen | `data:import` |
 | `POST /api/import/batches/prune` | Überholte Rohdaten entfernen | `data:import` |
+| `GET, POST /api/import/duplicates` | Doppelte Einträge: Vorschau / Angekreuztes zusammenlegen | `data:import` (Dienst: nur Admin) |
 | `GET, PATCH /api/import/sources` | Importe mit Buchstabe/Farbe/Name / Import benennen | `data:import` (Dienst: nur Admin) |
 | `GET /api/origin/overview` | Herkunft: Personen je Import, Verbindungspersonen je Paar | angemeldet; Dienst: Bearbeiter oder Admin, sonst 403 |
 | `GET, POST /api/connect` | Importe verbinden: Auswahl / Lauf starten | `data:import` |
@@ -889,7 +890,7 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   dieser Person — nur, wenn sie sichtbar ist), für Admins `listFamilies`.
 - **Anzeige:** `DataTransfer` (Export, Austauschformat-Import),
   `GedcomImport`, `ImportHistory` (darin `ImportSources`: Importe
-  benennen).
+  benennen), `DuplicateEntriesCleanup` (doppelte Einträge zusammenlegen).
 
 ### `/ai-access` — `app/ai-access/page.tsx`
 
@@ -1370,6 +1371,11 @@ Fehlercodes aus den Grundregeln.
   Download (Dateiname bereinigt, `no-store`); fehlt → 404.
 - **`POST /api/import/batches/prune`** (`batchId` optional): überholte
   Rohdaten eines Laufs bzw. aller Läufe entfernen.
+- **`GET /api/import/duplicates`**: Vorschau „Doppelte Einträge
+  zusammenlegen“ (`previewDuplicateCleanup`, schreibt nichts).
+  **`POST`** (`sources`, `events`, `citations` je `true`/fehlend): nur die
+  angekreuzten Arten zusammenlegen (`applyDuplicateCleanup`); Ergebnis:
+  entfernte Einträge je Art. Nur Administratoren.
 - **`GET /api/import/sources`**: alle Importe (Quell-Bäume) mit Buchstabe,
   Farbe, Anzeige- und Standardname, Datei, Zahl der Personen und Läufe.
   **`PATCH`** (`sourceTreeId`, `displayName`): Anzeigenamen setzen; leer

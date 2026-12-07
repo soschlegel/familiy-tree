@@ -18,7 +18,9 @@ import {
 } from "../gedcom-import/mapping";
 import type { ImportEntity } from "../import-fingerprint";
 import { fuzzyColumns } from "../dates";
-import { eventKey, personNameKey } from "../merge-rules";
+import { personNameKey } from "../merge-rules";
+import { citationKeyExact, compareEvents, compareSources, eventBucketKey } from "../import-equality";
+import { placeRefsFor } from "./place-identity";
 import { canEditPerson, canViewPerson } from "../scope";
 import { conflictError, forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { applyGenealogyImport, REJECTED_RAW_SUFFIX, resolveBulkDate, type GenealogyImportResult, type ImportAction } from "./import-apply";
@@ -133,6 +135,11 @@ export type GedcomPlan = {
   treeCandidates: TreeCandidate[];
   header: { producer: string | null; producerName: string | null; version: string | null; gedcomVersion: string | null; charset: string | null; exportDate: string | null; dialect: string };
   counts: Record<PlanKind, Record<PlanGroup, number>>;
+  /**
+   * Davon (in der Gruppe „vorhanden“) exakt gleich schon an einer
+   * wiedererkannten Person: wird wiederverwendet. Ältere Pläne ohne Angabe.
+   */
+  reused?: Record<PlanKind, number>;
   items: PlanItem[];
   diagnostics: { code: string; severity: string; count: number; examples: string[] }[];
   warnings: { code: string; count: number; examples: string[] }[];
@@ -297,6 +304,12 @@ type Match = {
    * der App zusammengeführt wurde. Sie überschreiben nichts („link“).
    */
   secondary: Set<string>;
+  /**
+   * `kind|ref` von Einträgen, die es an einer vorhandenen Person bzw.
+   * Beziehung schon exakt gleich gibt (reuseEqualSubRecords): wiederverwenden
+   * statt doppelt anlegen (Aktion `reuse`).
+   */
+  reused: Set<string>;
   otherTreeHits: number;
 };
 
@@ -454,7 +467,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     if (!kind || !id || usedLinks.has(l.id) || claimed.has(id)) continue;
     missing.push({ kind, linkId: l.id, appId: id });
   }
-  return { ids, existingRels, missing, otherTreeHits, secondary };
+  return { ids, existingRels, missing, otherTreeHits, secondary, reused: new Set<string>() };
 }
 
 /** Familien, Entscheidungen usw. für den eigentlichen Lauf. */
@@ -505,6 +518,7 @@ function buildInput(mapped: MappedImport, match: Match, batchId: string, sourceT
     if (kind === "persons" && suggestion[ref]) return { action: "enrich", id: suggestion[ref].personId };
     if (!id) return { action: "create" };
     if (kind === "relationships" && match.existingRels.has(ref)) return { action: "skip", id };
+    if (match.reused.has(`${kind}|${ref}`)) return { action: "reuse", id };
     if (match.secondary.has(`${kind}|${ref}`)) return { action: "link", id };
     if (!opts.forPreview && editedRefs.has(`${kind}|${ref}`)) {
       const choice = d?.edited.overrides[ref] ?? d?.edited.default ?? "keep";
@@ -659,6 +673,11 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
 
   importStep("Abgleich");
   const match = await matchExisting(mapped, sourceTreeId);
+  // Exakt Gleiches an wiedererkannten Personen (Verknüpfungen wählt der
+  // Administrator erst danach — beim Übernehmen kommt dort weiteres dazu).
+  importStep("Gleiches wiederverwenden");
+  await reuseEqualSubRecords(mapped, match, {});
+  dropReusedFromMissing(match);
   importStep("Probelauf");
   const dry = await dryRun(scope, buildInput(mapped, match, batch.id, sourceTreeId, { forPreview: true }));
   importStep("Einträge");
@@ -698,6 +717,8 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     skipped: "existing",
     // Verknüpfen gibt es nur beim Ausführen, nie in der Vorschau.
     linked: "existing",
+    // Exakt gleich schon vorhanden (reuseEqualSubRecords): nicht doppelt anlegen.
+    reused: "existing",
     invalid: "invalid",
   };
   const invalidReason = new Map<string, string>();
@@ -705,6 +726,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
 
   const items: PlanItem[] = [];
   const counts = emptyCounts();
+  const reused = Object.fromEntries(PLAN_KINDS.map((k) => [k, 0])) as Record<PlanKind, number>;
   const newPersons = new Set<string>();
   // Zusammengeführte Einträge (docs/fachlich/dubletten.md): Hat die
   // Datei seit dem letzten Import nichts Neues dazu, ist „in der App
@@ -759,7 +781,13 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
           item.reason += ` — nicht übernehmbar, Original bleibt bei ${keeper} erhalten`;
         }
       }
-      if (g === "existing") item.reason = "Gibt es in der App schon (nicht aus diesem Baum) — bleibt unverändert";
+      if (g === "existing") {
+        item.reason =
+          outcome === "reused"
+            ? "Gibt es an dieser Person schon genau gleich — wird wiederverwendet, nicht doppelt angelegt"
+            : "Gibt es in der App schon (nicht aus diesem Baum) — bleibt unverändert";
+        if (outcome === "reused") reused[kind]++;
+      }
       counts[kind][g]++;
       items.push(item);
     }
@@ -813,6 +841,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     treeCandidates: candidates,
     header: facts.header,
     counts,
+    reused,
     items,
     diagnostics: facts.diagnostics,
     warnings: facts.warnings,
@@ -1120,7 +1149,13 @@ async function applyGedcomImportHeld(
     importStep("Abgleich mit Verknüpfungen");
     match = await matchExisting(mapped, sourceTreeId, chosenPersons);
   }
-  await linkEqualSubRecords(mapped, match, decisions.suggestions);
+  importStep("Gleiches wiederverwenden");
+  await reuseEqualSubRecords(mapped, match, decisions.suggestions);
+  dropReusedFromMissing(match);
+  const reusedAppIds = new Set([...match.reused].map((k) => {
+    const [kind, ...rest] = k.split("|");
+    return match.ids[kind as PlanKind].get(rest.join("|"));
+  }));
 
   // Fremdkennungen nur, wo sie fehlen
   importStep("Fremdkennungen");
@@ -1160,8 +1195,9 @@ async function applyGedcomImportHeld(
 
   const deleteRefs = new Set(decisions.missing.delete);
   const missingItems = plan.items.filter((i) => i.group === "missing");
-  const toDelete = missingItems.filter((i) => deleteRefs.has(i.ref));
-  const toMark = missingItems.filter((i) => !deleteRefs.has(i.ref) && i.linkId);
+  // Was gerade wiederverwendet wird, ist nicht fehlend — nie löschen.
+  const toDelete = missingItems.filter((i) => deleteRefs.has(i.ref) && !reusedAppIds.has(i.appId));
+  const toMark = missingItems.filter((i) => !deleteRefs.has(i.ref) && i.linkId && !reusedAppIds.has(i.appId));
 
   let familyId: string | null = null;
   const state: { applied: GenealogyImportResult | null; already: boolean } = { applied: null, already: false };
@@ -1388,46 +1424,185 @@ export async function checkGedcomDecisions(scope: Scope, batchId: string, decisi
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, plan.sourceTreeId);
 }
 
+const ID_CHUNK = 2000;
+
+/** IDs in Stücken abfragen (große Importe: keine riesigen IN-Listen). */
+async function inChunks<T>(ids: string[], load: (chunk: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) out.push(...(await load(ids.slice(i, i + ID_CHUNK))));
+  return out;
+}
+
+/** Was reuseEqualSubRecords wiederverwendet hat (Zähler für Vorschau und Ergebnis). */
+export type ReusedCounts = { events: number; sources: number; citations: number };
+
 /**
- * Untereinträge verknüpfter Personen, die es an der vorhandenen Person schon
- * gleich gibt (dieselbe Taufe, derselbe weitere Name — aus einem anderen
- * Import oder von Hand), werden ihr zugeordnet statt doppelt angelegt
- * („link“: Wert der App bleibt, Herkunftsvermerk dieses Baums kommt dazu).
- * Ebenso Ereignisse an einer schon vorhandenen Beziehung zweier verknüpfter
- * Personen. Gleich heißt: gleich nach `eventKey` bzw. `personNameKey`
- * (lib/merge-rules.ts, wie beim Zusammenführen).
+ * Exakt gleiche Untereinträge an schon vorhandenen Personen und Beziehungen
+ * wiederverwenden statt doppelt anlegen (Entscheidung des Eigentümers vom
+ * 07.12.2026; Regeln in lib/import-equality.ts). Greift für jede Person der
+ * Datei, die einer vorhandenen zugeordnet ist — wiedererkannt (gleicher
+ * Quell-Baum) oder in der Vorschau ausdrücklich verknüpft — und für jede
+ * zugeordnete Beziehung. Typischer Fall: Rundreise App → fremdes Programm →
+ * App, oder zwei Exporte, die sich überschneiden.
+ *
+ * Reihenfolge: Ereignisse (Ort per Ortskennung, auch die Exportform des
+ * eigenen GEDCOM-Exports, lib/services/place-identity.ts), dann Quellen (nur
+ * eine Quelle, die an derselben vorhandenen Person bzw. Beziehung schon
+ * zitiert wird, oder mit gleicher `_UID` — gleicher Titel in einer anderen
+ * Familie verschmilzt nie), dann Belege (gleiche Quelle, gleicher Bezug,
+ * gleicher Fakt, gleiche Fundstelle und Text). Jeder vorhandene Eintrag wird
+ * höchstens einmal wiederverwendet. Namen wie bisher: nur bei verknüpften
+ * Personen, gleich nach `personNameKey`, als „link“.
+ *
+ * Abfragen gesammelt in Stücken, Schleifen mit Pausen (lib/pace.ts).
  */
-async function linkEqualSubRecords(mapped: MappedImport, match: Match, chosen: z.infer<typeof applyDecisionsSchema>["suggestions"]) {
-  const linkedRefs = new Set(Object.keys(chosen));
-  if (!linkedRefs.size) return;
-  const personIds = [...linkedRefs].map((r) => chosen[r].personId);
-  const relIds = [...match.existingRels].map((r) => match.ids.relationships.get(r)).filter((x): x is string => Boolean(x));
-  const [events, names] = await Promise.all([
-    prisma.event.findMany({ where: { OR: [{ personId: { in: personIds } }, ...(relIds.length ? [{ relationshipId: { in: relIds } }] : [])] } }),
-    prisma.personName.findMany({ where: { personId: { in: personIds } } }),
+async function reuseEqualSubRecords(
+  mapped: MappedImport,
+  match: Match,
+  chosen: z.infer<typeof applyDecisionsSchema>["suggestions"],
+): Promise<ReusedCounts> {
+  const counts: ReusedCounts = { events: 0, sources: 0, citations: 0 };
+  const personIdOf = (ref: string | null | undefined) => (ref ? (match.ids.persons.get(ref) ?? chosen[ref]?.personId) : undefined);
+  const relIdOf = (ref: string | null | undefined) => (ref ? match.ids.relationships.get(ref) : undefined);
+  /** Träger (vorhandene Person bzw. Beziehung) zu einer Träger-ref der Datei. */
+  const ownerIdOf = (ref: string | null | undefined) => personIdOf(ref) ?? relIdOf(ref);
+  const used = new Set<string>([
+    ...match.ids.events.values(),
+    ...match.ids.names.values(),
+    ...match.ids.sources.values(),
+    ...match.ids.citations.values(),
   ]);
-  const used = new Set<string>([...match.ids.events.values(), ...match.ids.names.values()]);
-  const eventBy = new Map<string, string>();
-  for (const e of events) {
-    const key = `${e.personId ?? e.relationshipId}|${eventKey(e)}`;
-    if (!eventBy.has(key)) eventBy.set(key, e.id);
-  }
-  for (const e of mapped.events) {
-    if (match.ids.events.has(e.ref)) continue;
-    const owner = e.personRef && linkedRefs.has(e.personRef)
-      ? chosen[e.personRef].personId
-      : e.relationshipRef && match.existingRels.has(e.relationshipRef)
-        ? match.ids.relationships.get(e.relationshipRef)
-        : undefined;
-    if (!owner) continue;
-    const date = resolveBulkDate(e.date ?? undefined);
-    const key = `${owner}|${eventKey({ ...e, ...fuzzyColumns("date", date.value), datePhrase: date.phrase })}`;
-    const id = eventBy.get(key);
-    if (!id || used.has(id)) continue;
+  const reuse = (kind: "events" | "sources" | "citations", ref: string, id: string) => {
     used.add(id);
-    match.ids.events.set(e.ref, id);
-    match.secondary.add(`events|${e.ref}`);
+    match.ids[kind].set(ref, id);
+    match.reused.add(`${kind}|${ref}`);
+    counts[kind]++;
+  };
+
+  // --- Ereignisse -------------------------------------------------------------
+  const pendingEvents = mapped.events
+    .filter((e) => !match.ids.events.has(e.ref))
+    .map((e) => ({ e, owner: e.personRef ? personIdOf(e.personRef) : relIdOf(e.relationshipRef) }))
+    .filter((x): x is { e: (typeof mapped.events)[number]; owner: string } => Boolean(x.owner));
+  if (pendingEvents.length) {
+    const owners = [...new Set(pendingEvents.map((x) => x.owner))];
+    const existing = await inChunks(owners, (chunk) =>
+      prisma.event.findMany({ where: { OR: [{ personId: { in: chunk } }, { relationshipId: { in: chunk } }] }, orderBy: { createdAt: "asc" } }),
+    );
+    const byOwner = new Map<string, typeof existing>();
+    for (const e of existing) {
+      const o = (e.personId ?? e.relationshipId)!;
+      byOwner.set(o, [...(byOwner.get(o) ?? []), e]);
+    }
+    const fileRows = pendingEvents.map(({ e, owner }) => {
+      const date = resolveBulkDate(e.date ?? undefined);
+      return { ref: e.ref, owner, row: { ...e, ...fuzzyColumns("date", date.value), datePhrase: date.phrase } };
+    });
+    const placeRef = await placeRefsFor([...existing.map((e) => e.place), ...fileRows.map((f) => f.row.place)], { exportForms: true });
+    for (const f of fileRows) {
+      await pace();
+      const bucket = eventBucketKey(f.row);
+      const hit = (byOwner.get(f.owner) ?? []).find(
+        (e) => !used.has(e.id) && eventBucketKey(e) === bucket && compareEvents(e, f.row, placeRef) === "same",
+      );
+      if (hit) reuse("events", f.ref, hit.id);
+    }
   }
+
+  // --- Quellen ----------------------------------------------------------------
+  const pendingSources = mapped.sources.filter((s) => !match.ids.sources.has(s.ref));
+  if (pendingSources.length) {
+    const pendingRefs = new Set(pendingSources.map((s) => s.ref));
+    // Bezug: vorhandene Träger, an denen die Datei die Quelle zitiert.
+    const anchors = new Map<string, Set<string>>();
+    for (const c of mapped.citations) {
+      if (!pendingRefs.has(c.sourceRef)) continue;
+      const owner = c.personRef
+        ? personIdOf(c.personRef)
+        : c.relationshipRef
+          ? relIdOf(c.relationshipRef)
+          : c.eventRef
+            ? ownerIdOf(mapped.owners[c.eventRef])
+            : undefined;
+      if (!owner) continue;
+      anchors.set(c.sourceRef, new Set([...(anchors.get(c.sourceRef) ?? []), owner]));
+    }
+    const anchorIds = [...new Set([...anchors.values()].flatMap((s) => [...s]))];
+    const citedAt = anchorIds.length
+      ? await inChunks(anchorIds, (chunk) =>
+          prisma.citation.findMany({
+            where: { OR: [{ personId: { in: chunk } }, { relationshipId: { in: chunk } }] },
+            select: { sourceId: true, personId: true, relationshipId: true },
+          }),
+        )
+      : [];
+    const sourcesAt = new Map<string, Set<string>>();
+    for (const c of citedAt) {
+      const o = (c.personId ?? c.relationshipId)!;
+      sourcesAt.set(o, new Set([...(sourcesAt.get(o) ?? []), c.sourceId]));
+    }
+    // Gleiche _UID (vom Programm vergebene, weltweit eindeutige Kennung).
+    const uidOf = new Map<string, string>();
+    for (const x of mapped.externalIds) if (x.sourceRef && pendingRefs.has(x.sourceRef) && x.system === "UID") uidOf.set(x.sourceRef, x.value.toUpperCase());
+    const uidHits = uidOf.size
+      ? await prisma.externalId.findMany({ where: { system: "UID", value: { in: [...uidOf.values()] }, sourceId: { not: null } }, select: { value: true, sourceId: true } })
+      : [];
+    const byUid = new Map<string, string[]>();
+    for (const h of uidHits) byUid.set(h.value.toUpperCase(), [...(byUid.get(h.value.toUpperCase()) ?? []), h.sourceId!]);
+    const candidateIds = [...new Set([...[...sourcesAt.values()].flatMap((s) => [...s]), ...uidHits.map((h) => h.sourceId!)])];
+    const rows = candidateIds.length
+      ? await inChunks(candidateIds, (chunk) => prisma.source.findMany({ where: { id: { in: chunk } }, orderBy: { createdAt: "asc" } }))
+      : [];
+    for (const s of pendingSources) {
+      await pace();
+      const ids = new Set<string>();
+      for (const o of anchors.get(s.ref) ?? []) for (const id of sourcesAt.get(o) ?? []) ids.add(id);
+      for (const id of byUid.get(uidOf.get(s.ref) ?? "") ?? []) ids.add(id);
+      if (!ids.size) continue;
+      const date = resolveBulkDate(s.date ?? undefined);
+      const fileRow = { ...s, ...fuzzyColumns("date", date.value), datePhrase: date.phrase };
+      const hit = rows.find((r) => ids.has(r.id) && !used.has(r.id) && compareSources(r, fileRow) === "same");
+      if (hit) reuse("sources", s.ref, hit.id);
+    }
+  }
+
+  // --- Belege -----------------------------------------------------------------
+  const pendingCitations = mapped.citations
+    .filter((c) => !match.ids.citations.has(c.ref))
+    .map((c) => {
+      const sourceId = match.ids.sources.get(c.sourceRef);
+      const eventId = c.eventRef ? match.ids.events.get(c.eventRef) : undefined;
+      const personId = c.personRef ? personIdOf(c.personRef) : undefined;
+      const relationshipId = c.relationshipRef ? relIdOf(c.relationshipRef) : undefined;
+      const resolved = sourceId && (c.eventRef ? eventId : personId || relationshipId);
+      return resolved ? { c, like: { sourceId: sourceId!, eventId: eventId ?? null, personId: personId ?? null, relationshipId: relationshipId ?? null, fact: c.fact, detail: c.detail, url: c.url, confidence: c.confidence, text: c.text } } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  if (pendingCitations.length) {
+    const sourceIds = [...new Set(pendingCitations.map((x) => x.like.sourceId))];
+    const existing = await inChunks(sourceIds, (chunk) =>
+      prisma.citation.findMany({
+        where: { sourceId: { in: chunk } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, sourceId: true, personId: true, relationshipId: true, eventId: true, fact: true, detail: true, url: true, confidence: true, text: true },
+      }),
+    );
+    const byKey = new Map<string, string[]>();
+    for (const c of existing) {
+      const k = citationKeyExact(c);
+      byKey.set(k, [...(byKey.get(k) ?? []), c.id]);
+    }
+    for (const { c, like } of pendingCitations) {
+      await pace();
+      const id = (byKey.get(citationKeyExact(like)) ?? []).find((x) => !used.has(x));
+      if (id) reuse("citations", c.ref, id);
+    }
+  }
+
+  // --- Namen (unverändert: nur verknüpfte Personen) ---------------------------
+  const linkedRefs = new Set(Object.keys(chosen));
+  if (!linkedRefs.size) return counts;
+  const names = await prisma.personName.findMany({ where: { personId: { in: [...linkedRefs].map((r) => chosen[r].personId) } } });
   const nameBy = new Map<string, string>();
   for (const n of names) {
     const key = `${n.personId}|${personNameKey(n)}`;
@@ -1441,6 +1616,19 @@ async function linkEqualSubRecords(mapped: MappedImport, match: Match, chosen: z
     match.ids.names.set(n.ref, id);
     match.secondary.add(`names|${n.ref}`);
   }
+  return counts;
+}
+
+/**
+ * Was die Wiederverwendung zugeordnet hat, ist nicht „fehlend“: Ein Eintrag
+ * dieses Baums mit neuer Kennung (umnummeriert) trifft seinen alten Datensatz.
+ */
+function dropReusedFromMissing(match: Match) {
+  const reusedIds = new Set([...match.reused].map((k) => {
+    const [kind, ...rest] = k.split("|");
+    return match.ids[kind as PlanKind].get(rest.join("|"));
+  }));
+  match.missing = match.missing.filter((m) => !reusedIds.has(m.appId));
 }
 
 /** Listen des Abbilds leeren, die das Übernehmen nach dem Aufbau der Eingabe nicht mehr braucht (Fotos bleiben). */

@@ -131,6 +131,8 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `import-apply.ts` | Massenimport in einer Transaktion |
 | `gedcom-import.ts` | GEDCOM-Import mit Vorschau und Abgleich |
 | `import-suggestions.ts` | Vorschläge beim GEDCOM-Import: neue Personen der Datei gegen den Bestand (Abgleich wie „Importe verbinden“) |
+| `import-cleanup.ts` | Admin-Aktion „Doppelte Einträge zusammenlegen“: exakt gleiche Ereignisse, Quellen, Belege finden (Vorschau) und nur Angekreuztes zusammenlegen |
+| `place-identity.ts` | Ortskennung zu Ortstexten für den Dublettenvergleich (Zuordnung bzw. Exportform des eigenen GEDCOM-Exports) |
 | `gedcom-photos.ts` | Fotos aus einer GEDCOM-Datei herunterladen |
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
@@ -163,7 +165,7 @@ Grundsätze der Schicht (reine async-Funktionen, Scope, kein `next/*`,
 **Regeln und Entscheidungen:** Nicht über den Sammel-Export erreichbar sind
 `map`, `life-path`, `places`, `export-selection`, `exchange-export`, `gedcom-export`,
 `gedcom-import`, `gedcom-photos`, `import-jobs`, `import-linking`,
-`import-suggestions` und `media`;
+`import-suggestions`, `import-cleanup`, `place-identity` und `media`;
 sie werden mit ihrem Pfad importiert (z.B. `@/lib/services/map`). Warum
 gerade diese, ist im Code nicht begründet (unklar; vermutlich, um schwere
 Abhängigkeiten wie JSZip, GEDCOM-Parser und Ortsverzeichnis nicht überall
@@ -2794,8 +2796,11 @@ Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen und Rohdaten in
   Fingerabdruck), `update` (überschreiben), `updateIfUnchanged` (nur, wenn
   seit dem letzten Import nicht in der App geändert; sonst `skippedEdited`),
   `skip` (nichts schreiben, `ref` zeigt auf `id`), `link` (App-Version
-  behalten, Herkunft auf die neuen Dateiwerte setzen), `enrich` (nur
-  Personen: mit der vorhandenen Person verknüpfen, siehe unten). Gleiche
+  behalten, Herkunft auf die neuen Dateiwerte setzen), `reuse` (exakt
+  gleicher vorhandener Eintrag, `gedcom-import.ts` → reuseEqualSubRecords:
+  nichts schreiben außer einem Herkunftsvermerk mit `mergedAt`; Ergebnis
+  `reused`), `enrich` (nur Personen: mit der vorhandenen Person verknüpfen,
+  siehe unten). Gleiche
   Werte → `unchanged`, nur die Herkunft wird fortgeschrieben. **Gelöscht
   wird nie.**
 - **Häkchen „verstorben“:** ein Personeneintrag mit `deceased: true` setzt
@@ -2934,11 +2939,33 @@ Administratoren.
   geschrieben, der Lauf bleibt offen. In der Transaktion zusätzlich: alle
   Ziele gibt es noch. Ältere Vorschauen (Version 1) mit Verknüpfungen →
   `CONFLICT` „neu laden“.
-- **Gleiche Untereinträge** (`linkEqualSubRecords`): Ereignisse und Namen
-  einer verknüpften Person (und Ereignisse an einer schon vorhandenen
-  Beziehung zweier zugeordneter Personen), die es dort nach `eventKey` bzw.
-  `personNameKey` schon gibt, werden zugeordnet (`link`) statt doppelt
-  angelegt.
+- **Gleiches wiederverwenden** (`reuseEqualSubRecords`, Entscheidung des
+  Eigentümers vom 07.12.2026): An jeder Person der Datei, die einer
+  vorhandenen zugeordnet ist (wiedererkannt oder gewählt verknüpft), und an
+  jeder zugeordneten Beziehung werden **exakt gleiche** Ereignisse, Quellen
+  und Belege nicht neu angelegt, sondern wiederverwendet (Aktion `reuse` in
+  `import-apply.ts`: App-Werte bleiben, Herkunftsvermerk dieses Baums mit
+  `mergedAt` kommt dazu, Ergebnis `reused`). Regeln in
+  `lib/import-equality.ts`: Ereignis gleich nach `compareEvents` (Ort über
+  die Ortskennung, `lib/services/place-identity.ts`, einschließlich der Form,
+  die der eigene GEDCOM-Export für einen zugeordneten Ort schreibt); Quelle
+  gleich nach `compareSources` **und** schon an derselben vorhandenen Person
+  bzw. Beziehung zitiert oder mit gleicher `_UID` (gleicher Titel in einer
+  anderen Familie verschmilzt nie); Beleg gleich nach `citationKeyExact`
+  (nachdem Quelle und Ereignis zugeordnet sind). Ähnliches (nur
+  Datumsschärfe, nur ein Ort zugeordnet, andere Notiz) bleibt getrennt. Jeder
+  vorhandene Eintrag wird höchstens einmal genommen. Läuft in der Vorschau
+  (wiedererkannte Personen) und beim Übernehmen (zusätzlich gewählte
+  Verknüpfungen); was wiederverwendet wird, gilt nicht als „fehlt in der
+  Datei“ und wird nie gelöscht. Vorschau: Gruppe „vorhanden“ mit Grund
+  „wird wiederverwendet“, Zähler `reused` je Art. Abfragen gesammelt in
+  Stücken zu 2 000 IDs, Schleifen mit `pace()`; Messpunkt „Gleiches
+  wiederverwenden“. Namen wie bisher: bei verknüpften Personen gleich nach
+  `personNameKey` → `link`.
+  *Änderung gegenüber früher:* Ereignisse verknüpfter Personen wurden nach
+  `eventKey` zugeordnet (Notizen zählten nicht, Ortstext musste gleich
+  sein); jetzt zählen Notizen mit (sonst gingen die der Datei verloren),
+  der Ort aber über die Ortskennung.
 - Rohdaten-Vergleich („nur Geänderte schicken“) berücksichtigt nur Rohdaten
   desselben Quell-Baums.
 - Eine neue Familie darf nicht schon existieren.
@@ -3059,6 +3086,83 @@ echten Datenmengen noch nicht gemessen.
 **Tests:** `tests/import-suggestions.test.ts` (Trefferquote je Klasse auf
 erzeugten Testbäumen, `focus`, Laufzeit, Abweichungen),
 `tests/import-suggestions.db.test.ts`.
+
+### lib/services/import-cleanup.ts
+
+**Zweck:** Admin-Aktion „Doppelte Einträge zusammenlegen“ (Daten): Altfälle
+bereinigen, die ältere Importe an derselben Person doppelt hinterlassen haben
+— exakt gleiche Ereignisse, Quellen und Belege, nach denselben Regeln wie der
+Import (`lib/import-equality.ts`). Gehört zur geplanten Aktion „Quellen neu
+einordnen“ (UEBERGABE, offene Punkte) und hält deren Regel ein: doppelte
+Belege nur auf ausdrückliches Ankreuzen.
+
+**Wichtige Funktionen:**
+- `previewDuplicateCleanup(scope)` — je Art (Quellen, Ereignisse, Belege)
+  Zahl der Gruppen, der wegfallenden Einträge und bis zu 10 Beispiele
+  („Beerdigung — Name (2×)“). Schreibt nichts. Belege werden nach gedachtem
+  Zusammenlegen von Quellen und Ereignissen gezählt.
+- `applyDuplicateCleanup(scope, {sources, events, citations})` — nur die
+  angekreuzten Arten, in dieser Reihenfolge, jede unmittelbar vorher neu
+  berechnet (Stand der Daten, nicht der Vorschau); Ergebnis: entfernte
+  Einträge je Art. Ohne Auswahl geschieht nichts.
+
+**Regeln und Entscheidungen:**
+- Nie automatisch, nie beim Start, keine Migration.
+- Quellen: gleich nach `compareSources` **und** an mindestens einer selben
+  Person bzw. Beziehung zitiert; Ereignisse: gleicher Träger, gleich nach
+  `compareEvents` (Ort über `place-identity.ts`, Text in `value` oder
+  `notes`); Belege: gleicher `citationKeyExact` (an einer Partnerschaft
+  PARTNERSHIP = OTHER).
+- Gruppen bilden sich nur um einen Kern, dem jedes Mitglied direkt gleicht
+  (keine Ketten).
+- Bleibend: zuerst von Hand angelegt bzw. seit dem Import geändert
+  (Fingerabdruck aller Herkunftsvermerke weicht ab oder keiner vorhanden),
+  dann richtige Form (Beschreibung in `notes`, `PARTNERSHIP`), dann der
+  älteste. Bei Ereignissen bleibt so auch der Ortstext des bleibenden.
+- Entfallende: Belege (`sourceId`/`eventId`), Bilder (`SourceMedia`,
+  `EventMedia`, `CitationMedia`, Hauptscan, falls der bleibende keinen hat),
+  Fremdkennungen (gleiche fallen weg), Rohdaten und Herkunftsvermerke
+  (`mergedFromId`, `mergedAt`) ziehen um; dann wird gelöscht. Beide
+  Herkünfte bleiben so sichtbar.
+- Vorfilter in SQL (Fensterfunktion über die groben Merkmale), Abfragen in
+  Stücken zu 2 000, Schleifen mit `pace()`, Schreiben in Transaktionen zu
+  höchstens 100 Gruppen mit Advisory-Lock; eine inzwischen geänderte Gruppe
+  (Eintrag fehlt) wird ausgelassen.
+
+**Rechte/Datenschutz:** Nur Administratoren (`FORBIDDEN`). Beispiele nennen
+Personennamen — nur für Administratoren sichtbar.
+
+**Protokoll:** Paket „Doppelte Einträge zusammengelegt“ (Art MERGE); je
+Gruppe ein Eintrag `MERGE` (Source/Event/Citation, Kennung = bleibender
+Eintrag, `removedIds`, `duplicateCleanup: true`) — die Änderungsgeschichte
+zeigt „Ereignis „Beerdigung“ zusammengeführt“.
+
+**Benutzt von:** `app/api/import/duplicates/route.ts`
+(`components/DuplicateEntriesCleanup.tsx`).
+
+**Tests:** `tests/import-dubletten.db.test.ts`.
+
+### lib/services/place-identity.ts
+
+**Zweck:** Welche Ortskennung (Ortsseite `g-…`/`c-…`, `placeRefOf` in
+`place-pages.ts`) steckt hinter einem Ortstext — für den Dublettenvergleich
+(`lib/import-equality.ts`).
+
+**Wichtige Funktionen:** `placeRefsFor(texte, {exportForms})` → Funktion
+Ortstext → Kennung oder `null`; eine Abfrage für alle Texte (in Stücken).
+
+**Regeln und Entscheidungen:** Zuerst die Zuordnung des Texts (Tabelle
+Place). Mit `exportForms` zusätzlich: Ein nicht zugeordneter Text, der genau
+die Form ist, die der eigene GEDCOM-Export für einen zugeordneten Text
+schreibt („Ort, Region, Land“, `place-export.ts`), bekommt dessen Kennung —
+Rundreise App → fremdes Programm → App, bei der die Notiz „Originaltext“
+verloren geht. Mehrdeutige Formen zählen nicht. Lädt das Ortsverzeichnis nur,
+wenn zugeordnete Texte mit Verzeichniseintrag dabei sind.
+
+**Benutzt von:** `gedcom-import.ts` (reuseEqualSubRecords),
+`import-cleanup.ts`.
+
+**Tests:** `tests/import-dubletten.db.test.ts`.
 
 ### lib/services/gedcom-photos.ts
 

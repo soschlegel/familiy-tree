@@ -37,6 +37,7 @@ export const HELP_LINKS = {
   verwandtschaftFreigabe: "/hilfe/verwandtschaft#nicht-freigegebene-personen",
   importVorschlaege: "/hilfe/import-und-export#vorschlaege-personen-die-es-schon-gibt",
   gedcomAbPerson: "/hilfe/import-und-export#gedcom-ab-einer-person",
+  doppelteEintraege: "/hilfe/import-und-export#doppelte-eintraege-zusammenlegen",
   alsApp: "/hilfe/als-app",
   alsAppMenue: "/hilfe/als-app#jederzeit-ueber-das-menue",
   benachrichtigungen: "/hilfe/benachrichtigungen",

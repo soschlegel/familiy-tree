@@ -832,6 +832,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Konto, nachträglich gesperrt).
 - **`import-linking.test.ts`** — Genauigkeit und Trefferquote von „Importe
   verbinden“ gegen erfundene Wahrheit („sicher“ muss fehlerfrei sein).
+- **`import-equality.test.ts`** — Regeln für exakt gleiche Untereinträge
+  (`lib/import-equality.ts`): Ort per Ortskennung bzw. Text, nur ein Ort
+  zugeordnet, andere Datumsschärfe, Zweitangabe, value/notes, Quellen,
+  Belege (PARTNERSHIP = OTHER an der Partnerschaft); GEDCOM-Abbildung legt
+  Beschreibung immer in notes und Familien-Belege als PARTNERSHIP ab.
 - **`import-suggestions.test.ts`** — Vorschläge beim GEDCOM-Import: derselbe
   Abgleich mit `focus` (letzter Import = Datei, übrige = Bestand), Treffer
   je Klasse („sicher“ und „sehr wahrscheinlich“ fehlerfrei), `focus` nie
@@ -991,6 +996,15 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   und Massenimport.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
+- **`import-dubletten.db.test.ts`** — Zweiter Import an vorhandenen
+  Personen: exakt Gleiches (Ereignis, Quelle, Belege) wiederverwendet mit
+  beiden Herkünften und Zähler `reused`; andere Schreibweisen (Ortstext
+  mit gleicher Ortskennung, Zeilentext statt Notiz, Beleg an der Familie);
+  getrennt bei nur einseitiger Ortszuordnung, anderer Datumsschärfe,
+  gleichem Titel in anderer Familie; Vorschau mit umnummeriertem Ereignis;
+  Rundreise eigener Export → (fremdes Programm) → Import; Admin-Aktion
+  „Doppelte Einträge zusammenlegen“ (Vorschau, nur Angekreuztes, Bilder,
+  Herkunft, Änderungsgeschichte).
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
