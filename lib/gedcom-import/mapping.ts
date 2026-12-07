@@ -11,7 +11,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { eventTypeAllowed, type EventTypeName, type PersonNameTypeName } from "../events";
+import { eventHasValue, eventTypeAllowed, type EventTypeName, type PersonNameTypeName } from "../events";
 import { DERIVED_SOURCE_KINDS } from "../source-labels";
 import type { SourceKindName } from "../validation";
 import { classifySource, plainText, safeHttpUrl, splitCitationPage } from "../source-classify";
@@ -967,7 +967,14 @@ function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Step
     const isAlt = alternative || ["BIRTH", "DEATH", "MARRIAGE", "DIVORCE"].includes(type);
     const date = convertEventDate(e.date, now);
     dateNote(date, ek, `Ereignis ${e.type}`);
-    const value = e.value && e.value.trim().toUpperCase() !== "Y" ? clean(e.value) : null;
+    const lineText = e.value && e.value.trim().toUpperCase() !== "Y" ? clean(e.value) : null;
+    // Text der Ereigniszeile: bei Arten mit echtem Wert (Beruf, Religion …)
+    // der Wert, sonst eine Beschreibung — die gehört zu den Notizen, damit
+    // derselbe Inhalt immer gleich abgelegt wird, ob ein Programm ihn in die
+    // Zeile oder als NOTE schreibt (lib/events.ts, eventHasValue).
+    const value = eventHasValue(type) ? lineText : null;
+    const noteBody = noteText(e.notes);
+    const notes = !lineText || value ? noteBody : noteBody && noteBody !== lineText ? clean(`${lineText}\n\n${noteBody}`, 50000) : lineText;
     out.events.push({
       ref: ek,
       action: "create",
@@ -984,7 +991,7 @@ function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Step
       cause: clean(e.cause),
       age: clean(e.age, 60),
       agency: clean(e.agency),
-      notes: noteText(e.notes),
+      notes,
       sortOrder: index,
     });
     out.owners[ek] = ownerRef;
@@ -1014,7 +1021,7 @@ function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Step
       note("DUPLICATE_COUPLE", `Familie @${f.id}@ beschreibt dasselbe Paar wie @${pairSeen.get(key)}@ — Ereignisse werden ergänzt`, key);
       const keys = eventKeys(f.events, `${key}/${famKey}`, takenKeys);
       f.events.forEach((e, i) => mapEvent(e, keys[i], { relationshipRef: key }, true, i, ["MARRIAGE", "DIVORCE"].includes(e.type)));
-      citations(f.citations, `${key}/${famKey}`, { relationshipRef: key }, "OTHER", key);
+      citations(f.citations, `${key}/${famKey}`, { relationshipRef: key }, "PARTNERSHIP", key);
       out.rawRecords.push(familyRaw(f, { relationshipRef: key }));
       continue;
     }
@@ -1060,7 +1067,10 @@ function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Step
       }
       mapEvent(e, keys[i], { relationshipRef: key }, true, i);
     });
-    citations(f.citations, key, { relationshipRef: key }, "OTHER", key);
+    // Belege an der Familie gelten der Partnerschaft — wie Belege an der
+    // Heirat. Der eigene Export schreibt Partnerschafts-Belege ohne
+    // Heiratsereignis an die Familie; früher kamen sie als OTHER zurück.
+    citations(f.citations, key, { relationshipRef: key }, "PARTNERSHIP", key);
     out.rawRecords.push(familyRaw(f, { relationshipRef: key }));
   }
   for (const famId of derived.singleParentFamilies) {

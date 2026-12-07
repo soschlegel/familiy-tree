@@ -9,6 +9,7 @@ import { storedSelfPersonId } from "@/lib/services/reference";
 import { DataTransfer } from "@/components/DataTransfer";
 import { GedcomImport } from "@/components/GedcomImport";
 import { ImportHistory } from "@/components/ImportHistory";
+import { DuplicateEntriesCleanup } from "@/components/DuplicateEntriesCleanup";
 import { HelpLink } from "@/components/HelpLink";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export default async function DataPage({
       <DataTransfer canImport={canImport} gedcomOverview={gedcomOverview} gedcomSelf={gedcomSelf} gedcomPerson={gedcomPerson} />
       {canImport && <GedcomImport families={families} />}
       {canImport && <ImportHistory />}
+      {canImport && <DuplicateEntriesCleanup />}
       {can(session.user.role, "place:manage") && (
         <p className="card p-4 text-sm" data-testid="data-places-link">
           Ortsangaben für die Karte:{" "}

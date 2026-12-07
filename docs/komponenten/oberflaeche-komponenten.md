@@ -33,7 +33,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
   — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
-  `ImportSources`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
+  `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
   `FamilyAdmin`, `UserIdentity`, `ConfirmDialog`, `PlaceAdmin` (exportiert `PlaceAutoAssign` und `PlaceTable`),
@@ -1833,7 +1833,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
     - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt.
-  - **Ergebnis:** Zahlen je Art (auch „mit vorhandenen Personen verknüpft“), gelöschte Einträge, Fotos; Links „Zum Importverlauf“ (Anker `#importe`) und „Weitere Datei importieren“.
+  - **Vorschau, Zusatz:** Gibt es Einträge, die an wiedererkannten Personen schon genau gleich vorhanden sind (Plan-Feld `reused`), steht unter der Zahlentabelle „Schon genau gleich an vorhandenen Personen, wird wiederverwendet …“ (`gedcom-reused`); sie zählen in der Gruppe „Schon vorhanden“.
+- **Ergebnis:** Zahlen je Art (auch „mit vorhandenen Personen verknüpft“ und „schon vorhanden (wiederverwendet)“), gelöschte Einträge, Fotos; Links „Zum Importverlauf“ (Anker `#importe`) und „Weitere Datei importieren“.
   - **Abbrechen:** verwirft die Vorschau auf dem Server.
   - **Fensterereignisse:** löst `import-finished` aus und hört auf `import-preview-started`. Über dieses Ereignis übernimmt die Komponente eine Vorschau aus `ImportHistory`.
   - **Bedienbarkeit:** Status- und Fehlerzeilen haben `role="status"` bzw. `role="alert"`. Auf dem Telefon ist das Dateifeld mindestens 44 px hoch.
@@ -1918,6 +1919,19 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
 - **Tests:** `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
+
+### components/DuplicateEntriesCleanup.tsx
+
+- **Zweck:** Admin-Aktion „Doppelte Einträge zusammenlegen“: Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben, finden und — nur angekreuzt — zusammenlegen (Dienst `lib/services/import-cleanup.ts`, Regeln `lib/import-equality.ts`).
+- **Wo eingesetzt:** `app/admin/data/page.tsx` unter dem Importverlauf, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - „Doppelte Einträge suchen“ lädt die Vorschau: je Art Zahl der doppelten Einträge und Gruppen, bis zu 10 Beispiele („Bezeichnung (n×)“). Ohne Fund: „Keine doppelten Einträge gefunden.“
+  - Je Art ein Kästchen, nichts vorausgewählt; Arten ohne Fund gesperrt. „Zusammenlegen“ erst mit mindestens einem Häkchen, mit Rückfrage. Danach Meldung „Zusammengelegt: …“ und die Vorschau verschwindet (neu suchen zeigt den neuen Stand).
+  - Kontexthilfe „?“ → `/hilfe/import-und-export#doppelte-eintraege-zusammenlegen` (`doppelteEintraege`).
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET` und `POST /api/import/duplicates`.
+- **Tests:** Dienst: `tests/import-dubletten.db.test.ts`. Kein e2e-Test (testIds `duplicate-cleanup`, `duplicate-cleanup-search`, `duplicate-cleanup-preview`, `duplicate-cleanup-<art>`, `duplicate-cleanup-apply`, `duplicate-cleanup-result`, `duplicate-cleanup-none`).
 
 ### components/ImportSources.tsx
 

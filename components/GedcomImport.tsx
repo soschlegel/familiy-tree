@@ -27,6 +27,8 @@ type Summary = {
   treeCandidates: { sourceTreeId: string; label: string; lastImportAt: string; batches: number; uidOverlap: number }[];
   header: { producer: string | null; producerName: string | null; gedcomVersion: string | null; charset: string | null; exportDate: string | null };
   counts: Record<Kind, Record<Group, number>>;
+  /** Davon unter „Schon vorhanden“: genau gleich an einer vorhandenen Person, wird wiederverwendet. */
+  reused?: Record<Kind, number>;
   diagnostics: { code: string; severity: string; count: number; examples: string[] }[];
   warnings: { code: string; count: number; examples: string[] }[];
   mappingNotes: { code: string; count: number; examples: string[] }[];
@@ -86,7 +88,7 @@ const GROUP_INFO: Record<Group, { label: string; help: string }> = {
     help: "Früher importiert, im neuen Stand nicht mehr enthalten. Standard: bleibt erhalten und wird markiert.",
   },
   invalid: { label: "Nicht übernehmbar", help: "Verstößt gegen eine Regel der App und wird ausgelassen — das Original geht nicht verloren." },
-  existing: { label: "Schon vorhanden", help: "Gibt es in der App bereits (von Hand angelegt) — bleibt unverändert." },
+  existing: { label: "Schon vorhanden", help: "Gibt es in der App bereits (von Hand angelegt oder genau gleich aus einem anderen Import) — wird nicht doppelt angelegt." },
   unchanged: { label: "Unverändert", help: "Datei und App stimmen überein." },
 };
 const GROUP_ORDER: Group[] = ["new", "changed", "edited", "missing", "invalid", "existing", "unchanged"];
@@ -522,6 +524,14 @@ function Preview(props: {
             </tbody>
           </table>
         </div>
+        {s.reused && KINDS.some((k) => (s.reused?.[k] ?? 0) > 0) && (
+          <p className="mt-2 text-sm" data-testid="gedcom-reused">
+            Schon genau gleich an vorhandenen Personen, wird wiederverwendet statt doppelt angelegt:{" "}
+            {`${KINDS.filter((k) => (s.reused?.[k] ?? 0) > 0)
+              .map((k) => `${s.reused![k]} ${KIND_LABEL[k]}`)
+              .join(", ")}.`}
+          </p>
+        )}
       </div>
 
       {/* Gruppen */}
@@ -939,6 +949,7 @@ function ResultView({ result: r, onAgain }: { result: Result; onAgain: () => voi
             <li key={k}>
               {KIND_LABEL[k]}: {c.created ?? 0} neu, {c.updated ?? 0} aktualisiert, {c.unchanged ?? 0} unverändert
               {c.linked ? `, ${c.linked} mit vorhandenen Personen verknüpft` : ""}
+              {c.reused ? `, ${c.reused} schon vorhanden (wiederverwendet)` : ""}
               {c.skippedEdited ? `, ${c.skippedEdited} App-Version behalten` : ""}
               {c.invalid ? `, ${c.invalid} ausgelassen` : ""}
             </li>

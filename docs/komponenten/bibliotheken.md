@@ -610,9 +610,15 @@ Bezeichnungen, Regeln „wo steht welche Angabe“.
 `PARTNERSHIP_EVENT_TYPES`, `POSTHUMOUS_EVENT_TYPES` (Beerdigung,
 Einäscherung, Testamentseröffnung), `EventOwner`,
 `eventTypeAllowed`, `eventTypesFor`, `eventIssues`, `eventTitle`,
+`EVENT_TYPES_WITH_VALUE`, `eventHasValue`,
 `PERSON_NAME_TYPES`, `PERSON_NAME_TYPE_LABEL`.
 
 **Regeln:**
+- Feld `value` nur bei Arten mit echtem Wert (`EVENT_TYPES_WITH_VALUE`: Beruf,
+  Religion, Titel, Ausbildung, Wohnort, Volkszählung, Militärdienst,
+  Testament, Zahlen, `CUSTOM` …). Bei allen anderen ist ein Begleittext eine
+  Beschreibung und gehört in `notes` (GEDCOM-Import; Dublettenvergleich
+  behandelt beide Felder dort als einen Text).
 - Genau ein Ort je Tatsache: Geburt/Tod in `Person`, Heirat/Scheidung in
   `Relationship` (PARTNER_OF), Beginn eines Adoptiv-/Stief-/
   Pflegeverhältnisses an PARENT_OF, Name in `Person`, weitere Namen in
@@ -1927,6 +1933,45 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
 
 **Tests:** `tests/merge-rules.test.ts`, `tests/merge.db.test.ts`.
 
+### lib/import-equality.ts
+**Zweck:** Exakt gleiche Untereinträge erkennen (Ereignisse, Quellen,
+Belege) — für den GEDCOM-Import (wiederverwenden statt doppelt anlegen,
+`reuseEqualSubRecords` in `lib/services/gedcom-import.ts`) und die
+Admin-Aktion „Doppelte Einträge zusammenlegen“
+(`lib/services/import-cleanup.ts`). Rein, ohne Datenbank.
+
+**Wichtige Funktionen/Typen:** `compareEvents`, `comparePlaces`,
+`compareSources`, `compareCitations` (je Ergebnis `same` / `similar` /
+`different`), `eventBucketKey`, `sourceBucketKey`, `citationKeyExact`,
+`citationFactKey`, `eventTexts`, `normText`, `normPlace`, `PlaceRefOf`.
+
+**Regeln (Entscheidungen des Eigentümers vom 07.12.2026):**
+- Nur `same` wird automatisch wiederverwendet bzw. zusammengelegt;
+  `similar` ist für spätere Vorschläge gedacht (heute ungenutzt).
+- Ort: beide zugeordnet → nur die Ortskennung zählt; beide nicht zugeordnet
+  → bereinigter Text (`placeKey`: Groß-/Kleinschreibung, Leerraum); nur einer
+  zugeordnet → höchstens `similar`. Die Kennungen liefert der Aufrufer
+  (`lib/services/place-identity.ts`).
+- Datum: Anker, Schärfe, Zusatz, Bereichsende und Wortlaut gleich; nur die
+  Schärfe verschieden („1923“ / „nach 31.08.1923“) → `similar`.
+- Ereignis zusätzlich: Art, Bezeichnung, Zweitangabe (`isAlternative`),
+  Anschrift, Ursache, Alter, Stelle und Texte gleich (Leerraum bereinigt,
+  Groß-/Kleinschreibung zählt). Bei Arten ohne echten Wert
+  (`eventHasValue`) sind `value` und `notes` ein Text — Altfälle mit dem
+  Text im falschen Feld gelten als gleich.
+- Quelle: Titel und Art und alle übrigen Angaben gleich (sonst `similar`).
+  Ob gleiche Quellen dieselbe sind, entscheidet der Aufrufer zusätzlich über
+  den Bezug (zitiert an derselben Person) — gleicher Titel in anderer
+  Familie verschmilzt nie.
+- Beleg: Quelle, Bezug (bei Ereignis-Belegen das Ereignis), Fakt,
+  Fundstelle, Adresse, Verlässlichkeit, Text gleich; an einer Beziehung ohne
+  Ereignis sind `PARTNERSHIP` und `OTHER` gleich.
+
+**Benutzt von:** `lib/services/gedcom-import.ts`,
+`lib/services/import-cleanup.ts`.
+
+**Tests:** `tests/import-equality.test.ts`, `tests/import-dubletten.db.test.ts`.
+
 ### lib/import-linking.ts
 **Zweck:** „Importe verbinden“ — Abgleich über mehrere Importe (Gruppen =
 `ImportLink.sourceTreeId`, von Hand erfasste Personen = Gruppe
@@ -2350,7 +2395,16 @@ Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
   derselben Partnerschaft; Ende vor Beginn → Ende nur als Wortlaut.
 - Belege an Online-Stammbäumen übernehmen keine Verlässlichkeit; doppelte
   Belege am selben Träger einmal; allgemeine Belege mit EVEN werden dem
-  Fakt zugeordnet.
+  Fakt zugeordnet. Belege an der Familie (`1 SOUR` unter FAM) sind wie
+  Belege an der Heirat `PARTNERSHIP` (früher `OTHER` — der eigene Export
+  schreibt Partnerschafts-Belege ohne Heiratsereignis an die Familie, sodass
+  ein Rundlauf den Fakt wechselte).
+- Text der Ereigniszeile (`1 BURI Beschreibung`): bei Arten mit echtem Wert
+  (`eventHasValue`, z.B. Beruf) der Wert, sonst Beschreibung → `notes` (vor
+  einer NOTE, durch Leerzeile getrennt; gleicher Text nur einmal). So landet
+  derselbe Inhalt gleich, ob ein Programm ihn in die Zeile oder als NOTE
+  schreibt. Ein erneuter Import desselben Baums meldet ältere so
+  abgelegte Ereignisse einmalig als „in der Datei geändert“.
 - Lokale Medienpfade werden nie gelesen (nur Rohdaten, Hinweis), URL-Fotos
   als `PhotoRef`.
 - `indexOriginal…` erschließt für den Export den Originaldatensatz nach

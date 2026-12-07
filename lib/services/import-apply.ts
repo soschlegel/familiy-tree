@@ -104,8 +104,14 @@ import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } fr
  * werden angehängt. Dazu ein weiterer Herkunftsvermerk dieses Baums (mit
  * `mergedAt`, damit ein erneuter Import ohne Neues still bleibt). Ergebnis
  * `linked`; je Person ein Eintrag „verknüpft“ mit vorher → nachher.
+ *
+ * `reuse` (für den GEDCOM-Abgleich, lib/import-equality.ts): Den Eintrag gibt
+ * es an der vorhandenen Person schon exakt gleich (aus einem anderen Import
+ * oder von Hand) — nicht doppelt anlegen, den vorhandenen `id` nicht ändern,
+ * nur einen Herkunftsvermerk dieses Baums dazuschreiben (mit `mergedAt`, damit
+ * ein erneuter Import ohne Neues still bleibt). Ergebnis `reused`.
  */
-const ACTIONS = ["create", "update", "updateIfUnchanged", "skip", "link", "enrich"] as const;
+const ACTIONS = ["create", "update", "updateIfUnchanged", "skip", "link", "enrich", "reuse"] as const;
 export type ImportAction = (typeof ACTIONS)[number];
 
 const txt = (max = 2000) =>
@@ -401,7 +407,7 @@ async function parseImportInput(input: unknown): Promise<ImportData> {
 // Ergebnis
 // ---------------------------------------------------------------------------
 
-export type ImportOutcome = "created" | "updated" | "unchanged" | "skippedEdited" | "skipped" | "linked" | "invalid";
+export type ImportOutcome = "created" | "updated" | "unchanged" | "skippedEdited" | "skipped" | "linked" | "reused" | "invalid";
 
 type Section = "persons" | "names" | "relationships" | "events" | "sources" | "citations";
 const SECTION_ENTITY: Record<Section, ImportEntity> = {
@@ -924,7 +930,7 @@ async function applyInTx(
   // --- Schreiben ---------------------------------------------------------------
   const linkCreates: Prisma.ImportLinkCreateManyInput[] = [];
   const counts = Object.fromEntries(
-    sections.map((s) => [s, { created: 0, updated: 0, unchanged: 0, skippedEdited: 0, skipped: 0, linked: 0, invalid: 0 }]),
+    sections.map((s) => [s, { created: 0, updated: 0, unchanged: 0, skippedEdited: 0, skipped: 0, linked: 0, reused: 0, invalid: 0 }]),
   ) as Record<Section, Record<ImportOutcome, number>>;
 
   const familyOf = new Map(data.persons.map((p) => [p.ref, p.familyIds ?? data.familyIds]));
@@ -1028,6 +1034,9 @@ async function applyInTx(
       const changed = currentHash !== u.hash;
       if (u.item.action === "enrich") {
         await enrichPerson(u.id, u.item.ref, current, u.row);
+      } else if (u.item.action === "reuse") {
+        outcomes[section][u.item.ref] = "reused";
+        counts[section].reused++;
       } else if (u.item.action === "link") {
         outcomes[section][u.item.ref] = changed ? "skippedEdited" : "unchanged";
         counts[section][changed ? "skippedEdited" : "unchanged"]++;
@@ -1056,7 +1065,7 @@ async function applyInTx(
         missingSinceBatchId: null,
         // Verknüpft wie beim Zusammenführen: ein erneuter Import ohne neue
         // Angaben meldet die Person nicht als „in der App geändert“.
-        ...(u.item.action === "enrich" ? { mergedAt: now } : {}),
+        ...(u.item.action === "enrich" || u.item.action === "reuse" ? { mergedAt: now } : {}),
       };
       if (!write) continue;
       if (link) await db.importLink.update({ where: { id: link.id }, data: linkData });
