@@ -1,4 +1,4 @@
-# Übergabe (Stand 04.12.2026)
+# Übergabe (Stand 07.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,7 +13,26 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-04.4** (Suche: Anführungszeichen suchen eine
+- Letztes Release: **2026-12-07.1** (Import: exakt gleiche Ereignisse,
+  Quellen und Belege an zugeordneten Personen und Beziehungen werden
+  wiederverwendet statt doppelt angelegt — `lib/import-equality.ts`,
+  `reuseEqualSubRecords` in `lib/services/gedcom-import.ts`; Ort über die
+  Ortskennung, auch in der Exportform des eigenen Exports
+  (`lib/services/place-identity.ts`); Text der Ereigniszeile bei Arten ohne
+  echten Wert nach `notes`, Belege an der Familie `PARTNERSHIP`;
+  Admin-Aktion „Doppelte Einträge zusammenlegen“ unter Daten —
+  `lib/services/import-cleanup.ts`. Auslöser: Rundreise App → MyHeritage →
+  App mit sich überschneidenden Teilbäumen. Nur mit erfundenen Daten
+  geprüft; die Altfälle im echten Bestand löst der Eigentümer selbst aus).
+  Offen dazu: Vorschläge für nur ähnliche Ereignisse (andere Datumsschärfe,
+  Ort nur einseitig zugeordnet, andere Notiz); „Rückkehr erkennen“ — der
+  Export schreibt Kennungen nur aus früheren Importen, eine eigene stabile
+  Kennung fehlt, und ob MyHeritage Kennungen beim Rundlauf erhält, ist
+  ungeprüft; Zusammenführen und „Importe verbinden“ vergleichen weiter
+  nach `eventKey`/`citationKey`; `tests/records.test.ts` (Zeitgrenze
+  12 000 Personen unter 1 s) scheiterte am 07.12. auf dem
+  Entwicklungsrechner auch ohne die Änderung.
+  Davor **2026-12-04.4** (Suche: Anführungszeichen suchen eine
   genaue Wortfolge — `parseQuery` in `lib/search/text.ts`,
   `phraseto_tsquery` in `lib/search/search.ts`; mit Wortfolge keine rein
   sinngemäßen Treffer; Wörter ohne Anführungszeichen bleiben mit ODER

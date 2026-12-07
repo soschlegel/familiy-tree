@@ -17,6 +17,19 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-07.1 — Keine doppelten Einträge mehr beim Import
+
+- Spielst du einen Stammbaum ein, der Personen enthält, die es schon gibt,
+  legt der Import genau gleiche Ereignisse, Quellen und Belege nicht mehr
+  doppelt an. Das hilft besonders, wenn du Teile des Stammbaums in einem
+  anderen Programm ergänzt und wieder einspielst.
+- Die Vorschau des Imports zeigt, welche Einträge wiederverwendet werden.
+- Neu für Administratoren unter „Daten“: „Doppelte Einträge zusammenlegen“
+  findet doppelte Ereignisse, Quellen und Belege aus älteren Importen und
+  legt nur zusammen, was du ankreuzt.
+- Beschreibungen zu Ereignissen landen beim Import einheitlich in den
+  Notizen.
+
 ## 2026-12-04.4 — Suche nach genauer Wortfolge
 
 - **Genaue Wortfolge:** Setzt du in der Suche mehrere Wörter in
