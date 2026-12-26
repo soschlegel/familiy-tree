@@ -1739,7 +1739,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/DisclosureIcon.tsx
 
 - **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
-- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“). Ausnahme: `MergeView` hat einen eigenen Pfeil.
+- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile).
 - **Props:** `className` (optional, etwa zur Ausrichtung).
 - **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.

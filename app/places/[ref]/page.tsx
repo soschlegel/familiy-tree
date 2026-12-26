@@ -159,7 +159,12 @@ export default async function PlacePage({
                   <Link href={`/people/${e.person.id}`} className="btn-link">
                     {e.person.name}
                   </Link>
-                  {e.person.lifespan && <span className="muted"> ({e.person.lifespan})</span>}
+                  {e.person.lifespan && (
+                    <>
+                      {" "}
+                      <span className="keep-together muted">({e.person.lifespan})</span>
+                    </>
+                  )}
                 </span>
                 <span className="muted">
                   {e.label}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { DisclosureIcon } from "./DisclosureIcon";
 import { FollowUpDuplicates } from "./FollowUpDuplicates";
 import { HelpLink } from "./HelpLink";
 import { differingText, mergeCountsLine } from "@/lib/merge-labels";
@@ -262,15 +263,13 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
         </div>
       )}
 
-      <details className="card group p-4" data-testid="merge-details" open={detailsOpen}>
-        <summary className="flex cursor-pointer list-none items-center gap-2" onClick={(e) => { e.preventDefault(); setOpenDetails(!detailsOpen); }}>
+      <details className="card p-4" data-testid="merge-details" open={detailsOpen}>
+        <summary className="disclosure" onClick={(e) => { e.preventDefault(); setOpenDetails(!detailsOpen); }}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="section-title">Angaben einzeln ansehen und wählen</span>
             <span className="text-sm muted">— {differing === 0 ? "nichts widerspricht sich" : differingText(differing)}</span>
           </span>
-          <svg viewBox="0 0 20 20" aria-hidden className="ml-auto h-6 w-6 shrink-0 text-accent-700 transition-transform group-open:rotate-90 dark:text-accent-300" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
-          </svg>
+          <DisclosureIcon className="ml-auto" />
         </summary>
         <div className="mt-3 space-y-4">
         <section aria-labelledby="merge-fields-h" className="">
