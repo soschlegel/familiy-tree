@@ -30,11 +30,6 @@ Version. Projektwerte stehen nur in `projekt.json`.
 | `ansehen` | startet `scripts/mock.mjs dev`, meldet sich über den Dev-Login als `admin@example.test` an, fotografiert Seiten in 390, 900, 1440, 1920 und 2560 px (`--breiten` für andere) nach `.agent-bilder/` | meldet seitlichen Überlauf, CSP-Verstöße, Konsolenfehler; beendet den Server auch bei Fehlern |
 | `paket-abschliessen` | Prozesse, Worktree, Branch und Datenbanken eines Pakets entfernen | immer erst `--trocken`; bricht bei nicht zusammengeführter Arbeit ab, `--verwerfen` übergeht das |
 
-**Derzeit:** `ansehen` braucht einen laufenden Dev-Server; der antwortet
-wegen `instrumentation.ts` mit Fehler 500 (Ursache und Abhilfe:
-[UEBERGABE](../../UEBERGABE.md), „Bekannte Fallen dieser Umgebung“). Der Skill
-meldet dann nach vier Minuten `FEHLER`.
-
 Gemeinsame Teile in `_gemeinsam/`: `logik.mjs`, `konfiguration.mjs` und
 `meldungen.mjs` (rein), `ablauf.mjs` (Prozesse, Git, Datenbank). Ausführliches
 steht nach jedem Lauf in `.agent-run.log` des aufrufenden Worktrees.

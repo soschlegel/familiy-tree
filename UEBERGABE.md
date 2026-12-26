@@ -61,9 +61,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Einladen in einem Schritt (`POST /api/users` mit `userInviteInput`),
   Rückfragen über `components/ConfirmDialog.tsx`, Anwender-Hilfe
   `docs/anwender/20-benutzer-und-zugriffe.md`). Ungeprüft: Installation
-  auf echten Geräten. Bekannt: `npm run dev:mock` antwortet
-  mit Fehler 500 (siehe „Bekannte Fallen“); der Produktions-Build läuft.
-  Am selben Tag **.1** (Import-Speicher gesenkt: Schreiben
+  auf echten Geräten. Am selben Tag **.1** (Import-Speicher gesenkt: Schreiben
   in Stücken, Rechenschleifen mit Pausen — `lib/pace.ts`, Messpunkte
   `lib/gedcom-import/probe.ts`, Messskript
   `scripts/bench-import-memory.ts` mit Vorher-Nachher-Vergleich;
@@ -161,14 +159,12 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   nach dem Löschen einer Datei mit `--rebuild` bauen.
 - **`npx prisma db push` ohne Mock-Skript** nimmt `DATABASE_URL` (die
   normale Dev-Datenbank), nicht die Mock-Datenbank.
-- **`npm run dev:mock` und damit `ansehen` scheitern derzeit mit Fehler
-  500 auf jeder Seite** („Can't resolve 'http'“, Import über
-  `instrumentation.ts` → `web-push`). Ursache: Next übersetzt
-  `instrumentation.ts` im Dev-Modus auch für die Edge-Laufzeit; das frühe
-  `if (process.env.NEXT_RUNTIME !== "nodejs") return;` nimmt die Importe
-  darunter dort nicht heraus. Mit den Importen in einem Block `if
-  (process.env.NEXT_RUNTIME === "nodejs") { … }` läuft der Dev-Server
-  (ausprobiert, noch nicht eingebaut — offene Entscheidung).
+- **`instrumentation.ts`:** Importe von Node-Modulen müssen im Block `if
+  (process.env.NEXT_RUNTIME === "nodejs") { … }` stehen. Next übersetzt die
+  Datei im Dev-Modus auch für die Edge-Laufzeit; ein früher Ausstieg davor
+  nimmt die Importe dort nicht heraus, `npm run dev:mock` und `ansehen`
+  antworteten dann auf jeder Seite mit Fehler 500 („Can't resolve 'http'“
+  über `web-push`).
 - **`MOCK_PORT`** steht je Worktree in der `.env`; ein Wert aus der Shell
   geht vor — ein vergessenes `$env:MOCK_PORT` lenkt `dev:mock` und die E2E
   also auf einen anderen Port. `paket-einrichten` sieht nur Ports aus

@@ -489,7 +489,10 @@ Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-
 und den Zeitplan der Geburtstags-Erinnerungen per Push
 (`startNotificationScheduler`, außer mit `PUSH_NOTIFICATIONS=off` oder
 `NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
-Blockiert den Start nicht.
+Blockiert den Start nicht. Die Importe stehen in einem Block, der nur in der
+Node-Laufzeit gilt: Der Entwicklungsserver übersetzt die Datei auch für die
+Edge-Laufzeit und lässt nur so die Node-Module dort weg (sonst Fehler 500
+auf jeder Seite).
 
 ### `middleware.ts`
 
