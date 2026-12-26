@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { reasonTexts } from "@/lib/duplicates";
 import { linkImports, type LinkPair, type LinkPerson } from "@/lib/import-linking";
 import { generate } from "./fixtures/linking-generator";
 
@@ -42,7 +43,7 @@ describe("Importe verbinden — Genauigkeit", () => {
             .join("; ") +
           `; Teile ${r.components.before} → ${r.components.afterSure}; ${r.durationMs} ms`,
       );
-      expect(e.wrongSure.map((p) => `${p.a} ~ ${p.b}: ${p.reasons.join(", ")}`)).toEqual([]);
+      expect(e.wrongSure.map((p) => `${p.a} ~ ${p.b}: ${reasonTexts(p.reasons).join(", ")}`)).toEqual([]);
       // Falsche Einzelbrücke nie sicher
       const lone = r.pairs.find((p) => p.a.includes("LONE") && p.b.includes("LONE"));
       if (lone) expect(lone.confidence).not.toBe("high");

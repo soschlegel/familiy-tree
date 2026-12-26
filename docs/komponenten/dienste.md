@@ -1188,9 +1188,20 @@ Hauptangaben in `lib/merge-rules.ts`.
   Fremdkennungen, Rohdaten, Herkunft (`ImportLink` mit `mergedFromId`/
   `mergedAt`), „kein Duplikat“-Markierungen und „das bin ich“
   (`User.personId`) sowie die Favoriten aller Benutzer (`PersonFavorite`,
-  ohne Duplikat, wenn jemand beide markiert hatte). Gleiches fällt zusammen (Ereignisse, Namen, Belege nach
-  Schlüssel aus `lib/merge-rules.ts`; Bilder gleich­fallender Belege bzw.
-  Ereignisse ziehen mit).
+  ohne Duplikat, wenn jemand beide markiert hatte). Bilder zusammenfallender
+  Belege bzw. Ereignisse ziehen mit.
+- **Gleiches fällt zusammen** nach `lib/import-equality.ts` (dieselben Regeln
+  wie Import und „Doppelte Einträge zusammenlegen“): Ereignisse
+  (`compareEvents`, Ortskennungen über `placeRefsFor` nur, wo sich Ortstexte
+  unterscheiden), Belege (`citationKeyExact`, samt Webadresse). Nur Ähnliches —
+  auch eine andere Notiz am Ereignis — bleibt getrennt. Namen: `personNameKey`,
+  alle verschiedenen Notizen bleiben. Vorschau und Ausführung benutzen
+  dieselbe Zuordnung (`matchEvents`).
+- **Quellen werden nie zusammengelegt** (Entscheidung des Eigentümers vom
+  26.12.2026), auch inhaltsgleiche nicht, auch nicht für Administratoren:
+  Dabei zögen Belege fremder Personen mit um. Zwei Belege aus zwei Quellen
+  bleiben zwei. Zusammenlegen nur über die Admin-Aktion „Doppelte Einträge
+  zusammenlegen“ (`import-cleanup.ts`) mit eigener Vorschau.
 - **Verstorben:** Die bleibende Person gilt als verstorben, wenn eine der
   beiden es ist (Häkchen oder Sterbeangabe) — unabhängig von der Feldwahl;
   die Vorschau zeigt das als Feld „Verstorben“. Gespeichert wird das Häkchen
@@ -1204,7 +1215,10 @@ Hauptangaben in `lib/merge-rules.ts`.
   sonst bleibt er „in der App geändert“. So erkennt ein späterer Import jeder
   beteiligten Datei die Person wieder.
 - **Blocker** (schon in der Vorschau, mit Erklärung): dieselbe Person
-  (`SAME`); die beiden sind miteinander verbunden (`RELATED`); zusammen mehr
+  (`SAME`); „kein Duplikat“ (`DISMISSED`, mit beiden Namen und
+  `dismissedPair`; die Markierung zieht beim Zusammenführen mit um und sperrt
+  so auch über Dritte; ein so markiertes Elternpaar wird bei `BIO_PARENTS` nicht
+  vorgeschlagen); die beiden sind miteinander verbunden (`RELATED`); zusammen mehr
   als zwei leibliche Eltern (`BIO_PARENTS`, mit Vorschlag, welche
   Elternpaare vermutlich selbst doppelt sind und zuerst zusammengeführt werden
   sollten); Zyklus (`CYCLE`, Vorfahre der einen und Nachfahre der anderen bzw.
@@ -1264,7 +1278,8 @@ Typen in `components/MergeView.tsx`.
 
 **Tests:** `tests/merge.db.test.ts`, `tests/changelog.db.test.ts`, `tests/favorites.db.test.ts` (Favoriten ziehen mit),
 `tests/reference.db.test.ts` (Regeln: `tests/merge-rules.test.ts`), `tests/merge-followups.db.test.ts`
-(Eltern zuerst), `tests/person-redirect.db.test.ts` (Umleitung);
+(Eltern zuerst), `tests/merge-safety.db.test.ts` (Gleichheitsregeln, Quellen,
+Notizen, Webadressen, „kein Duplikat“), `tests/person-redirect.db.test.ts` (Umleitung);
 `e2e/write/merge.spec.ts`, `e2e/write/merge-comfort.spec.ts`.
 
 ### lib/services/merge-bulk.ts
@@ -1284,6 +1299,8 @@ Typen in `components/MergeView.tsx`.
 - **„sicher“-Klasse:** Nur Paare der Klasse „sicher“ — beim Ausführen erneut
   bewertet (`scoreDuplicate` mit derselben Abstammungsregel wie die Liste),
   nicht der Liste des Browsers geglaubt. Die Klasse wird nie gelockert.
+- „Kein Duplikat“ sperrt auch hier: in der Vorschau `blocked`, beim Ausführen
+  je Paar erneut geprüft (`mergePersons`).
 - Jede Person in höchstens einem Paar; höchstens 200 Paare
   (`MAX_BULK_PAIRS`).
 - Keine Feldwahl, nur die Vorgaben der Regeln. Bleibend ist die Person mit
@@ -3296,6 +3313,13 @@ zusammenführen.
 - Paare der Klasse „sicher“ sind vorausgewählt. Die Klassen und die Regel,
   dass eine einzelne Brücke zwischen sonst getrennten Familien nie „sicher“
   ist, liegen in `lib/import-linking.ts`.
+- **Prüfung vor dem Ausführen** (`verifyAcceptedPairs`): neuer Abgleich mit
+  derselben Auswahl; fehlt ein angenommenes Paar oder ist es schlechter
+  eingestuft, `CONFLICT` mit `details.connectIssues`, der Lauf bleibt
+  unverändert. Nicht beim Fortsetzen nach einer Unterbrechung.
+- **„Kein Duplikat“ sperrt die ganze Personengruppe**, auch über Dritte
+  (`clustersOf`, in Vorschau und Ausführung frisch gelesen); sie steht mit den
+  Namen unter `preview.blocked`.
 - Angenommene Paare werden zu Clustern vereinigt; bleibend ist der
   vollständigste Eintrag (bei Gleichstand der ältere); Cluster nach frühestem
   Geburtsdatum sortiert (Vorfahren zuerst).
@@ -3318,8 +3342,9 @@ Zusammenführungen und Fehlschlägen; „kein Duplikat“ als `UPDATE Person`
 **Benutzt von:** `app/api/connect/route.ts`, `app/api/connect/[id]/route.ts`;
 Typen in `components/ConnectImports.tsx`.
 
-**Tests:** `tests/import-linking.db.test.ts` (Abgleich-Regeln:
-`tests/import-linking.test.ts`); `e2e/write/connect.spec.ts`.
+**Tests:** `tests/import-linking.db.test.ts`, `tests/merge-safety.db.test.ts`
+(gesperrte Gruppe, veralteter Lauf) (Abgleich-Regeln:
+`tests/import-linking.test.ts`, `tests/merge-safety.test.ts`); `e2e/write/connect.spec.ts`.
 
 ### lib/services/origin.ts
 

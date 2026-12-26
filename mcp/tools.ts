@@ -2537,7 +2537,8 @@ function registerDuplicateReviewReadTools(server: McpServer, ctx: ToolContext): 
         "families, imports, counts), `fields` (per field both values, whether they differ, the default choice and why), " +
         "`sentences` (German: what would move, what becomes one, which differing facts stay as second records), " +
         "`alternates`, `newNames`, `dropped` and `blockers` (reasons that make the merge impossible, e.g. the two are " +
-        "parent and child, different biological parents, incompatible dates; `suggestions` = pairs to compare first). " +
+        "parent and child, different biological parents, incompatible dates, or a human marked them as 'kein Duplikat' (code " +
+        "DISMISSED — also inherited from a record merged earlier; that decision stands, only the human can lift it); `suggestions` = pairs to compare first). " +
         "`canMerge: false` means blocked. Requires edit rights for both persons, like the app. Use it to found a verdict " +
         "for review_duplicate. " +
         NO_MERGE_NOTE,

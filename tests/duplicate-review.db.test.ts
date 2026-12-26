@@ -253,6 +253,16 @@ describe.skipIf(Boolean(skipReason))("KI-Vorprüfung möglicher Dubletten (Mock-
     expect(await prisma.changeSet.count()).toBe(changeSets);
   });
 
+  it("preview_person_merge: „kein Duplikat“ sperrt mit Grund und beiden Namen", async () => {
+    const [n1, n2] = await pair("Ottilie", [FAMILY_A]);
+    await dismissDuplicate(editor, n1, n2);
+    const s = await connect("editor-read");
+    const r = await s.call("preview_person_merge", { keep_id: n1, merge_id: n2 });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data).toMatchObject({ canMerge: false, blockers: [{ code: "DISMISSED" }] });
+    expect(r.data.blockers[0].message).toMatch(/„Ottilie .*“ .*und „Ottilie .*“ .*kein Duplikat/);
+  });
+
   it("review_duplicate: Rechte — Schreibstufe und Bearbeitungsrecht an beiden Personen", async () => {
     const write = await connect("editor-write");
     const forbidden = await write.call("review_duplicate", { person_a_id: b1, person_b_id: b2, verdict: "MERGE", reason: REASON });

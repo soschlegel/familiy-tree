@@ -1,7 +1,7 @@
 import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
 import { formatFuzzyDate, formatFuzzyYear, sameFuzzyDate, type FuzzyDate } from "../dates";
-import { relativeNameKey, TooManyPairsError, type Confidence, type DupPerson } from "../duplicates";
+import { reasonTexts, relativeNameKey, TooManyPairsError, type Confidence, type DupPerson } from "../duplicates";
 import { getHeapStatistics } from "node:v8";
 
 import { evidenceSentence, linkImportsPaced, type LinkPair, type LinkPerson } from "../import-linking";
@@ -304,7 +304,7 @@ export async function suggestImportLinks(
       confidence: pair.confidence,
       cls: suggestionClass(pair),
       score: pair.score,
-      sentence: evidenceSentence(pair.reasons),
+      sentence: evidenceSentence(reasonTexts(pair.reasons)),
       conflicts: pair.conflicts,
       differences: pairDifferences(fp, ap),
       viaRelative: pair.viaRelative,

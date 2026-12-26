@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toFuzzyDate } from "@/lib/dates";
-import { findDuplicatePairs, lineageFromParents, lineageOf, scoreDuplicate, type DupPerson } from "@/lib/duplicates";
+import { findDuplicatePairs, lineageFromParents, lineageOf, reasonTexts, scoreDuplicate, type DupPerson } from "@/lib/duplicates";
 
 const d = (iso: string, precision: "DAY" | "MONTH" | "YEAR" = "DAY", qualifier = "EXACT") => toFuzzyDate(iso, precision, qualifier)!;
 
@@ -37,19 +37,19 @@ describe("scoreDuplicate", () => {
     const s = scoreDuplicate(a, b)!;
     expect(s.confidence).toBe("high");
     expect(s.crossTree).toBe(true);
-    expect(s.reasons.join(" ")).toContain("Geburtsname");
-    expect(s.reasons).toContain("aus verschiedenen Importen");
+    expect(reasonTexts(s.reasons).join(" ")).toContain("Geburtsname");
+    expect(s.reasons).toContainEqual({ code: "CROSS_IMPORT", text: "aus verschiedenen Importen" });
   });
 
   it("Name über eine Namensvariante", () => {
     const a = p({ familyName: "Wendtner", variants: [{ givenName: "Anna", familyName: "Kelvaro" }], birth: d("1801-04-02") });
     const b = p({ familyName: "Kelvaro", birth: d("1801-04-02") });
-    expect(scoreDuplicate(a, b)!.reasons.join(" ")).toContain("Namensvariante");
+    expect(reasonTexts(scoreDuplicate(a, b)!.reasons).join(" ")).toContain("Namensvariante");
   });
 
   it("ungenau und genau vereinbar: Kandidat, aber nicht sicher", () => {
     const s = scoreDuplicate(p({ birth: d("1760-01-01", "YEAR", "ABOUT") }), p({ birth: d("1760-03-12") }))!;
-    expect(s.reasons.join(" ")).toContain("passt zu");
+    expect(reasonTexts(s.reasons).join(" ")).toContain("passt zu");
     expect(s.confidence).not.toBe("high");
   });
 

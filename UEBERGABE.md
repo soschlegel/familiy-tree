@@ -28,8 +28,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Ort nur einseitig zugeordnet, andere Notiz); „Rückkehr erkennen“ — der
   Export schreibt Kennungen nur aus früheren Importen, eine eigene stabile
   Kennung fehlt, und ob MyHeritage Kennungen beim Rundlauf erhält, ist
-  ungeprüft; Zusammenführen und „Importe verbinden“ vergleichen weiter
-  nach `eventKey`/`citationKey`.
+  ungeprüft.
   Wackelnde Tests behoben: `tests/records.test.ts` misst das Wachstum
   statt einer festen Sekunde; `e2e/read/notifications.spec.ts` wartet auf
   die Anzeige im Service Worker (das Abfragen selbst löschte die
@@ -264,6 +263,17 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
 - **GEDCOM:** eine abgelehnte Eltern-Kind-Verbindung wird nicht
   zurückgeschrieben. Nicht ausprobiert: Import des Exports in MyHeritage &
   Co., Foto-Download gegen echte MyHeritage-Server.
+- **Sicheres Zusammenführen** (Paket „zusammen“, noch nicht ausgerollt):
+  Zusammenführen und „Importe verbinden“ vergleichen jetzt nach
+  `lib/import-equality.ts`; „kein Duplikat“ sperrt hart. Verbleibende
+  Dubletten: Ereignisse, die sich nur in der Notiz unterscheiden, bleiben
+  zwei; inhaltsgleiche Quellen (und ihre Belege) bleiben immer doppelt
+  (Entscheidung vom 26.12.2026: Zusammenführen legt keine Quellen zusammen,
+  weil Belege fremder Personen mit umzögen) — dafür gibt es die Admin-Aktion
+  „Doppelte Einträge zusammenlegen“ mit eigener Vorschau. Nach einer Unterbrechung
+  setzt „Importe verbinden“ ohne erneuten Abgleich fort. Namensvarianten
+  mit gleicher Vergleichsform („Müller“/„Mueller“) werden wie beim Import
+  eine, die zweite Schreibweise entfällt.
 - **Importe verbinden** (`/research/connect`) mit echten Datenmengen über
   die Oberfläche noch nicht erprobt.
 - **Admin-Aktion „Quellen neu einordnen“** für gespeicherte Daten älterer

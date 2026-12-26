@@ -1843,7 +1843,13 @@ bitte prüfen“), `scoreDuplicate`, `findDuplicatePairs`, `findDuplicatePairsSt
 (derselbe Ablauf als Schritt-Generator für `lib/pace.ts`; ein Paar wird
 erst nach `include` als „gesehen“ gemerkt, damit ausgeschlossene Paare
 keinen Speicher belegen), `lineageFromParents`, `lineageOf`, `blockKeys`,
-`relativeNameKey`.
+`relativeNameKey`; Begründungen: `Reason` (`code` und `text`), `ReasonCode`,
+`isRelativeReason`, `hasReason`, `reasonTexts`.
+
+**Begründungen** sind Kennung plus Text. Regeln fragen nur die Kennung ab
+(„stützt sich auf Verwandte“ = `isRelativeReason`); der Text ist Anzeige und
+enthält Namen und Orte. Die Dienste geben nach außen (API, KI-Zugang,
+gespeicherte Läufe) nur die Texte weiter (`reasonTexts`).
 
 **Regeln — Punkte (am Ende auf 0…1 begrenzt):**
 - **Vorname** (Pflicht: gemeinsamer erster Vorname, auch aus
@@ -1912,7 +1918,7 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
 `fieldColumns`, `MERGE_COLUMNS`, `fieldEmpty`, `fieldEqual`, `fieldText`,
 `refinesDate`, `datesCompatible`, `compareFields`, `resolvePersonMerge`,
 `PARTNER_SUBTYPE_RANK`, `moreSpecificSubtype`, `SUBTYPE_TEXT`,
-`resolveRelationshipMerge`, `eventKey`, `citationKey`, `personNameKey`,
+`resolveRelationshipMerge`, `eventKey`, `personNameKey`,
 `mergeNotes`, `NOTES_SEPARATOR`.
 
 **Regeln:**
@@ -1941,9 +1947,12 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
   Eltern: Adoptiv/Stief/Pflege vor leiblich); fehlende Daten/Orte ergänzt,
   genauere vereinbare Daten übernommen; abweichende Heirat/Scheidung als
   MARRIAGE/DIVORCE-Zweitangabe, bei Eltern-Kind als Notiz.
-- **Gleiche Untereinträge** (Ereignisse, Belege, Namen) werden über
-  Schlüssel ohne Träger, Notizen und Reihenfolge erkannt; Notizen werden
-  zusammengeführt.
+- **Gleiche Untereinträge:** Ob zwei Ereignisse oder Belege gleich
+  sind, entscheidet allein `lib/import-equality.ts`. Hier steht nur der
+  Schlüssel der Namensvarianten (`personNameKey`, auch vom Import benutzt;
+  ohne Notiz und Reihenfolge, verschiedene Notizen fügt `mergeNotes`
+  aneinander, schon enthaltene nicht noch einmal) und `eventKey` für die Frage,
+  ob eine neu anzulegende Zweitangabe schon dasteht.
 
 **Benutzt von:** `duplicates`, `import-linking`, `lib/services/merge.ts`.
 
@@ -1952,9 +1961,11 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
 ### lib/import-equality.ts
 **Zweck:** Exakt gleiche Untereinträge erkennen (Ereignisse, Quellen,
 Belege) — für den GEDCOM-Import (wiederverwenden statt doppelt anlegen,
-`reuseEqualSubRecords` in `lib/services/gedcom-import.ts`) und die
-Admin-Aktion „Doppelte Einträge zusammenlegen“
-(`lib/services/import-cleanup.ts`). Rein, ohne Datenbank.
+`reuseEqualSubRecords` in `lib/services/gedcom-import.ts`), das
+Zusammenführen von Personen (`lib/services/merge.ts`, damit auch „Importe
+verbinden“; nur Ereignisse und Belege, Quellen bleiben dort getrennt) und die Admin-Aktion „Doppelte Einträge zusammenlegen“
+(`lib/services/import-cleanup.ts`). Die eine Stelle für „gleich“. Rein, ohne
+Datenbank.
 
 **Wichtige Funktionen/Typen:** `compareEvents`, `comparePlaces`,
 `compareSources`, `compareCitations` (je Ergebnis `same` / `similar` /
@@ -1983,10 +1994,11 @@ Admin-Aktion „Doppelte Einträge zusammenlegen“
   Fundstelle, Adresse, Verlässlichkeit, Text gleich; an einer Beziehung ohne
   Ereignis sind `PARTNERSHIP` und `OTHER` gleich.
 
-**Benutzt von:** `lib/services/gedcom-import.ts`,
+**Benutzt von:** `lib/services/gedcom-import.ts`, `lib/services/merge.ts`,
 `lib/services/import-cleanup.ts`.
 
-**Tests:** `tests/import-equality.test.ts`, `tests/import-dubletten.db.test.ts`.
+**Tests:** `tests/import-equality.test.ts`, `tests/import-dubletten.db.test.ts`,
+`tests/merge-safety.db.test.ts`.
 
 ### lib/import-linking.ts
 **Zweck:** „Importe verbinden“ — Abgleich über mehrere Importe (Gruppen =
@@ -2002,7 +2014,8 @@ Gründe, Widersprüche, `viaRelative`, `bridge`, `veryLikely`),
 Gruppenpaar, Dauer), `LinkOptions` (Gruppen, `withinGroup`, `dismissed`,
 `lineage`, `focus`), `linkImports`, `linkImportsPaced` (gleicher Ablauf
 mit Pausen für die Ereignisschleife, `lib/pace.ts` — für die
-Importvorschläge auf dem Server), `evidenceSentence`.
+Importvorschläge und „Importe verbinden“ auf dem Server), `dismissedPairIn`
+(„kein Duplikat“-Paar unter den Mitgliedern einer Gruppe), `evidenceSentence`.
 
 **Option `focus`** (Menge von Personen-IDs): nur Paare, an denen eine dieser
 Personen beteiligt ist — für die Importvorschau (neue Personen der Datei
@@ -2020,12 +2033,17 @@ nie „sicherer“ als ohne (`tests/import-suggestions.test.ts`).
    Partner×Partner, Kinder×Kinder geprüft (gelockert: gleicher ganzer
    Vorname oder einer mehr, gleiches Geschlecht, vereinbare Daten; keine
    Abstammung). „sicher“ nur, wenn das tragende Paar sicher ist, der ganze
-   Vorname gleich und beide ein vereinbares Geburtsdatum haben; sonst
-   höchstens „wahrscheinlich“. Gleich gut passende Geschwister → „unklar“.
+   Vorname gleich ist, beide ein vereinbares Geburtsdatum haben und
+   `scoreDuplicate` das Paar selbst bewertet; sonst höchstens
+   „wahrscheinlich“ (nie „sehr wahrscheinlich“ ohne eigene Bewertung, z. B.
+   anderer Nachname; Begründung `NO_OWN_SCORE`). Gleich gut passende
+   Geschwister → „unklar“.
 3. **Eindeutigkeit:** je Person und anderer Gruppe höchstens ein Partner;
    ähnlich gute Konkurrenz (Punkteabstand < 0,15) → „unklar“.
 4. **Cluster:** je Gruppe höchstens ein Mitglied, alle paarweise ohne
-   Widerspruch — sonst wird die schwächste Kante gelöst und neu geprüft.
+   Widerspruch und ohne „kein Duplikat“ — sonst wird die schwächste Kante
+   gelöst und neu geprüft. Bei „kein Duplikat“ verliert zusätzlich jede
+   Verbindung des Clusters die Klasse „sicher“ (`NOT_DUPLICATE_IN_GROUP`).
 5. **Brücken:** Eine einzige Verbindung zwischen zwei sonst getrennten
    Teilen ohne gestützten Verwandten wird nie „sicher“ (Herabstufung auf
    „wahrscheinlich“).
@@ -2042,6 +2060,8 @@ und `lib/services/merge-followups.ts` (`evidenceSentence`, `relaxedMatch`),
 `components/ConnectImports.tsx`, `tests/fixtures/linking-generator.ts`.
 
 **Tests:** `tests/import-linking.test.ts` (erzeugte Testbäume),
+`tests/merge-safety.test.ts` (feste Fälle: anderer Nachname, Ortsname mit
+„Kind“, „kein Duplikat“ über Dritte),
 `tests/import-linking.db.test.ts`, `tests/import-suggestions.test.ts`
 (mit `focus`).
 

@@ -530,11 +530,21 @@ export function resolveRelationshipMerge(
 
 // ---------------------------------------------------------------------------
 // Gleiche Untereinträge erkennen
+//
+// Ob zwei vorhandene Ereignisse, Quellen oder Belege gleich sind, entscheidet
+// allein lib/import-equality.ts (dieselben Regeln wie Import und Admin-Aktion).
+// Hier stehen nur der Schlüssel der Namen (auch vom Import benutzt) und
+// `eventKey` für neue Zweitangaben.
 // ---------------------------------------------------------------------------
 
 const k = (v: unknown) => (v instanceof Date ? v.toISOString() : v === undefined || v === null || v === "" ? null : v);
 
-/** Schlüssel eines Ereignisses ohne Träger, Notizen und Reihenfolge. */
+/**
+ * Angabe eines Ereignisses ohne Träger, Notizen und Reihenfolge — nur für die
+ * Frage „Steht diese Zweitangabe schon da?“, bevor eine neue angelegt wird
+ * (ihre Notiz ist ein erzeugter Hinweis). Kein Maß dafür, ob zwei vorhandene
+ * Ereignisse zusammenfallen: das ist `compareEvents` in lib/import-equality.ts.
+ */
 export function eventKey(e: Record<string, unknown>): string {
   return JSON.stringify(
     [
@@ -557,11 +567,6 @@ export function eventKey(e: Record<string, unknown>): string {
   );
 }
 
-/** Schlüssel eines Belegs ohne Träger (eventId wird vorher umgehängt). */
-export function citationKey(c: Record<string, unknown>): string {
-  return JSON.stringify(["sourceId", "eventId", "fact", "detail", "confidence", "text"].map((f) => k(c[f])));
-}
-
 /** Schlüssel einer Namensvariante ohne Träger, Notizen und Reihenfolge. */
 export function personNameKey(n: Record<string, unknown>): string {
   return JSON.stringify([
@@ -575,11 +580,11 @@ export function personNameKey(n: Record<string, unknown>): string {
   ]);
 }
 
-/** Notizen zweier gleicher Untereinträge zusammenführen. */
+/** Notizen zweier gleicher Untereinträge zusammenführen (schon enthaltene nicht noch einmal). */
 export function mergeNotes(a: unknown, b: unknown): string | null {
   const x = str(a);
   const y = str(b);
-  if (!y || x === y) return x || null;
+  if (!y || x.split(NOTES_SEPARATOR).includes(y)) return x || null;
   if (!x) return y;
   return `${x}${NOTES_SEPARATOR}${y}`;
 }

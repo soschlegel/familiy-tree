@@ -78,10 +78,51 @@ export const CONFIDENCE_LABEL: Record<Confidence, string> = {
   low: "unklar — bitte prüfen",
 };
 
+/**
+ * Begründung als Kennung plus Text: Der Text ist nur Anzeige (er enthält auch
+ * Namen und Orte — „Kindelbrück“); entschieden wird allein über die Kennung.
+ */
+export type ReasonCode =
+  | "GIVEN_NAME"
+  | "SURNAME"
+  | "BIRTH_SAME_DAY"
+  | "BIRTH_FITS"
+  | "BIRTH_ONE_SIDED"
+  | "DEATH_SAME_DAY"
+  | "DEATH_FITS"
+  | "BIRTH_PLACE"
+  | "SHARED_PARENTS"
+  | "PARENTS_SAME_NAME"
+  | "SHARED_PARTNER"
+  | "PARTNER_SAME_NAME"
+  | "SHARED_CHILD"
+  | "CROSS_IMPORT"
+  // nur lib/import-linking.ts:
+  | "RELATIVE_MATCHED"
+  | "NAME_AND_YEAR_ONLY"
+  | "NO_OWN_SCORE"
+  | "ONLY_BRIDGE"
+  | "NOT_DUPLICATE_IN_GROUP";
+export type Reason = { code: ReasonCode; text: string };
+
+/** Begründungen, die auf übereinstimmenden Verwandten beruhen. */
+const RELATIVE_CODES: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  "SHARED_PARENTS",
+  "PARENTS_SAME_NAME",
+  "SHARED_PARTNER",
+  "PARTNER_SAME_NAME",
+  "SHARED_CHILD",
+  "RELATIVE_MATCHED",
+]);
+export const isRelativeReason = (r: Reason): boolean => RELATIVE_CODES.has(r.code);
+export const hasReason = (reasons: Reason[], ...codes: ReasonCode[]): boolean => reasons.some((r) => codes.includes(r.code));
+/** Nur die Texte (Anzeige, Schnittstelle, gespeicherte Läufe). */
+export const reasonTexts = (reasons: Reason[]): string[] => reasons.map((r) => r.text);
+
 export type DupScore = {
   score: number;
   confidence: Confidence;
-  reasons: string[];
+  reasons: Reason[];
   conflicts: string[];
   /** Aus verschiedenen Quell-Bäumen importiert. */
   crossTree: boolean;
@@ -210,7 +251,8 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   if (a.parents.includes(b.id) || b.parents.includes(a.id) || a.partners.includes(b.id) || a.children.includes(b.id) || b.children.includes(a.id)) {
     return null;
   }
-  const reasons: string[] = [];
+  const reasons: Reason[] = [];
+  const because = (code: ReasonCode, text: string) => reasons.push({ code, text });
   const conflicts: string[] = [];
   let score = 0;
 
@@ -234,14 +276,14 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   let weakGiven = false;
   if (fullGiven) {
     score += 0.2;
-    reasons.push(ga[0] === gb[0] ? "gleicher Vorname" : "gleicher Vorname (über einen weiteren Namen)");
+    because("GIVEN_NAME", ga[0] === gb[0] ? "gleicher Vorname" : "gleicher Vorname (über einen weiteren Namen)");
   } else if (subset) {
     score += 0.15;
-    reasons.push(`Vorname mit weiterem Vornamen (${a.givenName} / ${b.givenName})`);
+    because("GIVEN_NAME", `Vorname mit weiterem Vornamen (${a.givenName} / ${b.givenName})`);
   } else if (firstA.some((x) => firstB.includes(x))) {
     score += 0.05;
     weakGiven = true;
-    reasons.push(`nur der erste Vorname gleich (${a.givenName} / ${b.givenName})`);
+    because("GIVEN_NAME", `nur der erste Vorname gleich (${a.givenName} / ${b.givenName})`);
   } else return null;
 
   // Nachname
@@ -253,7 +295,7 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   if (famA && famA === famB) {
     score += 0.35;
     exactSurname = true;
-    reasons.push(a.familyName === b.familyName ? "gleicher Nachname" : `gleicher Nachname (${a.familyName} / ${b.familyName})`);
+    because("SURNAME", a.familyName === b.familyName ? "gleicher Nachname" : `gleicher Nachname (${a.familyName} / ${b.familyName})`);
   } else {
     const hit = sa.find((x) => sb.some((y) => y.key === x.key));
     if (hit) {
@@ -262,10 +304,10 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
       exactSurname = true;
       const viaText = (p: DupPerson, via: string) =>
         via === "birth" ? `Geburtsname von ${p.givenName}` : via === "variant" ? `Namensvariante von ${p.givenName}` : `Nachname von ${p.givenName}`;
-      reasons.push(`${viaText(a, hit.via)} = ${viaText(b, other.via)} (${hit.key === nameKey(a.familyName) ? a.familyName : (a.birthName ?? hit.key)})`);
+      because("SURNAME", `${viaText(a, hit.via)} = ${viaText(b, other.via)} (${hit.key === nameKey(a.familyName) ? a.familyName : (a.birthName ?? hit.key)})`);
     } else if (sa.some((x) => sb.some((y) => similarKeys(x.key, y.key)))) {
       score += 0.25;
-      reasons.push(`ähnliche Schreibweise des Nachnamens (${a.familyName ?? a.birthName} / ${b.familyName ?? b.birthName})`);
+      because("SURNAME", `ähnliche Schreibweise des Nachnamens (${a.familyName ?? a.birthName} / ${b.familyName ?? b.birthName})`);
     } else if (sa.length || sb.length) {
       return null;
     }
@@ -277,10 +319,10 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
     if (isPreciseDate(a.birth) && isPreciseDate(b.birth) && sameFuzzyDate(a.birth, b.birth)) {
       score += 0.3;
       birthIdentical = true;
-      reasons.push(`gleiches Geburtsdatum (${dateText(a.birth)})`);
+      because("BIRTH_SAME_DAY", `gleiches Geburtsdatum (${dateText(a.birth)})`);
     } else if (datesCompatible(a.birth, b.birth)) {
       score += 0.25;
-      reasons.push(
+      because("BIRTH_FITS", 
         sameFuzzyDate(a.birth, b.birth) ? `gleiche Geburtsangabe (${dateText(a.birth)})` : `Geburt ${dateText(a.birth)} passt zu ${dateText(b.birth)}`,
       );
     } else {
@@ -288,11 +330,11 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
       const diff = exactYears ? Math.abs(a.birth.date.getUTCFullYear() - b.birth.date.getUTCFullYear()) : Math.ceil(minYearDistance(a.birth, b.birth) - 1e-9);
       if (diff > maxYearDiff) return null;
       score += diff === 0 ? 0.2 : 0.15;
-      reasons.push(diff === 0 ? `gleiches Geburtsjahr (${formatFuzzyYear(a.birth)})` : `Geburtsjahre ${formatFuzzyYear(a.birth)} / ${formatFuzzyYear(b.birth)}`);
+      because("BIRTH_FITS", diff === 0 ? `gleiches Geburtsjahr (${formatFuzzyYear(a.birth)})` : `Geburtsjahre ${formatFuzzyYear(a.birth)} / ${formatFuzzyYear(b.birth)}`);
     }
   } else if (a.birth || b.birth) {
     score += 0.03;
-    reasons.push("Geburtsdatum nur bei einer Person bekannt");
+    because("BIRTH_ONE_SIDED", "Geburtsdatum nur bei einer Person bekannt");
   }
 
   // Tod
@@ -301,10 +343,10 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
     if (isPreciseDate(a.death) && isPreciseDate(b.death) && sameFuzzyDate(a.death, b.death)) {
       score += 0.15;
       deathIdentical = true;
-      reasons.push(`gleiches Sterbedatum (${dateText(a.death)})`);
+      because("DEATH_SAME_DAY", `gleiches Sterbedatum (${dateText(a.death)})`);
     } else if (datesCompatible(a.death, b.death) || minYearDistance(a.death, b.death) <= 1) {
       score += 0.1;
-      reasons.push(`Tod ${dateText(a.death)} passt zu ${dateText(b.death)}`);
+      because("DEATH_FITS", `Tod ${dateText(a.death)} passt zu ${dateText(b.death)}`);
     } else if (minYearDistance(a.death, b.death) > 2) {
       score -= 0.4;
       conflicts.push(`verschiedene Sterbedaten (${dateText(a.death)} / ${dateText(b.death)})`);
@@ -313,7 +355,7 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
 
   if (a.birthPlace && b.birthPlace && placeCompareKey(a.birthPlace) === placeCompareKey(b.birthPlace)) {
     score += 0.1;
-    reasons.push(`gleicher Geburtsort (${a.birthPlace})`);
+    because("BIRTH_PLACE", `gleicher Geburtsort (${a.birthPlace})`);
   }
 
   // Verwandte
@@ -322,13 +364,13 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   if (sharedParents) {
     score += 0.3;
     relativesAgree = true;
-    reasons.push(sharedParents > 1 ? "dieselben Eltern eingetragen" : "ein Elternteil derselbe");
+    because("SHARED_PARENTS", sharedParents > 1 ? "dieselben Eltern eingetragen" : "ein Elternteil derselbe");
   } else {
     const shared = [...new Set(b.parentNames.filter((x) => x && pa.parentNames.has(x)))].length;
     if (shared) {
       score += 0.1 * Math.min(2, shared);
       relativesAgree = true;
-      reasons.push(shared > 1 ? "Eltern mit gleichen Namen" : "ein Elternteil mit gleichem Namen");
+      because("PARENTS_SAME_NAME", shared > 1 ? "Eltern mit gleichen Namen" : "ein Elternteil mit gleichem Namen");
     } else if (a.parentNames.length >= 2 && b.parentNames.length >= 2) {
       score -= 0.2;
       conflicts.push("verschiedene Eltern");
@@ -337,16 +379,16 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   if (a.partners.some((x) => b.partners.includes(x))) {
     score += 0.3;
     relativesAgree = true;
-    reasons.push("derselbe Partner eingetragen");
+    because("SHARED_PARTNER", "derselbe Partner eingetragen");
   } else if (a.partnerNames.some((x) => x && b.partnerNames.includes(x))) {
     score += 0.1;
     relativesAgree = true;
-    reasons.push("Partner mit gleichem Namen");
+    because("PARTNER_SAME_NAME", "Partner mit gleichem Namen");
   }
   if (a.children.some((x) => b.children.includes(x))) {
     score += 0.2;
     relativesAgree = true;
-    reasons.push("dasselbe Kind eingetragen");
+    because("SHARED_CHILD", "dasselbe Kind eingetragen");
   }
 
   // Vorfahre/Nachkomme über mehrere Generationen — erst hier geprüft, damit
@@ -354,7 +396,7 @@ export function scoreDuplicate(a: DupPerson, b: DupPerson, options: ScoreOptions
   if (options.lineage?.(a.id, b.id)) return null;
 
   const crossTree = a.trees.length > 0 && b.trees.length > 0 && !a.trees.some((t) => b.trees.includes(t));
-  if (crossTree) reasons.push("aus verschiedenen Importen");
+  if (crossTree) because("CROSS_IMPORT", "aus verschiedenen Importen");
 
   score = Math.max(0, Math.min(1, Math.round(score * 100) / 100));
   const sameFullName = fullGiven && exactSurname;

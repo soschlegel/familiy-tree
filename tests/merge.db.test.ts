@@ -21,7 +21,8 @@ import { mergePersons, previewPersonMerge } from "@/lib/services/merge";
 import { applyGedcomImport, listGedcomPlanItems, startGedcomImport } from "@/lib/services/gedcom-import";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
 import { parseGedcom } from "@/lib/gedcom";
-import { citationKey, eventKey, personNameKey } from "@/lib/merge-rules";
+import { citationKeyExact, compareEvents } from "@/lib/import-equality";
+import { personNameKey } from "@/lib/merge-rules";
 import { REJECTED_RAW_SUFFIX } from "@/lib/services/import-apply";
 import { overlappingPair, randomSurname, treeWithInnerDuplicate, treeWithRejectedFamily } from "./merge-fixtures";
 
@@ -256,18 +257,19 @@ describe.skipIf(Boolean(skipReason))("Dubletten zusammenführen (Testdatenbank)"
 
     // --- jedes Teil beider Seiten -----------------------------------------
     const dropped = result.summary.dropped;
+    const sameEvent = (x: (typeof after.events)[number], e: (typeof after.events)[number]) => x.id === e.id || compareEvents(x, e, () => null) === "same";
     for (const side of [before.keep, before.other]) {
       for (const fam of side.families) expect(after.families).toContain(fam);
       for (const n of side.names) {
         expect(after.names.some((x) => x.id === n.id || personNameKey(x) === personNameKey(n)), `Name ${n.givenName}`).toBe(true);
       }
       for (const e of side.events) {
-        expect(after.events.some((x) => x.id === e.id || eventKey(x) === eventKey(e)), `Ereignis ${e.type}`).toBe(true);
+        expect(after.events.some((x) => sameEvent(x, e)), `Ereignis ${e.type}`).toBe(true);
       }
-      const evMap = new Map(side.events.map((e) => [e.id, after.events.find((x) => x.id === e.id || eventKey(x) === eventKey(e))!.id]));
+      const evMap = new Map(side.events.map((e) => [e.id, after.events.find((x) => sameEvent(x, e))!.id]));
       for (const c of side.citations) {
-        const target = { ...c, eventId: c.eventId ? evMap.get(c.eventId) : null };
-        expect(after.citations.some((x) => x.id === c.id || citationKey(x) === citationKey(target)), `Beleg ${c.detail}`).toBe(true);
+        const target = { ...c, personId: c.personId === f.X ? f.K : c.personId, eventId: c.eventId ? evMap.get(c.eventId) : null };
+        expect(after.citations.some((x) => x.id === c.id || citationKeyExact(x) === citationKeyExact(target)), `Beleg ${c.detail}`).toBe(true);
       }
       for (const m of side.media) expect(after.media.some((x) => x.mediaId === m.mediaId)).toBe(true);
       for (const x of side.externalIds) expect(after.externalIds.some((y) => y.system === x.system && y.value === x.value)).toBe(true);
@@ -293,8 +295,8 @@ describe.skipIf(Boolean(skipReason))("Dubletten zusammenführen (Testdatenbank)"
     // Zusammengefallen: Bild an beiden nur einmal, ein Hauptbild; gleiche Ereignisse/Namen/Belege einmal
     expect(after.media.filter((m) => m.isPrimary)).toHaveLength(1);
     expect(after.media).toHaveLength(2);
-    expect(after.events.filter((e) => e.type === "OCCUPATION")).toHaveLength(1);
-    expect(after.events.find((e) => e.type === "OCCUPATION")!.notes).toBe("aus B");
+    // Andere Notiz = nur ähnlich (Regel des Imports): beide Ereignisse bleiben, keine Notiz geht verloren
+    expect(after.events.filter((e) => e.type === "OCCUPATION").map((e) => e.notes ?? "").sort()).toEqual(["", "aus B"]);
     expect(after.names.filter((n) => n.givenName === "Anni")).toHaveLength(1);
     expect(after.citations.filter((c) => c.fact === "BIRTH" && c.detail === "S. 7")).toHaveLength(1);
     expect(after.externalIds.filter((x) => x.value === `K-${f.sn}`)).toHaveLength(1);

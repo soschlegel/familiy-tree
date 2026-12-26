@@ -1958,7 +1958,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Seiten zu je 50 Paaren. „Alle auf dieser Seite auswählen“ bzw. „abwählen“.
   - Je Paar: Kontrollkästchen, Klassen- und Brücken-Abzeichen, beide Personen als Links, Begründungssatz (`evidenceSentence`), Widersprüche, „Vergleich ansehen“ (öffnet `MergeView`) und „Kein Duplikat“.
   - „Gemeinsame Vorschau“: was umzieht, zusammenfällt oder blockiert ist, und eine Warnung, wenn danach mehr Personen für weitere Familien sichtbar werden.
-  - „Jetzt zusammenführen“ mit Rückfrage. Danach Ergebnis und gegebenenfalls ein Knopf zum Folge-Abgleich.
+  - „Jetzt zusammenführen“ mit Rückfrage. Passt ein ausgewähltes Paar nach den heutigen Daten nicht mehr, lehnt der Server ab; die Meldung nennt die Paare und bittet, neu abzugleichen. Danach Ergebnis und gegebenenfalls ein Knopf zum Folge-Abgleich.
   - Der Lauf-Bereich ist `aria-live="polite"`. Auf dem Telefon haben die Personen-Links größere Tippziele.
   - Importe heißen in der Auswahl „Import A · Name · 3 Personen“ (Bezeichnung aus `loadImportDirectory`). Name und Personenzahl bilden einen Textblock, die Zahl bricht nie in sich um; das Kontrollkästchen steht oben an der ersten Zeile. Ist ein Zusammenführen fertig, löst die Komponente das Fenster-Ereignis `origin-changed` aus, damit `OriginOverview` neu lädt.
 - **Server oder Client:** Client.
@@ -2021,7 +2021,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Jede Änderung einer Wahl holt die Vorschau neu vom Server. Eine Laufnummer verwirft verspätete Antworten.
   - Personenkarten „Bleibt“ und „Geht darin auf“ mit Lebensdaten, Eltern, Partnern, Kindern, Familien, Importen und Zählern.
   - „⇄ Seiten tauschen“ ersetzt die URL; es wird kein innerer Zustand getauscht.
-  - Blockaden stehen in einer Fehlerbox (`role="alert"`), gegebenenfalls mit Links zum Zusammenführen der Eltern zuerst.
+  - Blockaden stehen in einer Fehlerbox (`role="alert"`), gegebenenfalls mit Links zum Zusammenführen der Eltern zuerst. Ist das Paar als „kein Duplikat“ markiert, nennt die Sperre beide Personen; „Markierung „kein Duplikat“ aufheben …“ (mit Rückfrage) hebt sie auf und lädt die Vorschau neu, daneben ein Link zur Hilfe.
   - „Erst die Eltern, dann dieses Paar zusammenführen …“ erscheint in der Fehlerbox nur, wenn nichts anderes im Weg steht als doppelt erfasste Eltern, die sich alle zuordnen lassen (`resolvable` der Sperre). Der Knopf holt die Vorschau jedes Elternpaars und zeigt sie: wer bleibt, wer darin aufgeht, was dabei geschieht, Link „Einzeln vergleichen“. Erst „Eltern und dieses Paar zusammenführen“ (mit Rückfrage) führt aus — in einem Aufruf, mit dem Stand aller Vorschauen. Jede neue Vorschau des Paars schließt den Abschnitt wieder.
   - „Angaben einzeln ansehen und wählen“ ist ein eigens gesteuertes `<details>`. Je Feld gibt es Optionsfelder (bleibt, andere, gegebenenfalls „beide behalten“) und eine Begründung. Abweichende Felder sind farbig hinterlegt und für Screenreader als „weicht ab“ gekennzeichnet.
   - Für Beziehungen, die beide Personen haben, wählt man die Art (leiblich, Adoption usw.).
@@ -2030,8 +2030,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Auf dem Telefon stehen die Spalten untereinander; die Seitenbeschriftung „Bleibt“ bzw. „Andere“ erscheint dann sichtbar.
   - Der Bereich trägt `aria-busy`, solange geladen wird.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/persons/merge/preview` (auch je Elternpaar), `POST /api/persons/merge` (gegebenenfalls mit `parentsFirst`).
-- **Tests:** `e2e/write/merge.spec.ts` (Tauschen, Felder, Blockaden mit Eltern-Link, Ausführen); `e2e/write/merge-comfort.spec.ts` (Eltern zuerst, Folgedubletten); `e2e/read/duplicate-banner.spec.ts` und `e2e/write/duplicate-banner.spec.ts` (Weg vom Hinweis zum Vergleich). Die Logik prüfen `tests/merge.db.test.ts` und `tests/merge-rules.test.ts`.
+- **Ruft auf:** `POST /api/persons/merge/preview` (auch je Elternpaar), `POST /api/persons/merge` (gegebenenfalls mit `parentsFirst`), `DELETE /api/duplicates/dismiss` (Markierung aufheben).
+- **Tests:** `e2e/write/merge.spec.ts` (Tauschen, Felder, Blockaden mit Eltern-Link, „kein Duplikat“ aufheben, Ausführen); `e2e/write/merge-comfort.spec.ts` (Eltern zuerst, Folgedubletten); `e2e/read/duplicate-banner.spec.ts` und `e2e/write/duplicate-banner.spec.ts` (Weg vom Hinweis zum Vergleich). Die Logik prüfen `tests/merge.db.test.ts` und `tests/merge-rules.test.ts`.
 
 ### components/MergeDialog.tsx
 
