@@ -806,7 +806,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Lauf; große Messung nur mit `GEDCOM_PERF`.
 - **`gedcom-writer.test.ts`** — Rundreise lesen → schreiben → lesen, Kopf und
   Format, Familien.
-- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln, Plausibilität
+- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln (auch
+  GEDCOM-Kürzel als Bezeichnung), Plausibilität
   mit Ereignissen, Ehestand unbekannt, Import-Hilfen.
 - **`graph.test.ts`** — Vorfahren/Nachfahren, kürzester Weg, Zyklen- und
   Geschwisterprüfung, auch auf den Mock-Daten.
@@ -1093,7 +1094,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Personen, Ortstexte und Zuordnungen an und räumt sie ab.
 - **`search.db.test.ts`** — Suche gegen die Mock-DB mit Ersatz-Embeddings:
   Rechte dreier Rollen und ohne Familie (auch sinngemäß und über MCP
-  `search_notes`), Umlaute/Präfix, Filter, Schwelle, nur Volltext ohne
+  `search_notes`), Umlaute/Präfix, deutscher Ereignisname statt
+  GEDCOM-Kürzel, Filter, Schwelle, nur Volltext ohne
   Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
   und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
   „test-suche-…“-Datensätze an und räumt sie ab.

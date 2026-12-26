@@ -49,8 +49,12 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Ausrollen neu auf). Offen: Auf dem Telefon wird die Leiste mit „Sicht
   von …“ bzw. „Nur hier …“ mehrzeilig und schiebt den Baum nach unten
   (nicht nachgemessen).
-  In Suchtreffern erscheint „MARR“ als Ereignisname (vermutlich beim
-  Import nicht übersetzt), nicht untersucht.
+  „MARR“ als Ereignisname in Suchtreffern: behoben — frei benannte
+  Ereignisse, deren Bezeichnung in der Datei nur ein GEDCOM-Kürzel ist
+  (`EVEN` mit `TYPE MARR`), zeigt die App überall deutsch
+  (`eventLabelText`, `lib/events.ts`); gespeicherte Daten unverändert,
+  Suchindex `DOC_VERSION` 3 baut sich nach dem Ausrollen neu auf. Offen:
+  ob solche Ereignisse zur Heirat der Partnerschaft werden sollen.
   Am selben Tag **.2** (Seite „Als App installieren“
   `/als-app` mit Menüeintrag „App installieren“ —
   `components/pwa/InstallApp.tsx`, gemeinsamer Stand

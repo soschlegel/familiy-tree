@@ -19,7 +19,7 @@
  *   folgt einer festen Regel, keinem Zufall).
  */
 import { dateBounds, MONTH_NAMES, certainlyBefore, type DateEnd, type FuzzyDate } from "./dates";
-import type { EventTypeName, PersonNameTypeName } from "./events";
+import { eventLabelText, type EventTypeName, type PersonNameTypeName } from "./events";
 import { isRecordedDeceased } from "./life-status";
 import { isLiving, type CalendarDay } from "./today";
 
@@ -792,7 +792,7 @@ function eventSentence(n: Narrator, e: BioEvent): Seg[] | null {
     case "CREMATION":
       return n.clause("wurde", date, [place(), "eingeäschert"], opts);
     case "CUSTOM": {
-      const label = e.label?.trim();
+      const label = eventLabelText(e.label);
       if (!label) return null;
       return sentence("Außerdem ist das Ereignis", `„${label}“`, detail(e.value), date, place(), "verzeichnet", note);
     }
@@ -828,7 +828,7 @@ function partnershipEventSentence(n: Narrator, e: BioEvent, partner: BioRef): { 
     case "CENSUS":
       return res(n.other("das Paar", "wurde", date, ["bei einer Volkszählung", place(), "erfasst"], note));
     case "CUSTOM": {
-      const label = e.label?.trim();
+      const label = eventLabelText(e.label);
       if (!label) return null;
       return res(sentence("Für das Paar ist das Ereignis", `„${label}“`, detail(e.value), date, place(), "verzeichnet", note));
     }

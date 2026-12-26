@@ -8,6 +8,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { eventTitle } from "@/lib/events";
 import { parseGedcom } from "@/lib/gedcom";
 import { convertEventDate, convertGedcomDate, convertLifeDates } from "@/lib/gedcom-import/dates";
 import { mapGedcomDocument, personKey, RAW_TYPES, recentWithoutDeath, sourceKind, UNKNOWN_GIVEN_NAME } from "@/lib/gedcom-import/mapping";
@@ -216,6 +217,16 @@ describe("Familien", () => {
     expect(m.events.find((e) => e.label === "Death of Spouse")).toMatchObject({ relationshipRef: married.ref, type: "CUSTOM" });
     // Ein-Eltern-Familie: Rohdaten am Elternteil
     expect(m.rawRecords.find((r) => r.recordType === RAW_TYPES.family && r.xref === "F4")).toMatchObject({ personRef: "UID:5F1A0000AAAA0008" });
+  });
+
+  it("EVEN mit GEDCOM-Kürzel als TYPE: gespeichert wie in der Datei, angezeigt deutsch", () => {
+    const m = map(
+      "0 @I1@ INDI\n1 EVEN\n2 TYPE MARR\n2 DATE 1900\n0 @I2@ INDI\n0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 EVEN\n2 TYPE DIV\n2 DATE 1910",
+    );
+    expect(m.events.map((e) => [e.type, e.label, eventTitle(e)])).toEqual([
+      ["CUSTOM", "MARR", "Heirat"],
+      ["CUSTOM", "DIV", "Scheidung"],
+    ]);
   });
 
   it("Paar ohne Heirat: Ehestand unbekannt, nie unverheiratet", () => {

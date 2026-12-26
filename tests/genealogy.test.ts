@@ -22,7 +22,8 @@ import {
   yearsBetween,
   type FuzzyDate,
 } from "@/lib/dates";
-import { eventIssues, eventTitle, eventTypeAllowed, eventTypesFor } from "@/lib/events";
+import { EVENT_TYPE_LABEL, eventIssues, eventLabelText, eventTitle, eventTypeAllowed, eventTypesFor } from "@/lib/events";
+import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "@/lib/gedcom/event-tags";
 import { findConsistencyIssues, type ConsistencyEdge, type ConsistencyPerson } from "@/lib/consistency";
 import { importFingerprint } from "@/lib/import-fingerprint";
 import { exchangeDateColumns, exchangeSchema, exportDateFields } from "@/lib/exchange";
@@ -169,6 +170,25 @@ describe("Ereignisregeln (lib/events.ts)", () => {
     expect(eventIssues({ type: "CUSTOM", isAlternative: false, label: " ", owner: { kind: "person" } })[0].path).toBe("label");
     expect(eventTitle({ type: "CUSTOM", label: "Kapitänspatent" })).toBe("Kapitänspatent");
     expect(eventTitle({ type: "BURIAL", label: "Seebestattung" })).toBe("Beerdigung");
+  });
+
+  it("GEDCOM-Kürzel als Bezeichnung (EVEN mit TYPE MARR) erscheint deutsch, alles andere unverändert", () => {
+    expect(eventTitle({ type: "CUSTOM", label: "MARR" })).toBe("Heirat");
+    expect(eventTitle({ type: "CUSTOM", label: " DIV " })).toBe("Scheidung");
+    expect(eventTitle({ type: "CUSTOM", label: "MARB" })).toBe("Aufgebot");
+    expect(eventTitle({ type: "CUSTOM", label: "BAPM" })).toBe("Taufe");
+    expect(eventTitle({ type: "CUSTOM", label: "EVEN" })).toBe("Sonstiges Ereignis");
+    // Jedes Kürzel, das der Import kennt, hat eine deutsche Bezeichnung.
+    const german = new Set(Object.values(EVENT_TYPE_LABEL));
+    for (const tag of Object.keys({ ...INDIVIDUAL_EVENT_TAGS, ...FAMILY_EVENT_TAGS })) {
+      expect(german.has(eventTitle({ type: "CUSTOM", label: tag })), tag).toBe(true);
+    }
+    // Nur genau das Kürzel: Eigene Bezeichnungen bleiben, auch ähnliche.
+    for (const label of ["Will", "Marr", "MARR 1890", "Kapitänspatent", "constructor"]) {
+      expect(eventTitle({ type: "CUSTOM", label })).toBe(label);
+    }
+    expect(eventLabelText("  ")).toBeNull();
+    expect(eventLabelText(null)).toBeNull();
   });
 
   it("Eingabe: genau ein Träger, Datum geprüft", () => {

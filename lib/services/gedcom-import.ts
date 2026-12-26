@@ -8,7 +8,7 @@ import type { Scope } from "../scope";
 import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
-import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, type EventTypeName, type PersonNameTypeName } from "../events";
+import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
 import { diagnoseGedcomPaced, parseGedcom, parseGedcomPaced, verifyLosslessPaced, type GedcomHeader } from "../gedcom";
 import {
   mapGedcomDocumentPaced,
@@ -702,7 +702,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
       case "names":
         return `${PERSON_NAME_TYPE_LABEL[x.type as PersonNameTypeName]}: ${[x.givenName, x.familyName].filter(Boolean).join(" ")} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "events":
-        return `${x.type === "CUSTOM" ? x.label : EVENT_TYPE_LABEL[x.type as EventTypeName]}${x.isAlternative ? " (abweichende Angabe)" : ""} — ${ownerLabel(mapped.owners[x.ref as string])}`;
+        return `${eventTitle({ type: x.type as EventTypeName, label: x.label as string | null })}${x.isAlternative ? " (abweichende Angabe)" : ""} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "sources":
         return String(x.title);
       case "citations":
@@ -887,7 +887,7 @@ async function appLabels(missing: Match["missing"]): Promise<Map<string, { label
     select: { id: true, type: true, label: true, personId: true, person: { select: sel }, relationship: { select: { fromPersonId: true, toPersonId: true } } },
   })) {
     out.set(e.id, {
-      label: `${e.type === "CUSTOM" ? e.label : EVENT_TYPE_LABEL[e.type as EventTypeName]} — ${pName(e.person)}`,
+      label: `${eventTitle({ type: e.type as EventTypeName, label: e.label })} — ${pName(e.person)}`,
       ownerPersonIds: e.personId ? [e.personId] : e.relationship ? [e.relationship.fromPersonId, e.relationship.toPersonId] : [],
     });
   }
