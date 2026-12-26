@@ -60,9 +60,24 @@ test("Personenseite → Vergleich → Zusammenführen: Wahl, Zweitangabe, Ergebn
 
   const view = page.getByTestId("merge-view");
   await expect(view).toBeVisible();
-  await page.getByTestId("merge-details").locator("summary").click();
+  // Es weicht etwas ab: Die Auswahl ist ohne Klick offen, in Worten markiert, und steht samt Zusammenfassung vor dem Knopf.
   const birth = page.getByTestId("merge-field-birthDate");
   await expect(birth).toHaveAttribute("data-differs", "true");
+  await expect(birth.getByText("weicht ab", { exact: true })).toBeVisible();
+  await expect(birth.getByRole("radio").first()).toBeVisible();
+  await expect(page.getByTestId("merge-details").locator("summary")).toContainText(/Angaben? (weicht|weichen) ab/);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const top = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const [details, summary, button] = [await top("merge-details"), await top("merge-summary"), await top("merge-confirm")];
+    expect(details.y + details.height, `Auswahl vor der Zusammenfassung bei ${width}`).toBeLessThanOrEqual(summary.y);
+    expect(summary.y + summary.height, `Zusammenfassung vor dem Knopf bei ${width}`).toBeLessThanOrEqual(button.y);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Von Hand zuklappen geht weiterhin.
+  await page.getByTestId("merge-details").locator("summary").click();
+  await expect(birth).toBeHidden();
+  await page.getByTestId("merge-details").locator("summary").click();
   await expect(page.getByTestId("merge-summary")).toContainText("Zweitangabe");
   await expect(page.getByTestId("merge-summary")).toContainText("Sterbe");
   await expectNoA11yViolations(page);
@@ -127,6 +142,9 @@ test("blockiert durch doppelt erfasste Mutter: beschrifteter Link öffnet den El
   await page.goto(`/people/merge?keep=${k.id}&other=${x.id}`);
   await expect(page.getByTestId("merge-blockers")).toHaveCount(0);
   await expect(page.getByTestId("merge-confirm")).toBeEnabled();
+  // Nichts weicht ab: Die Auswahl bleibt eingeklappt.
+  await expect(page.getByTestId("merge-details")).toContainText("nichts widerspricht sich");
+  await expect(page.getByTestId("merge-details")).not.toHaveAttribute("open");
   // Seiten tauschen ändert die URL
   await page.getByTestId("merge-swap").click();
   await expect(page).toHaveURL(new RegExp(`keep=${x.id}&other=${k.id}`));
@@ -147,6 +165,18 @@ test("Mögliche Dubletten: sicher erkannt, „kein Duplikat“ blendet aus, sich
   const item = (p: CreatedPerson[]) =>
     page.getByTestId("dup-item").filter({ has: page.locator(`a[href="/people/${p[0].id}"]`) }).filter({ has: page.locator(`a[href="/people/${p[1].id}"]`) });
   for (const p of pairs) await expect(item(p)).toHaveAttribute("data-confidence", "high");
+  // Je Person ein eigenes Feld: Name, darunter ihre Lebensdaten; der Name wird nicht gekürzt.
+  const boxes = item(pairs[0]).getByTestId("dup-person");
+  await expect(boxes).toHaveCount(2);
+  for (const i of [0, 1]) {
+    const [name, dates] = [boxes.nth(i).getByText("E2E Clara"), boxes.nth(i).getByText("1850 – 1920")];
+    // Die Seite wird gestreamt: erst messen, wenn sie wirklich zu sehen ist.
+    await expect(name).toBeVisible();
+    await expect(dates).toBeVisible();
+    const [n, d] = [(await name.boundingBox())!, (await dates.boundingBox())!];
+    expect(d.y).toBeGreaterThanOrEqual(n.y + n.height);
+    expect(await name.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("clip");
+  }
   await expectNoA11yViolations(page);
   await shot(page, "duplicates");
 

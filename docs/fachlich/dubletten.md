@@ -55,7 +55,8 @@ Eintrag mit mehr Angaben.
 
 ## Vergleich und Zusammenführen
 
-Der schnelle Weg: Vergleich öffnen, lesen, was geschieht, **Zusammenführen**.
+Der Weg: Vergleich öffnen, Unterschiede ansehen, lesen, was geschieht,
+**Zusammenführen** — die Knöpfe stehen bewusst zuletzt.
 Die Vorgaben reichern an, statt zu streiten: Leeres wird aus dem anderen
 Eintrag ergänzt, von zwei vereinbaren Daten gewinnt das genauere, bei
 „Geburtsname als Nachname“ gegen „Ehename geb. …“ entsteht eine Person mit
@@ -67,10 +68,11 @@ er nicht schon im Ergebnis steckt. Nur ein abweichendes Geschlecht lässt sich
 nicht aufbewahren; das steht dann ausdrücklich in der Zusammenfassung. Ist
 einer der beiden als verstorben erfasst (Häkchen oder Sterbeangabe), gilt
 auch die bleibende Person als verstorben — der Vergleich zeigt das als
-„Verstorben“. Wer
-will, klappt **„Angaben einzeln ansehen und wählen“** auf (beide Einträge
-nebeneinander, Abweichungen markiert, je Angabe wählbar); „Seiten tauschen“
-bestimmt, welcher Eintrag bleibt.
+„Verstorben“. Unter
+**„Angaben einzeln ansehen und wählen“** stehen beide Einträge nebeneinander,
+Abweichungen sind markiert und je Angabe wählbar. Weicht etwas ab, ist der
+Abschnitt von selbst aufgeklappt. „Seiten tauschen“ bestimmt, welcher
+Eintrag bleibt.
 
 Danach zieht alles um: Lebensereignisse, Namensvarianten, Belege, Bilder
 (ein Hauptbild, kein doppelter Verweis), Familien (Vereinigung — wer eine

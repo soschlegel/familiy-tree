@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -3283,6 +3283,14 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 
 **Benutzt von:** `GedcomImport`, `ImportHistory`, `PersonNode`,
 `lib/services/merge.ts`, `lib/services/changes.ts`.
+
+### lib/merge-labels.ts
+**Zweck:** Zählwörter im Vergleich vor dem Zusammenführen, auf Grundlage von
+`plural`: `mergeCountsLine` (Ereignisse, Namensvarianten, Belege, Bilder
+eines Eintrags) und `differingText` („1 Angabe weicht ab“).
+
+**Benutzt von:** `components/MergeView.tsx`. **Tests:**
+`tests/merge-labels.test.ts`.
 
 ### lib/pace.ts
 **Zweck:** Lange Rechnungen in Abschnitte teilen, damit die

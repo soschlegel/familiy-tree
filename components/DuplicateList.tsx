@@ -166,15 +166,16 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
               </span>
               {d.crossTree && <span className="badge-alt">zwei Importe</span>}
             </div>
-            <div className="mt-2 grid gap-1 sm:grid-cols-2">
+            {/* Je Person ein eigenes Feld, Lebensdaten unter ihrem Namen — sonst liest man sie beim Nachbarn. */}
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {[d.a, d.b].map((p) => (
-                <Link key={p.id} href={`/people/${p.id}`} className="flex items-baseline gap-2 rounded-md px-2 py-1 text-sm hover:bg-stone-100 max-md:py-3 dark:hover:bg-stone-800">
-                  <span className="truncate font-medium">{fullName(p)}</span>
-                  <span className="ml-auto shrink-0 text-xs muted">{lifeSpan(p)}</span>
+                <Link key={p.id} href={`/people/${p.id}`} className="block min-w-0 rounded-md border border-stone-200 px-3 py-2 text-sm hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800" data-testid="dup-person">
+                  <span className="block break-words font-medium">{fullName(p)}</span>
+                  <span className="mt-0.5 block text-xs muted">{lifeSpan(p) || "keine Lebensdaten"}</span>
                 </Link>
               ))}
             </div>
-            <p className="mt-1 text-xs muted">{d.reasons.join(" · ")}</p>
+            <p className="mt-2 text-xs muted">{d.reasons.join(" · ")}</p>
             {d.conflicts.length > 0 && <p className="mt-1 text-xs text-red-700 dark:text-red-300">Widerspruch: {d.conflicts.join(" · ")}</p>}
             {d.review && (
               <div

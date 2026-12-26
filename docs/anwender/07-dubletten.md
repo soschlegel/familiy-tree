@@ -10,7 +10,7 @@ Zusammenführen dürfen Bearbeiter, und zwar nur, wenn sie **beide** Personen be
 
 ## Wo du mögliche Dubletten findest
 
-- **Recherche → Mögliche Dubletten**: alle Paare, nach Klasse gefiltert.
+- **Recherche → Mögliche Dubletten**: alle Paare, nach Klasse gefiltert. Jede der beiden Personen hat ein eigenes Feld, ihre Lebensdaten stehen direkt unter ihrem Namen.
 - **Auf der Personenseite** steht oben ein Hinweis „1 mögliche Dublette“ (bis zu drei, mit Lebensdaten und Herkunft), sobald es einen „sicheren“ oder „wahrscheinlichen“ Kandidaten gibt. **Vergleichen** öffnet den Vergleich genau dieses Paares. Den Hinweis sehen nur Bearbeiter.
 - **Zusammenführen …** auf der Personenseite, bei den Knöpfen unter Name und Lebensdaten: Der Dialog zeigt zuerst die möglichen Dubletten dieser Person — mit Klasse und einem Satz, warum sie zusammenpassen — und darunter eine Suche nach jeder anderen Person. **Vergleichen** öffnet den Vergleich; zusammengeführt wird erst dort. Den Knopf sehen nur Bearbeiter.
 
@@ -36,7 +36,7 @@ Der Vergleich zeigt, **was geschieht**, bevor etwas geschieht:
 - **Quellen bleiben, wie sie sind.** Stehen zwei gleiche Quellen im Stammbaum, etwa aus zwei Importen, gibt es nach dem Zusammenführen weiter beide, jede mit ihren Belegen. Ein Administrator kann sie unter **Daten** zusammenlegen (siehe [Doppelte Einträge zusammenlegen](08-import-und-export.md#doppelte-eintraege-zusammenlegen)).
 - **Familien werden vereinigt** — wer eine der Familien sehen darf, sieht die Person danach. Der Vergleich sagt das.
 
-Mit **„Angaben einzeln ansehen und wählen“** siehst du beide Einträge nebeneinander und wählst je Angabe; **„Seiten tauschen“** bestimmt, welcher Eintrag bleibt. Was die Regeln verletzen würde (z.B. mehr als zwei leibliche Eltern, ein Großvater und sein gleichnamiger Enkel), wird mit Erklärung **blockiert**.
+Unter **„Angaben einzeln ansehen und wählen“** siehst du beide Einträge nebeneinander und wählst je Angabe. Unterscheiden sich die beiden, ist der Abschnitt schon aufgeklappt, und jede unterschiedliche Angabe trägt den Hinweis **„weicht ab“**. Stimmt alles überein, bleibt er eingeklappt; ein Klick öffnet ihn. Darunter steht „Was dabei passiert“, und erst danach kommt der Knopf **Zusammenführen** — sieh dir die Unterschiede vorher in Ruhe an. **„Seiten tauschen“** bestimmt, welcher Eintrag bleibt. Was die Regeln verletzen würde (z.B. mehr als zwei leibliche Eltern, ein Großvater und sein gleichnamiger Enkel), wird mit Erklärung **blockiert**.
 
 ### Wenn die Eltern doppelt erfasst sind
 

@@ -321,6 +321,7 @@ test("Erst die Eltern, dann dieses Paar: Vorschau der Eltern, ein Schritt, beide
   await page.getByTestId("merge-parents-first").click();
   const plan = page.getByTestId("merge-parents-plan");
   await expect(plan).toContainText("Erst die Eltern, dann dieses Paar");
+  await expect(plan.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(plan.getByTestId("merge-parents-pair")).toHaveCount(1);
   await expect(plan.getByTestId("merge-parents-pair")).toContainText("E2E Regina");
   await expect(plan.getByTestId("merge-parents-pair").getByRole("link", { name: "Einzeln vergleichen" })).toHaveAttribute("href", `/people/merge?keep=${m1.id}&other=${m2.id}`);
