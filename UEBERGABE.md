@@ -1,4 +1,4 @@
-# Übergabe (Stand 07.12.2026)
+# Übergabe (Stand 26.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -12,8 +12,28 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (GitHub Actions, Workflow „Images“) und zieht den Branch `deploy` nach;
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
-- `optimierung` = Arbeitsbranch, zum Zeitpunkt der Übergabe gleich `main`.
-- Letztes Release: **2026-12-07.1** (Import: exakt gleiche Ereignisse,
+- `optimierung` = Arbeitsbranch; Release 2026-12-26.1 liegt dort als Pull
+  Request nach `main` bereit (zusammenführen und damit ausrollen tut der
+  Eigentümer).
+- Vorbereitetes Release: **2026-12-26.1** (Sicheres Zusammenführen: eine
+  Gleichheitsregel mit dem Import — `lib/import-equality.ts` in
+  `lib/services/merge.ts`; „kein Duplikat“ sperrt hart, auch über Dritte;
+  ohne eigene Bewertung höchstens „wahrscheinlich“; Begründungen als
+  Kennungen; „Importe verbinden“ lehnt veraltete Läufe ab; Quellen werden
+  beim Zusammenführen nicht zusammengelegt. Bild-Upload über MCP:
+  `request_media_upload` und `PUT /api/media-upload/<Token>` —
+  `lib/services/media-uploads.ts`. GEDCOM-Kürzel als Ereignisbezeichnung
+  werden bei der Anzeige übersetzt — `eventLabelText` in `lib/events.ts`,
+  `DOC_VERSION` 3. Paket-Skills aus der Skills-Vorlage 1.2.0 unter
+  `.claude/skills/`). Vor dem Ausrollen am Reverse-Proxy
+  `/api/media-upload/` vom Zugriffsprotokoll ausnehmen
+  ([docs/betrieb/reverse-proxy.md](docs/betrieb/reverse-proxy.md), an
+  keinem echten Proxy ausprobiert). Ungeprüft: alles an echten Daten, die
+  Dauer der neuen Prüfung vor „Importe verbinden“ bei großem Bestand, der
+  Upload über claude.ai. Offene Funde der Code-Durchsicht vom 26.12. stehen
+  in der Brain-Notiz „Aufgaben“ (u. a. JSON/ZIP-Import setzt fehlende
+  Felder zurück; zwei Bearbeiter überschreiben sich still).
+  Davor **2026-12-07.1** (Import: exakt gleiche Ereignisse,
   Quellen und Belege an zugeordneten Personen und Beziehungen werden
   wiederverwendet statt doppelt angelegt — `lib/import-equality.ts`,
   `reuseEqualSubRecords` in `lib/services/gedcom-import.ts`; Ort über die
@@ -120,12 +140,13 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Migration: `20261202000300_verstorben` (Liste aller
   Migrationen:
   [datenmodell.md](docs/komponenten/datenmodell.md#migrationen-prismamigrations)).
-- Prüfstand dieses Releases: keine neue Migration, Typecheck, Lint,
-  Vitest 1598/1598 (Image für dieses
-  Release nicht lokal gebaut, nur in GitHub Actions);
-  `npm run test:e2e` (Produktions-Build, strenger Hydration-Wächter,
-  CSP-Wächter): 532
-  bestanden, 1 übersprungen.
+- Prüfstand des Releases 2026-12-26.1: eine neue, rein ergänzende Migration
+  (`MediaUploadTicket`), Typecheck, Lint, Vitest 1736/1736 (Image nicht
+  lokal gebaut, nur in GitHub Actions); `npm run test:e2e`
+  (Produktions-Build, strenger Hydration-Wächter, CSP-Wächter): 540
+  bestanden, 1 übersprungen. Bei hoher Fremdlast auf dem Rechner war die
+  lokale Datenbank zeitweise nicht erreichbar (Datenbanktests übersprungen,
+  E2E-Abbruch beim Befüllen) — dann wiederholen, nicht im Code suchen.
 - Git-Verlauf am 23.11. umgeschrieben (alle Zweige neu hochgeladen). Ältere
   Klone und Worktrees passen nicht mehr dazu — neu klonen statt
   zusammenführen.
