@@ -33,6 +33,7 @@ Der Vergleich zeigt, **was geschieht**, bevor etwas geschieht:
 - Leeres wird aus dem anderen Eintrag ergänzt; von zwei passenden Daten gewinnt das genauere („12.03.1850“ statt „um 1850“).
 - Bei einem echten Widerspruch gilt der Wert des **bleibenden** Eintrags; der andere geht nicht verloren, sondern wird eine abweichende Angabe bzw. ein weiterer Name.
 - Ereignisse, Namen, Belege, Bilder, Beziehungen und Familien ziehen mit um. Was **genau gleich** ist, wird ein Eintrag. Was sich nur ähnelt — etwa dasselbe Ereignis mit einer anderen Notiz oder derselbe Beleg mit einer anderen Internetadresse —, bleibt getrennt, damit nichts verloren geht. Überflüssiges kannst du danach selbst löschen.
+- **Quellen bleiben, wie sie sind.** Stehen zwei gleiche Quellen im Stammbaum, etwa aus zwei Importen, gibt es nach dem Zusammenführen weiter beide, jede mit ihren Belegen. Ein Administrator kann sie unter **Daten** zusammenlegen (siehe [Doppelte Einträge zusammenlegen](08-import-und-export.md#doppelte-eintraege-zusammenlegen)).
 - **Familien werden vereinigt** — wer eine der Familien sehen darf, sieht die Person danach. Der Vergleich sagt das.
 
 Mit **„Angaben einzeln ansehen und wählen“** siehst du beide Einträge nebeneinander und wählst je Angabe; **„Seiten tauschen“** bestimmt, welcher Eintrag bleibt. Was die Regeln verletzen würde (z.B. mehr als zwei leibliche Eltern, ein Großvater und sein gleichnamiger Enkel), wird mit Erklärung **blockiert**.

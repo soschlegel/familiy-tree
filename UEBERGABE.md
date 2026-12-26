@@ -267,9 +267,10 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   Zusammenführen und „Importe verbinden“ vergleichen jetzt nach
   `lib/import-equality.ts`; „kein Duplikat“ sperrt hart. Verbleibende
   Dubletten: Ereignisse, die sich nur in der Notiz unterscheiden, bleiben
-  zwei; gleiche Quellen (und ihre Belege) bleiben doppelt, wenn ein
-  Bearbeiter zusammenführt oder ihre Bilder abweichen — dafür bleibt die
-  Admin-Aktion „Doppelte Einträge zusammenlegen“. Nach einer Unterbrechung
+  zwei; inhaltsgleiche Quellen (und ihre Belege) bleiben immer doppelt
+  (Entscheidung vom 26.12.2026: Zusammenführen legt keine Quellen zusammen,
+  weil Belege fremder Personen mit umzögen) — dafür gibt es die Admin-Aktion
+  „Doppelte Einträge zusammenlegen“ mit eigener Vorschau. Nach einer Unterbrechung
   setzt „Importe verbinden“ ohne erneuten Abgleich fort. Namensvarianten
   mit gleicher Vergleichsform („Müller“/„Mueller“) werden wie beim Import
   eine, die zweite Schreibweise entfällt.

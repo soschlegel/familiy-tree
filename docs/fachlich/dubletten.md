@@ -84,10 +84,10 @@ gleicher Quelle, Fundstelle, Webadresse, Verlässlichkeit und Abschrift.
 **Nur Ähnliches bleibt getrennt** — andere Datumsschärfe, Ort nur auf einer
 Seite zugeordnet, andere Notiz, andere Webadresse. Gleiche Namen (ohne
 Notiz verglichen) werden einer, alle verschiedenen Notizen bleiben daran.
-Gleiche **Quellen** (alle Angaben und Bilder gleich, danach an derselben
-Person bzw. Beziehung zitiert) werden eine, wenn ein Administrator
-zusammenführt; bei Bearbeitern bleiben sie getrennt, weil eine Quelle auch in
-Familien zitiert sein kann, die sie nicht sehen. Beziehungen werden umgehängt,
+**Quellen werden dabei nie zusammengelegt**, auch wenn zwei inhaltlich gleich
+sind: Belege fremder Personen zögen sonst mit um. Beide Quellen und ihre
+Belege bleiben; zusammenlegen kann sie ein Administrator mit „Doppelte
+Einträge zusammenlegen“ (Seite „Daten“, eigene Vorschau). Beziehungen werden umgehängt,
 und zwei gleiche Beziehungen (beide Einträge mit demselben Elternteil bzw.
 Partner) werden eine — mit der genaueren Art (verheiratet vor „Ehestand
 unbekannt“, Adoption vor leiblich; wählbar), ergänzten Daten und Orten,

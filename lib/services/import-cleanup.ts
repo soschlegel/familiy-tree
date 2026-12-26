@@ -4,7 +4,7 @@ import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { auditActor, auditData } from "../audit";
 import { nameChangeSet } from "../change-sets";
-import { eventHasValue, eventTitle, type EventTypeName } from "../events";
+import { EVENT_TYPE_LABEL, eventHasValue, eventTitle, type EventTypeName } from "../events";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
@@ -63,8 +63,7 @@ export type CleanupResult = Record<CleanupKind, number>;
 
 const GROUPS_PER_TX = 100;
 const EXAMPLES = 10;
-/** Sperre beim Zusammenlegen (auch beim Zusammenführen von Personen, lib/services/merge.ts). */
-export const CLEANUP_LOCK = "import-cleanup";
+const LOCK = "import-cleanup";
 
 type Group = { keep: string; remove: string[] };
 
@@ -297,8 +296,7 @@ async function moveExternalIds(tx: Tx, col: "eventId" | "sourceId", g: Group) {
   if (move.length) await tx.externalId.updateMany({ where: { id: { in: move } }, data: { [col]: g.keep } });
 }
 
-/** Eine Quelle in einer gleichen aufgehen lassen (auch von lib/services/merge.ts benutzt). */
-export async function mergeSource(tx: Tx, g: Group, now: Date) {
+async function mergeSource(tx: Tx, g: Group, now: Date) {
   await tx.citation.updateMany({ where: { sourceId: { in: g.remove } }, data: { sourceId: g.keep } });
   const media = await tx.sourceMedia.findMany({ where: { sourceId: { in: g.remove } } });
   if (media.length) await tx.sourceMedia.createMany({ data: media.map((m) => ({ ...m, sourceId: g.keep })), skipDuplicates: true });
@@ -343,7 +341,7 @@ async function runGroups(
     const diffs = part.map(diffOf);
     await prisma.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CLEANUP_LOCK}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`;
         const now = new Date();
         for (const [j, g] of part.entries()) {
           // Inzwischen gelöscht oder schon zusammengelegt: auslassen.
@@ -389,7 +387,7 @@ export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSele
     const { groups, rows } = await eventGroups();
     result.events = await runGroups(scope, groups, "Event", mergeEvent, (g) => {
       const e = rows.get(g.keep)!;
-      return { type: e.type, title: eventTitle({ type: e.type as EventTypeName, label: e.label }), personId: e.personId, relationshipId: e.relationshipId };
+      return { type: e.type, title: e.type === "CUSTOM" ? e.label : EVENT_TYPE_LABEL[e.type as EventTypeName], personId: e.personId, relationshipId: e.relationshipId };
     });
   }
   if (selection.citations) {

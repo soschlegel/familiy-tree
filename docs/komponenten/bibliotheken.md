@@ -1947,7 +1947,7 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
   Eltern: Adoptiv/Stief/Pflege vor leiblich); fehlende Daten/Orte ergänzt,
   genauere vereinbare Daten übernommen; abweichende Heirat/Scheidung als
   MARRIAGE/DIVORCE-Zweitangabe, bei Eltern-Kind als Notiz.
-- **Gleiche Untereinträge:** Ob zwei Ereignisse, Quellen oder Belege gleich
+- **Gleiche Untereinträge:** Ob zwei Ereignisse oder Belege gleich
   sind, entscheidet allein `lib/import-equality.ts`. Hier steht nur der
   Schlüssel der Namensvarianten (`personNameKey`, auch vom Import benutzt;
   ohne Notiz und Reihenfolge, verschiedene Notizen fügt `mergeNotes`
@@ -1963,7 +1963,7 @@ für Vorschau, Zusammenführen, Sammel-Zusammenführen und Tests. Dienst:
 Belege) — für den GEDCOM-Import (wiederverwenden statt doppelt anlegen,
 `reuseEqualSubRecords` in `lib/services/gedcom-import.ts`), das
 Zusammenführen von Personen (`lib/services/merge.ts`, damit auch „Importe
-verbinden“) und die Admin-Aktion „Doppelte Einträge zusammenlegen“
+verbinden“; nur Ereignisse und Belege, Quellen bleiben dort getrennt) und die Admin-Aktion „Doppelte Einträge zusammenlegen“
 (`lib/services/import-cleanup.ts`). Die eine Stelle für „gleich“. Rein, ohne
 Datenbank.
 

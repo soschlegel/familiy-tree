@@ -44,13 +44,11 @@ async function expectCode(p: Promise<unknown>, code: string) {
 describe.skipIf(Boolean(skipReason))("Sicheres Zusammenführen (Testdatenbank)", () => {
   const persons: string[] = [];
   const sources: string[] = [];
-  const media: string[] = [];
   const places: string[] = [];
   const trees: string[] = [];
   const families: string[] = [];
   const startedAt = new Date();
   let admin: Scope;
-  let editor: Scope;
   let mediaDir = "";
   let previousMediaDir: string | undefined;
 
@@ -59,7 +57,6 @@ describe.skipIf(Boolean(skipReason))("Sicheres Zusammenführen (Testdatenbank)",
     mediaDir = await mkdtemp(path.join(os.tmpdir(), "merge-safety-"));
     process.env.MEDIA_DIR = mediaDir;
     admin = (await scopeForEmail("admin@example.test"))!;
-    editor = (await scopeForEmail("editor@example.test"))!;
   });
 
   afterAll(async () => {
@@ -71,7 +68,6 @@ describe.skipIf(Boolean(skipReason))("Sicheres Zusammenführen (Testdatenbank)",
     await prisma.person.deleteMany({ where: { id: { in: personIds } } });
     await prisma.personRedirect.deleteMany({ where: { fromId: { in: personIds } } });
     await prisma.source.deleteMany({ where: { id: { in: [...sources, ...links.map((l) => l.sourceId).filter((x): x is string => Boolean(x))] } } });
-    await prisma.mediaAsset.deleteMany({ where: { id: { in: media } } });
     await prisma.place.deleteMany({ where: { key: { in: places } } });
     const batches = await prisma.importBatch.findMany({ where: { sourceTreeId: { in: trees } }, select: { id: true } });
     await prisma.importRawRecord.deleteMany({ where: { batchId: { in: batches.map((b) => b.id) } } });
@@ -151,53 +147,58 @@ describe.skipIf(Boolean(skipReason))("Sicheres Zusammenführen (Testdatenbank)",
     expect(await prisma.citation.count({ where: { relationshipId: r1.id } })).toBe(1);
   });
 
-  it("gleiche Quelle zweimal angelegt (zwei Importe) und an beiden zitiert: eine Quelle, ein Beleg — andere Belege ziehen mit", async () => {
+  it("inhaltsgleiche Quellen (zwei Importe) bleiben zwei, auch für Administratoren: jede behält ihre Belege, auch die anderer Personen", async () => {
     const [k, x, third] = await twins(3);
     const title = `Kirchenbuch ${randomSurname()}`;
     const s1 = await source(title, { notes: "Abschrift" });
     const s2 = await source(title, { notes: "Abschrift" });
-    const other = await source(title, { notes: "andere Abschrift" });
-    await cite({ sourceId: s1, personId: k, fact: "BIRTH", detail: "S. 7" });
-    const dup = await cite({ sourceId: s2, personId: x, fact: "BIRTH", detail: "S. 7" });
-    await prisma.importLink.create({ data: { entityType: "CITATION", citationId: dup.id, sourceTreeId: "TEST:SAFETY", importHash: "x" } });
+    const c1 = await cite({ sourceId: s1, personId: k, fact: "BIRTH", detail: "S. 7" });
+    const c2 = await cite({ sourceId: s2, personId: x, fact: "BIRTH", detail: "S. 7" });
+    const c3 = await cite({ sourceId: s2, personId: third, fact: "BIRTH", detail: "S. 9" });
+    // Gegenprobe: derselbe Beleg aus derselben Quelle fällt weiter zusammen.
+    await cite({ sourceId: s1, personId: x, fact: "BIRTH", detail: "S. 7" });
+    await prisma.importLink.create({ data: { entityType: "CITATION", citationId: c2.id, sourceTreeId: "TEST:SAFETY", importHash: "x" } });
     await prisma.importLink.create({ data: { entityType: "SOURCE", sourceId: s2, sourceTreeId: "TEST:SAFETY", importHash: "x" } });
-    await cite({ sourceId: s2, personId: third, fact: "BIRTH", detail: "S. 9" });
-    await cite({ sourceId: other, personId: x, fact: "BIRTH", detail: "S. 7" });
     const p = await previewPersonMerge(admin, k, x);
-    expect(p.summary.collapses).toMatchObject({ citations: 1, sources: 1 });
+    expect(p.summary.collapses.citations).toBe(1);
     expect(p.summary.moves.citations).toBe(1);
+    expect(p.summary.sentences.join(" ")).not.toContain("Quelle");
     await mergePersons(admin, { keepId: k, mergeId: x });
-    const at = await prisma.citation.findMany({ where: { personId: k }, include: { importLinks: true } });
-    expect(at.map((c) => c.sourceId).sort()).toEqual([s1, other].sort());
-    expect(at.find((c) => c.sourceId === s1)!.importLinks).toHaveLength(1);
-    expect(await prisma.source.findUnique({ where: { id: s2 } })).toBeNull();
-    expect(await prisma.importLink.count({ where: { sourceId: s1, mergedFromId: s2 } })).toBe(1);
-    expect(await prisma.citation.count({ where: { personId: third, sourceId: s1 } })).toBe(1);
-    expect(await prisma.auditLog.count({ where: { action: "MERGE", entityType: "Source", entityId: s1 } })).toBe(1);
+    const at = await prisma.citation.findMany({ where: { sourceId: { in: [s1, s2] } }, select: { id: true, sourceId: true, personId: true } });
+    expect(at).toHaveLength(3);
+    expect(at).toEqual(
+      expect.arrayContaining([
+        { id: c1.id, sourceId: s1, personId: k },
+        { id: c2.id, sourceId: s2, personId: k },
+        { id: c3.id, sourceId: s2, personId: third },
+      ]),
+    );
+    expect(await prisma.source.count({ where: { id: { in: [s1, s2] } } })).toBe(2);
+    expect(await prisma.importLink.count({ where: { sourceId: s2, mergedFromId: null } })).toBe(1);
+    expect(await prisma.importLink.count({ where: { citationId: c2.id, mergedFromId: null } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "MERGE", entityType: "Source", entityId: { in: [s1, s2] } } })).toBe(0);
   });
 
-  it("gleiche Quellen bleiben getrennt, wenn ihre Bilder abweichen oder kein Administrator zusammenführt", async () => {
+  it("inhaltsgleiche Quellen an derselben Beziehung und am selben Ereignis: Beziehung und Ereignis werden eins, beide Belege bleiben", async () => {
     const [k, x] = await twins();
+    const m = await person({ givenName: "Karl", gender: "MALE" });
+    const r1 = await createRelationship(admin, { type: "PARTNER_OF", subtype: "MARRIED", fromPersonId: k, toPersonId: m });
+    const r2 = await createRelationship(admin, { type: "PARTNER_OF", subtype: "MARRIED", fromPersonId: x, toPersonId: m });
+    const e1 = await event({ personId: k, type: "OCCUPATION", value: "Näherin" });
+    const e2 = await event({ personId: x, type: "OCCUPATION", value: "Näherin" });
     const title = `Kirchenbuch ${randomSurname()}`;
     const s1 = await source(title);
     const s2 = await source(title);
-    const m = await prisma.mediaAsset.create({ data: { storageKey: `merge-safety/${s2}.webp`, mimeType: "image/webp", sizeBytes: 1 } });
-    media.push(m.id);
-    await prisma.sourceMedia.create({ data: { sourceId: s2, mediaId: m.id } });
-    await cite({ sourceId: s1, personId: k, fact: "BIRTH", detail: "S. 7" });
-    await cite({ sourceId: s2, personId: x, fact: "BIRTH", detail: "S. 7" });
+    await cite({ sourceId: s1, relationshipId: r1.id, fact: "PARTNERSHIP", detail: "S. 3" });
+    await cite({ sourceId: s2, relationshipId: r2.id, fact: "PARTNERSHIP", detail: "S. 3" });
+    await cite({ sourceId: s1, personId: k, eventId: e1.id, fact: "OTHER", detail: "S. 4" });
+    await cite({ sourceId: s2, personId: x, eventId: e2.id, fact: "OTHER", detail: "S. 4" });
     await mergePersons(admin, { keepId: k, mergeId: x });
-    expect(await prisma.citation.count({ where: { personId: k } })).toBe(2);
-
-    const [k2, x2] = await twins();
-    const t2 = `Kirchenbuch ${randomSurname()}`;
-    const s3 = await source(t2);
-    const s4 = await source(t2);
-    await cite({ sourceId: s3, personId: k2, fact: "BIRTH", detail: "S. 7" });
-    await cite({ sourceId: s4, personId: x2, fact: "BIRTH", detail: "S. 7" });
-    await mergePersons(editor, { keepId: k2, mergeId: x2 });
-    expect(await prisma.citation.count({ where: { personId: k2 } })).toBe(2);
-    expect(await prisma.source.count({ where: { id: { in: [s3, s4] } } })).toBe(2);
+    expect(await prisma.event.count({ where: { personId: k, type: "OCCUPATION" } })).toBe(1);
+    const sourcesAt = async (where: Prisma.CitationWhereInput) => (await prisma.citation.findMany({ where })).map((c) => c.sourceId).sort();
+    expect(await sourcesAt({ relationshipId: r1.id })).toEqual([s1, s2].sort());
+    expect(await sourcesAt({ eventId: e1.id })).toEqual([s1, s2].sort());
+    expect(await prisma.source.count({ where: { id: { in: [s1, s2] } } })).toBe(2);
   });
 
   it("Webadresse eines Belegs bleibt: verschieden → zwei Belege, auch zwischen zwei Belegen des aufgehenden Eintrags", async () => {

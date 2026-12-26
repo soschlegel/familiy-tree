@@ -1020,9 +1020,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-safety.db.test.ts`** — sicheres Zusammenführen: exakt Gleiches nach
-  den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt; gleiche
-  Quellen; keine Notiz und keine Webadresse geht verloren; „kein Duplikat“
-  sperrt einzeln, gesammelt, über Dritte und bei „Importe verbinden“; ein
+  den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt;
+  inhaltsgleiche Quellen bleiben zwei samt Belegen; keine Notiz und keine
+  Webadresse geht verloren; „kein Duplikat“ sperrt einzeln, gesammelt, über Dritte und bei „Importe verbinden“; ein
   veralteter Lauf wird abgelehnt.
 - **`import-dubletten.db.test.ts`** — Zweiter Import an vorhandenen
   Personen: exakt Gleiches (Ereignis, Quelle, Belege) wiederverwendet mit

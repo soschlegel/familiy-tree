@@ -1197,11 +1197,11 @@ Hauptangaben in `lib/merge-rules.ts`.
   auch eine andere Notiz am Ereignis — bleibt getrennt. Namen: `personNameKey`,
   alle verschiedenen Notizen bleiben. Vorschau und Ausführung benutzen
   dieselbe Zuordnung (`matchEvents`).
-- **Gleiche Quellen** (`compareSources`, dieselben Bilder, danach an derselben
-  Person bzw. Beziehung zitiert) werden eine — nur, wenn ein Administrator
-  zusammenführt. Alle Belege der aufgehenden Quelle ziehen um, auch an anderen
-  Personen; ihre Fingerabdrücke werden mitgerechnet (`mergeSource` aus
-  `import-cleanup.ts`, dieselbe Sperre). Bearbeiter lassen Quellen getrennt.
+- **Quellen werden nie zusammengelegt** (Entscheidung des Eigentümers vom
+  26.12.2026), auch inhaltsgleiche nicht, auch nicht für Administratoren:
+  Dabei zögen Belege fremder Personen mit um. Zwei Belege aus zwei Quellen
+  bleiben zwei. Zusammenlegen nur über die Admin-Aktion „Doppelte Einträge
+  zusammenlegen“ (`import-cleanup.ts`) mit eigener Vorschau.
 - **Verstorben:** Die bleibende Person gilt als verstorben, wenn eine der
   beiden es ist (Häkchen oder Sterbeangabe) — unabhängig von der Feldwahl;
   die Vorschau zeigt das als Feld „Verstorben“. Gespeichert wird das Häkchen
