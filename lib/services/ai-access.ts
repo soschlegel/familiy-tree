@@ -1,4 +1,4 @@
-import type { AiAccess, ApiTokenKind, ApiTokenLevel, Role } from "@prisma/client";
+import type { AiAccess, ApiTokenKind, ApiTokenLevel, Prisma, Role } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import { audit, auditActor } from "../audit";
@@ -478,21 +478,27 @@ export async function verifyApiToken(secret: string, now = new Date()): Promise<
   const prefix = tokenPrefixOf(secret ?? "");
   if (!prefix) return failure("MALFORMED");
 
-  const row = await prisma.apiToken.findUnique({
-    where: { prefix },
-    select: {
-      id: true,
-      secretHash: true,
-      level: true,
-      expiresAt: true,
-      revokedAt: true,
-      lastUsedAt: true,
-      user: { select: USER_SELECT },
-    },
-  });
+  const row = await prisma.apiToken.findUnique({ where: { prefix }, select: AUTH_TOKEN_SELECT });
   // Geheimnis in konstanter Zeit vergleichen; ein falsches Geheimnis zu
   // einem existierenden Präfix ist dasselbe wie ein unbekannter Schlüssel.
   if (!row || !tokenMatches(secret, row.secretHash)) return failure("UNKNOWN");
+  return checkTokenRow(row, now);
+}
+
+const AUTH_TOKEN_SELECT = {
+  id: true,
+  secretHash: true,
+  level: true,
+  expiresAt: true,
+  revokedAt: true,
+  lastUsedAt: true,
+  user: { select: USER_SELECT },
+} as const;
+
+type AuthTokenRow = Prisma.ApiTokenGetPayload<{ select: typeof AUTH_TOKEN_SELECT }>;
+
+/** Alles nach dem Nachweis des Schlüssels: Widerruf, Ablauf, Benutzer, KI-Recht, Scope. */
+async function checkTokenRow(row: AuthTokenRow, now: Date): Promise<AiAuthResult> {
   if (row.revokedAt) return failure("REVOKED");
   if (row.expiresAt && row.expiresAt <= now) return failure("EXPIRED");
 
@@ -555,6 +561,20 @@ export async function authorizeAiCall(credential: AiCredential, need: AiLevel): 
       : await resolveDev(credential.email, credential.allowWrite);
   if (!result.ok) return result;
   if (!aiLevelSatisfies(result.level, need)) return failure("INSUFFICIENT_LEVEL");
+  return result;
+}
+
+/**
+ * Wie authorizeAiCall, aber für einen Schlüssel, der sich schon früher
+ * ausgewiesen hat und nur noch über seine Kennung bekannt ist: das Einlösen
+ * einer Upload-Adresse (media-uploads.ts), deren Token die Berechtigung ist.
+ * Nie mit einer Kennung aus einer Anfrage aufrufen — sie ist kein Geheimnis.
+ */
+export async function authorizeAiKeyId(tokenId: string, need: AiLevel, now = new Date()): Promise<AiAuthResult> {
+  const row = await prisma.apiToken.findUnique({ where: { id: tokenId }, select: AUTH_TOKEN_SELECT });
+  if (!row) return failure("UNKNOWN");
+  const result = await checkTokenRow(row, now);
+  if (result.ok && !aiLevelSatisfies(result.level, need)) return failure("INSUFFICIENT_LEVEL");
   return result;
 }
 

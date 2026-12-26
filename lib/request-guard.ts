@@ -94,3 +94,26 @@ export function bodyTooLarge(req: { method: string; headers: Headers }, pathname
   if (!Number.isFinite(length) || length < 0) return "length-required";
   return length > bodyLimitFor(pathname) ? "too-large" : null;
 }
+
+/**
+ * Liest einen Anfragekörper stückweise und bricht ab, sobald er größer als
+ * `max` ist (dann `null`) — für Eingänge, die sich auf `Content-Length` nicht
+ * verlassen können (fehlt bei chunked, kann falsch sein). Mehr als `max` Bytes
+ * liegen nie im Speicher.
+ */
+export async function readBodyLimited(body: ReadableStream<Uint8Array> | null, max: number): Promise<Buffer | null> {
+  if (!body) return Buffer.alloc(0);
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, size);
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+}

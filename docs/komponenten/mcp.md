@@ -25,6 +25,8 @@ Schlüsselverwaltung in der Oberfläche: Seite `/ai-access` und die Routen
 | `mcp/format.ts` | Reine Formatierungsfunktionen: einheitliche Personenreferenz (`ref`), Lebensspanne, Datumsfelder in echter Genauigkeit (`dateFields`, `dateToken`), `appendResearchNote`. |
 | `mcp/http.ts` | Der reguläre Zugang: `handleMcpPost` für Streamable HTTP, Schlüsselprüfung, Origin-Prüfung, Sperre nach Fehlversuchen, Größenlimits. Bewusst ohne `next/*`, damit Tests den Handler direkt aufrufen können. |
 | `app/api/mcp/route.ts` | Route-Handler `/api/mcp`: `POST` → `handleMcpPost`; `GET`, `DELETE`, `PUT`, `PATCH`, `OPTIONS` → 405. Laufzeit Node.js, immer dynamisch, kein Caching. |
+| `mcp/media-upload.ts` | Einlösen einer einmaligen Upload-Adresse (`handleMediaUpload`), Gegenstück zum Werkzeug `request_media_upload` — siehe [Upload-Adresse](#upload-adresse-put-apimedia-uploadtoken). |
+| `app/api/media-upload/[token]/route.ts` | Route-Handler dazu: `PUT` → `handleMediaUpload`, alle übrigen Methoden → 405. |
 | `mcp/server.ts` | stdio-Server **nur für Entwicklung und automatische Tests** (siehe unten). |
 | `mcp/bootstrap.ts` | Nur für den stdio-Modus, wird als erstes Modul geladen: leitet alles, was auf stdout schreiben würde (`console.log` usw.), nach stderr um und gibt dem Transport einen eigenen Zugang zum echten stdout (`protocolOut`); lädt die `.env` aus dem Projektverzeichnis, ohne bereits gesetzte Variablen zu überschreiben. |
 
@@ -307,6 +309,7 @@ Rückfrage, geht es weiterhin.
 | `delete_event` | Falsch erfasstes Ereignis samt seinen Belegen entfernen (`deleteEvent`) | `event_id` | `deleted`, `eventId`; die Quellen bleiben |
 | `add_name_variant` | Weiteren Namen erfassen (`createPersonName`) | `person_id`, `type` (Geburtsname, Ehename, Alias, religiöser Name, Name nach Einwanderung, Schreibvariante, sonstiger mit Bezeichnung), Vor-/Familienname, Vorsatz, Zusatz, Rufname, Bezeichnung, Notiz | `name`. Mindestens Vor-, Familien- oder Rufname; der Hauptname bleibt an der Person |
 | `add_media` | Neues Bild speichern und anhängen (`addMedia`) | **genau eines** von `url` oder `data_base64`; `mime_type`, `file_name`, `caption` (wird Alt-Text); Ziele `person_ids`, `relationship_ids`, `event_ids`, `citation_ids`, `source_ids` (mindestens eines, je Liste begrenzt durch `MAX_MEDIA_TARGETS`) | `media`, `linked`. Jedes Ziel muss bearbeitbar sein — geprüft **vor** dem Abruf einer `url`, damit kein Schlüssel den Server Adressen abrufen lässt, ohne ein Ziel ändern zu dürfen. Einziges Werkzeug mit „Außenwelt“-Hinweis |
+| `request_media_upload` | Einmalige Upload-Adresse für **eine** lokale Bilddatei anfordern (`requestMediaUpload`); die Bytes gehen nicht durch das Modell | `file_name`, `mime_type` (nur Gegenprobe, muss ein erlaubter Bildtyp sein), `caption`, Ziele wie bei `add_media` (mindestens eines), `change_set_id` | `uploadUrl`, `method` (`PUT`), `curl` (fertiger Befehl mit dem festen Platzhalter `DATEIPFAD` — der Dateiname steht bewusst nie im Befehl), `expiresAt`, `maxBytes`, `targets`. Rechte und Ziele wie bei `add_media`, sofort geprüft; legt selbst noch nichts an. Höchstens 20 offene Adressen je Benutzer (`CONFLICT`). Im stdio-Modus (ohne Schlüssel) `FORBIDDEN` |
 | `assign_place` | Ortstexten Koordinaten zuordnen (`assignPlacesByAi`) — **nur Administratoren**, wie `/admin/places`; der Freitext bleibt unverändert | entweder eine Zuordnung (`text` + genau eines von `gazetteer_id` \| `latitude`+`longitude`+`label` (eigener Ort, `precision` Standard Ort) \| `unresolvable`) oder `assignments` mit bis zu 50 solchen; je optional `uncertain`, `note` (Begründung, bis 1000 Zeichen); `change_set_id` | `assigned`, `failed`, `results` je mit `ok`, Status, Bezeichnung, Koordinaten, `replaced` (vorherige Herkunft) bzw. `error`. Herkunft `AI` („von KI“), gilt sofort für die Karte; überschreibt automatische und frühere KI-Zuordnungen, nie von Hand bestätigte (Eintrag mit Fehler, die übrigen laufen weiter); Text muss in den Daten vorkommen. Protokoll mit Kanal `MCP` und Schlüssel; Paket „Ort zugeordnet (KI): …“ bzw. „Orte zugeordnet (KI)“ ohne Kennung |
 | `review_duplicate` | Einschätzung **eines** Dublettenpaares speichern — sonst nichts (`reviewDuplicate`) | `person_a_id`, `person_b_id`, `verdict` (`MERGE` sicher dieselbe Person, `NOT_DUPLICATE` sicher verschiedene, `DISPUTED` alles andere — im Zweifel immer), `reason` (deutsch, 10 bis 2000 Zeichen, mit den konkreten Belegen und Widersprüchen), `suggested_keep_id` (nur bei `MERGE`, eine der beiden — nur ein Hinweis) | `personAId`, `personBId` (kanonisch), Urteil, Begründung, Vorschlag, `reviewedAt`, `replacedVerdict`, immer `merged: false`. Eine neue Einschätzung ersetzt die alte; ein von einem Menschen als „kein Duplikat“ markiertes Paar wird abgewiesen. Bearbeitungsrecht an beiden Personen nötig. Paket „Mögliche Dubletten vorgeprüft (KI)“ ohne Kennung |
 | `link_media` | Vorhandenes Bild an weitere Einträge hängen oder lösen (`linkMedia` / `unlinkMedia`) | `media_id`, `action` (verknüpfen, Standard, oder lösen), Ziele wie bei `add_media` | `mediaId`, `action`, `targets`, `changed`. Das Bild muss sichtbar, jedes Ziel bearbeitbar sein; die letzte Zuordnung lässt sich nicht lösen — die KI löscht nie ein Bild |
@@ -329,24 +332,72 @@ bewusst kein Werkzeug zum Bestätigen.** Regeln im Einzelnen:
 
 ### Bild-Wege
 
-1. **`add_media` mit `url`** — der Server lädt die Datei selbst
+1. **`request_media_upload`** — bevorzugt für lokale Dateien, sobald der
+   Assistent Befehle ausführen kann (z.B. Claude Code): Adresse anfordern,
+   Datei mit dem gelieferten `curl`-Befehl schicken
+   ([unten](#upload-adresse-put-apimedia-uploadtoken)).
+2. **`add_media` mit `url`** — der Server lädt die Datei selbst
    (`fetchImageFromUrl`, aufgebaut auf `lib/safe-fetch.ts`): nur öffentliche
    https-Adressen, keine internen Netze, Größe begrenzt durch
    `MAX_UPLOAD_BYTES`. Die Inhaltsart der Antwort dient nur als Angabe;
    fehlt ein Dateiname, kommt er aus der Antwort. Einzelheiten des sicheren
    Abrufs: `lib/safe-fetch.ts` in [bibliotheken.md](bibliotheken.md) und die Doku
    der Dienste.
-2. **`add_media` mit `data_base64`** — nur für Clients, die die
-   Originaldatei wirklich lesen können (z.B. Claude Code mit lokaler Datei);
+3. **`add_media` mit `data_base64`** — nur für kleine Dateien, die der
+   Client wirklich lesen kann, wenn Weg 1 nicht geht (keine Shell, App von
+   dort nicht erreichbar);
    auch als `data:`-Adresse. Größe wird vor dem Dekodieren geprüft
    (`decodeBase64Image`), der Typ anhand der Bytes; `mime_type` ist nur
    Gegenprobe. Deshalb das größere Körperlimit für Schreibschlüssel.
-3. **`link_media` mit `media_id`** — ein Bild, das schon in der App ist
+4. **`link_media` mit `media_id`** — ein Bild, das schon in der App ist
    (aus `get_person` `media`, `events[].media`, `citations[].media` oder
    `get_source` `images`).
 
-Ein nur im Chat gezeigtes Bild hat das Modell nicht als Datei; dafür Weg 1
-oder 3 (Server-Hinweis und Werkzeugbeschreibung sagen das ausdrücklich).
+Ein nur im Chat gezeigtes Bild hat das Modell nicht als Datei; dafür den
+Dateipfad erfragen (Weg 1), Weg 2 oder 4 (Server-Hinweis und
+Werkzeugbeschreibung sagen das ausdrücklich).
+
+### Upload-Adresse `PUT /api/media-upload/<Token>`
+
+Der einzige Eingang der App, der ohne Sitzung und ohne Schlüssel schreibt:
+Das Token im Pfad ist die Berechtigung. Fachlich
+`lib/services/media-uploads.ts` ([dienste.md](dienste.md)), HTTP
+`mcp/media-upload.ts`. Bewusst außerhalb von `/api/mcp` (ein Reverse-Proxy
+kann den Pfad gezielt vom Protokoll ausnehmen) und nicht über `route()`.
+Die Middleware lässt `/api` ohnehin aus; dort ist nichts freigeschaltet.
+
+- **Rumpf** ist die Bilddatei selbst, kein Formular. `Content-Type` zählt
+  nur, wenn er ein Bild nennt, und nur als Gegenprobe.
+- **Reihenfolge:** fremde Herkunft → Anfragegrenze je Absender (60 je
+  Minute, `checkMediaUploadRate`) → `Content-Length` → Token einlösen →
+  Zugang und Ziele prüfen → lesen → Zugang und Ziele erneut prüfen →
+  `addMedia`.
+- **Einmalig:** Das Einlösen markiert die Adresse atomar als benutzt, bevor
+  gelesen wird; von gleichzeitigen Anfragen gewinnt genau eine. Scheitert der
+  Upload danach (Abbruch, falsches Format, Ziel weg), ist sie trotzdem
+  verbraucht. Nur eine Ablehnung wegen `Content-Length` verbraucht sie nicht.
+- **Rechte nach heutigem Stand:** Schlüssel, Benutzer, KI-Stufe,
+  Familienrechte und Ziele wie bei einem neuen Aufruf. Zusammengeführten
+  Personen wird gefolgt; fehlt eines von mehreren Zielen, wird nichts
+  gespeichert.
+- **Protokoll:** wie bei `add_media` Kanal `MCP` mit Schlüssel und Paket,
+  Herkunft `upload_link`. Ein beim Anfordern gewähltes Paket gilt auch für
+  den Upload; ist es inzwischen zu alt, wird automatisch gebündelt.
+- Das **Token** steht nie im Log der App, im Audit oder in einer Antwort der
+  Route. Zugriffsprotokoll des Proxys:
+  [reverse-proxy.md](../betrieb/reverse-proxy.md#upload-adressen-nicht-protokollieren).
+
+| Status | Bedeutung |
+|---|---|
+| 201 | gespeichert: `media`, `linked` |
+| 400 | leerer Rumpf |
+| 403 | Anfrage einer fremden Webseite |
+| 404 | Adresse unbekannt, abgelaufen oder benutzt, Schlüssel widerrufen/abgelaufen/herabgestuft, Benutzer gesperrt — einheitlich ohne Grund |
+| 405 | andere Methode als `PUT` |
+| 409 | ein Ziel gibt es nicht mehr oder ist nicht mehr bearbeitbar |
+| 413 | größer als `MAX_UPLOAD_BYTES` (laut `Content-Length` oder beim Lesen abgebrochen) |
+| 415 | kein erlaubtes Bild, oder der angegebene Typ passt nicht |
+| 429 | Anfragegrenze des Absenders, mit `Retry-After` |
 
 ## Prompts und Ressource
 
@@ -432,6 +483,7 @@ werden nicht aufgelöst.
 | `tests/duplicate-review.db.test.ts` | KI-Vorprüfung: Werkzeuge und Prompt je Stufe, kein Zusammenführen-Werkzeug, Server-Hinweis; `list_duplicate_candidates` nur mit beiden sichtbaren Personen; `preview_person_merge` als Trockenlauf mit Rechten wie in der App; `review_duplicate` mit Rechten, ändert nichts außer der Einschätzung, Protokoll; „veraltet“ nach Änderung, Ersetzen; „kein Duplikat“ eines Menschen geht vor; Löschen entfernt die Einschätzung |
 | `tests/mcp-format.test.ts` | Formatierung: Personenreferenz, Lebensspanne, Recherchenotiz anhängen, ungenaue Daten |
 | `tests/media-links.db.test.ts` | `add_media` per base64 und per Adresse (mit ersetztem Netz), `link_media`, Rechte |
+| `tests/media-upload.db.test.ts` | `request_media_upload` und `PUT /api/media-upload/<Token>`: jede Zuordnungsart samt Protokoll, Änderungspaket, einmalig auch gleichzeitig, einheitliche 404, Größe mit und ohne `Content-Length`, Typ, Rechte beim Anfordern und erneut beim Hochladen (auch während der Übertragung), zusammengeführte Person, Höchstzahl, Aufräumen, Methoden, Anfragegrenze, Token nie in Datenbank oder Log |
 | `tests/changelog.db.test.ts` | Bündeln je Schlüssel, `begin_change_set`, fremde Paketkennung abgelehnt |
 | `tests/places-ai.db.test.ts` | `suggest_place` (früherer Name, mehrdeutig, eigener Ort), `list_places` nur für Admins mit Kontext ohne Personennamen, `assign_place` mit Stapel, eigenem Ort, Ablehnung bei MANUAL bzw. unbekanntem Text, Protokoll mit Kanal und Schlüssel, Rechte für Nicht-Admins |
 | `tests/history-ai.db.test.ts` | Zeitgeschichte über MCP: Server-Hinweis; Leseschlüssel nur `list_history_events` mit Filtern; Schreibschlüssel eines Nicht-Administrators abgelehnt; Administrator legt nur mit Begründung an (Herkunft `AI`, unbestätigt, Protokoll mit Kanal, Schlüssel und Paket), Dublette (mitgeliefert, eigen, auch beim Ändern) abgelehnt, andere Region erlaubt; Ändern macht wieder unbestätigt bzw. „von KI geändert“; kein Werkzeug zum Bestätigen; Löschen mit Begründung, Ausblenden; Bestätigen über Dienst und Route |

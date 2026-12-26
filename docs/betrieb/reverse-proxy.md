@@ -68,3 +68,40 @@ Geräten importiert ist. Ob Portainer `COMPOSE_PROFILES` aus den
 Stack-Variablen an Compose weitergibt, ist nicht auf der NAS geprüft (Docker
 Compose selbst liest die Variable aus der Env-Datei, die Portainer übergibt);
 erscheint kein `proxy`-Container, liegt es daran.
+
+## Upload-Adressen nicht protokollieren
+
+Lädt ein KI-Assistent ein Bild hoch, steht das einmalige Token im Pfad:
+`PUT /api/media-upload/<Token>` ([KI-Zugang](ki-zugang.md)). Es ist
+höchstens 15 Minuten und nur einmal gültig, gehört aber trotzdem nicht in
+ein Zugriffsprotokoll. Die App selbst protokolliert im Betrieb keine
+Anfragen und schreibt das Token nie ins Log; auszunehmen ist der Pfad am
+Proxy (nicht auf einer NAS ausprobiert):
+
+- **Nginx Proxy Manager** (protokolliert jede Anfrage unter
+  `/data/logs/proxy-host-*_access.log`): beim Proxy Host unter
+  *Advanced → Custom Nginx Configuration* ergänzen — die Zeilen für Größe und
+  Zeitlimit oben gelten weiter:
+
+  ```nginx
+  location /api/media-upload/ {
+    access_log off;
+    include conf.d/include/proxy.conf;
+  }
+  ```
+
+  Eigenes Nginx: denselben Block mit den `proxy_…`-Zeilen des
+  Haupt-`location`.
+- **Caddy** (mitgeliefertes Profil): schreibt ohne `log`-Anweisung kein
+  Zugriffsprotokoll, nichts zu tun. Wer `log` einschaltet, ergänzt
+  `log_skip /api/media-upload/*`.
+- **Synology-Reverse-Proxy:** in der DSM-Oberfläche nicht je Pfad
+  einstellbar. Wer dort Zugriffsprotokolle einschaltet oder an einen
+  Log-Server schickt, sollte wissen, dass die Pfade darin stehen.
+
+Fehlerprotokolle nennen den Pfad unabhängig davon (Nginx z.B. bei einer
+Ablehnung wegen `client_max_body_size`). Deshalb das Limit des Proxys nicht
+unter `MAX_UPLOAD_BYTES` setzen — dann lehnt die App selbst ab.
+
+Prüfen: ein Bild über die KI hochladen lassen und im Protokoll des Proxys
+nach `media-upload` suchen — es darf kein Treffer erscheinen.

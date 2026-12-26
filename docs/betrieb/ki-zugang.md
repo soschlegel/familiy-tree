@@ -17,7 +17,15 @@ Server-Hinweis, Statuscodes und Grenzen der Schnittstelle** stehen in der
 Komponenten-Doku [mcp.md](../komponenten/mcp.md), der sichere Abruf von
 Bildadressen (`lib/safe-fetch.ts`) in
 [bibliotheken.md](../komponenten/bibliotheken.md). Für den Betrieb wichtig:
-Bilder kann die KI als base64 schicken (`add_media` mit `data_base64`);
+Lokale Bilder lädt die KI am besten über eine **einmalige Upload-Adresse**
+hoch (Werkzeug `request_media_upload`, dann `curl` mit PUT an
+`<PUBLIC_URL>/api/media-upload/<Token>`, bis `MAX_UPLOAD_BYTES`, 15 Minuten
+gültig). Dafür muss der Rechner, auf dem der Assistent Befehle ausführt, die
+`PUBLIC_URL` erreichen — auch wenn der KI-Zugang selbst über ein Gateway
+läuft —, und der Pfad gehört nicht ins Zugriffsprotokoll des Proxys
+([Reverse-Proxy](reverse-proxy.md#upload-adressen-nicht-protokollieren)).
+Ersatzweise kann die KI ein Bild als base64 schicken (`add_media` mit
+`data_base64`);
 deshalb nimmt `/api/mcp` für Schlüssel mit Schreibstufe Anfragen bis
 `MAX_UPLOAD_BYTES` × 4/3 + 1 MiB an (sonst 1 MiB) — der Reverse-Proxy muss
 so große Anfragen durchlassen (Nginx: `client_max_body_size`), sonst
@@ -181,6 +189,9 @@ lebenden Personen bedenken.
 | 429 | zu viele Fehlversuche, meist ein Client mit altem Schlüssel in einer Schleife. Den Client korrigieren und 10 Minuten warten |
 | 401, obwohl der Schlüssel stimmt; im Browser funktioniert die App | Der Reverse-Proxy reicht den `Authorization`-Header nicht durch — siehe [Reverse-Proxy](reverse-proxy.md) |
 | Alle KI-Clients bekommen gleichzeitig 429 | Der Proxy setzt kein `X-Forwarded-For`; dann sieht die App alle Anfragen von derselben Adresse und sperrt alle zusammen |
+| Bild-Upload: `curl` antwortet 404 | Upload-Adresse schon benutzt, älter als 15 Minuten oder Schlüssel inzwischen ungültig — die KI eine neue anfordern lassen. Der Grund „Schlüssel/Benutzer“ steht im Log der App (`[media-upload] abgelehnt: …`) |
+| Bild-Upload: 413 | Bild größer als `MAX_UPLOAD_BYTES`; kommt die Antwort als HTML-Seite, begrenzt der Reverse-Proxy (`client_max_body_size`) |
+| Bild-Upload: keine Verbindung | Der Rechner des Assistenten erreicht `PUBLIC_URL` nicht (z.B. Ausführung in der Cloud, App nur im Heimnetz). Bild in der App hochladen und die KI zuordnen lassen |
 | Entwicklung: „Missing environment variables: FAMILYTREE_MCP_KEY“ bzw. `familytree-mock` fehlt in `claude mcp list` | Variable vor dem Start von Claude Code setzen (siehe unten) |
 
 ## Entwicklung und Tests
