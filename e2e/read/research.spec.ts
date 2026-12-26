@@ -31,6 +31,10 @@ test.describe("Recherche als Admin", () => {
     }
     const group = (title: string) => gaps.locator("details").filter({ has: page.getByText(title, { exact: true }) });
 
+    // „Vermutlich verstorben“: dieselbe Zahl wie im Hinweis unter den Kennzahlen.
+    const presumed = await group("Vermutlich verstorben, ohne Sterbedatum").locator(".badge-accent").innerText();
+    await expect(page.getByTestId("research-presumed")).toContainText(new RegExp(`(^|\\D)${presumed}(\\D|$)`));
+
     // Ohne Familie: genau die drei Personen ohne Zuordnung.
     await expect(group("Ohne Familie").locator(".badge-accent")).toHaveText(String(L.noFamily.length));
     await group("Ohne Familie").locator("summary").click();

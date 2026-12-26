@@ -40,6 +40,8 @@ import { LINE_CODE, LINE_KEYS, LINE_LABEL } from "@/lib/reference";
 import { personName, ringSegments, shownRingCount, slotKey, type RingSegment as Segment, type RingsData } from "@/lib/rings-segments";
 import { ringsPrintUrl } from "@/lib/rings-print";
 import type { DescendantRingsDto } from "@/lib/services/descendant-rings";
+import type { PersonSummary } from "@/lib/services/dto";
+import { lifeSpan } from "@/lib/tree-layout";
 import { HelpLink } from "./HelpLink";
 import { RingsSlotLabel as SlotLabel } from "./RingsSlotLabel";
 import { treeUrl } from "./tree-url";
@@ -60,7 +62,7 @@ import { useTreeFullscreen } from "./useTreeFullscreen";
  * lib/services/ancestor-rings.ts bzw. lib/services/descendant-rings.ts.
  */
 
-type Hit = { id: string; givenName: string; familyName: string | null; birthDate: string | null; deathDate: string | null };
+type Hit = PersonSummary;
 
 const GENERATIONS = Array.from(
   { length: RINGS_MAX_GENERATION - RINGS_MIN_GENERATION + 1 },
@@ -942,9 +944,7 @@ function RingsSearch({ onPick }: { onPick: (id: string) => void }) {
                   className={`flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-sm max-md:py-3 ${i === cursor ? "bg-stone-100 dark:bg-stone-800" : ""}`}
                 >
                   <span className="truncate font-medium">{personName(h)}</span>
-                  <span className="ml-auto shrink-0 text-xs muted">
-                    {[h.birthDate?.slice(0, 4), h.deathDate?.slice(0, 4)].filter(Boolean).join(" – ")}
-                  </span>
+                  <span className="ml-auto shrink-0 text-xs muted">{lifeSpan(h)}</span>
                 </li>
               ))}
             </ul>

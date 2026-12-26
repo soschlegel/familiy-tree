@@ -193,13 +193,32 @@ describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
       const gaps = await findDataGaps(await scope("admin@example.test"), { limit: 500 });
       const ids = (k: keyof typeof gaps.items) => gaps.items[k].map((i) => i.person.id);
       for (const id of L.missingBirthDate) expect(ids("missingBirthDate")).toContain(id);
+      // Über 100 Jahre alt, ohne Sterbedatum: mit Sterbeort als verstorben erfasst, sonst „vermutlich“.
+      const byId = new Map(mockData().persons.map((p) => [p.id, p]));
       for (const id of L.probablyDeceasedWithoutDeathDate) {
-        expect(ids("probablyDeceasedWithoutDeathDate")).toContain(id);
+        const [listed, other] = ["probablyDeceasedWithoutDeathDate", "deathPlaceWithoutDeathDate"] as const;
+        const hasPlace = Boolean(byId.get(id)!.deathPlace);
+        expect(ids(hasPlace ? other : listed)).toContain(id);
+        expect(ids(hasPlace ? listed : other)).not.toContain(id);
       }
       expect(ids("withoutFamily").sort()).toEqual([...L.noFamily].sort());
 
       const viewerGaps = await findDataGaps(await scope("viewer@example.test"));
       expect(viewerGaps.counts.withoutFamily).toBe(0);
+    });
+
+    it("„Vermutlich verstorben“: Lücke und Statistik nennen dieselbe Zahl, erfasste Verstorbene stehen nur unter ihrer Lücke", async () => {
+      for (const email of ["admin@example.test", "viewer@example.test"]) {
+        const s = await scope(email);
+        const [gaps, stats] = await Promise.all([findDataGaps(s, { limit: 1000 }), getStatistics(s)]);
+        expect(gaps.counts.probablyDeceasedWithoutDeathDate, email).toBe(stats.persons.presumedDeceased);
+        expect(stats.missing.deathDateLikely, email).toBe(stats.persons.presumedDeceased);
+        expect(gaps.items.probablyDeceasedWithoutDeathDate.filter((i) => i.person.deceased)).toEqual([]);
+        // Niemand fällt heraus: jede als verstorben erfasste Person ohne Sterbedatum hat ihre Lücke.
+        const listed = [...gaps.items.deceasedWithoutDeathDate, ...gaps.items.deathPlaceWithoutDeathDate].map((i) => i.person.id);
+        const { items } = await searchPersons(s, { deceased: true, limit: 1000 });
+        expect(listed.sort()).toEqual(items.filter((p) => !p.deathDate).map((p) => p.id).sort());
+      }
     });
 
     it("findPossibleDuplicates meldet die eingebauten Dubletten", async () => {

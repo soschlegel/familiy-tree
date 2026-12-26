@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { collectLineage, DEFAULT_LINEAGE_OPTIONS, type LineageEdge, type LineageOptions } from "@/lib/export-lineage";
-import { parseLineageOptions, personSelectionParams, selectionFileSuffix } from "@/lib/export-selection";
+import { parseLineageOptions, personCard, personSelectionParams, selectionFileSuffix } from "@/lib/export-selection";
 
 /*
  * Erfundene Familie (Kennungen statt Namen):
@@ -195,5 +195,21 @@ describe("Parameter und Dateiname", () => {
     const sel = (n: number) => ({ kind: "person" as const, personId: "p1", options: DEFAULT_LINEAGE_OPTIONS, personIds: Array.from({ length: n }, (_, i) => `x${i}`), counts });
     expect(selectionFileSuffix(sel(1))).toBe("_auswahl-ab-person-1-person");
     expect(selectionFileSuffix(sel(23))).toBe("_auswahl-ab-person-23-personen");
+  });
+});
+
+describe("Personenkarte im Dialog (personCard)", () => {
+  const p = { id: "x", givenName: "Karl", familyName: "Beispiel", birthDate: "1865-01-01T00:00:00.000Z", birthDatePrecision: "YEAR", deathDate: null };
+
+  it("Lebensdaten wie überall: Unsicherheit bleibt stehen, Lebende ohne „?“", () => {
+    expect(personCard({ ...p, deathDate: "1939-01-01T00:00:00.000Z", deathDatePrecision: "YEAR", deathDateQualifier: "BEFORE" })).toEqual({
+      id: "x",
+      name: "Karl Beispiel",
+      lifespan: "1865 – vor 1939",
+    });
+    expect(personCard(p).lifespan).toBe("* 1865");
+    expect(personCard({ ...p, deathPlace: "Musterstadt" }).lifespan).toBe("1865 – ?");
+    expect(personCard({ ...p, deathDatePhrase: "Palmsonntag 1939" }).lifespan).toBe("1865 – Palmsonntag 1939");
+    expect(personCard({ ...p, familyName: null, birthDate: null })).toEqual({ id: "x", name: "Karl", lifespan: "" });
   });
 });

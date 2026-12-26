@@ -781,6 +781,11 @@ Karte, Suchfilter `deceased`, Zusammenführen, GEDCOM).
   damit; die beiden Seiten zeigen denselben Hinweis
   (`PresumedDeceasedNote`). Der Suchfilter `deceased` (nur MCP) meint
   dagegen bewusst nur „als verstorben erfasst“.
+- **Datenlücke zum fehlenden Sterbedatum** (`deathDateGapOf`): höchstens
+  eine je Person — „vermutlich verstorben“ genau bei Lebensstand
+  „presumed“, sonst für als verstorben Erfasste „Sterbeort ohne
+  Sterbedatum“ bzw. ohne Sterbeort „Verstorben, ohne Sterbedatum“. Genutzt
+  von `findDataGaps` (Recherche, MCP `find_data_gaps`).
 - Gespeichert wird das Häkchen nur dort, wo es etwas aussagt: Die Dienste
   setzen es ohne Sterbeangabe (siehe `createPerson`/`updatePerson` in
   [dienste.md](dienste.md)); mit Sterbeangabe ist die Person unabhängig
@@ -2127,7 +2132,8 @@ ohne Personen-IDs und ohne fremde Familien; „ohne Familie“ nur für Admins),
 `selectionFileSuffix` (nur Anzahlen, keine Familien- oder Personennamen:
 `_auswahl-2-familien`, `_auswahl-ab-person-23-personen`),
 `GEDCOM_PERSON_PARAM` / `gedcomPersonHref` (Einstieg von der Personenseite),
-`ExportPersonCard`.
+`ExportPersonCard`, `personCard` (Karte aus den Angaben einer Person,
+Lebensdaten über `lifeSpan` — für Suchtreffer im Dialog und Vorbelegung).
 
 **Regeln:** Nach Familien gehört eine Person zum Export, sobald sie in einer
 gewählten Familie ist; ab einer Person gelten die Regeln von

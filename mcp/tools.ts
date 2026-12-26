@@ -892,7 +892,7 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
       description:
         "Research starting points: persons with missing or implausible data. Kinds: missingBirthDate, missingBirthPlace, " +
         "missingParents, missingGender, probablyDeceasedWithoutDeathDate (born > 100 years ago, not recorded as deceased), " +
-        "deceasedWithoutDeathDate (marked deceased, but no death date, wording or place), deathPlaceWithoutDeathDate, " +
+        "deceasedWithoutDeathDate (recorded as deceased, but neither death date nor place; a date known only in words is in `detail`), deathPlaceWithoutDeathDate, " +
         "implausibleParentAge (biological parent < 14 or > 70 by birth year), isolated (no relations), withoutFamily (admins only), " +
         "unsourced (birth or death recorded but no citation for that fact — good targets for cite_source). " +
         "Partnership gaps (in `relationshipGaps`, items are pairs with relationshipId): marriageWithoutPlace (married/" +

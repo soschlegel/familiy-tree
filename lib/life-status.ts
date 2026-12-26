@@ -83,6 +83,27 @@ export function lifeStatusOf(recordedDeceased: boolean, birth: FuzzyDate | null 
   return presumedDeadByBirth(birth, year) ? "presumed" : "living";
 }
 
+/** Datenlücken zum fehlenden Sterbedatum (Teil von DataGapKind, lib/services/research.ts). */
+export type DeathDateGap =
+  | "probablyDeceasedWithoutDeathDate"
+  | "deceasedWithoutDeathDate"
+  | "deathPlaceWithoutDeathDate";
+
+/**
+ * Unter welcher Datenlücke eine Person ohne Sterbedatum steht — höchstens
+ * eine: „vermutlich verstorben“ genau bei Lebensstand „presumed“ (dieselbe
+ * Zahl wie `presumedDeceased` in countLifeStatus); wer als verstorben erfasst
+ * ist, steht unter „Sterbeort ohne Sterbedatum“, ohne Sterbeort (nur Häkchen,
+ * Wortlaut oder Ursache) unter „Verstorben, ohne Sterbedatum“.
+ */
+export function deathDateGapOf(p: DeathFacts, birth: FuzzyDate | null | undefined, year: number): DeathDateGap | null {
+  if (hasDate(p.deathDate)) return null;
+  const status = lifeStatusOf(isRecordedDeceased(p), birth, year);
+  if (status === "living") return null;
+  if (status === "presumed") return "probablyDeceasedWithoutDeathDate";
+  return hasText(p.deathPlace) ? "deathPlaceWithoutDeathDate" : "deceasedWithoutDeathDate";
+}
+
 /** Lebt die Person im Jahr `year`? Weder erfasst noch vermutlich verstorben. */
 export function isLivingPerson(recordedDeceased: boolean, birth: FuzzyDate | null | undefined, year: number): boolean {
   return lifeStatusOf(recordedDeceased, birth, year) === "living";
