@@ -869,6 +869,7 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
       title: "Statistik",
       description:
         "Overview of the visible tree: person counts (living/deceased, by gender), relationship counts by subtype, " +
+        "`deceased` includes `presumedDeceased` (no death recorded, but born over 100 years ago) — the same numbers as in the app; " +
         "persons per family, number of images, counts of missing data, earliest/latest birth year. Good first call.",
       inputSchema: {},
       outputSchema: {
@@ -2219,7 +2220,7 @@ function registerPlaceReadTools(server: McpServer, ctx: ToolContext): void {
         "One assigned place as on its page in the app: today's name with former/German name, region, country, coordinates, " +
         "how it was assigned (auto/AI/manual), other names from the gazetteer, the free texts in the data that point to it " +
         "(several texts can mean the same place) and the persons with facts there (birth, death, marriage, divorce, events — " +
-        "kind and year), 50 per page. Only persons the user may see; texts occurring only at hidden persons are left out. " +
+        "kind, year and dateText with its uncertainty, e.g. 'vor 1939'), 50 per page. Only persons the user may see; texts occurring only at hidden persons are left out. " +
         "Pass `place_id` (placeId from get_person/list_events `places`) or a place `text` as written in the data.",
       inputSchema: {
         place_id: z.string().min(3).max(80).optional(),
@@ -2241,22 +2242,22 @@ function registerPlaceReadTools(server: McpServer, ctx: ToolContext): void {
       if (Boolean(a.place_id) === Boolean(a.text)) {
         throw validationError([{ path: "place_id", message: "Genau eines von place_id und text angeben" }]);
       }
-      let ref = a.place_id ?? null;
+      let placeRef = a.place_id ?? null;
       if (a.text) {
-        ref = await placeRefForText(a.text);
-        if (!ref) throw notFound("Ort (dieser Text ist keinem Ort zugeordnet)");
+        placeRef = await placeRefForText(a.text);
+        if (!placeRef) throw notFound("Ort (dieser Text ist keinem Ort zugeordnet)");
       }
-      const p = await getPlacePage(scope, ref!, { page: a.page });
+      const p = await getPlacePage(scope, placeRef!, { page: a.page });
       if (!p) throw notFound("Ort");
       const { ref: placeId, entries, ...rest } = p;
       return {
         placeId,
         ...rest,
         entries: entries.map((e) => ({
-          person: { id: e.person.id, name: e.person.name, ...(e.person.birthYear || e.person.deathYear ? { lifespan: `${e.person.birthYear ?? "?"} – ${e.person.deathYear ?? "?"}` } : {}) },
+          person: ref(e.person.brief),
           kind: e.kind,
           label: e.label,
-          ...(e.year ? { year: e.year } : {}),
+          ...(e.year ? { year: e.year, dateText: e.dateText } : {}),
           text: e.text,
           ...(e.alternative ? { alternative: true } : {}),
         })),

@@ -14,6 +14,7 @@ import {
 } from "@/lib/services";
 import type { ConsistencyKind } from "@/lib/consistency";
 import { lifeSpan } from "@/lib/tree-layout";
+import { formatCount, PresumedDeceasedNote } from "@/components/StatisticsCharts";
 import { DuplicateList } from "@/components/DuplicateList";
 
 export const dynamic = "force-dynamic";
@@ -195,20 +196,23 @@ export default async function ResearchPage() {
 
           {/* Kennzahlen; „Personen je Familie“ als Randspalte, sobald Platz ist. */}
           <div className="split gap-x-6 gap-y-8">
-            <section aria-label="Bestand" className="split-main cols-metric gap-3" data-testid="research-stats">
-              <Stat
-                label="Personen"
-                value={stats.persons.total}
-                sub={`${stats.persons.living} lebend · ${stats.persons.deceased} verstorben`}
-              />
-              <Stat
-                label="Beziehungen"
-                value={stats.relationships.parentChild + stats.relationships.partnerships}
-                sub={`${stats.relationships.parentChild} Eltern-Kind · ${stats.relationships.partnerships} Partnerschaften`}
-              />
-              <Stat label="Zeitraum" value={span} sub="Geburtsjahre" />
-              <Stat label="Porträts & Bilder" value={stats.media.personImages} sub="an Personen" />
-            </section>
+            <div className="split-main space-y-3">
+              <section aria-label="Bestand" className="cols-metric gap-3" data-testid="research-stats">
+                <Stat
+                  label="Personen"
+                  value={stats.persons.total}
+                  sub={`${formatCount(stats.persons.living)} lebend · ${formatCount(stats.persons.deceased)} verstorben`}
+                />
+                <Stat
+                  label="Beziehungen"
+                  value={stats.relationships.parentChild + stats.relationships.partnerships}
+                  sub={`${stats.relationships.parentChild} Eltern-Kind · ${stats.relationships.partnerships} Partnerschaften`}
+                />
+                <Stat label="Zeitraum" value={span} sub="Geburtsjahre" />
+                <Stat label="Porträts & Bilder" value={stats.media.personImages} sub="an Personen" />
+              </section>
+              <PresumedDeceasedNote count={stats.persons.presumedDeceased} testId="research-presumed" />
+            </div>
 
             {stats.families.length > 1 && (
               <section aria-labelledby="fam-h" className="split-side-wide card p-5">

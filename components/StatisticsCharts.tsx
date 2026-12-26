@@ -25,6 +25,22 @@ export function basisText(count: number, total: number, what: string): string {
   return `aus ${formatCount(count)} von ${formatCount(total)} Personen ${what}`;
 }
 
+/**
+ * Hinweis zu „lebend/verstorben“ (Statistik und Recherche, gleicher
+ * Wortlaut): wie viele nur vermutlich verstorben sind (countLifeStatus in
+ * lib/life-status.ts). Ohne solche Personen nichts.
+ */
+export function PresumedDeceasedNote({ count, className = "", testId }: { count: number; className?: string; testId: string }) {
+  if (count === 0) return null;
+  const one = count === 1;
+  return (
+    <p className={`text-xs muted ${className}`} data-testid={testId}>
+      Als verstorben {one ? "zählt" : "zählen"} auch {formatCount(count)} {one ? "Person" : "Personen"} ohne Sterbeangabe, die
+      laut Geburtsdatum über 100 Jahre alt {one ? "wäre" : "wären"}.
+    </p>
+  );
+}
+
 export function StatsCard({
   id,
   title,

@@ -641,7 +641,9 @@ Die Personenseite.
 - **Anzeige:** hervorgehobene Karte „Forschungs-Fortschritt“ mit Knopf
   „Fortschritt ansehen“ (`/progress`, `research-progress`,
   `research-progress-link`); Zeile mit Knopf „Wie sind wir verwandt?“
-  (`/kinship`, `research-kinship`); Kennzahlen (Personen, Beziehungen, Zeitraum, Bilder),
+  (`/kinship`, `research-kinship`); Kennzahlen (Personen, Beziehungen, Zeitraum, Bilder;
+  darunter der Hinweis auf vermutlich Verstorbene, `research-presumed`,
+  gleiche Zahlen und gleicher Wortlaut wie auf `/statistics`),
   Personen je Familie (Link `/people?family=…`), Datenlücken je Art
   aufklappbar (darunter „Verstorben, ohne Sterbedatum“; Beziehungslücken mit Link `/people/<id>?rel=<Beziehung>`),
   mögliche Dubletten (`DuplicateList`, Link „alle prüfen“), Widersprüche
@@ -989,7 +991,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   (heutiger Name, Region, Land, Koordinaten, Einwohner, Herkunft;
   Begründungen nur für Admins), kleine Lagekarte (`PlaceMiniMap`), Link zur
   Karte und (Admin) zu „Orte zuordnen“, Schreibweisen (Freitexte mit Anzahl,
-  weitere Namen aus dem Verzeichnis), Personen mit Art und Jahr der Angabe.
+  weitere Namen aus dem Verzeichnis), Personen mit Lebensdaten
+  („1865 – vor 1939“, „* 1956“) sowie Art und Datum der Angabe.
 - **Verlinkt von:** Personenseite (jeder zugeordnete Ort), MCP `get_place`.
 
 ### `/admin/places` — `app/admin/places/page.tsx`

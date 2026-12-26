@@ -1,6 +1,6 @@
 import { ringRelationTerm } from "../ancestor-rings";
 import { formatFuzzyDate, fuzzyField } from "../dates";
-import { eventTitle, POSTHUMOUS_EVENT_TYPES, type EventTypeName } from "../events";
+import { eventTitle, lifeOrderRank, POSTHUMOUS_EVENT_TYPES, type EventTypeName } from "../events";
 import type { Sex } from "../kinship";
 import {
   buildLifePath,
@@ -17,6 +17,7 @@ import { isMarriage } from "../partner-labels";
 import { placeKey } from "../places/normalize";
 import { prisma } from "../prisma";
 import { canViewPerson, type Scope } from "../scope";
+import { compareEvents } from "./events";
 import { resolveReference, type ReferenceChoice } from "./reference";
 
 /**
@@ -152,6 +153,7 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
       stations.push({
         key: `rel-start-${r.id}`,
         role: "middle",
+        rank: lifeOrderRank("MARRIAGE"),
         date: fuzzyField(r, "startDate"),
         place: r.startPlace,
         title: isMarriage(r.subtype) ? `Heirat mit ${who}` : `Partnerschaft mit ${who}`,
@@ -161,6 +163,7 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
       stations.push({
         key: `rel-end-${r.id}`,
         role: "middle",
+        rank: lifeOrderRank("DIVORCE"),
         date: fuzzyField(r, "endDate"),
         place: r.endPlace,
         title: r.subtype === "DIVORCED" ? `Scheidung von ${who}` : `Ende der Partnerschaft mit ${who}`,
@@ -174,9 +177,9 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
       place: { not: null },
       OR: [{ personId }, { relationshipId: { in: partnerships.map((r) => r.id) } }],
     },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
+      sortOrder: true,
       relationshipId: true,
       type: true,
       label: true,
@@ -189,7 +192,8 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
       dateToPrecision: true,
     },
   });
-  for (const e of events) {
+  // Vorsortiert wie auf der Personenseite; das zählt, wo Datum und Rang gleich sind.
+  for (const e of events.sort(compareEvents)) {
     if (!e.place?.trim()) continue;
     const type = e.type as EventTypeName;
     const posthumous = POSTHUMOUS_EVENT_TYPES.includes(type);
@@ -198,6 +202,7 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
       key: `event-${e.id}`,
       role: posthumous ? "end" : "middle",
       endRank: posthumous ? 1 : undefined,
+      rank: lifeOrderRank(type, e.relationshipId ? "partnership" : "person"),
       date: fuzzyField(e, "date"),
       place: e.place,
       title: e.relationshipId ? `${title} (mit ${partnerName.get(e.relationshipId)})` : title,

@@ -42,12 +42,17 @@ describe.skipIf(Boolean(skipReason))("Statistik (Mock-Datenbank)", () => {
     for (const s of [admin, editor, viewer]) {
       const [mine, research] = await Promise.all([getFamilyStatistics(s), getStatistics(s)]);
       expect(mine.totals.persons).toBe(research.persons.total);
+      expect(mine.totals.living).toBe(research.persons.living);
+      expect(mine.totals.deceased).toBe(research.persons.deceased);
+      expect(mine.totals.presumedDeceased).toBe(research.persons.presumedDeceased);
       expect(mine.totals.partnerships).toBe(research.relationships.partnerships);
       expect(mine.totals.parentChild).toBe(research.relationships.parentChild);
       expect(mine.gender.slices.reduce((a, x) => a + x.value, 0)).toBe(mine.totals.persons);
       expect(mine.birthPlaces.slices.reduce((a, x) => a + x.percent, 0)).toBe(100);
     }
     const a = await getFamilyStatistics(admin);
+    // Sonst prüfte der Vergleich oben nichts: Es gibt vermutlich Verstorbene.
+    expect(a.totals.presumedDeceased).toBeGreaterThan(0);
     const e = await getFamilyStatistics(editor);
     const v = await getFamilyStatistics(viewer);
     expect(v.totals.persons).toBeLessThan(e.totals.persons);

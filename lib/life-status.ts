@@ -71,10 +71,42 @@ export function presumedDeadByBirth(birth: FuzzyDate | null | undefined, year: n
   return bornOverLifespanAgo(dateBounds(birth).end, year);
 }
 
+/** Lebensstand: lebend, als verstorben erfasst, vermutlich verstorben. */
+export type LifeStatus = "living" | "deceased" | "presumed";
+
 /**
- * Lebt die Person im Jahr `year`? Nein, wenn sie als verstorben erfasst ist
- * (`recordedDeceased`, siehe isRecordedDeceased) oder vermutlich verstorben.
+ * Lebensstand im Jahr `year` nach den beiden Stufen oben. `recordedDeceased`:
+ * als verstorben erfasst (isRecordedDeceased).
  */
+export function lifeStatusOf(recordedDeceased: boolean, birth: FuzzyDate | null | undefined, year: number): LifeStatus {
+  if (recordedDeceased) return "deceased";
+  return presumedDeadByBirth(birth, year) ? "presumed" : "living";
+}
+
+/** Lebt die Person im Jahr `year`? Weder erfasst noch vermutlich verstorben. */
 export function isLivingPerson(recordedDeceased: boolean, birth: FuzzyDate | null | undefined, year: number): boolean {
-  return !recordedDeceased && !presumedDeadByBirth(birth, year);
+  return lifeStatusOf(recordedDeceased, birth, year) === "living";
+}
+
+export type LifeStatusCounts = {
+  living: number;
+  /** Als verstorben erfasst oder vermutlich verstorben. */
+  deceased: number;
+  /** Davon nur vermutlich: ohne Sterbeangabe, laut Geburt über PRESUMED_LIFESPAN Jahre alt. */
+  presumedDeceased: number;
+};
+
+/**
+ * Zählregel „lebend/verstorben“ für alle Seiten, die Summen zeigen
+ * (Statistik, Recherche, MCP get_statistics): Vermutlich Verstorbene zählen
+ * als verstorben und werden zusätzlich eigens genannt.
+ */
+export function countLifeStatus(statuses: Iterable<LifeStatus>): LifeStatusCounts {
+  const counts: LifeStatusCounts = { living: 0, deceased: 0, presumedDeceased: 0 };
+  for (const s of statuses) {
+    if (s === "living") counts.living++;
+    else counts.deceased++;
+    if (s === "presumed") counts.presumedDeceased++;
+  }
+  return counts;
 }

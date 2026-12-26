@@ -612,7 +612,8 @@ Bezeichnungen, Regeln „wo steht welche Angabe“.
 **Wichtige Funktionen/Typen:** `EVENT_TYPES`, `EVENT_TYPE_LABEL`,
 `ALTERNATIVE_ONLY_TYPES`,
 `PARTNERSHIP_EVENT_TYPES`, `POSTHUMOUS_EVENT_TYPES` (Beerdigung,
-Einäscherung, Testamentseröffnung), `EventOwner`,
+Einäscherung, Testamentseröffnung), `EARLY_EVENT_TYPES`,
+`LATE_EVENT_TYPES`, `lifeOrderRank`, `EventOwner`,
 `eventTypeAllowed`, `eventTypesFor`, `eventIssues`, `eventTitle`,
 `eventLabelText`,
 `EVENT_TYPES_WITH_VALUE`, `eventHasValue`,
@@ -634,6 +635,13 @@ Einäscherung, Testamentseröffnung), `EventOwner`,
 - Partnerschaftsarten nur an PARTNER_OF; Volkszählung, Wohnort und
   `CUSTOM` an Person und Beziehung; an PARENT_OF sonst nichts.
 - `CUSTOM` braucht eine Bezeichnung.
+- **Reihenfolge bei gleichem Datum** (`lifeOrderRank`): Geburt → Taufe,
+  Konfirmation … → übriges Leben → Verlobung, Aufgebot, Ehevertrag … →
+  Heirat bzw. Beginn der Partnerschaft → weitere Ereignisse der
+  Partnerschaft → ihr Ende → Ruhestand, Testament → Tod → Beerdigung ….
+  Eine Regel für Lebenslauf (`biography`) und Lebensweg (`map/life-path`).
+  Wohnort, Volkszählung und `CUSTOM` zählen an einer Partnerschaft zu deren
+  Ereignissen, an der Person zum übrigen Leben.
 - **GEDCOM-Kürzel als Bezeichnung** (`eventLabelText`): Manche Programme
   schreiben frei benannte Ereignisse als `1 EVEN` / `2 TYPE MARR`. Ist die
   Bezeichnung genau ein bekanntes Kürzel in Großbuchstaben (Tabellen
@@ -648,12 +656,13 @@ Einäscherung, Testamentseröffnung), `EventOwner`,
   PARENT_OF/ADOPTIVE, deren Beginn bleibt leer, wenn das Datum schon im
   Ereignis steht.
 
-**Benutzt von:** `consistency`, `event-labels`, `exchange`,
+**Benutzt von:** `biography`, `consistency`, `event-labels`, `exchange`,
 `gedcom-import/mapping`, `validation`, Dienste für Ereignisse, Namen,
 Personen, Quellen, Import, Export, Zusammenführen, Zeitleiste;
 `mcp/tools.ts`; Personenseite, `EventSection`, `NameVariants`.
 
-**Tests:** `tests/genealogy.test.ts`.
+**Tests:** `tests/genealogy.test.ts`, `tests/life-path.test.ts`
+(`lifeOrderRank`), `tests/biography.test.ts`.
 
 ### lib/event-labels.ts
 **Zweck:** Oberflächentexte zu Ereignissen: Reihenfolge der Auswahlliste
@@ -766,6 +775,12 @@ Karte, Suchfilter `deceased`, Zusammenführen, GEDCOM).
   `bornOverLifespanAgo`): laut spätestem möglichem Geburtszeitpunkt über
   `PRESUMED_LIFESPAN` (100) Jahre alt.
 - **Lebend** (`isLivingPerson`): weder erfasst noch vermutlich verstorben.
+- **Zählregel für Summen** (`lifeStatusOf` → `countLifeStatus`): vermutlich
+  Verstorbene zählen als verstorben und stehen zusätzlich in
+  `presumedDeceased`. Statistik, Recherche und MCP `get_statistics` zählen
+  damit; die beiden Seiten zeigen denselben Hinweis
+  (`PresumedDeceasedNote`). Der Suchfilter `deceased` (nur MCP) meint
+  dagegen bewusst nur „als verstorben erfasst“.
 - Gespeichert wird das Häkchen nur dort, wo es etwas aussagt: Die Dienste
   setzen es ohne Sterbeangabe (siehe `createPerson`/`updatePerson` in
   [dienste.md](dienste.md)); mit Sterbeangabe ist die Person unabhängig
@@ -1124,6 +1139,8 @@ Regeln, ohne KI, ohne etwas zu erfinden. Rein; Eingabe aus
   `lib/today.ts`): dann Präsens („Sie ist mit … verheiratet; die Hochzeit
   war …“, „Er hat einen Sohn …“, „Als Beruf ist … erfasst.“), kein
   Sterbesatz. Sonst Vergangenheit, aber ohne erfundenen Tod.
+- **Reihenfolge:** nach Datum; bei gleichem Datum nach `lifeOrderRank`
+  (`lib/events.ts`), derselben Regel wie beim Lebensweg auf der Karte.
 - **Sprache:** Pronomen nach Geschlecht, bei unbekanntem bzw. anderem der
   Vorname; Zahlwörter bis zwölf; Länder und Landschaften mit Artikel („in
   der Schweiz“, „in die USA“, „im Elsass“) nach dem ersten Teil der
@@ -1208,9 +1225,9 @@ Durchschnittszeilen (`AverageRow`).
 - **Lebend/verstorben:** verstorben mit Sterbedatum oder ohne Datum als
   verstorben erfasst (`deathWithoutDate`: Häkchen „verstorben“, Ort,
   Wortlaut, Ursache — `lib/life-status.ts`); sonst „vermutlich verstorben“, wenn der
-  späteste mögliche Geburtstag über `PRESUMED_LIFESPAN` (100) Jahre zurückliegt
-  (gleiche Regel wie `getStatistics`, dort aber nur gemeldet); lebend ist der
-  Rest. Die Seite nennt die Zahl der vermutlich Verstorbenen eigens.
+  späteste mögliche Geburtstag über `PRESUMED_LIFESPAN` (100) Jahre zurückliegt;
+  lebend ist der Rest. Gezählt mit `countLifeStatus` (`lib/life-status.ts`),
+  derselben Regel wie `getStatistics`. Die Seite nennt die Zahl der vermutlich Verstorbenen eigens.
 - **Ungenaue Daten (`lib/dates.ts`):** Ein Jahr gilt, wenn der mögliche
   Zeitraum (`dateBounds`, „um“ mit ±2 Jahren) endlich und höchstens zehn
   Jahre weit ist; gezählt wird die Mitte. „vor“, „nach“, „ab“, „bis“ und
@@ -2744,8 +2761,11 @@ bilden; dazu die Wahl des nächsten Vorfahren einer Vater- bzw. Mutterlinie.
 **Regeln:**
 - **Reihenfolge:** Rolle „start“ (Geburt) vorn, „end“ (Tod Rang 0, danach
   Rang 1) hinten — auch ohne Datum; „middle“ mit Datum dazwischen nach dem
-  Anker (`date`), bei gleichem Anker genauere Angabe zuerst (Tag < Monat <
-  Jahr, ohne Zusatz vor mit Zusatz), sonst Eingabereihenfolge. „middle“ ohne
+  Anker (`date`), bei gleichem Anker nach dem Rang der Ereignisart (`rank`,
+  gefüllt mit `lifeOrderRank` aus `lib/events.ts` — wie im Lebenslauf, also
+  Verlobung vor Heirat, auch wenn nur die Heirat tagesgenau ist), dann
+  genauere Angabe zuerst (Tag < Monat < Jahr, ohne Zusatz vor mit Zusatz),
+  sonst Eingabereihenfolge. „middle“ ohne
   Datum → „ohne Datum“ (ohne Nummer, nicht auf dem Weg). Linien (`fixed`)
   behalten die gegebene Reihenfolge.
 - **Ungenaue Daten** bekommen kein eigenes Kennzeichen: Die Unsicherheit

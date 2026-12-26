@@ -843,8 +843,12 @@ Statistik, Datenlücken, mögliche Dubletten.
   `listDuplicateCandidates` (`duplicates.ts`), höchstens 500.
 
 **Regeln und Entscheidungen:**
-- „Verstorben“ in der Statistik und alle Lücken folgen der zentralen Regel
-  aus `lib/life-status.ts` (Häkchen oder Sterbeangabe).
+- „Lebend/verstorben“ in `getStatistics` zählt `countLifeStatus`
+  (`lib/life-status.ts`) — dieselben Zahlen wie auf der Seite „Statistik“:
+  Vermutlich Verstorbene (über 100 Jahre, ohne Sterbeangabe) zählen als
+  verstorben und stehen zusätzlich in `presumedDeceased`. Die Lücken folgen
+  derselben zentralen Regel. `missing.deathDateLikely` ist eine andere Frage
+  („Sterbedatum fehlt“) und zählt auch Personen mit Sterbeort.
 - „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
   verstorben erfasst (Häkchen oder Todesursache), aber weder Sterbedatum noch
   -wortlaut noch -ort — die Lücke „Sterbedatum fehlt“ bleibt so sichtbar.
@@ -1551,7 +1555,9 @@ Linienwahl in `lib/map/life-path.ts`).
   Person und ihrer Partnerschaften (ohne Zweitangaben). Geburt hat die
   Rolle „start“, Tod „end“ (Rang 0), Beerdigung/Einäscherung/
   Testamentseröffnung (`POSTHUMOUS_EVENT_TYPES`) „end“ (Rang 1), alles
-  andere „middle“. Titel: Ereignisart (bzw. Bezeichnung), bei Ereignissen
+  andere „middle“. Bei gleichem Datum entscheidet der Rang der Ereignisart
+  (`lifeOrderRank`), danach die Reihenfolge der Personenseite
+  (`compareEvents`). Titel: Ereignisart (bzw. Bezeichnung), bei Ereignissen
   einer Partnerschaft „(mit <Partner>)“; Zusatz ist der Wert (Beruf …).
 - Linien: Generation für Generation über `walkLines` (eine Abfrage der
   leiblichen Eltern je Generation für beide Linien), höchstens 12
@@ -1714,7 +1720,11 @@ Personenseite und den KI-Zugang.
   Herkunft der Zuordnung(en), Begründungen (nur Admins), weiteren Namen aus
   dem Verzeichnis (darunter der frühere/deutsche), den vorkommenden
   Freitexten mit Anzahl und den Angaben sichtbarer Personen (Geburt, Tod,
-  Heirat/Partnerschaft, Scheidung, Ereignisse mit Art und Jahr), 50 je Seite.
+  Heirat/Partnerschaft, Scheidung, Ereignisse mit Art und Datum), 50 je Seite.
+  Lebensdaten (`person.lifespan`, aus `lifeSpan`) und Datum der Angabe
+  (`dateText`, aus `formatFuzzyYear`) wie überall in der App: „1865 – vor
+  1939“, „* 1956“, „Tod vor 1939“. `year` (Jahr des Ankers) dient nur dem
+  Sortieren; `person.brief` gibt der KI-Zugang in seiner Form aus.
 
 **Regel „ein Ort“ (Entscheidung):** Alle Zuordnungen mit demselben
 Verzeichniseintrag bilden einen Ort, eigene Orte ohne Verzeichniseintrag
@@ -2053,7 +2063,8 @@ einzeln.
 **Protokoll:** — (nur lesend).
 
 **Benutzt von:** `app/statistics/page.tsx`. Kein MCP-Werkzeug (`get_statistics`
-nutzt weiter `getStatistics` aus `research.ts`).
+nutzt weiter `getStatistics` aus `research.ts`; lebend/verstorben zählen
+beide mit `countLifeStatus`).
 
 **Tests:** `tests/statistics.db.test.ts` (Regeln: `tests/statistics.test.ts`);
 `e2e/read/statistics.spec.ts`.
