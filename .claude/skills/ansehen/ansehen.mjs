@@ -11,7 +11,7 @@ import path from "node:path";
 import { Run, SKILLS_REPO, killTree, ladeKonfiguration, portInUse, programm, readEnvFile, requireFrom, worktreeRoot } from "../_gemeinsam/ablauf.mjs";
 import { BREITE_MAX, BREITE_MIN, STANDARD_BREITEN, serverUmgebung } from "../_gemeinsam/konfiguration.mjs";
 import { checkPagePath, devPort, imageName, isLoginPath, loginPlan, parseArgs, parseWidths } from "../_gemeinsam/logik.mjs";
-import { bewerteBrowserMeldungen, ordneBrowserMeldungen, ueberlaufWarnung } from "../_gemeinsam/meldungen.mjs";
+import { bewerteBrowserMeldungen, ordneBrowserMeldungen, ueberlaufWarnung, umleitungWarnung } from "../_gemeinsam/meldungen.mjs";
 
 const OUT_DIR = ".agent-bilder";
 
@@ -185,6 +185,8 @@ try {
     await run.task(`Seite ${p}`, async () => {
       /** @type {{ breite: number, inhalt: number }[]} */
       const messungen = [];
+      /** @type {string[]} */
+      const gelandet = [];
       for (const width of widths) {
         const ctx = await /** @type {import("playwright").Browser} */ (browser).newContext({
           storageState: login.value,
@@ -211,6 +213,7 @@ try {
           images.push(file);
           const csp = await page.evaluate(() => /** @type {string[]} */ (/** @type {any} */ (window).__agentCsp ?? [])).catch(() => []);
           sammlung.cspEreignisse.push(...csp);
+          gelandet.push(new URL(page.url()).pathname);
           const status = res?.status() ?? 0;
           if (isLoginPath(new URL(page.url()).pathname, seite)) throw new Error(`${width}px: nicht angemeldet (auf ${seite} umgeleitet), Bild: ${file}`);
           if (status >= 400) throw new Error(`${width}px: HTTP ${status}, Bild: ${file}`);
@@ -218,8 +221,8 @@ try {
           await ctx.close();
         }
       }
-      const warnung = ueberlaufWarnung(messungen);
-      return warnung ? { warnung } : undefined;
+      const warnungen = [umleitungWarnung(p, gelandet), ueberlaufWarnung(messungen)].filter((w) => w !== null);
+      return warnungen.length > 0 ? { warnung: warnungen.join("; ") } : undefined;
     });
     // Eine Zeile je Seite, Einzelheiten nur ins Log.
     const m = ordneBrowserMeldungen(sammlung);

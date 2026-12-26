@@ -30,5 +30,8 @@ node .claude/skills/paket-abschliessen/abschliessen.mjs <paket>
 - Der Branch zweigt von `origin/optimierung` ab. Hat das lokale
   `optimierung` neuere, noch nicht gepushte Commits, im neuen Worktree
   `git merge optimierung` nachholen.
+- `ansehen` in Git Bash mit `MSYS_NO_PATHCONV=1` aufrufen, sonst wird aus
+  `/` ein Windows-Pfad. `/login` leitet angemeldet auf die Startseite um; der
+  Skill meldet das als `WARNUNG`.
 - Die Bilder von `ansehen` liegen in `.agent-bilder/`, das Protokoll aller
   Skills in `.agent-run.log` (beides nicht im Git).

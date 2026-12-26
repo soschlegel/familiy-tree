@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bewerteBrowserMeldungen, excerpt, judgeVitest, mainRepoDirtyWarning, ordneBrowserMeldungen, parseVitestSummary, ueberlaufWarnung } from "./meldungen.mjs";
+import { bewerteBrowserMeldungen, excerpt, judgeVitest, mainRepoDirtyWarning, ordneBrowserMeldungen, parseVitestSummary, ueberlaufWarnung, umleitungWarnung } from "./meldungen.mjs";
 
 describe("Ausschnitt", () => {
   it("lässt Rauschen und Farbcodes weg", () => {
@@ -48,6 +48,14 @@ describe("ueberlaufWarnung", () => {
     expect(ueberlaufWarnung([{ breite: 390, inhalt: 412 }, { breite: 900, inhalt: 900 }, { breite: 1920, inhalt: 2000 }])).toBe(
       "läuft seitlich über: 390px (Inhalt 412px), 1920px (Inhalt 2000px)",
     );
+  });
+});
+
+describe("umleitungWarnung", () => {
+  it("meldet nur eine andere Seite, nicht Abfrageteil oder Schrägstrich am Ende", () => {
+    expect(umleitungWarnung("/suche?q=test", ["/suche", "/suche/"])).toBeNull();
+    expect(umleitungWarnung("/", ["/"])).toBeNull();
+    expect(umleitungWarnung("/anmelden", ["/", "/"])).toBe("umgeleitet auf / — Bilder zeigen diese Seite");
   });
 });
 

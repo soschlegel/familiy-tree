@@ -53,7 +53,9 @@ Fehlermeldung (`role="alert"`) im Formular; deren Text steht in der Meldung.
 Ausgabe: je Schritt bzw. Seite eine Zeile `ok`/`WARNUNG`/`FEHLER`, am Ende
 die Liste der Bilddateien. Die Bilder mit dem Read-Werkzeug ansehen. Ist der
 Inhalt einer Seite breiter als das Fenster (`scrollWidth`), wird ihre Zeile zur
-`WARNUNG` „läuft seitlich über“ mit den betroffenen Breiten. Nach
+`WARNUNG` „läuft seitlich über“ mit den betroffenen Breiten; landet der
+Aufruf auf einer anderen Seite, zur `WARNUNG` „umgeleitet auf …“ (so etwa die
+Anmeldeseite, die man angemeldet nicht zu sehen bekommt). Nach
 jeder Seite eine Zeile `Browser <pfad>` mit der Zahl der CSP-Verstöße
 (Ereignis `securitypolicyviolation`) und Konsolenfehler (`console.error`,
 Seitenfehler) über alle Breiten: `ok` ohne, sonst `WARNUNG` (mit
@@ -62,6 +64,8 @@ Seitenfehler) über alle Breiten: `ok` ohne, sonst `WARNUNG` (mit
 
 Fehler:
 
+- „Ungültiger Seitenpfad C:/…“ — Git Bash hat `/` in einen Windows-Pfad
+  übersetzt: aus PowerShell aufrufen oder `MSYS_NO_PATHCONV=1` voranstellen.
 - „Port belegt“ — ein Server dieses Worktrees läuft noch (beenden).
 - „Chromium fehlt“ — einmal `npx playwright install chromium`.
 - „Kein Knopf …“ — die Entwicklungs-Anmeldung ist nicht aktiv; Hinweis

@@ -102,6 +102,17 @@ export function ueberlaufWarnung(messungen) {
   return `läuft seitlich über: ${zuBreit.map((m) => `${m.breite}px (Inhalt ${m.inhalt}px)`).join(", ")}`;
 }
 
+/**
+ * Warnung zu einer Seite, die woanders gelandet ist (die Bilder zeigen dann nicht die verlangte Seite), sonst null.
+ * Ein Schrägstrich am Ende zählt nicht.
+ * @param {string} verlangt Pfad des Aufrufs (mit oder ohne Abfrageteil) @param {string[]} gelandet Pfade nach dem Laden
+ */
+export function umleitungWarnung(verlangt, gelandet) {
+  const norm = (/** @type {string} */ p) => p.split(/[?#]/)[0].replace(/(.)\/+$/, "$1");
+  const ziele = [...new Set(gelandet.map(norm))].filter((p) => p !== norm(verlangt));
+  return ziele.length === 0 ? null : `umgeleitet auf ${ziele.join(", ")} — Bilder zeigen diese Seite`;
+}
+
 // So meldet Chromium einen CSP-Verstoß auf der Konsole.
 const CSP_KONSOLE = /Content[ -]Security[ -]Policy/i;
 
