@@ -30,6 +30,8 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(__dirname) },
   },
+  // Wie Next: JSX ohne eigenen React-Import (Tests, die Komponenten rendern).
+  esbuild: { jsx: "automatic" },
   test: {
     environment: "node",
     // Dazu die Tests der Paket-Skills (Kopie der Skills-Vorlage; prüfen auch

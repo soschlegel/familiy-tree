@@ -231,8 +231,9 @@ const DUP_SELECT = {
   ...SLIM_SELECT,
   birthDate: true,
   deathDate: true,
-  // Nur für die Lebensspanne „1850 – ?“ (lib/life-status.ts), nicht für die Bewertung.
+  // Nur für die Lebensspanne („1850 – ?“, Wortlaut; lib/life-status.ts), nicht für die Bewertung.
   deceased: true,
+  birthDatePhrase: true,
   deathDatePhrase: true,
   deathPlace: true,
   deathCause: true,

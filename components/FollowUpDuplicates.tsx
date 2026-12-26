@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { CONFIDENCE_LABEL } from "@/lib/duplicates";
+import { bulkMergedText, bulkMergeText, bulkPreviewText } from "@/lib/merge-labels";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonBrief } from "@/lib/services/dto";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
@@ -14,7 +15,21 @@ const CLASS_BADGE = { high: "badge-accent", medium: "badge", low: "badge-alt" } 
 const VIA_TEXT = { parents: "Beide als Eltern von", partners: "Beide als Partner von", children: "Beide als Kinder von" } as const;
 
 const fullName = (p: PersonBrief) => [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
-const withLife = (p: PersonBrief) => `${fullName(p)}${lifeSpan(p) ? ` (${lifeSpan(p)})` : ""}`;
+/** Name mit Lebensdaten in Klammern; die Klammer bricht nicht in sich um. */
+function WithLife({ p }: { p: PersonBrief }) {
+  const span = lifeSpan(p);
+  return (
+    <>
+      {fullName(p)}
+      {span && (
+        <>
+          {" "}
+          <span className="keep-together">({span})</span>
+        </>
+      )}
+    </>
+  );
+}
 
 type Preview = BulkPreview & { skipped: BulkResult["skipped"] };
 
@@ -92,7 +107,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
 
       {result && (
         <div className="alert-success" role="status" data-testid="followup-bulk-result">
-          {result.merged.length === 1 ? "1 Paar zusammengeführt" : `${result.merged.length} Paare zusammengeführt`}
+          {bulkMergedText(result.merged.length)}
           {result.failed.length > 0 && `, ${result.failed.length} nicht möglich (${result.failed.map((f) => `${f.name}: ${f.reason}`).join("; ")})`}.
         </div>
       )}
@@ -113,11 +128,11 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
                 <span className={CLASS_BADGE[d.confidence]}>{CONFIDENCE_LABEL[d.confidence]}</span>
                 <span>
                   <Link href={`/people/${d.a.id}`} className="font-medium hover:underline">
-                    {withLife(d.a)}
+                    <WithLife p={d.a} />
                   </Link>{" "}
                   ↔{" "}
                   <Link href={`/people/${d.b.id}`} className="font-medium hover:underline">
-                    {withLife(d.b)}
+                    <WithLife p={d.b} />
                   </Link>
                 </span>
               </div>
@@ -146,12 +161,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
         <div className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800" data-testid="followup-bulk-summary">
           <h3 className="font-semibold">Gemeinsame Vorschau</h3>
           <p className="text-sm">
-            {ready.length} von {preview.pairs.length} {preview.pairs.length === 1 ? "Paar lässt" : "Paaren lassen"} sich zusammenführen (Eltern zuerst, jedes Paar
-            für sich). Dabei ziehen {preview.totals.relationships} Beziehungen, {preview.totals.events} Ereignisse, {preview.totals.citations} Belege und{" "}
-            {preview.totals.media} Bilder um; {preview.totals.collapsedRelationships} doppelte Beziehungen werden eins; {preview.totals.alternates} abweichende
-            Angaben bleiben als Zweitangabe, {preview.totals.newNames} Namen als Namensvariante erhalten.
-            {preview.totals.newFamilyMemberships > 0 &&
-              ` ${preview.totals.newFamilyMemberships} Personen gehören danach zu zusätzlichen Familien — wer diese sehen darf, sieht sie dann auch.`}
+            {bulkPreviewText(ready.length, preview.pairs.length, preview.totals)}
           </p>
           <ul className="space-y-1 text-sm">
             {preview.pairs.map((p) => (
@@ -168,7 +178,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
           </ul>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={ready.length === 0 || busy} onClick={() => void runBulk()} data-testid="followup-bulk-confirm">
-              {busy ? "Wird zusammengeführt…" : ready.length === 1 ? "1 Paar zusammenführen" : `${ready.length} Paare zusammenführen`}
+              {busy ? "Wird zusammengeführt…" : bulkMergeText(ready.length)}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setPreview(null)}>
               Abbrechen

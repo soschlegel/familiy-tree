@@ -19,7 +19,15 @@
  *   folgt einer festen Regel, keinem Zufall).
  */
 import { dateBounds, MONTH_NAMES, certainlyBefore, type DateEnd, type FuzzyDate } from "./dates";
-import { eventLabelText, type EventTypeName, type PersonNameTypeName } from "./events";
+import {
+  EARLY_EVENT_TYPES,
+  eventLabelText,
+  LATE_EVENT_TYPES,
+  lifeOrderRank,
+  POSTHUMOUS_EVENT_TYPES,
+  type EventTypeName,
+  type PersonNameTypeName,
+} from "./events";
 import { isRecordedDeceased } from "./life-status";
 import { isLiving, type CalendarDay } from "./today";
 
@@ -519,18 +527,6 @@ function personWithBirthName(p: BioRef): Part[] {
   return p.birthName && p.birthName !== p.familyName ? [link(p), ",", `geb. ${p.birthName}`, ","] : [link(p)];
 }
 
-const EARLY_TYPES: readonly EventTypeName[] = [
-  "BAPTISM",
-  "CHRISTENING",
-  "ADOPTION",
-  "CONFIRMATION",
-  "FIRST_COMMUNION",
-  "BAR_MITZVAH",
-  "BAS_MITZVAH",
-  "BLESSING",
-];
-const POSTHUMOUS_TYPES: readonly EventTypeName[] = ["BURIAL", "CREMATION", "PROBATE"];
-const LATE_TYPES: readonly EventTypeName[] = ["RETIREMENT", "WILL"];
 /** Merkmale ohne eigenen Zeitpunkt: „Als Religion ist „evangelisch“ erfasst.“ */
 const ATTRIBUTE_LABEL: Partial<Record<EventTypeName, string>> = {
   RELIGION: "Religion",
@@ -837,14 +833,6 @@ function partnershipEventSentence(n: Narrator, e: BioEvent, partner: BioRef): { 
   }
 }
 
-const BEFORE_WEDDING: readonly EventTypeName[] = [
-  "ENGAGEMENT",
-  "MARRIAGE_BANNS",
-  "MARRIAGE_LICENSE",
-  "MARRIAGE_CONTRACT",
-  "MARRIAGE_SETTLEMENT",
-];
-
 /** Alle Sätze zu einer Partnerschaft: Vorfeld, Beginn, Ereignisse, Ende, Tod des Partners, Kinder. */
 function partnershipSentences(n: Narrator, ps: BioPartnership, current: boolean): Seg[][] {
   const out: Seg[][] = [];
@@ -852,7 +840,7 @@ function partnershipSentences(n: Narrator, ps: BioPartnership, current: boolean)
   const marriage = isMarriage(ps.subtype);
   const events = [...ps.events].sort((a, b) => anchor(a.date) - anchor(b.date));
   const startAnchor = anchor(ps.start);
-  const before = events.filter((e) => BEFORE_WEDDING.includes(e.type) && (!e.date || anchor(e.date) <= startAnchor));
+  const before = events.filter((e) => lifeOrderRank(e.type, "partnership") < lifeOrderRank("MARRIAGE") && (!e.date || anchor(e.date) <= startAnchor));
   const after = events.filter((e) => !before.includes(e));
 
   let partnerNamed = false;
@@ -1003,7 +991,7 @@ export function isDeceased(input: BiographyInput): boolean {
   const p = input.person;
   return (
     isRecordedDeceased({ deceased: p.deceased, deathDate: p.death, deathDatePhrase: p.deathPhrase, deathPlace: p.deathPlace, deathCause: p.deathCause }) ||
-    input.events.some((e) => POSTHUMOUS_TYPES.includes(e.type))
+    input.events.some((e) => POSTHUMOUS_EVENT_TYPES.includes(e.type))
   );
 }
 
@@ -1029,10 +1017,10 @@ export function buildBiography(input: BiographyInput): Biography | null {
   if (birth) first.push(birth);
   first.push(...otherParentsSentences(n));
 
-  const early = events.filter((e) => EARLY_TYPES.includes(e.type));
-  const posthumous = events.filter((e) => POSTHUMOUS_TYPES.includes(e.type));
-  const late = events.filter((e) => LATE_TYPES.includes(e.type));
-  const rest = events.filter((e) => !EARLY_TYPES.includes(e.type) && !POSTHUMOUS_TYPES.includes(e.type) && !LATE_TYPES.includes(e.type));
+  const early = events.filter((e) => EARLY_EVENT_TYPES.includes(e.type));
+  const posthumous = events.filter((e) => POSTHUMOUS_EVENT_TYPES.includes(e.type));
+  const late = events.filter((e) => LATE_EVENT_TYPES.includes(e.type));
+  const rest = events.filter((e) => !EARLY_EVENT_TYPES.includes(e.type) && !POSTHUMOUS_EVENT_TYPES.includes(e.type) && !LATE_EVENT_TYPES.includes(e.type));
 
   // Frühe Ereignisse (Taufe …) direkt nach der Geburt — datierte in
   // zeitlicher Reihenfolge, undatierte dahinter.
@@ -1052,22 +1040,23 @@ export function buildBiography(input: BiographyInput): Biography | null {
   const isCurrent = (ps: BioPartnership) =>
     living && input.partnerships.length > 0 && (marriedOpen.length === 1 ? ps === marriedOpen[0] : marriedOpen.length === 0 && unmarriedOpen.length === 1 && ps === unmarriedOpen[0]);
 
-  type Item = { at: number; order: number; render: () => Seg[][] };
+  // Gleiches Datum: fachlicher Rang (lifeOrderRank), dann Reihenfolge der Eingabe.
+  type Item = { at: number; rank: number; order: number; render: () => Seg[][] };
   const items: Item[] = [];
   let order = 0;
   const datedRest = rest.filter((e) => e.date);
   const undatedRest = rest.filter((e) => !e.date);
-  for (const e of datedRest) items.push({ at: anchor(e.date), order: order++, render: () => [eventSentence(n, e)].filter((s): s is Seg[] => !!s) });
+  for (const e of datedRest) items.push({ at: anchor(e.date), rank: lifeOrderRank(e.type), order: order++, render: () => [eventSentence(n, e)].filter((s): s is Seg[] => !!s) });
   for (const ps of input.partnerships.filter((ps) => ps.start)) {
-    items.push({ at: anchor(ps.start), order: order++, render: () => partnershipSentences(n, ps, isCurrent(ps)) });
+    items.push({ at: anchor(ps.start), rank: lifeOrderRank("MARRIAGE"), order: order++, render: () => partnershipSentences(n, ps, isCurrent(ps)) });
     if (ps.partner.death) {
       // Tod des Partners an seiner Stelle in der Zeit (nie vor der Partnerschaft).
       const at = Math.max(anchor(ps.partner.death), anchor(ps.start));
-      items.push({ at, order: order++, render: () => [partnerDeathSentence(n, ps)].filter((s): s is Seg[] => !!s) });
+      items.push({ at, rank: lifeOrderRank("MARRIAGE"), order: order++, render: () => [partnerDeathSentence(n, ps)].filter((s): s is Seg[] => !!s) });
     }
   }
-  for (const e of late.filter((e) => e.date)) items.push({ at: anchor(e.date), order: order++, render: () => [eventSentence(n, e)].filter((s): s is Seg[] => !!s) });
-  items.sort((a, b) => a.at - b.at || a.order - b.order);
+  for (const e of late.filter((e) => e.date)) items.push({ at: anchor(e.date), rank: lifeOrderRank(e.type), order: order++, render: () => [eventSentence(n, e)].filter((s): s is Seg[] => !!s) });
+  items.sort((a, b) => a.at - b.at || a.rank - b.rank || a.order - b.order);
 
   // Namen erst, wenn die Person schon eingeführt ist (sonst bezöge sich „Der Name“ auf nichts).
   let nameCount = 0;

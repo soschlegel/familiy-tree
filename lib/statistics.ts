@@ -23,7 +23,7 @@ import type { Gender } from "@prisma/client";
 import { groupAreaSlices, roundPercentages, type AreaSlice } from "./chart-slices";
 import { MAX_LIFESPAN } from "./consistency";
 import { dateBounds, YEAR_MS, yearsBetween, type FuzzyDate } from "./dates";
-import { presumedDeadByBirth } from "./life-status";
+import { countLifeStatus, lifeStatusOf, type LifeStatusCounts } from "./life-status";
 import type { AreaLevel, PlaceArea } from "./places/area";
 
 /** Unter so vielen Personen wird kein Durchschnitt gezeigt. */
@@ -95,18 +95,13 @@ export type AverageRow = {
 export type StatisticsResult = {
   totals: {
     persons: number;
-    living: number;
-    /** Mit Sterbeangabe oder vermutlich (über PRESUMED_LIFESPAN Jahre). */
-    deceased: number;
-    /** Davon ohne Sterbeangabe, aber laut Geburt über 100 Jahre alt. */
-    presumedDeceased: number;
     partnerships: number;
     parentChild: number;
     earliestBirthYear: number | null;
     latestBirthYear: number | null;
     /** Personen mit verwertbarem Geburtsjahr. */
     withBirthYear: number;
-  };
+  } & LifeStatusCounts;
   birthPlaces: { level: AreaLevel; slices: AreaSlice[]; withPlace: number; assigned: number };
   gender: { slices: AreaSlice[]; known: number };
   surnames: { bars: Bar[]; withName: number; distinct: number };
@@ -160,14 +155,6 @@ export function completedYears(from: Date, to: Date): number {
     (to.getUTCMonth() === from.getUTCMonth() && to.getUTCDate() < from.getUTCDate());
   if (before) years -= 1;
   return years;
-}
-
-/**
- * Laut Geburt sicher älter als PRESUMED_LIFESPAN (wie getStatistics; auch
- * für lib/records.ts) — lib/life-status.ts, presumedDeadByBirth.
- */
-export function presumedDead(birth: FuzzyDate | null, now: Date): boolean {
-  return presumedDeadByBirth(birth, now.getUTCFullYear());
 }
 
 /** „1800–1899“ für ein Jahr; Schlüssel = erstes Jahr. */
@@ -294,8 +281,8 @@ export function computeStatistics(input: StatisticsInput): StatisticsResult {
   const rels = input.relationships.filter((r) => byId.has(r.from) && byId.has(r.to) && r.from !== r.to);
 
   const yearOf = new Map<string, number>();
-  let deceased = 0;
-  let presumed = 0;
+  const currentYear = input.now.getUTCFullYear();
+  const life = countLifeStatus(persons.map((p) => lifeStatusOf(Boolean(p.death) || p.deathWithoutDate, p.birth, currentYear)));
   const genderCount: Record<Gender, number> = { MALE: 0, FEMALE: 0, OTHER: 0, UNKNOWN: 0 };
   const surnames: string[] = [];
   const givenNames: string[] = [];
@@ -309,12 +296,6 @@ export function computeStatistics(input: StatisticsInput): StatisticsResult {
   for (const p of persons) {
     const year = usableYear(p.birth);
     if (year !== null) yearOf.set(p.id, year);
-
-    if (p.death || p.deathWithoutDate) deceased++;
-    else if (presumedDead(p.birth, input.now)) {
-      deceased++;
-      presumed++;
-    }
 
     genderCount[p.gender]++;
 
@@ -438,9 +419,7 @@ export function computeStatistics(input: StatisticsInput): StatisticsResult {
   return {
     totals: {
       persons: persons.length,
-      living: persons.length - deceased,
-      deceased,
-      presumedDeceased: presumed,
+      ...life,
       partnerships,
       parentChild,
       earliestBirthYear: earliest,

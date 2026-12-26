@@ -1,3 +1,5 @@
+import { DisclosureIcon } from "./DisclosureIcon";
+
 /**
  * Schritt-für-Schritt-Anleitungen auf der Seite „KI-Zugang“: wie man Claude
  * auf dem Handy, im Browser bzw. in Claude Desktop und in Claude Code mit dem
@@ -31,8 +33,9 @@ export function AiConnectGuide({
         </p>
       )}
 
-      <details className="card group p-4" data-testid="ai-guide-mobile" open>
-        <summary className="cursor-pointer font-semibold max-md:py-2">
+      <details className="card p-4" data-testid="ai-guide-mobile" open>
+        <summary className="disclosure font-semibold max-md:py-2">
+          <DisclosureIcon />
           Claude auf dem Handy (iPhone, Android)
         </summary>
         <div className="mt-3 space-y-3 text-sm">
@@ -141,7 +144,8 @@ export function AiConnectGuide({
       </section>
 
       <details className="card p-4" data-testid="ai-guide-web">
-        <summary className="cursor-pointer font-semibold max-md:py-2">
+        <summary className="disclosure font-semibold max-md:py-2">
+          <DisclosureIcon />
           claude.ai im Browser und Claude Desktop
         </summary>
         <div className="mt-3 space-y-2 text-sm">
@@ -154,7 +158,8 @@ export function AiConnectGuide({
       </details>
 
       <details className="card p-4" data-testid="ai-guide-code">
-        <summary className="cursor-pointer font-semibold max-md:py-2">
+        <summary className="disclosure font-semibold max-md:py-2">
+          <DisclosureIcon />
           Claude Code (Terminal, VS Code)
         </summary>
         <div className="mt-3 space-y-2 text-sm">

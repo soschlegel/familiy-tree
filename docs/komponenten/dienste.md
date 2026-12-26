@@ -216,7 +216,10 @@ sollen sie immer über `formatFuzzyDate`/`lifeSpan` (sonst wird „1850“ zu
 - `toPersonSummary(scope, person, {familyIds, primaryMediaId})` — volle
   Angaben einer sichtbaren Person.
 - `toPersonBrief(p)` — Kurzform für Listen (Name, Geschlecht, Lebensdaten,
-  Bereichsende nur bei Bereichen).
+  Bereichsende nur bei Bereichen, Wortlaut nur, wenn erfasst). Sterbeort und
+  Todesursache gehen nicht mit, nur das daraus abgeleitete `deceased` — dafür
+  muss die Abfrage des Aufrufers beide Felder laden, sonst steht „* 1925“
+  statt „1925 – ?“.
 - `toPersonRef(sichtbar, p)` — Kurzform oder anonymer Platzhalter
   (`maskPerson`).
 - `toRelationshipDto(r)` — Beziehung samt allen Datumsfeldern und Orten.
@@ -357,7 +360,9 @@ einschließlich Familienzuordnung.
   Bildern, weiteren Namen und `canEdit`. `null`, wenn es sie nicht gibt oder
   sie unsichtbar ist.
 - `listPickablePersons(scope, {excludeId})` — sichtbare Personen als
-  Auswahlliste (Suchfeld beim Zuordnen).
+  Auswahlliste (Suchfeld beim Zuordnen), mit allem, was die Lebensspanne
+  braucht (Bereiche, Wortlaut, `deceased` auch aus Sterbeort oder
+  Todesursache; diese beiden selbst werden nicht ausgeliefert).
 - `createPerson(scope, input)` — legt eine Person an.
 - `updatePerson(scope, id, patch)` — Teil-Update.
 - `deletePerson(scope, id, {force})` — löscht eine Person.
@@ -843,15 +848,23 @@ Statistik, Datenlücken, mögliche Dubletten.
   `listDuplicateCandidates` (`duplicates.ts`), höchstens 500.
 
 **Regeln und Entscheidungen:**
-- „Verstorben“ in der Statistik und alle Lücken folgen der zentralen Regel
-  aus `lib/life-status.ts` (Häkchen oder Sterbeangabe).
-- „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
-  verstorben erfasst (Häkchen oder Todesursache), aber weder Sterbedatum noch
-  -wortlaut noch -ort — die Lücke „Sterbedatum fehlt“ bleibt so sichtbar.
-- „Vermutlich verstorben“: ohne Sterbedatum und sicher älter als 100 Jahre;
-  Personen der vorigen Liste erscheinen hier nicht noch einmal;
-  bei ungenauem Geburtsdatum zählt der späteste mögliche Zeitpunkt („nach
-  1900“ also nie).
+- „Lebend/verstorben“ in `getStatistics` zählt `countLifeStatus`
+  (`lib/life-status.ts`) — dieselben Zahlen wie auf der Seite „Statistik“:
+  Vermutlich Verstorbene (über 100 Jahre, ohne Sterbeangabe) zählen als
+  verstorben und stehen zusätzlich in `presumedDeceased`. Die Lücken folgen
+  derselben zentralen Regel; `missing.deathDateLikely` ist gleich
+  `presumedDeceased`.
+- Fehlendes Sterbedatum: jede Person steht unter höchstens einer Lücke
+  (`deathDateGapOf` in `lib/life-status.ts`), und wer als verstorben erfasst
+  ist, fällt nie heraus:
+  - „Vermutlich verstorben“: genau die Personen mit Lebensstand „presumed“
+    (nicht als verstorben erfasst, sicher älter als 100 Jahre) — dieselbe
+    Zahl wie im Hinweis unter den Kennzahlen.
+  - „Sterbeort ohne Sterbedatum“: als verstorben erfasst, mit Sterbeort.
+  - „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
+    verstorben erfasst ohne Sterbeort (Häkchen, Todesursache oder nur ein
+    Sterbedatum im Wortlaut). Einen Wortlaut nennt `detail` („gestorben
+    „Palmsonntag 1864““).
 - Unplausibles Elternalter: leiblicher Elternteil bei der Geburt unter 14 oder
   über 70; bei ungenauen Daten nur, wenn es für jede Lesart gilt.
 - „Ohne Beleg“: Geburt bzw. Tod erfasst (Datum oder Ort), aber kein Beleg mit
@@ -1551,7 +1564,9 @@ Linienwahl in `lib/map/life-path.ts`).
   Person und ihrer Partnerschaften (ohne Zweitangaben). Geburt hat die
   Rolle „start“, Tod „end“ (Rang 0), Beerdigung/Einäscherung/
   Testamentseröffnung (`POSTHUMOUS_EVENT_TYPES`) „end“ (Rang 1), alles
-  andere „middle“. Titel: Ereignisart (bzw. Bezeichnung), bei Ereignissen
+  andere „middle“. Bei gleichem Datum entscheidet der Rang der Ereignisart
+  (`lifeOrderRank`), danach die Reihenfolge der Personenseite
+  (`compareEvents`). Titel: Ereignisart (bzw. Bezeichnung), bei Ereignissen
   einer Partnerschaft „(mit <Partner>)“; Zusatz ist der Wert (Beruf …).
 - Linien: Generation für Generation über `walkLines` (eine Abfrage der
   leiblichen Eltern je Generation für beide Linien), höchstens 12
@@ -1714,7 +1729,11 @@ Personenseite und den KI-Zugang.
   Herkunft der Zuordnung(en), Begründungen (nur Admins), weiteren Namen aus
   dem Verzeichnis (darunter der frühere/deutsche), den vorkommenden
   Freitexten mit Anzahl und den Angaben sichtbarer Personen (Geburt, Tod,
-  Heirat/Partnerschaft, Scheidung, Ereignisse mit Art und Jahr), 50 je Seite.
+  Heirat/Partnerschaft, Scheidung, Ereignisse mit Art und Datum), 50 je Seite.
+  Lebensdaten (`person.lifespan`, aus `lifeSpan`) und Datum der Angabe
+  (`dateText`, aus `formatFuzzyYear`) wie überall in der App: „1865 – vor
+  1939“, „* 1956“, „Tod vor 1939“. `year` (Jahr des Ankers) dient nur dem
+  Sortieren; `person.brief` gibt der KI-Zugang in seiner Form aus.
 
 **Regel „ein Ort“ (Entscheidung):** Alle Zuordnungen mit demselben
 Verzeichniseintrag bilden einen Ort, eigene Orte ohne Verzeichniseintrag
@@ -2053,7 +2072,8 @@ einzeln.
 **Protokoll:** — (nur lesend).
 
 **Benutzt von:** `app/statistics/page.tsx`. Kein MCP-Werkzeug (`get_statistics`
-nutzt weiter `getStatistics` aus `research.ts`).
+nutzt weiter `getStatistics` aus `research.ts`; lebend/verstorben zählen
+beide mit `countLifeStatus`).
 
 **Tests:** `tests/statistics.db.test.ts` (Regeln: `tests/statistics.test.ts`);
 `e2e/read/statistics.spec.ts`.
@@ -3542,8 +3562,8 @@ und Zahlen für den Dialog liefern (Regeln in `lib/export-selection.ts` und
   ruft `collectLineage` auf.
 - `exportLineageCount(scope, params)` — nur die Zahlen je Gruppe für den
   Dialog (`GET /api/export/count`).
-- `exportStartPersonCard(scope, id)` — Name und Lebensdaten einer sichtbaren
-  Person für die Vorbelegung (eigene Person bzw. Einstieg von der
+- `exportStartPersonCard(scope, id)` — Name und Lebensdaten (`personCard`,
+  wie die Suchtreffer im Dialog) einer sichtbaren Person für die Vorbelegung (eigene Person bzw. Einstieg von der
   Personenseite), sonst `null`.
 - `selectionPersonFilter(auswahl)` — Datenbankfilter: Personen der gewählten
   Familien und/oder ohne Familie bzw. die berechneten Kennungen „Ab einer

@@ -14,8 +14,30 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Darunter Stichpunkte ("- …") in Anwendersprache: Was kann ich jetzt, was
   hat sich geändert? Keine Technikbegriffe, keine echten Namen, Orte oder
   Daten. Ein Stichpunkt darf über mehrere, eingerückte Zeilen gehen.
+- Einzige Auszeichnung: **fett** in Stichpunkten.
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
+
+## 2026-12-26.2 — Unterschiede vor dem Zusammenführen, einheitliche Angaben
+
+- Beim Zusammenführen siehst du die Unterschiede, bevor du zum Knopf kommst:
+  Weicht etwas ab, ist der Vergleich schon aufgeklappt und jede
+  unterschiedliche Angabe mit „weicht ab“ gekennzeichnet.
+- In der Liste „Mögliche Dubletten“ hat jede Person ein eigenes Feld mit
+  ihren Lebensdaten direkt unter dem Namen; lange Namen werden nicht mehr
+  abgeschnitten.
+- Lebensdaten sehen überall gleich aus, auch auf den Ortsseiten, in der
+  Suche und auf der Karte: Ungenaue Daten bleiben ungenau („vor 1939“), bei
+  Lebenden steht nur das Geburtsjahr mit einem Stern davor.
+- Der Lebensweg auf der Karte ordnet Ereignisse mit gleichem Datum sinnvoll:
+  Die Verlobung kommt vor der Heirat.
+- Recherche und Statistik nennen dieselben Zahlen für lebende und
+  verstorbene Personen und sagen dazu, wie viele nur vermutlich verstorben
+  sind. Die Datenlücke „Vermutlich verstorben“ zählt genau diese Personen.
+- Aufklappbare Bereiche haben überall einen gut sichtbaren Pfeil, und in den
+  Neuigkeiten erscheinen Hervorhebungen fett statt mit Sternchen.
+- Auf der Seite „Rekorde“ öffnen sich angeklickte Personen auch dann zügig,
+  wenn viel los ist.
 
 ## 2026-12-26.1 — Sichereres Zusammenführen, Bilder über den KI-Zugang
 

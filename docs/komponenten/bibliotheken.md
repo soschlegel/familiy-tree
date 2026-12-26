@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -612,7 +612,8 @@ Bezeichnungen, Regeln „wo steht welche Angabe“.
 **Wichtige Funktionen/Typen:** `EVENT_TYPES`, `EVENT_TYPE_LABEL`,
 `ALTERNATIVE_ONLY_TYPES`,
 `PARTNERSHIP_EVENT_TYPES`, `POSTHUMOUS_EVENT_TYPES` (Beerdigung,
-Einäscherung, Testamentseröffnung), `EventOwner`,
+Einäscherung, Testamentseröffnung), `EARLY_EVENT_TYPES`,
+`LATE_EVENT_TYPES`, `lifeOrderRank`, `EventOwner`,
 `eventTypeAllowed`, `eventTypesFor`, `eventIssues`, `eventTitle`,
 `eventLabelText`,
 `EVENT_TYPES_WITH_VALUE`, `eventHasValue`,
@@ -634,6 +635,13 @@ Einäscherung, Testamentseröffnung), `EventOwner`,
 - Partnerschaftsarten nur an PARTNER_OF; Volkszählung, Wohnort und
   `CUSTOM` an Person und Beziehung; an PARENT_OF sonst nichts.
 - `CUSTOM` braucht eine Bezeichnung.
+- **Reihenfolge bei gleichem Datum** (`lifeOrderRank`): Geburt → Taufe,
+  Konfirmation … → übriges Leben → Verlobung, Aufgebot, Ehevertrag … →
+  Heirat bzw. Beginn der Partnerschaft → weitere Ereignisse der
+  Partnerschaft → ihr Ende → Ruhestand, Testament → Tod → Beerdigung ….
+  Eine Regel für Lebenslauf (`biography`) und Lebensweg (`map/life-path`).
+  Wohnort, Volkszählung und `CUSTOM` zählen an einer Partnerschaft zu deren
+  Ereignissen, an der Person zum übrigen Leben.
 - **GEDCOM-Kürzel als Bezeichnung** (`eventLabelText`): Manche Programme
   schreiben frei benannte Ereignisse als `1 EVEN` / `2 TYPE MARR`. Ist die
   Bezeichnung genau ein bekanntes Kürzel in Großbuchstaben (Tabellen
@@ -648,12 +656,13 @@ Einäscherung, Testamentseröffnung), `EventOwner`,
   PARENT_OF/ADOPTIVE, deren Beginn bleibt leer, wenn das Datum schon im
   Ereignis steht.
 
-**Benutzt von:** `consistency`, `event-labels`, `exchange`,
+**Benutzt von:** `biography`, `consistency`, `event-labels`, `exchange`,
 `gedcom-import/mapping`, `validation`, Dienste für Ereignisse, Namen,
 Personen, Quellen, Import, Export, Zusammenführen, Zeitleiste;
 `mcp/tools.ts`; Personenseite, `EventSection`, `NameVariants`.
 
-**Tests:** `tests/genealogy.test.ts`.
+**Tests:** `tests/genealogy.test.ts`, `tests/life-path.test.ts`
+(`lifeOrderRank`), `tests/biography.test.ts`.
 
 ### lib/event-labels.ts
 **Zweck:** Oberflächentexte zu Ereignissen: Reihenfolge der Auswahlliste
@@ -766,6 +775,17 @@ Karte, Suchfilter `deceased`, Zusammenführen, GEDCOM).
   `bornOverLifespanAgo`): laut spätestem möglichem Geburtszeitpunkt über
   `PRESUMED_LIFESPAN` (100) Jahre alt.
 - **Lebend** (`isLivingPerson`): weder erfasst noch vermutlich verstorben.
+- **Zählregel für Summen** (`lifeStatusOf` → `countLifeStatus`): vermutlich
+  Verstorbene zählen als verstorben und stehen zusätzlich in
+  `presumedDeceased`. Statistik, Recherche und MCP `get_statistics` zählen
+  damit; die beiden Seiten zeigen denselben Hinweis
+  (`PresumedDeceasedNote`). Der Suchfilter `deceased` (nur MCP) meint
+  dagegen bewusst nur „als verstorben erfasst“.
+- **Datenlücke zum fehlenden Sterbedatum** (`deathDateGapOf`): höchstens
+  eine je Person — „vermutlich verstorben“ genau bei Lebensstand
+  „presumed“, sonst für als verstorben Erfasste „Sterbeort ohne
+  Sterbedatum“ bzw. ohne Sterbeort „Verstorben, ohne Sterbedatum“. Genutzt
+  von `findDataGaps` (Recherche, MCP `find_data_gaps`).
 - Gespeichert wird das Häkchen nur dort, wo es etwas aussagt: Die Dienste
   setzen es ohne Sterbeangabe (siehe `createPerson`/`updatePerson` in
   [dienste.md](dienste.md)); mit Sterbeangabe ist die Person unabhängig
@@ -1124,6 +1144,8 @@ Regeln, ohne KI, ohne etwas zu erfinden. Rein; Eingabe aus
   `lib/today.ts`): dann Präsens („Sie ist mit … verheiratet; die Hochzeit
   war …“, „Er hat einen Sohn …“, „Als Beruf ist … erfasst.“), kein
   Sterbesatz. Sonst Vergangenheit, aber ohne erfundenen Tod.
+- **Reihenfolge:** nach Datum; bei gleichem Datum nach `lifeOrderRank`
+  (`lib/events.ts`), derselben Regel wie beim Lebensweg auf der Karte.
 - **Sprache:** Pronomen nach Geschlecht, bei unbekanntem bzw. anderem der
   Vorname; Zahlwörter bis zwölf; Länder und Landschaften mit Artikel („in
   der Schweiz“, „in die USA“, „im Elsass“) nach dem ersten Teil der
@@ -1208,9 +1230,9 @@ Durchschnittszeilen (`AverageRow`).
 - **Lebend/verstorben:** verstorben mit Sterbedatum oder ohne Datum als
   verstorben erfasst (`deathWithoutDate`: Häkchen „verstorben“, Ort,
   Wortlaut, Ursache — `lib/life-status.ts`); sonst „vermutlich verstorben“, wenn der
-  späteste mögliche Geburtstag über `PRESUMED_LIFESPAN` (100) Jahre zurückliegt
-  (gleiche Regel wie `getStatistics`, dort aber nur gemeldet); lebend ist der
-  Rest. Die Seite nennt die Zahl der vermutlich Verstorbenen eigens.
+  späteste mögliche Geburtstag über `PRESUMED_LIFESPAN` (100) Jahre zurückliegt;
+  lebend ist der Rest. Gezählt mit `countLifeStatus` (`lib/life-status.ts`),
+  derselben Regel wie `getStatistics`. Die Seite nennt die Zahl der vermutlich Verstorbenen eigens.
 - **Ungenaue Daten (`lib/dates.ts`):** Ein Jahr gilt, wenn der mögliche
   Zeitraum (`dateBounds`, „um“ mit ±2 Jahren) endlich und höchstens zehn
   Jahre weit ist; gezählt wird die Mitte. „vor“, „nach“, „ab“, „bis“ und
@@ -1517,7 +1539,8 @@ Ansatzpunkt an Doppelkarten, Korridorpunkte), `MarriageInfo`,
 `displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
-„† ?“). `TreePerson.deceased` trägt das Merkmal in den Baum.
+„† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
+`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum.
 
 **Benutzt von:** Personen-, Quellen- und Rechercheseiten, `FamilyTree`,
 `PersonNode`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `PersonPicker`,
@@ -2110,7 +2133,8 @@ ohne Personen-IDs und ohne fremde Familien; „ohne Familie“ nur für Admins),
 `selectionFileSuffix` (nur Anzahlen, keine Familien- oder Personennamen:
 `_auswahl-2-familien`, `_auswahl-ab-person-23-personen`),
 `GEDCOM_PERSON_PARAM` / `gedcomPersonHref` (Einstieg von der Personenseite),
-`ExportPersonCard`.
+`ExportPersonCard`, `personCard` (Karte aus den Angaben einer Person,
+Lebensdaten über `lifeSpan` — für Suchtreffer im Dialog und Vorbelegung).
 
 **Regeln:** Nach Familien gehört eine Person zum Export, sobald sie in einer
 gewählten Familie ist; ab einer Person gelten die Regeln von
@@ -2610,13 +2634,14 @@ und Koordinaten — einmal je Ausgangsperson auf dem Server gerechnet.
 Lebensende mit `PRESUMED_LIFESPAN` aus `lib/consistency.ts`), `LINE_BIT`, `linesFromBits`, `MapPlace` (mit `ar`: Gebiet
 des Orts für die Zeitgeschichte, Region „DE.13“ bzw. nur das Land „DE“; fehlt
 ohne Land), `MapPerson` (kurze
-Schlüssel: Name, Lebensdaten, Beginn, Ende, geschätzt, Linien-Bits,
+Schlüssel: Name, Lebensdaten wie überall über `lifeSpanOf`, Beginn, Ende, geschätzt, Linien-Bits,
 Stationen als Jahr/Ortsindex-Paare; für die Zeitreise nur bei Bedarf
 `b` Geburtsjahr fürs Alter, wenn ≠ Beginn, `ba` ungenau, `bt` aus der Taufe,
 `nb` ohne Geburts- und Taufjahr), `MapPayload` (dazu `mar`: Hochzeiten als
 flache Liste Jahr/Index/Partnerindex oder −1, nach Jahr sortiert),
 `MapPersonInput` (mit `baptism`, früheste Taufe, und `deceased`: als
-verstorben erfasst, `lib/life-status.ts`), `MapFactInput`,
+verstorben erfasst, `lib/life-status.ts`; `birthPhrase`/`deathPhrase`:
+Wortlaut, nur für die Anzeige), `MapFactInput`,
 `MapMarriageInput`, `pickMarriages`, `CoordsLookup`.
 
 **Regeln (Lebend-Regel der Karte):**
@@ -2744,8 +2769,11 @@ bilden; dazu die Wahl des nächsten Vorfahren einer Vater- bzw. Mutterlinie.
 **Regeln:**
 - **Reihenfolge:** Rolle „start“ (Geburt) vorn, „end“ (Tod Rang 0, danach
   Rang 1) hinten — auch ohne Datum; „middle“ mit Datum dazwischen nach dem
-  Anker (`date`), bei gleichem Anker genauere Angabe zuerst (Tag < Monat <
-  Jahr, ohne Zusatz vor mit Zusatz), sonst Eingabereihenfolge. „middle“ ohne
+  Anker (`date`), bei gleichem Anker nach dem Rang der Ereignisart (`rank`,
+  gefüllt mit `lifeOrderRank` aus `lib/events.ts` — wie im Lebenslauf, also
+  Verlobung vor Heirat, auch wenn nur die Heirat tagesgenau ist), dann
+  genauere Angabe zuerst (Tag < Monat < Jahr, ohne Zusatz vor mit Zusatz),
+  sonst Eingabereihenfolge. „middle“ ohne
   Datum → „ohne Datum“ (ohne Nummer, nicht auf dem Weg). Linien (`fixed`)
   behalten die gegebene Reihenfolge.
 - **Ungenaue Daten** bekommen kein eigenes Kennzeichen: Die Unsicherheit
@@ -3281,8 +3309,23 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.
 
-**Benutzt von:** `GedcomImport`, `ImportHistory`, `PersonNode`,
-`lib/services/merge.ts`, `lib/services/changes.ts`.
+Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl.
+
+**Benutzt von:** vielen Komponenten und Seiten (u.a. `GedcomImport`,
+`ConnectImports`, `MapExplorer`, `PersonNode`, `app/tree`, `app/research`),
+`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`.
+
+### lib/merge-labels.ts
+**Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von
+`plural`: `mergeCountsLine` (Ereignisse, Namensvarianten, Belege, Bilder
+eines Eintrags), `differingText` („1 Angabe weicht ab“) und für die
+gemeinsame Vorschau mehrerer Paare `bulkPreviewText` (ganzer Absatz),
+`bulkMergeText` (Knopf, „1 Paar zusammenführen“), `bulkMergedText`
+(Ergebnis), `keptText`, `collapsedText`.
+
+**Benutzt von:** `MergeView`, `DuplicateList`, `FollowUpDuplicates`,
+`ConnectImports`. **Tests:**
+`tests/merge-labels.test.ts`.
 
 ### lib/pace.ts
 **Zweck:** Lange Rechnungen in Abschnitte teilen, damit die
@@ -3350,6 +3393,7 @@ in den E2E-Tests benutzt).
 (Gedankenstrich, Halbgeviertstrich oder Bindestrich), darunter Stichpunkte
 `- …` bzw. `* …`; eingerückte Folgezeilen setzen den Stichpunkt fort.
 Alles vor der ersten Überschrift und HTML-Kommentare werden übergangen.
+Einzige Auszeichnung ist `**fett**` in Stichpunkten.
 Kennung = Tag des Ausrollens plus laufende Nummer am Tag, bewusst keine
 Commit-Kennung (die Git-Historie kann sich ändern).
 
@@ -3357,9 +3401,12 @@ Commit-Kennung (die Git-Historie kann sich ändern).
 - `Release` (`id`, `date`, `seq`, `title`, `items`).
 - `parseReleaseNotes(text)` → `{ releases, errors }`: Fehler mit Zeilennummer
   (falsche Überschrift, Freitext statt Stichpunkt, Release ohne Stichpunkte,
-  doppelte Kennung, falsche Reihenfolge). Fehlerhafte Releases fallen weg,
+  doppelte Kennung, falsche Reihenfolge, nicht erlaubte Auszeichnung — diese
+  wird nur gemeldet, das Release bleibt). Fehlerhafte Releases fallen weg,
   der Rest wird absteigend sortiert — die App bricht an einer kaputten Datei
   nie ab; der Test der echten Datei verlangt eine leere Fehlerliste.
+- `releaseItemParts(item)` → Teile `{ text, bold }` eines Stichpunkts für die
+  Anzeige; Sternchen ohne Gegenstück oder verschachtelte bleiben Text.
 - `parseReleaseId`, `compareReleaseIds` (Datum, dann Nummer numerisch:
   `.10` nach `.9`).
 - `releasesSince(releases, lastSeenId, limit = WHATS_NEW_LIMIT (3))` →
@@ -3372,7 +3419,7 @@ Commit-Kennung (die Git-Historie kann sich ändern).
 `lib/services/release-notes.ts` (Typ), `components/ReleaseNoteList.tsx`,
 `prisma/seed-mock.ts`, E2E-Tests.
 
-**Tests:** `tests/release-notes.test.ts` (Parser, Auswahl, echte Datei: fehlerfrei,
+**Tests:** `tests/release-notes.test.ts` (Parser, Fettdruck samt Anzeige, Auswahl, echte Datei: fehlerfrei,
 keine Commit-Kennungen und Technikbegriffe).
 
 ### lib/release-notes-data.ts

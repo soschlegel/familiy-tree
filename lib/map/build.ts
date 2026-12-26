@@ -32,9 +32,10 @@
  *   mit Datum) nur, wenn beide Partner sichtbar sind — wie beim Lebensweg.
  */
 import { PRESUMED_LIFESPAN } from "../consistency";
-import { formatFuzzyYear, type FuzzyDate } from "../dates";
+import type { FuzzyDate } from "../dates";
 import { placeKey } from "../places/normalize";
 import { LINE_KEYS, type LineKey } from "../reference";
+import { lifeSpanOf } from "../tree-layout";
 
 export const LINE_BIT: Record<LineKey, number> = { FF: 1, FM: 2, MF: 4, MM: 8 };
 export const linesFromBits = (bits: number): LineKey[] => LINE_KEYS.filter((k) => bits & LINE_BIT[k]);
@@ -56,7 +57,7 @@ export type MapPerson = {
   id: string;
   /** Name */
   n: string;
-  /** Lebensdaten für die Anzeige („1850 – 1912“, „um 1850 – ?“) */
+  /** Lebensdaten für die Anzeige, wie überall über lifeSpanOf („1850 – 1912“, „* 1956“, „um 1850 – ?“) */
   life: string;
   /** Beginn (Jahr) */
   y0: number;
@@ -103,8 +104,11 @@ export type MapPersonInput = {
   id: string;
   name: string;
   birth: FuzzyDate | null;
+  /** Wortlaut des Geburts- bzw. Sterbedatums — nur für die Anzeige, wenn das Datum fehlt. */
+  birthPhrase?: string | null;
   birthPlace: string | null;
   death: FuzzyDate | null;
+  deathPhrase?: string | null;
   deathPlace: string | null;
   /**
    * Als verstorben erfasst, auch ohne Sterbedatum (lib/life-status.ts) —
@@ -253,7 +257,7 @@ export function buildMapData(input: {
     persons.push({
       id: p.id,
       n: p.name,
-      life: lifeText(p.birth, p.death),
+      life: lifeSpanOf(p),
       y0,
       y1,
       ...(est ? { est: 1 as const } : {}),
@@ -313,11 +317,4 @@ export function buildMapData(input: {
   }
 
   return { places, persons, undated, yearMin, yearMax, defaultYear: best, unmappedTexts: unmapped.size, mar };
-}
-
-function lifeText(birth: FuzzyDate | null, death: FuzzyDate | null): string {
-  const b = birth ? formatFuzzyYear(birth) : "";
-  const d = death ? formatFuzzyYear(death) : "";
-  if (!b && !d) return "";
-  return `${b || "?"} – ${d || "?"}`;
 }

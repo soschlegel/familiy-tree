@@ -1,4 +1,5 @@
 import { MAX_GENERATIONS, type LineageCounts, type LineageOptions } from "./export-lineage";
+import { lifeSpan } from "./tree-layout";
 
 /**
  * Auswahl für den GEDCOM-Export — rein, ohne Datenbank, auch im Browser
@@ -43,6 +44,13 @@ export const gedcomPersonHref = (personId: string) => `/admin/data?${GEDCOM_PERS
 
 /** Gewählte bzw. vorbelegte Person im Dialog (nur Sichtbares). */
 export type ExportPersonCard = { id: string; name: string; lifespan: string };
+
+/** Karte aus den Angaben einer Person; Lebensdaten wie überall über `lifeSpan`. */
+export function personCard(
+  p: { id: string; givenName: string; familyName: string | null } & Parameters<typeof lifeSpan>[0],
+): ExportPersonCard {
+  return { id: p.id, name: [p.givenName, p.familyName].filter(Boolean).join(" "), lifespan: lifeSpan(p) };
+}
 
 export const isPersonSelection = (s: AnyExportSelection | null | undefined): s is PersonExportSelection =>
   Boolean(s && "kind" in s && s.kind === "person");

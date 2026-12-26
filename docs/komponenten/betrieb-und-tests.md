@@ -575,7 +575,8 @@ wie `scripts/mock.mjs`, `MOCK_DATABASE_URL` hat Vorrang). Setzt für alle Tests
 gegen schon aufgeräumte Daten weiter; `tests/places-ai.db.test.ts` schaltet
 sie für sich ein), `SEARCH_INDEX_AUTO=off` und `SEARCH_EMBEDDINGS=off` (kein
 Abgleich des Suchindex im Hintergrund, kein echtes Modell — die Such-Tests
-rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). Umgebung Node, Alias `@` auf das
+rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). JSX wie bei Next ohne
+eigenen React-Import (`esbuild.jsx`), damit Tests Komponenten rendern können. Umgebung Node, Alias `@` auf das
 Projekt, nur `tests/**/*.test.ts` und die Tests der
 [Paket-Skills](paket-skills.md) (`.claude/skills/**/*.test.ts`), Zeitgrenzen 30 s, **Dateien nacheinander**
 (die Datenbank-Tests teilen sich eine Datenbank und zählen).
@@ -870,7 +871,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Hochzeiten.
 - **`life-status.test.ts`** — zentrale Regel lebend/verstorben
   (`lib/life-status.ts`): Häkchen allein, jede einzelne Sterbeangabe,
-  „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum; dazu
+  „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum, ihre
+  Datenlücke (genau eine, niemand fällt heraus); dazu
   die Auswirkung auf Geburtstage, Lebensjahre „1925 – ?“, Statistik,
   Rekorde, Lebenslauf und Widersprüche.
 - **`map.test.ts`** — Lebend- und Ortsregel der Karte, Auswertung eines
@@ -1162,7 +1164,7 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   (Admin mit Familie A = Betrachter; fremde Familie = „Alle“), Benutzer ohne
   Familie (nur lesend).
 - **`statistics.db.test.ts`** — Statistik je Rolle (Zahlen wie
-  `getStatistics`, eingeschränkte Benutzer sehen weniger), keine Kennungen
+  `getStatistics`, auch lebend/verstorben/vermutlich verstorben; eingeschränkte Benutzer sehen weniger), keine Kennungen
   und keine Namen aus gesperrten Familien, Familienfilter (fremde Familie =
   „Alle“), Stufe Region, Benutzer ohne Familie (nur lesend).
 - **`today.db.test.ts`** — Startseite je Rolle an einem festen Tag: Ergebnis
@@ -1342,7 +1344,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Personen, Hilfe-Link, Verweise Statistik ↔ Rekorde mit Familie, Filter in
   der Adresse, Betrachter sieht nur sichtbare Personen (keine fremden
   Namen, fremde Familie gibt nichts frei), ohne Familie nur Hinweis, 390 px
-  hell/dunkel ohne Querscrollen mit 44-px-Tippflächen, axe.
+  hell/dunkel ohne Querscrollen mit 44-px-Tippflächen, axe; die verlinkten
+  Personenseiten werden nicht vorab geladen.
 - **`statistics.spec.ts`** — Seite „Statistik“: alle Karten mit Grundlage,
   Hilfe-Link, Umschalter Land/Region und Familienfilter in der Adresse,
   Betrachter sieht kleinere Zahlen (fremde Familie in der Adresse gibt
@@ -1505,6 +1508,14 @@ zum nächsten Setup).
   nachübersetzt, der Server bleibt klein, zwischen read und write ist kein
   Neustart nötig, und Dateiänderungen während des Laufs wirken erst nach
   dem nächsten Build.
+- **Klick auf einen Link, Adresse wechselt erst nach vielen Sekunden** —
+  Next.js lädt jeden sichtbaren `<Link>` vorab. Auf Seiten mit Dutzenden
+  Links stehen diese Anfragen bei ausgelastetem Server vor den Skripten der
+  angeklickten Seite (der Browser öffnet nur sechs Verbindungen), und die
+  Adresse wechselt erst, wenn alles geladen ist. So scheiterte
+  `records.spec.ts` nach dem Klick auf einen Namen; die Personen-Links der
+  Rekorde haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
+  Anfragen mit Kopfzeile `next-router-prefetch` nach dem Klick.
 - **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
   Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
   das Ende von `showNotification` im Worker warten, dann einmal abfragen

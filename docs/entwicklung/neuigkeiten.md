@@ -14,6 +14,10 @@ Der Versions-Changelog für Anwender — nicht zu verwechseln mit der
 - **Kennung** `JJJJ-MM-TT.N`: Tag des Ausrollens und laufende Nummer an
   diesem Tag — keine Commit-Kennung. Neueste zuerst. Jedes Release nach
   `main` bekommt einen Eintrag (AGENTS.md, Abschnitt 3).
+- **Auszeichnung**: In Stichpunkten ist nur `**fett**` erlaubt; Seite und
+  Fenster zeigen es fett. Kein Kursiv, Code, Link oder HTML — es stünde als
+  Text da, der Test meldet Sternchen, Backticks und Links. Der Kurztitel
+  bleibt ohne Auszeichnung.
 - **Eingebaut zur Build-Zeit** (`lib/release-notes-data.ts`, Webpack-Regel
   `?raw` in `next.config.mjs`): das Image braucht die Datei zur Laufzeit
   nicht. Den Aufbau prüft `tests/release-notes.test.ts` (fehlerfrei, keine

@@ -3,6 +3,9 @@ import type { Place, Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { personVisibilityFilter, type Scope } from "../scope";
 import { EVENT_TYPE_LABEL, eventLabelText, type EventTypeName } from "../events";
+import { formatFuzzyYear, fuzzyField, type FuzzyDate } from "../dates";
+import { lifeSpan } from "../tree-layout";
+import { toPersonBrief, type PersonBrief } from "./dto";
 import { entryLabel, type Gazetteer, type GeoEntry } from "../places/gazetteer";
 import { getGazetteer } from "../places/gazetteer-file";
 import { normalizeForLookup, placeKey } from "../places/normalize";
@@ -89,11 +92,15 @@ export async function placeRefForText(text: string): Promise<string | null> {
 export type PlaceEntryKind = "birth" | "death" | "marriage" | "divorce" | "event";
 
 export type PlacePageEntry = {
-  person: { id: string; name: string; birthYear: number | null; deathYear: number | null };
+  /** `lifespan` wie überall in der App („1865 – vor 1939“, „* 1956“); `brief` für andere Formen (KI-Zugang). */
+  person: { id: string; name: string; lifespan: string; brief: PersonBrief };
   kind: PlaceEntryKind;
   /** Deutsche Bezeichnung: „Geburt“, „Heirat“, „Taufe“ … */
   label: string;
+  /** Jahr des Ankers — zum Sortieren; angezeigt wird `dateText`. */
   year: number | null;
+  /** Datum in Kurzform mit seiner Unsicherheit: „1939“, „vor 1939“, „zw. 1850 u. 1855“; leer ohne Datum. */
+  dateText: string;
   /** Freitext, wie er an der Angabe steht. */
   text: string;
   /** Abweichende Zweitangabe (Ereignis mit alternative). */
@@ -168,7 +175,33 @@ async function rawTextsFor(keys: Set<string>): Promise<string[]> {
   return rows.map((r) => r.t).filter((t) => keys.has(placeKey(t)));
 }
 
-const yearOf = (d: Date | null | undefined) => (d ? d.getUTCFullYear() : null);
+/** Spalten einer ungenauen Angabe (für `fuzzyField`). */
+const dateColumns = <K extends string>(key: K) =>
+  ({
+    [key]: true,
+    [`${key}Precision`]: true,
+    [`${key}Qualifier`]: true,
+    [`${key}To`]: true,
+    [`${key}ToPrecision`]: true,
+  }) as { [P in K | `${K}Precision` | `${K}Qualifier` | `${K}To` | `${K}ToPrecision`]: true };
+
+/** Was `toPersonBrief` und die Lebensspanne brauchen. */
+const PERSON_SELECT = {
+  id: true,
+  givenName: true,
+  familyName: true,
+  birthName: true,
+  gender: true,
+  birthPlace: true,
+  deathPlace: true,
+  ...dateColumns("birthDate"),
+  birthDatePhrase: true,
+  ...dateColumns("deathDate"),
+  deathDatePhrase: true,
+  deathCause: true,
+  deceased: true,
+} as const;
+type PersonRow = Prisma.PersonGetPayload<{ select: typeof PERSON_SELECT }>;
 
 function findEntry(gaz: Gazetteer, id: string): GeoEntry | null {
   return gaz.entries.find((e) => e.id === id) ?? null;
@@ -186,20 +219,24 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
   const raw = await rawTextsFor(keys);
   const visible = personVisibilityFilter(scope) as Prisma.PersonWhereInput;
 
-  const personSelect = { id: true, givenName: true, familyName: true, birthDate: true, deathDate: true } as const;
-  type P = { id: string; givenName: string; familyName: string | null; birthDate: Date | null; deathDate: Date | null };
   const entries: PlacePageEntry[] = [];
-  const add = (p: P, kind: PlaceEntryKind, label: string, year: number | null, text: string, alternative = false) =>
+  const people = new Map<string, PlacePageEntry["person"]>();
+  const personOf = (p: PersonRow) => {
+    let person = people.get(p.id);
+    if (!person) {
+      const brief = toPersonBrief(p);
+      const lifespan = lifeSpan(brief);
+      people.set(p.id, (person = { id: p.id, name: [p.givenName, p.familyName].filter(Boolean).join(" "), lifespan, brief }));
+    }
+    return person;
+  };
+  const add = (p: PersonRow, kind: PlaceEntryKind, label: string, date: FuzzyDate | null, text: string, alternative = false) =>
     entries.push({
-      person: {
-        id: p.id,
-        name: [p.givenName, p.familyName].filter(Boolean).join(" "),
-        birthYear: yearOf(p.birthDate),
-        deathYear: yearOf(p.deathDate),
-      },
+      person: personOf(p),
       kind,
       label,
-      year,
+      year: date ? date.date.getUTCFullYear() : null,
+      dateText: formatFuzzyYear(date),
       text,
       ...(alternative ? { alternative } : {}),
     });
@@ -208,7 +245,7 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
     const [persons, rels, events] = await Promise.all([
       prisma.person.findMany({
         where: { AND: [visible, { OR: [{ birthPlace: { in: raw } }, { deathPlace: { in: raw } }] }] },
-        select: { ...personSelect, birthPlace: true, deathPlace: true },
+        select: PERSON_SELECT,
       }),
       prisma.relationship.findMany({
         where: { type: "PARTNER_OF", OR: [{ startPlace: { in: raw } }, { endPlace: { in: raw } }] },
@@ -216,10 +253,10 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
           subtype: true,
           startPlace: true,
           endPlace: true,
-          startDate: true,
-          endDate: true,
-          fromPerson: { select: { ...personSelect, families: { select: { familyId: true } } } },
-          toPerson: { select: { ...personSelect, families: { select: { familyId: true } } } },
+          ...dateColumns("startDate"),
+          ...dateColumns("endDate"),
+          fromPerson: { select: { ...PERSON_SELECT, families: { select: { familyId: true } } } },
+          toPerson: { select: { ...PERSON_SELECT, families: { select: { familyId: true } } } },
         },
       }),
       prisma.event.findMany({
@@ -231,13 +268,13 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
           type: true,
           label: true,
           place: true,
-          date: true,
+          ...dateColumns("date"),
           isAlternative: true,
-          person: { select: { ...personSelect, families: { select: { familyId: true } } } },
+          person: { select: { ...PERSON_SELECT, families: { select: { familyId: true } } } },
           relationship: {
             select: {
-              fromPerson: { select: { ...personSelect, families: { select: { familyId: true } } } },
-              toPerson: { select: { ...personSelect, families: { select: { familyId: true } } } },
+              fromPerson: { select: { ...PERSON_SELECT, families: { select: { familyId: true } } } },
+              toPerson: { select: { ...PERSON_SELECT, families: { select: { familyId: true } } } },
             },
           },
         },
@@ -245,22 +282,22 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
     ]);
     const canSee = (p: { families: { familyId: string }[] }) => scope.isAdmin || p.families.some((f) => scope.families.has(f.familyId));
     for (const p of persons) {
-      if (p.birthPlace && keys.has(placeKey(p.birthPlace))) add(p, "birth", "Geburt", yearOf(p.birthDate), p.birthPlace);
-      if (p.deathPlace && keys.has(placeKey(p.deathPlace))) add(p, "death", "Tod", yearOf(p.deathDate), p.deathPlace);
+      if (p.birthPlace && keys.has(placeKey(p.birthPlace))) add(p, "birth", "Geburt", fuzzyField(p, "birthDate"), p.birthPlace);
+      if (p.deathPlace && keys.has(placeKey(p.deathPlace))) add(p, "death", "Tod", fuzzyField(p, "deathDate"), p.deathPlace);
     }
     for (const r of rels) {
       for (const who of [r.fromPerson, r.toPerson]) {
         if (!canSee(who)) continue;
         if (r.startPlace && keys.has(placeKey(r.startPlace))) {
-          add(who, "marriage", r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Heirat" : "Partnerschaft", yearOf(r.startDate), r.startPlace);
+          add(who, "marriage", r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Heirat" : "Partnerschaft", fuzzyField(r, "startDate"), r.startPlace);
         }
-        if (r.endPlace && keys.has(placeKey(r.endPlace))) add(who, "divorce", "Scheidung", yearOf(r.endDate), r.endPlace);
+        if (r.endPlace && keys.has(placeKey(r.endPlace))) add(who, "divorce", "Scheidung", fuzzyField(r, "endDate"), r.endPlace);
       }
     }
     for (const e of events) {
       const owners = e.person ? [e.person] : e.relationship ? [e.relationship.fromPerson, e.relationship.toPerson] : [];
       const label = eventLabelText(e.label) || EVENT_TYPE_LABEL[e.type as EventTypeName] || e.type;
-      for (const who of owners) if (canSee(who)) add(who, "event", label, yearOf(e.date), e.place!, e.isAlternative);
+      for (const who of owners) if (canSee(who)) add(who, "event", label, fuzzyField(e, "date"), e.place!, e.isAlternative);
     }
   }
   if (!entries.length && !scope.isAdmin) return null;

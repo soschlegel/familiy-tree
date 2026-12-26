@@ -98,7 +98,7 @@ Oben wählst du die Art des Wegs:
 - **Vaterlinie**: der Vater, dessen Vater und so weiter hinauf, je mit Geburtsort — von der ältesten bekannten Generation bis zur Person. So siehst du, wie die Familie gewandert ist. Jede Station nennt Name und Geburtsjahr und führt zur Personenseite.
 - **Mutterlinie**: dasselbe über die Mutter, deren Mutter und so weiter.
 
-**Reihenfolge:** Die Geburt steht immer vorn, Tod und Beerdigung immer hinten — auch wenn ein Datum fehlt. Dazwischen ordnet die App nach Datum. Ungenaue Daten („um 1850“, nur das Jahr) ordnet sie mit ihrem Jahr ein. Einen eigenen Hinweis gibt es dafür nicht: Wie sicher ein Datum ist, steht in der Angabe selbst („um 1850“, „vor 1900“); ein reines Jahr wie „1858“ erscheint so, wie es erfasst ist. Angaben **ohne Datum** stehen unten in der Liste unter **ohne Datum** und gehören nicht zum Weg. **Abweichende Angaben** zählen nicht.
+**Reihenfolge:** Die Geburt steht immer vorn, Tod und Beerdigung immer hinten — auch wenn ein Datum fehlt. Dazwischen ordnet die App nach Datum. Steht bei zwei Angaben dasselbe Datum, gilt die übliche Reihenfolge im Leben — die Verlobung kommt also vor der Heirat, wie im Lebenslauf auf der Personenseite. Ungenaue Daten („um 1850“, nur das Jahr) ordnet sie mit ihrem Jahr ein. Einen eigenen Hinweis gibt es dafür nicht: Wie sicher ein Datum ist, steht in der Angabe selbst („um 1850“, „vor 1900“); ein reines Jahr wie „1858“ erscheint so, wie es erfasst ist. Angaben **ohne Datum** stehen unten in der Liste unter **ohne Datum** und gehören nicht zum Weg. **Abweichende Angaben** zählen nicht.
 
 Beispiel: Anna Muster wurde um 1850 in Musterstadt geboren und dort getauft, wanderte 1878 nach Neu-Erfunden aus und starb 1912 in Beispielhausen; ihr Beruf steht ohne Datum.
 
@@ -171,7 +171,7 @@ Jeder zugeordnete Ort hat eine eigene **Ortsseite**. Du erreichst sie über die 
 - der heutige Name mit dem früheren bzw. deutschen Namen, Region, Land, Koordinaten und eine kleine Lagekarte,
 - wie der Ort zugeordnet wurde (automatisch, von KI oder von Hand),
 - alle Schreibweisen: die Texte in den Daten, die auf diesen Ort zeigen („Breslau“, „Breslau, Schlesien“, „Wrocław“), und weitere Namen aus dem Ortsverzeichnis,
-- die **Personen mit Angaben an diesem Ort** — Geburt, Tod, Heirat, Scheidung und Lebensereignisse mit Jahr, je mit Link zur Person.
+- die **Personen mit Angaben an diesem Ort** — Geburt, Tod, Heirat, Scheidung und Lebensereignisse mit Jahr, je mit Link zur Person. Ungenaue Daten bleiben ungenau („vor 1939“).
 
 > **Datenschutz:** Auch auf der Ortsseite stehen nur Personen, die du sehen darfst — nicht freigegebene Personen erscheinen weder als Eintrag noch in einer Zahl.
 

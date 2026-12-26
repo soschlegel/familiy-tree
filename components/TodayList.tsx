@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { anniversarySentence, roundLabel, SECTION_LIMIT, type Anniversary, type AnniversaryKind } from "@/lib/today";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Bausteine der Startseite „Heute in der Familie“ (app/page.tsx): Liste von
@@ -126,7 +127,8 @@ export function AnniversaryList({
       </ul>
       {rest.length > 0 && (
         <details className="group" data-testid={`${testId}-more`}>
-          <summary className="btn-link inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm [&::-webkit-details-marker]:hidden">
+          <summary className="disclosure btn-link inline-flex min-h-11 gap-1 text-sm">
+            <DisclosureIcon />
             <span className="group-open:hidden">Weitere {rest.length} anzeigen</span>
             <span className="hidden group-open:inline">Weniger anzeigen</span>
           </summary>

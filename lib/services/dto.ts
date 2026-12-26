@@ -83,6 +83,9 @@ export type PersonBrief = LifeDatePrecision & {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: string;
   deathDateToPrecision?: DatePrecision;
+  /** Wortlaut des Datums („Palmsonntag 1864“), nur gesetzt, wenn erfasst. */
+  birthDatePhrase?: string;
+  deathDatePhrase?: string;
   /** Nur gesetzt, wenn verstorben (lib/life-status.ts) — auch ohne Sterbedatum. */
   deceased?: true;
   restricted: false;
@@ -180,6 +183,7 @@ export function toPersonBrief(
     deathDateToPrecision?: DatePrecision;
     /** Als verstorben erfasst (GraphPerson) bzw. Häkchen und Sterbeangaben eines Datensatzes. */
     deceased?: boolean | null;
+    birthDatePhrase?: string | null;
     deathDatePhrase?: string | null;
     deathPlace?: string | null;
     deathCause?: string | null;
@@ -201,6 +205,9 @@ export function toPersonBrief(
     ...lifeDatePrecision(p),
     ...(birthTo ? { birthDateTo: birthTo, birthDateToPrecision: p.birthDateToPrecision ?? "DAY" } : {}),
     ...(deathTo ? { deathDateTo: deathTo, deathDateToPrecision: p.deathDateToPrecision ?? "DAY" } : {}),
+    ...(p.birthDatePhrase?.trim() ? { birthDatePhrase: p.birthDatePhrase } : {}),
+    ...(p.deathDatePhrase?.trim() ? { deathDatePhrase: p.deathDatePhrase } : {}),
+    // Sterbeort und Todesursache selbst gehen nicht mit, nur dass jemand verstorben ist.
     ...(isRecordedDeceased(p) ? { deceased: true as const } : {}),
     restricted: false,
   };

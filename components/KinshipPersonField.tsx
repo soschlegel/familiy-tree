@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import type { PersonSummary } from "@/lib/services/dto";
+import { lifeSpan } from "@/lib/tree-layout";
 import { kinshipHref } from "./kinship-url";
 
-type Hit = { id: string; givenName: string; familyName: string | null; birthDate: string | null; deathDate: string | null };
+type Hit = PersonSummary;
 
-const year = (iso: string | null) => (iso ? iso.slice(0, 4) : "");
 const hitName = (h: Hit) => [h.givenName, h.familyName].filter(Boolean).join(" ");
 
 /**
@@ -142,12 +143,7 @@ export function KinshipPersonField({
                     onClick={() => choose(h.id)}
                   >
                     <span className="font-medium">{hitName(h)}</span>
-                    {(h.birthDate || h.deathDate) && (
-                      <span className="muted">
-                        {" "}
-                        · {year(h.birthDate) || "?"} – {year(h.deathDate) || "?"}
-                      </span>
-                    )}
+                    {lifeSpan(h) && <span className="muted"> · {lifeSpan(h)}</span>}
                   </button>
                 </li>
               ))}

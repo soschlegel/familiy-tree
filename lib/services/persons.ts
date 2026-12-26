@@ -331,6 +331,7 @@ export async function getPersonDetail(
     deathDate: true,
     // Für „verstorben“ auch ohne Sterbedatum (lib/life-status.ts).
     deceased: true,
+    birthDatePhrase: true,
     deathDatePhrase: true,
     deathPlace: true,
     deathCause: true,
@@ -592,7 +593,13 @@ export async function listPickablePersons(
     birthDateToPrecision: DatePrecision;
     deathDateTo: string | null;
     deathDateToPrecision: DatePrecision;
-    /** Häkchen „verstorben“ (Lebensspanne „1850 – ?“ ohne Sterbedatum). */
+    /** Wortlaut („Palmsonntag 1864“), steht in der Lebensspanne, wenn das Datum fehlt. */
+    birthDatePhrase: string | null;
+    deathDatePhrase: string | null;
+    /**
+     * Als verstorben erfasst (Häkchen oder Sterbeangabe, lib/life-status.ts) —
+     * Lebensspanne „1850 – ?“. Sterbeort und Todesursache selbst gehen nicht mit.
+     */
     deceased: boolean;
   }[]
 > {
@@ -618,11 +625,16 @@ export async function listPickablePersons(
       birthDateToPrecision: true,
       deathDateTo: true,
       deathDateToPrecision: true,
+      birthDatePhrase: true,
+      deathDatePhrase: true,
       deceased: true,
+      deathPlace: true,
+      deathCause: true,
     },
   });
-  return rows.map((p) => ({
+  return rows.map(({ deathPlace, deathCause, ...p }) => ({
     ...p,
+    deceased: isRecordedDeceased({ ...p, deathPlace, deathCause }),
     birthDate: iso(p.birthDate),
     deathDate: iso(p.deathDate),
     birthDateTo: iso(p.birthDateTo),

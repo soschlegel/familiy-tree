@@ -13,6 +13,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { LifePathMap } from "@/components/LifePathMap";
 import type { Scope } from "@/lib/scope";
 import { loadLifePathView, type LifePathKind } from "@/lib/services/life-path";
+import { DisclosureIcon } from "@/components/DisclosureIcon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Karte" };
@@ -144,7 +145,10 @@ export default async function MapPage({
       )}
 
       <details className="card p-3 text-sm" data-testid="map-rules">
-        <summary className="cursor-pointer font-medium">Wie wird gezählt?</summary>
+        <summary className="disclosure font-medium">
+          <DisclosureIcon />
+          Wie wird gezählt?
+        </summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
             <strong>Lebend</strong> ist eine Person von ihrem Geburtsjahr bis zum Todesjahr. Fehlt die Geburt, zählt das
@@ -258,7 +262,10 @@ async function LifePathPage({
       )}
 
       <details className="card p-3 text-sm" data-testid="lifepath-rules">
-        <summary className="cursor-pointer font-medium">Wie entsteht der Weg?</summary>
+        <summary className="disclosure font-medium">
+          <DisclosureIcon />
+          Wie entsteht der Weg?
+        </summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
             <strong>Person:</strong> alle Angaben mit Ort — Geburt, Taufe, Wohnorte, Ausbildung und Beruf, Heirat,

@@ -4,11 +4,13 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 
 import {
   countSelection,
+  personCard,
   personSelectionParams,
   selectionQuery,
   type ExportFamilyOverview,
   type ExportPersonCard,
 } from "@/lib/export-selection";
+import type { PersonSummary } from "@/lib/services/dto";
 import { HelpLink } from "./HelpLink";
 import { DEFAULT_LINEAGE_OPTIONS, MAX_GENERATIONS, type LineageCounts, type LineageOptions } from "@/lib/export-lineage";
 
@@ -396,10 +398,6 @@ export function GedcomExportDialog({
   );
 }
 
-type Hit = { id: string; givenName: string; familyName: string | null; birthDate: string | null; deathDate: string | null };
-const year = (iso: string | null) => (iso ? iso.slice(0, 4) : "");
-const hitName = (h: Hit) => [h.givenName, h.familyName].filter(Boolean).join(" ");
-
 /**
  * Personenwahl im Dialog — dasselbe Muster wie auf „Wie sind wir verwandt?“
  * (components/KinshipPersonField.tsx): Suche über die sichtbaren Personen
@@ -417,7 +415,7 @@ function ExportPersonField({
 }) {
   const [editing, setEditing] = useState(false);
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Hit[]>([]);
+  const [hits, setHits] = useState<ExportPersonCard[]>([]);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -438,7 +436,7 @@ function ExportPersonField({
       setBusy(true);
       try {
         const res = await fetch(`/api/persons?q=${encodeURIComponent(needle)}&limit=8`, { signal: ctrl.signal });
-        if (res.ok) setHits(await res.json());
+        if (res.ok) setHits(((await res.json()) as PersonSummary[]).map(personCard));
       } catch {
         /* abgebrochen */
       } finally {
@@ -502,21 +500,10 @@ function ExportPersonField({
                   <button
                     type="button"
                     className="min-h-11 w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-900/5 dark:hover:bg-white/10"
-                    onClick={() =>
-                      choose({
-                        id: h.id,
-                        name: hitName(h),
-                        lifespan: h.birthDate || h.deathDate ? `${year(h.birthDate) || "?"} – ${year(h.deathDate) || "?"}` : "",
-                      })
-                    }
+                    onClick={() => choose(h)}
                   >
-                    <span className="font-medium">{hitName(h)}</span>
-                    {(h.birthDate || h.deathDate) && (
-                      <span className="muted">
-                        {" "}
-                        · {year(h.birthDate) || "?"} – {year(h.deathDate) || "?"}
-                      </span>
-                    )}
+                    <span className="font-medium">{h.name}</span>
+                    {h.lifespan && <span className="muted"> · {h.lifespan}</span>}
                   </button>
                 </li>
               ))}

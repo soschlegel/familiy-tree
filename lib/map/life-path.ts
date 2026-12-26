@@ -10,9 +10,11 @@
  *   „end“ (Tod, danach Beerdigung/Einäscherung/Testamentseröffnung) hinten —
  *   auch ohne Datum. Dazwischen die übrigen Stationen nach dem Anker ihres
  *   Datums (wie lib/dates.ts sortiert: „um 1850“, „vor 1850“ und „1850“ am
- *   1.1.1850, Bereiche mit ihrem Beginn); bei gleichem Anker die genauere
- *   Angabe zuerst, dann die gegebene Reihenfolge. Mittlere Stationen ohne
- *   Datum gehören nicht zur Linie, sie stehen in der Liste „ohne Datum“.
+ *   1.1.1850, Bereiche mit ihrem Beginn); bei gleichem Anker nach dem
+ *   fachlichen Rang der Ereignisart (`rank`, lifeOrderRank in lib/events.ts —
+ *   wie im Lebenslauf: Verlobung vor Heirat), dann die genauere Angabe,
+ *   dann die gegebene Reihenfolge. Mittlere Stationen ohne Datum gehören
+ *   nicht zur Linie, sie stehen in der Liste „ohne Datum“.
  *   Bei Linien („fixed“) bleibt die gegebene Reihenfolge (Generationen).
  * - Nummern: jede Station der Linie bekommt eine Nummer 1…n, auch ohne Ort
  *   auf der Karte; Liste und Karte teilen sich die Nummern.
@@ -41,6 +43,8 @@ export type StationInput = {
   role: "start" | "middle" | "end";
   /** Reihenfolge innerhalb von „end“: 0 Tod, 1 danach (Beerdigung …). */
   endRank?: number;
+  /** Rang der Ereignisart bei gleichem Datum (lifeOrderRank in lib/events.ts). */
+  rank?: number;
   date: FuzzyDate | null;
   /** Ortstext wie eingegeben; null: kein Ort. */
   place: string | null;
@@ -107,6 +111,8 @@ export function orderStations(
     if (da && db) {
       const diff = da.date.getTime() - db.date.getTime();
       if (diff !== 0) return diff;
+      const rank = (a.s.rank ?? 0) - (b.s.rank ?? 0);
+      if (rank !== 0) return rank;
       const pa = PRECISION_RANK[da.precision] + (da.qualifier === "EXACT" ? 0 : 3);
       const pb = PRECISION_RANK[db.precision] + (db.qualifier === "EXACT" ? 0 : 3);
       if (pa !== pb) return pa - pb;

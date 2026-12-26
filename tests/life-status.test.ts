@@ -10,7 +10,10 @@ import {
   bornOverLifespanAgo,
   deceasedWithoutDeathDate,
   hasDeathDetails,
+  countLifeStatus,
+  deathDateGapOf,
   isLivingPerson,
+  lifeStatusOf,
   isRecordedDeceased,
   presumedDeadByBirth,
 } from "@/lib/life-status";
@@ -18,6 +21,7 @@ import { isLiving as isLivingToday, nextBirthdays, type TodayPerson } from "@/li
 import { isLiving as isLivingRecord } from "@/lib/records";
 import { computeStatistics, type StatPerson } from "@/lib/statistics";
 import { lifeSpan } from "@/lib/tree-layout";
+import { toPersonBrief } from "@/lib/services/dto";
 import { lifespan as mcpLifespan } from "@/mcp/format";
 import { findConsistencyIssues, type ConsistencyPerson } from "@/lib/consistency";
 import { compareFields, resolvePersonMerge, type PersonValues } from "@/lib/merge-rules";
@@ -61,6 +65,10 @@ describe("zentrale Regel", () => {
     expect(isLivingPerson(true, day(1950), 2026)).toBe(false);
     expect(isLivingPerson(false, day(1900), 2026)).toBe(false);
     expect(isLivingPerson(false, null, 2026)).toBe(true);
+    // Zählregel für Summen: vermutlich Verstorbene zählen als verstorben und eigens.
+    const statuses = [lifeStatusOf(false, day(1950), 2026), lifeStatusOf(false, null, 2026), lifeStatusOf(true, day(1900), 2026), lifeStatusOf(false, day(1900), 2026)];
+    expect(statuses).toEqual(["living", "living", "deceased", "presumed"]);
+    expect(countLifeStatus(statuses)).toEqual({ living: 2, deceased: 2, presumedDeceased: 1 });
   });
 });
 
@@ -123,11 +131,53 @@ describe("Lebensspanne", () => {
     expect(lifeSpan({ birthDate: null, deathDate: null })).toBe("");
   });
 
+  it("Kurzform (toPersonBrief) nimmt den Wortlaut mit, ohne Sterbeort und Todesursache auszuliefern", () => {
+    const row = {
+      id: "p",
+      givenName: "Anna",
+      familyName: "Beispiel",
+      birthName: null,
+      gender: "FEMALE" as const,
+      birthDate: null,
+      birthPlace: null,
+      deathDate: null,
+    };
+    expect(lifeSpan(toPersonBrief({ ...row, birthDatePhrase: "Weihnachten 1810", deathDatePhrase: "Palmsonntag 1864" }))).toBe("Weihnachten 1810 – Palmsonntag 1864");
+    const cause = toPersonBrief({ ...row, birthDate: "1925-01-01T00:00:00.000Z", deathPlace: "Musterstadt", deathCause: "Fieber" });
+    expect(lifeSpan(cause)).toBe("1925 – ?");
+    expect(cause).not.toHaveProperty("deathPlace");
+    expect(cause).not.toHaveProperty("deathCause");
+    // Ohne Wortlaut kommt kein leeres Feld dazu.
+    expect(cause).not.toHaveProperty("deathDatePhrase");
+  });
+
   it("MCP: „1925 –“ (nichts erfasst) bzw. „1925 – ?“ (verstorben)", () => {
     const p = { birthDate: "1925-01-01", birthDatePrecision: "YEAR", birthDateQualifier: "EXACT", deathDate: null, deathDatePrecision: "DAY", deathDateQualifier: "EXACT" };
     expect(mcpLifespan(p)).toBe("1925 –");
     expect(mcpLifespan({ ...p, deceased: true })).toBe("1925 – ?");
     expect(mcpLifespan({ ...p, birthDate: null, deceased: true })).toBe("? – ?");
+  });
+});
+
+describe("Datenlücke „Sterbedatum fehlt“", () => {
+  const old = day(1900);
+
+  it("„vermutlich verstorben“ genau bei Lebensstand „presumed“", () => {
+    expect(deathDateGapOf({}, old, 2026)).toBe("probablyDeceasedWithoutDeathDate");
+    expect(deathDateGapOf({}, day(1950), 2026)).toBeNull();
+    expect(deathDateGapOf({}, null, 2026)).toBeNull();
+    // Als verstorben erfasst: nie „vermutlich“, auch über 100 Jahre nach der Geburt.
+    expect(deathDateGapOf({ deathPlace: "Musterstadt" }, old, 2026)).toBe("deathPlaceWithoutDeathDate");
+  });
+
+  it("wer ohne Sterbedatum als verstorben erfasst ist, steht immer unter genau einer Lücke", () => {
+    for (const birth of [old, day(1950), null]) {
+      for (const facts of [{ deceased: true }, { deathCause: "Fieber" }, { deathDatePhrase: "Palmsonntag 1964" }]) {
+        expect(deathDateGapOf(facts, birth, 2026), JSON.stringify(facts)).toBe("deceasedWithoutDeathDate");
+        expect(deathDateGapOf({ ...facts, deathPlace: "Musterstadt" }, birth, 2026)).toBe("deathPlaceWithoutDeathDate");
+      }
+      expect(deathDateGapOf({ deceased: true, deathPlace: "Musterstadt", deathDate: new Date("1950-01-01") }, birth, 2026)).toBeNull();
+    }
   });
 });
 

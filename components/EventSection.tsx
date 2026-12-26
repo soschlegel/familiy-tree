@@ -18,9 +18,11 @@ import {
   type EventTypeName,
 } from "@/lib/events";
 import { eventTypeGroups, valueCaption } from "@/lib/event-labels";
+import { plural } from "@/lib/plural";
 import { AttachedMedia, type AttachedItem, type InheritedItem, type MediaCandidate } from "./AttachedMedia";
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /** Ereignis, wie die Personenseite es übergibt (EventDto + Träger + Belege). */
 export type EventRow = {
@@ -303,7 +305,8 @@ function EventForm({
       </label>
 
       <details className="rounded-lg bg-stone-100/60 px-3 py-2 dark:bg-stone-900/40" open={more}>
-        <summary className="cursor-pointer text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
+        <summary className="disclosure text-xs font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
+          <DisclosureIcon />
           Weitere Felder (Ursache, Alter, Institution, Anschrift, Notizen)
         </summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -571,7 +574,7 @@ export function EventSection({
 
   async function remove(e: EventRow) {
     if (busy) return;
-    const extra = e.citations.length > 0 ? ` Seine ${e.citations.length} Beleg(e) werden mit entfernt; die Quellen bleiben erhalten.` : "";
+    const extra = e.citations.length > 0 ? ` ${plural(e.citations.length, "Beleg wird", "Belege werden")} mit entfernt; die Quellen bleiben erhalten.` : "";
     if (!confirm(`Ereignis „${e.title}${e.dateText ? ` (${e.dateText})` : ""}“ wirklich entfernen?${extra}`)) return;
     begin();
     const res = await apiFetch(`/api/events/${e.id}`, { method: "DELETE" });

@@ -12,11 +12,11 @@ import JSZip from "jszip";
 import { prisma } from "@/lib/prisma";
 import { mockDbSkipReason } from "./db-ready";
 import type { Scope } from "@/lib/scope";
-import { scopeForEmail } from "@/lib/services";
+import { scopeForEmail, searchPersons } from "@/lib/services";
 import { buildExport } from "@/lib/services/exchange-export";
 import { buildGedcomExport, buildGedcomZip } from "@/lib/services/gedcom-export";
-import { exportLineageCount, parseExportRequest } from "@/lib/services/export-selection";
-import { isPersonSelection, personSelectionParams, type PersonExportSelection } from "@/lib/export-selection";
+import { exportLineageCount, exportStartPersonCard, parseExportRequest } from "@/lib/services/export-selection";
+import { isPersonSelection, personCard, personSelectionParams, type PersonExportSelection } from "@/lib/export-selection";
 import { DEFAULT_LINEAGE_OPTIONS, type LineageOptions } from "@/lib/export-lineage";
 import { parseGedcom } from "@/lib/gedcom";
 import { checkGedcom } from "@/lib/gedcom/cli";
@@ -66,6 +66,17 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Export „Ab einer Person“ (Testd
     familiesOf = new Map();
     for (const m of await prisma.personFamily.findMany({ select: { personId: true, familyId: true } })) {
       familiesOf.set(m.personId, [...(familiesOf.get(m.personId) ?? []), m.familyId]);
+    }
+  });
+
+  it("Lebensdaten: Vorbelegung und Suchtreffer zeigen dasselbe, auch „vor …“ und nur mit Sterbeort", async () => {
+    const { items } = await searchPersons(admin, { limit: 1000 });
+    const before = items.find((p) => p.id === L.impreciseDates.before)!;
+    expect(personCard(before).lifespan).toContain("vor ");
+    const placeOnly = items.find((p) => p.deathPlace && !p.deathDate)!;
+    expect(personCard(placeOnly).lifespan).toMatch(/\?$/);
+    for (const p of [before, placeOnly, items.find((x) => !x.deceased && x.birthDate)!]) {
+      expect(await exportStartPersonCard(admin, p.id)).toEqual(personCard(p));
     }
   });
 

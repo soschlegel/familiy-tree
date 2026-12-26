@@ -29,7 +29,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
-  `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
+  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
   — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
@@ -188,7 +188,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Verhalten:**
 
-- *Werkzeugleiste* (`role="toolbar"`, im Vollbild ausgeblendet): Suche (wie in der Fokus-Ansicht über `GET /api/persons?q=…&limit=8`; ein Treffer wird Mitte), `TreeViewSwitch` (andere Ansicht mit derselben Person), Umschalter „Vorfahren / Nachfahren“ (`role="group"` „Richtung“, `aria-pressed`, Testkennungen `rings-direction-<richtung>`; lädt neu, Tiefe zurück auf den Standard der Richtung, Färbung bleibt — bewusst kein fünfter Knopf im Ansichtsumschalter, der auf dem Telefon schon voll ist), Auswahlfeld „Generationen“ 3–7 (ersetzt die Adresse, lädt neu; auf dem Telefon „Gen.“), Umschalter „nach Linie / nach Wurzeln“ (`aria-pressed`; ohne neues Laden, Adresse per `replaceState` nachgeführt) und Kontexthilfe „?“ (`HELP_LINKS.ringe`).
+- *Werkzeugleiste* (`role="toolbar"`, im Vollbild ausgeblendet): Suche (wie in der Fokus-Ansicht über `GET /api/persons?q=…&limit=8`; Lebensdaten über `lifeSpan`; ein Treffer wird Mitte), `TreeViewSwitch` (andere Ansicht mit derselben Person), Umschalter „Vorfahren / Nachfahren“ (`role="group"` „Richtung“, `aria-pressed`, Testkennungen `rings-direction-<richtung>`; lädt neu, Tiefe zurück auf den Standard der Richtung, Färbung bleibt — bewusst kein fünfter Knopf im Ansichtsumschalter, der auf dem Telefon schon voll ist), Auswahlfeld „Generationen“ 3–7 (ersetzt die Adresse, lädt neu; auf dem Telefon „Gen.“), Umschalter „nach Linie / nach Wurzeln“ (`aria-pressed`; ohne neues Laden, Adresse per `replaceState` nachgeführt) und Kontexthilfe „?“ (`HELP_LINKS.ringe`).
 - *Kreis:* Größe misst ein `ResizeObserver` an der Fläche (kleinste Seite abzüglich der Zusammenfassung, mindestens 240 px); Zoomen und Verschieben gibt es nicht — für mehr Größe ist das Vollbild da. Belegte Plätze sind Flächen mit Füllfarbe; leere Plätze blasse, gestrichelte Lücken (nicht bedienbar, nur bei den Vorfahren); nicht freigegebene Plätze schraffiert grau (SVG-Muster) mit „Nicht freigegeben“ im Bogen. Nachfahren: so viele Ringe wie Generationen mit Nachkommen (mindestens drei), Bögen unter 2° mit dünnerem Rand.
 - *Beschriftung:* in einer eigenen, für Screenreader verborgenen Ebene über den Flächen (der zugängliche Name nennt alles ausführlich; gekürzte Schrift gehört nicht hinein). Je Fläche nach `arcLabelPlan` (Anteil des Bogens am Vollkreis; für die gleich breiten Plätze der Vorfahren dasselbe wie `ringLabelPlan`) im Bogen (`textPath`, unten mit umgekehrtem Pfad, also nie kopfüber), entlang des Radius (links um 180° gedreht) oder gar nicht; Name und, wenn Platz ist, Lebensjahre (`fitName`, `fitYears`). Die Schriftgröße richtet sich nach der gezeichneten Größe (mindestens 12–13 px auf dem Bildschirm) — auf dem Telefon tragen deshalb weniger Ringe Text. Mitte: Vor- und Nachname und Lebensjahre in eigenen Zeilen.
 - *Bedienung:* Jede Fläche (und die Mitte) ist ein `g` mit `role="button"`, `tabIndex=0`, `aria-pressed` und `aria-label` „Name, Lebensjahre, Verwandtschaftsstufe“ (gesperrt: „Nicht freigegeben, Großelternteil mütterlicherseits“). Tab-Reihenfolge von innen nach außen, im Uhrzeigersinn. Überfahren und Fokus zeigen Name, Lebensdaten (Geburt, Tod ausführlich), Verwandtschaftsstufe „… von“ plus Name der Mitte und bei „nach Wurzeln“ das Land; bei den Nachfahren zusätzlich „Kind von …“ (ab den Enkeln) bzw. „Adoptivkind von …“, die sichtbaren Partner („Partner: …“) und bei Mehrfach-Nachkommen „Erscheint N-mal im Kreis“; Klick, Tippen, Enter oder Leertaste wählen aus und bieten „Zur Person“ (`/people/<id>`) und „In die Mitte“ (navigiert mit derselben Tiefe und Färbung). Per Tastatur springt der Fokus nach der Auswahl auf „Zur Person“, Escape führt zurück zur Fläche. Rahmen für Auswahl (durchgezogen), Tastaturfokus (gestrichelt, nur bei `:focus-visible`) und Zeiger werden obenauf gezeichnet.
@@ -411,7 +411,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Props/Daten:** `slot` (`a`/`b`), Beschriftung, gewählte Person (Kennung, Name, Lebensjahre) oder keine, `notFound`, die Kennung der anderen gewählten Person, die eigene Person (`self`).
 
-**Verhalten:** Gewählt: Name und Lebensjahre mit „ändern“; sonst Suchfeld (`.field`, 16 px/44 px) — ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre), „Niemand gefunden.“; die Treffer stehen als Knopfliste unter dem Feld (kein schwebendes Fenster, auf dem Telefon 44 px). Auswahl schreibt die Person per Router in die Adresse (`kinshipHref`), die andere bleibt erhalten. „mich wählen (Name)“, wenn eine eigene Person gesetzt ist und noch nicht gewählt; „abbrechen“ bzw. Escape beim Ändern. Hinweis „Diese Person wurde nicht gefunden“ (`alert-warning`) für eine nicht sichtbare oder unbekannte Kennung aus der Adresse. Wie `ReferenceChooser` ohne Listbox-Rollen.
+**Verhalten:** Gewählt: Name und Lebensjahre mit „ändern“; sonst Suchfeld (`.field`, 16 px/44 px) — ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensdaten über `lifeSpan`), „Niemand gefunden.“; die Treffer stehen als Knopfliste unter dem Feld (kein schwebendes Fenster, auf dem Telefon 44 px). Auswahl schreibt die Person per Router in die Adresse (`kinshipHref`), die andere bleibt erhalten. „mich wählen (Name)“, wenn eine eigene Person gesetzt ist und noch nicht gewählt; „abbrechen“ bzw. Escape beim Ändern. Hinweis „Diese Person wurde nicht gefunden“ (`alert-warning`) für eine nicht sichtbare oder unbekannte Kennung aus der Adresse. Wie `ReferenceChooser` ohne Listbox-Rollen.
 
 **Server oder Client:** Client.
 
@@ -533,7 +533,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Props/Daten:** `label`, `testId` (Standard `reference-choose`; Feld `-input`, Treffer `-hit` mit `data-person-id`), `disabled`, `onPick(id)` — was nach der Wahl geschieht, entscheidet die Leiste.
 
-**Verhalten:** Öffnen setzt den Fokus ins Suchfeld; ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensjahre; auf dem Telefon je 44 px hoch), „Niemand gefunden.“ bei leerem Ergebnis. Schließen bei Klick daneben, Escape oder Fokusverlust (`useDismiss`). Das Suchfeld wird beim Öffnen so verschoben, dass es ganz im Bild bleibt (Knopf links oder rechts, 16 px Rand); Box höchstens Bildschirmbreite minus Rand; Feld nutzt `.field` (16 px, 44 px). Liste mit `aria-busy`; die Trefferliste ist eine einfache Knopfliste ohne Listbox-Rolle.
+**Verhalten:** Öffnen setzt den Fokus ins Suchfeld; ab zwei Zeichen verzögert gesucht (max. 8 Treffer, Name und Lebensdaten über `lifeSpan`; auf dem Telefon je 44 px hoch), „Niemand gefunden.“ bei leerem Ergebnis. Schließen bei Klick daneben, Escape oder Fokusverlust (`useDismiss`). Das Suchfeld wird beim Öffnen so verschoben, dass es ganz im Bild bleibt (Knopf links oder rechts, 16 px Rand); Box höchstens Bildschirmbreite minus Rand; Feld nutzt `.field` (16 px, 44 px). Liste mit `aria-busy`; die Trefferliste ist eine einfache Knopfliste ohne Listbox-Rolle.
 
 **Server oder Client:** Client.
 
@@ -619,7 +619,9 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
-- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`.
+- `.file-input`: Dateiauswahl (`DataTransfer`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
+- `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
+- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
 **Telefon-Regeln (unter 768 px)**
 
@@ -1193,13 +1195,16 @@ im `style`-Attribut (CSP: `style-src 'unsafe-inline'`).
 `formatCount` auch auf `app/records/page.tsx` bzw. in `RecordCards`;
 `StatsCard`, `KeyFigure`, `EmptyHint` und `formatCount` auf
 `app/progress/page.tsx` (Forschungs-Fortschritt; dessen gestapelte Balken
-„gefunden | nicht freigegeben“ sind seitenintern).
+„gefunden | nicht freigegeben“ sind seitenintern);
+`PresumedDeceasedNote` und `formatCount` auf `app/research/page.tsx`.
 
 **Props/Daten:** `StatsCard` (`id`, `title`, `basis` = Grundlage als Text,
 `testId`, optional `actions` rechts neben der Überschrift), `BarList`
 (`bars` aus `lib/statistics.ts`, `caption`, Spaltenköpfe, `wideLabels` für
 Namen), `AverageTable` (`rows` mit Bezeichnung, Durchschnitt oder `null`,
-Anzahl; `unit`), `KeyFigure`, `EmptyHint`; Hilfen `formatCount`
+Anzahl; `unit`), `KeyFigure`, `EmptyHint`, `PresumedDeceasedNote` (`count`,
+`testId`; Hinweis „Als verstorben zählen auch … ohne Sterbeangabe“,
+gleicher Wortlaut auf Statistik und Recherche, bei 0 nichts); Hilfen `formatCount`
 (Tausenderpunkt), `formatAverage` (eine Nachkommastelle), `basisText`
 („aus 812 von 1.240 Personen mit …“).
 
@@ -1232,13 +1237,15 @@ ohne Skript (CSP); die Karte selbst ist `StatsCard`.
 
 **Verhalten:** Jeder Eintrag ist ein Satz aus Teilen (Vorwort wie „bei der
 Geburt von“, „von … bis …“, „Kinder von“) mit Personen als Links zur
-Personenseite (`records-person`), Lebensjahre klein dahinter; mehrere
-Personen mit „und“. Zusätze: Einzelwerte (`detail`, etwa beide Heiratsalter)
+Personenseite (`records-person`), Lebensjahre klein dahinter (die Klammer
+bricht nicht in sich um, `.keep-together`); mehrere Personen mit „und“. Zusätze: Einzelwerte (`detail`, etwa beide Heiratsalter)
 und Plakette (`note`, „besteht noch“). Gleichstand: alle Einträge eines
 Platzes untereinander, darüber hinaus „und N weitere Einträge mit demselben
 Wert“. Unter md vergrößert ein Innenabstand die Tippfläche der Namen auf
 44 px, ohne die Zeilenhöhe zu ändern (wie `TodayList`); lange Namen brechen
-um (`overflow-wrap:anywhere`). Vornamenzelle ohne genug Träger: „zu wenige“.
+um (`overflow-wrap:anywhere`). Die Personen-Links laden nicht vorab
+(`prefetch={false}`): Bei Dutzenden Links belegt das Vorabladen die
+Verbindungen des Browsers, und die angeklickte Seite wartet dahinter. Vornamenzelle ohne genug Träger: „zu wenige“.
 Helles und dunkles Schema über Tailwind-Klassen.
 
 **Server oder Client:** beides (keine Hooks); eingesetzt als
@@ -1727,9 +1734,18 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Darstellung von Releases (Kurztitel als Überschrift, Datum ausgeschrieben, ab der zweiten Version des Tages mit Nummer, Stichpunkte).
 - **Wo eingesetzt:** `app/neuigkeiten/page.tsx` (Überschriften `h2`) und `WhatsNewDialog` (`h3`).
 - **Props:** `releases`, `headingLevel` (2 oder 3).
-- **Verhalten:** je Release ein `<section>` mit `data-testid="release"` und `data-release-id`; lange Wörter brechen um.
+- **Verhalten:** je Release ein `<section>` mit `data-testid="release"` und `data-release-id`; lange Wörter brechen um. `**fett**` in Stichpunkten wird `<strong>` (`releaseItemParts` in `lib/release-notes.ts`), alles andere — auch HTML — bleibt Text.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
-- **Tests:** über `e2e/read/neuigkeiten.spec.ts` und `e2e/write/whats-new.spec.ts`.
+- **Tests:** Fettdruck in `tests/release-notes.test.ts`; sonst über `e2e/read/neuigkeiten.spec.ts` und `e2e/write/whats-new.spec.ts`.
+
+### components/DisclosureIcon.tsx
+
+- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
+- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile).
+- **Props:** `className` (optional, etwa zur Ausrichtung).
+- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
+- **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
+- **Tests:** keine gezielten; das Aufklappen prüfen die Specs der Seiten.
 
 ### components/AutoSubmit.tsx
 
@@ -1875,7 +1891,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Titel und Hinweis sind über `aria-labelledby` und `aria-describedby` verbunden.
   - Oben ein Umschalter (zwei Optionsfelder als Segmente, je mindestens 44 px): „Nach Familien“ (Standard) und „Ab einer Person“. Es wird nur der Inhalt der gewählten Art gezeigt.
   - Nach Familien: Kontrollkästchen je Familie mit Personenzahl, dazu „Personen ohne Familie“; Knöpfe „Alle auswählen“ und „Keine auswählen“. Die Zahl rechnet der Browser aus der Übersicht. Bei voller Auswahl erklärt die Live-Zeile, dass derselbe Export wie bisher entsteht; dann wird auch keine Auswahl an die URL gehängt.
-  - Ab einer Person: Personenwahl im Muster von `KinshipPersonField` (Suche über `/api/persons?q=`, „mich wählen“, gewählt mit Lebensdaten und „ändern“); Kästchen „Partner“, „Geschwister“, „Partner und Kinder der Geschwister“ (nur mit „Geschwister“ wählbar), „Nachkommen der Person“, „Auch Adoptiv-, Stief- und Pflegeeltern“, je mit erklärendem Halbsatz, alle aus; Feld „Generationen hinauf“ (leer = alle); unter dem Hinweis die Kontexthilfe „Wie funktioniert das?“ (`HelpLink` `gedcomAbPerson` → Anwender-Hilfe „GEDCOM ab einer Person“). Die Zahl holt der Dialog bei jeder Änderung entprellt (250 ms) von `GET /api/export/count` — nur Zahlen, aufgeschlüsselt nach Vorfahren, Nachkommen, Geschwistern, Partnern und Familien der Geschwister.
+  - Ab einer Person: Personenwahl im Muster von `KinshipPersonField` (Suche über `/api/persons?q=`, „mich wählen“, gewählt mit Lebensdaten und „ändern“; Treffer und Auswahl zeigen die Lebensdaten über `personCard`/`lifeSpan`, also „1865 – vor 1939“ und bei Lebenden „* 1956“); Kästchen „Partner“, „Geschwister“, „Partner und Kinder der Geschwister“ (nur mit „Geschwister“ wählbar), „Nachkommen der Person“, „Auch Adoptiv-, Stief- und Pflegeeltern“, je mit erklärendem Halbsatz, alle aus; Feld „Generationen hinauf“ (leer = alle); unter dem Hinweis die Kontexthilfe „Wie funktioniert das?“ (`HelpLink` `gedcomAbPerson` → Anwender-Hilfe „GEDCOM ab einer Person“). Die Zahl holt der Dialog bei jeder Änderung entprellt (250 ms) von `GET /api/export/count` — nur Zahlen, aufgeschlüsselt nach Vorfahren, Nachkommen, Geschwistern, Partnern und Familien der Geschwister.
   - Eine Live-Zeile (`role="status"`, `data-testid="export-count"`) nennt die Personenzahl im Export.
   - Ist nichts ausgewählt (keine Familie bzw. keine Person, ungültige Generationenzahl, Person nicht verfügbar), ist „Herunterladen“ deaktiviert. Sonst ist es ein Link, damit der Browser auch große Dateien selbst herunterlädt.
   - Telefon: Breite und Höhe sind auf den Bildschirm begrenzt, die Liste scrollt, die Tippziele sind mindestens 44 px groß.
@@ -2001,6 +2017,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Props:** `items` (Kandidaten mit Klasse, Ähnlichkeit, Gründen, Widersprüchen und `canMerge`), `emptyText` (optional).
 - **Verhalten:**
   - Je Paar: Abzeichen für Klasse und Ähnlichkeit in Prozent, gegebenenfalls „zwei Importe“; beide Personen als Links; Gründe und Widersprüche.
+  - Jede Person hat ein eigenes umrandetes Feld: Name, darunter ihre Lebensdaten (sonst „keine Lebensdaten“). Namen brechen um und werden nie gekürzt. Ab 640 px Fensterbreite stehen die Felder nebeneinander, auf dem Telefon untereinander.
   - Die Paare stehen im fließenden Raster `cols-entry` (Spalten ab 32rem, `app/globals.css`): bei viel Platz mehrere nebeneinander, zeilenweise in der Reihenfolge der Liste; auf dem Telefon eines unter dem anderen.
   - Darf der Benutzer zusammenführen: „Zusammenführen …“ (Link zum Vergleich) und „Kein Duplikat“. „Kein Duplikat“ blendet das Paar dauerhaft aus und lädt die Seite neu.
   - Nur sichere, zusammenführbare Paare haben ein Kontrollkästchen. Darüber stehen „Alle sicheren auf dieser Seite auswählen“ und „Ausgewählte zusammenführen …“.
@@ -2014,16 +2031,17 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/MergeView.tsx
 
-- **Zweck:** Vergleich zweier Personen vor dem Zusammenführen. Beide Seiten stehen nebeneinander, Abweichungen sind markiert und je Feld wählbar. Darunter steht in ganzen Sätzen, was geschieht.
+- **Zweck:** Vergleich zweier Personen vor dem Zusammenführen. Beide Seiten stehen nebeneinander, Abweichungen sind markiert und je Feld wählbar. Darunter steht in ganzen Sätzen, was geschieht, und erst danach stehen die Knöpfe.
 - **Wo eingesetzt:** `app/people/merge/page.tsx`. Die Seite setzt `key` aus beiden IDs, sodass ein neues Paar neu aufgebaut wird.
 - **Props:** `keepId` (bleibt), `otherId` (geht darin auf).
 - **Verhalten:**
   - Jede Änderung einer Wahl holt die Vorschau neu vom Server. Eine Laufnummer verwirft verspätete Antworten.
-  - Personenkarten „Bleibt“ und „Geht darin auf“ mit Lebensdaten, Eltern, Partnern, Kindern, Familien, Importen und Zählern.
+  - Reihenfolge: Personenkarten, Sperren, Auswahl der Angaben, „Was dabei passiert“, gegebenenfalls „Erst die Eltern“, Knöpfe. Wer zusammenführt, soll die Unterschiede gesehen haben, bevor er den Knopf erreicht. Ist gesperrt, steht neben dem Knopf ein Verweis auf den Grund oben.
+  - Personenkarten „Bleibt“ und „Geht darin auf“ mit Lebensdaten, Eltern, Partnern, Kindern, Familien, Importen und Zählern (Einzahl/Mehrzahl aus `lib/merge-labels.ts`).
   - „⇄ Seiten tauschen“ ersetzt die URL; es wird kein innerer Zustand getauscht.
   - Blockaden stehen in einer Fehlerbox (`role="alert"`), gegebenenfalls mit Links zum Zusammenführen der Eltern zuerst. Ist das Paar als „kein Duplikat“ markiert, nennt die Sperre beide Personen; „Markierung „kein Duplikat“ aufheben …“ (mit Rückfrage) hebt sie auf und lädt die Vorschau neu, daneben ein Link zur Hilfe.
-  - „Erst die Eltern, dann dieses Paar zusammenführen …“ erscheint in der Fehlerbox nur, wenn nichts anderes im Weg steht als doppelt erfasste Eltern, die sich alle zuordnen lassen (`resolvable` der Sperre). Der Knopf holt die Vorschau jedes Elternpaars und zeigt sie: wer bleibt, wer darin aufgeht, was dabei geschieht, Link „Einzeln vergleichen“. Erst „Eltern und dieses Paar zusammenführen“ (mit Rückfrage) führt aus — in einem Aufruf, mit dem Stand aller Vorschauen. Jede neue Vorschau des Paars schließt den Abschnitt wieder.
-  - „Angaben einzeln ansehen und wählen“ ist ein eigens gesteuertes `<details>`. Je Feld gibt es Optionsfelder (bleibt, andere, gegebenenfalls „beide behalten“) und eine Begründung. Abweichende Felder sind farbig hinterlegt und für Screenreader als „weicht ab“ gekennzeichnet.
+  - „Erst die Eltern, dann dieses Paar zusammenführen …“ erscheint in der Fehlerbox nur, wenn nichts anderes im Weg steht als doppelt erfasste Eltern, die sich alle zuordnen lassen (`resolvable` der Sperre). Der Knopf holt die Vorschau jedes Elternpaars und zeigt sie: wer bleibt, wer darin aufgeht, was dabei geschieht, Link „Einzeln vergleichen“. Erst „Eltern und dieses Paar zusammenführen“ (mit Rückfrage) führt aus — in einem Aufruf, mit dem Stand aller Vorschauen. Jede neue Vorschau des Paars schließt den Abschnitt wieder. Beim Öffnen springt der Fokus auf seine Überschrift, weil er unter der Auswahl steht.
+  - „Angaben einzeln ansehen und wählen“ ist ein eigens gesteuertes `<details>`: aufgeklappt, sobald eine Angabe oder die Art einer gemeinsamen Beziehung abweicht, sonst eingeklappt; von Hand auf- und zuklappen gilt danach. Je Feld gibt es Optionsfelder (bleibt, andere, gegebenenfalls „beide behalten“) und eine Begründung. Abweichende Felder sind farbig hinterlegt und tragen sichtbar das Abzeichen „weicht ab“. Über den Spalten stehen „Bleibt“ und „Geht darin auf“.
   - Für Beziehungen, die beide Personen haben, wählt man die Art (leiblich, Adoption usw.).
   - „Zusammenführen“ mit Rückfrage. Der Server bekommt den Token der Vorschau mit. Bei 409 (zwischenzeitlich geändert) wird die Vorschau neu geladen.
   - Das Ergebnis zeigt Sätze und Links „Zur Person“ und „Weitere Dubletten prüfen“, nach „Erst die Eltern“ auch die dabei zusammengeführten Elternteile, und darunter `FollowUpDuplicates` für die bleibende Person (und diese Elternteile).
@@ -2031,7 +2049,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Der Bereich trägt `aria-busy`, solange geladen wird.
 - **Server oder Client:** Client.
 - **Ruft auf:** `POST /api/persons/merge/preview` (auch je Elternpaar), `POST /api/persons/merge` (gegebenenfalls mit `parentsFirst`), `DELETE /api/duplicates/dismiss` (Markierung aufheben).
-- **Tests:** `e2e/write/merge.spec.ts` (Tauschen, Felder, Blockaden mit Eltern-Link, „kein Duplikat“ aufheben, Ausführen); `e2e/write/merge-comfort.spec.ts` (Eltern zuerst, Folgedubletten); `e2e/read/duplicate-banner.spec.ts` und `e2e/write/duplicate-banner.spec.ts` (Weg vom Hinweis zum Vergleich). Die Logik prüfen `tests/merge.db.test.ts` und `tests/merge-rules.test.ts`.
+- **Tests:** `e2e/write/merge.spec.ts` (Auswahl offen und vor dem Knopf, Tauschen, Felder, Blockaden mit Eltern-Link, „kein Duplikat“ aufheben, Ausführen); `e2e/write/merge-comfort.spec.ts` (Eltern zuerst, Folgedubletten); `e2e/read/duplicate-banner.spec.ts` und `e2e/write/duplicate-banner.spec.ts` (Weg vom Hinweis zum Vergleich). Zählwörter: `tests/merge-labels.test.ts`. Die Logik prüfen `tests/merge.db.test.ts` und `tests/merge-rules.test.ts`.
 
 ### components/MergeDialog.tsx
 

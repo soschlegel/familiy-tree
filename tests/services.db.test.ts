@@ -24,6 +24,7 @@ import {
   getDescendants,
   getPersonDetail,
   getStatistics,
+  listPickablePersons,
   loadTree,
   scopeForEmail,
   searchPersons,
@@ -32,6 +33,7 @@ import {
   updatePerson,
   updateRelationship,
 } from "@/lib/services";
+import { lifeSpan } from "@/lib/tree-layout";
 import { mockData } from "./helpers";
 
 const skipReason = await mockDbSkipReason();
@@ -58,6 +60,27 @@ async function expectServiceError(promise: Promise<unknown>, code: ServiceError[
 
 describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
   const created: string[] = [];
+
+  it("Personenauswahl: Lebensspanne auch bei Sterbeort, Todesursache und Wortlaut — ohne Ort und Ursache auszuliefern", async () => {
+    const id = "test-auswahl-lebensdaten";
+    await prisma.person.deleteMany({ where: { id } });
+    const birth = { birthDate: new Date("1925-01-01T00:00:00Z"), birthDatePrecision: "YEAR" as const };
+    await prisma.person.create({ data: { id, givenName: "Testa", familyName: "Auswahl", ...birth, deathCause: "Fieber", families: { create: [{ familyId: FAMILY_B }] } } });
+    try {
+      const admin = await scope("admin@example.test");
+      const find = async (s: Scope) => (await listPickablePersons(s)).find((p) => p.id === id);
+      const row = (await find(admin))!;
+      expect(lifeSpan(row)).toBe("1925 – ?");
+      expect(row).not.toHaveProperty("deathCause");
+      expect(row).not.toHaveProperty("deathPlace");
+      await prisma.person.update({ where: { id }, data: { deathCause: null, deathDatePhrase: "Palmsonntag 1964" } });
+      expect(lifeSpan((await find(admin))!)).toBe("1925 – Palmsonntag 1964");
+      // Betrachter der Familie A sieht die Person weiterhin gar nicht.
+      expect(await find(await scope("viewer@example.test"))).toBeUndefined();
+    } finally {
+      await prisma.person.deleteMany({ where: { id } });
+    }
+  });
   const startedAt = new Date();
 
   afterAll(async () => {
@@ -193,13 +216,32 @@ describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
       const gaps = await findDataGaps(await scope("admin@example.test"), { limit: 500 });
       const ids = (k: keyof typeof gaps.items) => gaps.items[k].map((i) => i.person.id);
       for (const id of L.missingBirthDate) expect(ids("missingBirthDate")).toContain(id);
+      // Über 100 Jahre alt, ohne Sterbedatum: mit Sterbeort als verstorben erfasst, sonst „vermutlich“.
+      const byId = new Map(mockData().persons.map((p) => [p.id, p]));
       for (const id of L.probablyDeceasedWithoutDeathDate) {
-        expect(ids("probablyDeceasedWithoutDeathDate")).toContain(id);
+        const [listed, other] = ["probablyDeceasedWithoutDeathDate", "deathPlaceWithoutDeathDate"] as const;
+        const hasPlace = Boolean(byId.get(id)!.deathPlace);
+        expect(ids(hasPlace ? other : listed)).toContain(id);
+        expect(ids(hasPlace ? listed : other)).not.toContain(id);
       }
       expect(ids("withoutFamily").sort()).toEqual([...L.noFamily].sort());
 
       const viewerGaps = await findDataGaps(await scope("viewer@example.test"));
       expect(viewerGaps.counts.withoutFamily).toBe(0);
+    });
+
+    it("„Vermutlich verstorben“: Lücke und Statistik nennen dieselbe Zahl, erfasste Verstorbene stehen nur unter ihrer Lücke", async () => {
+      for (const email of ["admin@example.test", "viewer@example.test"]) {
+        const s = await scope(email);
+        const [gaps, stats] = await Promise.all([findDataGaps(s, { limit: 1000 }), getStatistics(s)]);
+        expect(gaps.counts.probablyDeceasedWithoutDeathDate, email).toBe(stats.persons.presumedDeceased);
+        expect(stats.missing.deathDateLikely, email).toBe(stats.persons.presumedDeceased);
+        expect(gaps.items.probablyDeceasedWithoutDeathDate.filter((i) => i.person.deceased)).toEqual([]);
+        // Niemand fällt heraus: jede als verstorben erfasste Person ohne Sterbedatum hat ihre Lücke.
+        const listed = [...gaps.items.deceasedWithoutDeathDate, ...gaps.items.deathPlaceWithoutDeathDate].map((i) => i.person.id);
+        const { items } = await searchPersons(s, { deceased: true, limit: 1000 });
+        expect(listed.sort()).toEqual(items.filter((p) => !p.deathDate).map((p) => p.id).sort());
+      }
     });
 
     it("findPossibleDuplicates meldet die eingebauten Dubletten", async () => {

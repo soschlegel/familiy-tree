@@ -1,5 +1,5 @@
 import { prisma } from "../prisma";
-import { presumedDeadByBirth } from "../life-status";
+import { countLifeStatus, deathDateGapOf, lifeStatusOf, type LifeStatusCounts } from "../life-status";
 import { maskPerson, type Scope } from "../scope";
 import {
   ancestorsOf,
@@ -192,12 +192,10 @@ export function relationshipPathInGraph(
 export type Statistics = {
   persons: {
     total: number;
-    living: number;
-    deceased: number;
     byGender: Record<"MALE" | "FEMALE" | "OTHER" | "UNKNOWN", number>;
     /** Nur für Administratoren aussagekräftig; sonst immer 0. */
     withoutFamily: number;
-  };
+  } & LifeStatusCounts;
   relationships: {
     /** Nur Beziehungen, deren beide Seiten sichtbar sind. */
     parentChild: number;
@@ -211,31 +209,11 @@ export type Statistics = {
     birthPlace: number;
     parents: number;
     gender: number;
-    /** Vermutlich verstorben (über 100 Jahre, nicht als verstorben erfasst), ohne Sterbedatum. */
+    /** Vermutlich verstorben (über 100 Jahre, nicht als verstorben erfasst) — wie `persons.presumedDeceased`. */
     deathDateLikely: number;
   };
   birthYears: { earliest: number | null; latest: number | null };
 };
-
-/**
- * Ohne Sterbedatum, aber sicher älter als 100 Jahre (lib/life-status.ts) —
- * außer, die Person steht schon unter „deceasedWithoutDeathDate“ (als
- * verstorben erfasst ohne Datum, Wortlaut und Ort). Bei ungenauem
- * Geburtsdatum zählt der späteste mögliche Zeitpunkt („nach 1900“ also nie).
- */
-function probablyDeceased(p: GraphPerson, now: Date): boolean {
-  if (p.deathDate || deceasedWithoutDeathData(p)) return false;
-  return presumedDeadByBirth(fuzzyField(p, "birthDate"), now.getUTCFullYear());
-}
-
-/**
- * Als verstorben erfasst, aber ohne Sterbedatum, Wortlaut und Sterbeort —
- * meist nur das Häkchen „verstorben“. Mit Sterbeort steht die Person unter
- * „deathPlaceWithoutDeathDate“.
- */
-function deceasedWithoutDeathData(p: GraphPerson): boolean {
-  return p.deceased && !p.deathDate && !p.deathDatePhrase?.trim() && !p.deathPlace?.trim();
-}
 
 export async function getStatistics(scope: Scope): Promise<Statistics> {
   const graph = await loadGraph(scope);
@@ -244,21 +222,19 @@ export async function getStatistics(scope: Scope): Promise<Statistics> {
   const visibleIds = new Set(visible.map((p) => p.id));
 
   const byGender = { MALE: 0, FEMALE: 0, OTHER: 0, UNKNOWN: 0 };
-  let deceased = 0;
+  const life = countLifeStatus(visible.map((p) => lifeStatusOf(p.deceased, fuzzyField(p, "birthDate"), now.getUTCFullYear())));
   let withoutFamily = 0;
-  const missing = { birthDate: 0, birthPlace: 0, parents: 0, gender: 0, deathDateLikely: 0 };
+  const missing = { birthDate: 0, birthPlace: 0, parents: 0, gender: 0, deathDateLikely: life.presumedDeceased };
   const years: number[] = [];
 
   for (const p of visible) {
     byGender[p.gender]++;
-    if (p.deceased) deceased++;
     if (p.familyIds.length === 0) withoutFamily++;
     if (!p.birthDate) missing.birthDate++;
     else years.push(p.birthDate.getUTCFullYear());
     if (!p.birthPlace) missing.birthPlace++;
     if ((graph.index.parentsOf.get(p.id) ?? []).length === 0) missing.parents++;
     if (p.gender === "UNKNOWN") missing.gender++;
-    if (probablyDeceased(p, now)) missing.deathDateLikely++;
   }
 
   const rels = graph.relationships.filter(
@@ -284,8 +260,7 @@ export async function getStatistics(scope: Scope): Promise<Statistics> {
   return {
     persons: {
       total: visible.length,
-      living: visible.length - deceased,
-      deceased,
+      ...life,
       byGender,
       withoutFamily: scope.isAdmin ? withoutFamily : 0,
     },
@@ -412,15 +387,13 @@ export async function findDataGaps(
     if (!p.birthPlace) add("missingBirthPlace", p);
     if (parents.length === 0) add("missingParents", p);
     if (p.gender === "UNKNOWN") add("missingGender", p);
-    if (probablyDeceased(p, now)) {
-      add(
-        "probablyDeceasedWithoutDeathDate",
-        p,
-        `geboren ${formatFuzzyYear(fuzzyField(p, "birthDate"))}`,
-      );
+    // Fehlendes Sterbedatum: höchstens eine Lücke je Person (lib/life-status.ts).
+    const deathGap = deathDateGapOf(p, fuzzyField(p, "birthDate"), now.getUTCFullYear());
+    if (deathGap === "probablyDeceasedWithoutDeathDate") {
+      add(deathGap, p, `geboren ${formatFuzzyYear(fuzzyField(p, "birthDate"))}`);
+    } else if (deathGap) {
+      add(deathGap, p, p.deathDatePhrase?.trim() ? `gestorben „${p.deathDatePhrase.trim()}“` : undefined);
     }
-    if (deceasedWithoutDeathData(p)) add("deceasedWithoutDeathDate", p);
-    if (p.deathPlace && !p.deathDate) add("deathPlaceWithoutDeathDate", p);
     if (parents.length + children.length + partners.length === 0) add("isolated", p);
     if (scope.isAdmin && p.familyIds.length === 0) add("withoutFamily", p);
 

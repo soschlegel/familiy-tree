@@ -187,6 +187,55 @@ const SHARED_EVENT_TYPES: readonly EventTypeName[] = ["CENSUS", "RESIDENCE", "CU
 /** Nach dem Tod üblich — gelten nicht als „Ereignis nach dem Tod“. */
 export const POSTHUMOUS_EVENT_TYPES: readonly EventTypeName[] = ["BURIAL", "CREMATION", "PROBATE"];
 
+// ---------------------------------------------------------------------------
+// Reihenfolge bei gleichem Datum
+// ---------------------------------------------------------------------------
+
+/** Aus Kindheit und Jugend — stehen vor den übrigen Ereignissen. */
+export const EARLY_EVENT_TYPES: readonly EventTypeName[] = [
+  "BAPTISM",
+  "CHRISTENING",
+  "ADOPTION",
+  "CONFIRMATION",
+  "FIRST_COMMUNION",
+  "BAR_MITZVAH",
+  "BAS_MITZVAH",
+  "BLESSING",
+];
+
+/** Vom Lebensende — stehen hinter den übrigen Ereignissen. */
+export const LATE_EVENT_TYPES: readonly EventTypeName[] = ["RETIREMENT", "WILL"];
+
+/** Gehen einer Heirat voraus. */
+const BEFORE_WEDDING_TYPES: readonly EventTypeName[] = [
+  "ENGAGEMENT",
+  "MARRIAGE_BANNS",
+  "MARRIAGE_LICENSE",
+  "MARRIAGE_CONTRACT",
+  "MARRIAGE_SETTLEMENT",
+];
+
+/**
+ * Fachlicher Rang einer Ereignisart, wenn das Datum nichts entscheidet
+ * („Verlobung 1868“, „Heirat 1868“): Geburt, Taufe/Konfirmation …, übriges
+ * Leben, Verlobung/Aufgebot …, Heirat (bzw. Beginn der Partnerschaft),
+ * weitere Ereignisse der Partnerschaft, ihr Ende, Ruhestand/Testament, Tod,
+ * Beerdigung …. Eine Regel für den Lebenslauf (lib/biography.ts) und den
+ * Lebensweg auf der Karte (lib/map/life-path.ts). Beginn und Ende einer
+ * Partnerschaft haben den Rang von MARRIAGE bzw. DIVORCE, auch ohne Ehe.
+ */
+export function lifeOrderRank(type: EventTypeName, owner: "person" | "partnership" = "person"): number {
+  if (type === "BIRTH") return 0;
+  if (EARLY_EVENT_TYPES.includes(type)) return 1;
+  if (BEFORE_WEDDING_TYPES.includes(type)) return 3;
+  if (type === "MARRIAGE") return 4;
+  if (type === "DIVORCE") return 6;
+  if (LATE_EVENT_TYPES.includes(type)) return 7;
+  if (type === "DEATH") return 8;
+  if (POSTHUMOUS_EVENT_TYPES.includes(type)) return 9;
+  return owner === "partnership" || PARTNERSHIP_EVENT_TYPES.includes(type) ? 5 : 2;
+}
+
 export type EventOwner =
   | { kind: "person" }
   | { kind: "relationship"; type: "PARENT_OF" | "PARTNER_OF" };

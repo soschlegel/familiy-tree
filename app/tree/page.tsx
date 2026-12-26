@@ -35,6 +35,7 @@ import {
   RINGS_GENERATION_PARAM,
 } from "@/lib/ancestor-rings";
 import { loadRingsView } from "@/lib/services/rings-view";
+import { plural } from "@/lib/plural";
 import { AncestorRings } from "@/components/AncestorRings";
 import { FamilyTree } from "@/components/FamilyTree";
 import { BrandMark } from "@/components/NavBar";
@@ -260,10 +261,10 @@ async function TreeContent({
           {/* Die Ringe zählen nicht den ganzen Bestand — sie nennen unter dem Kreis, wie viele Vorfahren bzw. Nachkommen bekannt sind. */}
           {!noAccess && !rings && (
             <p className="text-sm muted" data-testid="tree-counts">
-              {counts.visible} Personen
+              {plural(counts.visible, "Person", "Personen")}
               {counts.hidden > 0 && ` (${counts.hidden} weitere nicht freigegeben)`}
               {" · "}
-              {counts.relationships} Beziehungen
+              {plural(counts.relationships, "Beziehung", "Beziehungen")}
             </p>
           )}
         </div>

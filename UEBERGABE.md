@@ -12,10 +12,21 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (GitHub Actions, Workflow „Images“) und zieht den Branch `deploy` nach;
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
-- `optimierung` = Arbeitsbranch; Release 2026-12-26.1 liegt dort als Pull
-  Request nach `main` bereit (zusammenführen und damit ausrollen tut der
-  Eigentümer).
-- Vorbereitetes Release: **2026-12-26.1** (Sicheres Zusammenführen: eine
+- `optimierung` = Arbeitsbranch.
+- Release **2026-12-26.2** am selben Tag (Zusammenführen: Auswahl der
+  abweichenden Angaben vor dem Knopf — `components/MergeView.tsx`;
+  Dublettenkarten je Person; Lebensdaten überall über `lifeSpan`, auch
+  Ortsseite, Suchtitel, Karte und Trefferlisten; Reihenfolge bei gleichem
+  Datum an einer Stelle — `lifeOrderRank` in `lib/events.ts`; eine
+  Zählregel lebend/verstorben — `lib/life-status.ts`, Datenlücken daran
+  angeglichen; gemeinsamer Aufklapp-Pfeil `components/DisclosureIcon.tsx`;
+  Neuigkeiten setzen Fettdruck um; „Rekorde“ ohne Vorabladen der
+  Personen-Links. Prüfstand: keine Migration, Typecheck, Lint, Vitest
+  1758/1758, `npm run test:e2e` 542 bestanden, 1 übersprungen. Nur an
+  Mock-Daten und in der Sicht eines Administrators angesehen; offene Funde
+  der Oberflächen-Durchsicht stehen in der Brain-Notiz „Aufgaben“).
+- Davor: **2026-12-26.1**, am 26.12. über Pull Request #9 nach
+  `main` gegangen, Image gebaut, `deploy` nachgezogen (Sicheres Zusammenführen: eine
   Gleichheitsregel mit dem Import — `lib/import-equality.ts` in
   `lib/services/merge.ts`; „kein Duplikat“ sperrt hart, auch über Dritte;
   ohne eigene Bewertung höchstens „wahrscheinlich“; Begründungen als
@@ -25,7 +36,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   `lib/services/media-uploads.ts`. GEDCOM-Kürzel als Ereignisbezeichnung
   werden bei der Anzeige übersetzt — `eventLabelText` in `lib/events.ts`,
   `DOC_VERSION` 3. Paket-Skills aus der Skills-Vorlage 1.2.0 unter
-  `.claude/skills/`). Vor dem Ausrollen am Reverse-Proxy
+  `.claude/skills/`). Offen beim Eigentümer: am Reverse-Proxy
   `/api/media-upload/` vom Zugriffsprotokoll ausnehmen
   ([docs/betrieb/reverse-proxy.md](docs/betrieb/reverse-proxy.md), an
   keinem echten Proxy ausprobiert). Ungeprüft: alles an echten Daten, die
@@ -178,6 +189,11 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   verwenden — sonst landen Änderungen im Hauptordner. Das gilt auch für
   .NET-Aufrufe (`[IO.File]::…`): Sie lösen relative Pfade gegen den
   Hauptordner auf, nicht gegen `Set-Location`.
+- **PowerShell und Git-Nachrichten:** Commit- und Merge-Nachrichten mit
+  typografischen Anführungszeichen („…“) über eine Datei übergeben
+  (`git commit -F`, `git merge -F`) — PowerShell liest „“ als
+  Anführungszeichen, der Befehl scheitert dann still. Danach prüfen, dass
+  der Commit entstanden ist (`git log -1`).
 - **Mock-Daten:** `e2e/read/tree-whole.spec.ts` erwartet die Gesamtzahl der
   Personen und Beziehungen fest; ergänzt ein Paket Mock-Personen (nur am
   Ende des Generators, ohne Zufallszahlen), die Zahl dort nachziehen.
@@ -219,6 +235,9 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   nicht schneller und trifft fremde „E2E …“-Datensätze); `serial`-Dateien
   überspringen nach einem Fehler den Rest der Datei. Weitere Flakes:
   [betrieb-und-tests.md](docs/komponenten/betrieb-und-tests.md#10-bekannte-flakes-und-stolperfallen).
+- **Viele Links auf einer Seite:** Next.js lädt jeden sichtbaren `<Link>`
+  vorab; unter Last wartet ein Klick dann hinter Dutzenden Anfragen. In
+  langen Personenlisten `prefetch={false}` setzen (wie `RecordCards`).
 - **Migrationen:** veröffentlichte nie ändern; jede neue mit
   `node docker/schema-diff-check.mjs < migration.sql` prüfen.
 - **Ausrollen:** Der Reverse-Proxy muss für `/api/mcp` größere Anfragen

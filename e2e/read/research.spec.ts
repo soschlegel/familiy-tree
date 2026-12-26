@@ -14,6 +14,13 @@ test.describe("Recherche als Admin", () => {
     await expect(stats).toContainText(String(mock.relationships.length));
     await expect(stats).toContainText(/Zeitraum\s*\d{4} – \d{4}/);
     await expect(page.getByRole("heading", { name: "Personen je Familie" })).toBeVisible();
+
+    // „lebend/verstorben“ samt Hinweis steht wortgleich auf der Seite „Statistik“.
+    const split = (await stats.textContent())!.match(/\d+ lebend · \d+ verstorben/)![0];
+    const note = (await page.getByTestId("research-presumed").textContent())!;
+    await page.goto("/statistics");
+    await expect(page.getByTestId("stats-persons")).toContainText(split);
+    await expect(page.getByTestId("stats-presumed")).toHaveText(note);
   });
 
   test("Datenlücken einschließlich „Angaben ohne Beleg“", async ({ page }) => {
@@ -23,6 +30,10 @@ test.describe("Recherche als Admin", () => {
       await expect(gaps.getByText(title, { exact: true })).toBeVisible();
     }
     const group = (title: string) => gaps.locator("details").filter({ has: page.getByText(title, { exact: true }) });
+
+    // „Vermutlich verstorben“: dieselbe Zahl wie im Hinweis unter den Kennzahlen.
+    const presumed = await group("Vermutlich verstorben, ohne Sterbedatum").locator(".badge-accent").innerText();
+    await expect(page.getByTestId("research-presumed")).toContainText(new RegExp(`(^|\\D)${presumed}(\\D|$)`));
 
     // Ohne Familie: genau die drei Personen ohne Zuordnung.
     await expect(group("Ohne Familie").locator(".badge-accent")).toHaveText(String(L.noFamily.length));

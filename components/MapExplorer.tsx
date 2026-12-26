@@ -39,6 +39,8 @@ import {
   type HistoryEvent,
 } from "@/lib/history/events";
 import { areaOfKey, bestMatch, type AreaOfPlace } from "@/lib/history/areas";
+import { plural } from "@/lib/plural";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Karte „Wurzeln nach Jahr“ (docs/fachlich/karte-und-orte.md): eigene SVG-Karte
@@ -612,7 +614,7 @@ export function MapExplorer({
               height="100%"
               className="relative block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
               role="img"
-              aria-label={`Karte (heutige Grenzen): ${placed} Personen an ${snap.groups.length} Orten im Jahr ${year}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Orte stehen auch in der Liste unter der Karte.`}
+              aria-label={`Karte (heutige Grenzen): ${plural(placed, "Person", "Personen")} an ${plural(snap.groups.length, "Ort", "Orten")} im Jahr ${year}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Orte stehen auch in der Liste unter der Karte.`}
               tabIndex={0}
               onKeyDown={onMapKey}
               onPointerDown={onPointerDown}
@@ -1008,7 +1010,8 @@ function HistoryYearLine({ year, events, foreign }: { year: number; events: Hist
       </p>
       {foreign.length > 0 && (
         <details data-testid="map-history-foreign">
-          <summary className="cursor-pointer text-accent-700 max-md:py-2.5 dark:text-accent-300">
+          <summary className="disclosure gap-1 text-accent-700 max-md:py-2.5 dark:text-accent-300">
+            <DisclosureIcon />
             {foreign.length === 1 ? "1 Ereignis anderer Gegenden" : `${foreign.length} Ereignisse anderer Gegenden`}
           </summary>
           <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
@@ -1054,8 +1057,6 @@ function LivedRow({
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** Zeile „In diesem Jahr“: Geburten, Hochzeiten, Todesfälle — Zahl, Namen aufklappbar. */
 function YearEventsLine({ year, events, persons }: { year: number; events: YearEvents; persons: MapPerson[] }) {
   const byName = (a: number, b: number) => persons[a].n.localeCompare(persons[b].n, "de");
@@ -1084,13 +1085,16 @@ function YearEventsLine({ year, events, persons }: { year: number; events: YearE
   );
   return (
     <details className="card p-3 text-sm" data-testid="map-year-events">
-      <summary className="cursor-pointer">
-        <span className="font-medium">In diesem Jahr ({year}):</span>{" "}
-        <span data-testid="map-year-events-summary">
-          {plural(births.length, "Geburt", "Geburten")} · {plural(marriages.length, "Hochzeit", "Hochzeiten")} ·{" "}
-          {plural(deaths.length, "Todesfall", "Todesfälle")}
+      <summary className="disclosure">
+        <DisclosureIcon />
+        <span className="min-w-0">
+          <span className="font-medium">In diesem Jahr ({year}):</span>{" "}
+          <span data-testid="map-year-events-summary">
+            {plural(births.length, "Geburt", "Geburten")} · {plural(marriages.length, "Hochzeit", "Hochzeiten")} ·{" "}
+            {plural(deaths.length, "Todesfall", "Todesfälle")}
+          </span>
+          {total > 0 && <span className="muted"> — Namen zeigen</span>}
         </span>
-        {total > 0 && <span className="muted"> — Namen zeigen</span>}
       </summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-3">
         {column(
