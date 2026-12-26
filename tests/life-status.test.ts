@@ -11,6 +11,7 @@ import {
   deceasedWithoutDeathDate,
   hasDeathDetails,
   countLifeStatus,
+  deathDateGapOf,
   isLivingPerson,
   lifeStatusOf,
   isRecordedDeceased,
@@ -134,6 +135,28 @@ describe("Lebensspanne", () => {
     expect(mcpLifespan(p)).toBe("1925 –");
     expect(mcpLifespan({ ...p, deceased: true })).toBe("1925 – ?");
     expect(mcpLifespan({ ...p, birthDate: null, deceased: true })).toBe("? – ?");
+  });
+});
+
+describe("Datenlücke „Sterbedatum fehlt“", () => {
+  const old = day(1900);
+
+  it("„vermutlich verstorben“ genau bei Lebensstand „presumed“", () => {
+    expect(deathDateGapOf({}, old, 2026)).toBe("probablyDeceasedWithoutDeathDate");
+    expect(deathDateGapOf({}, day(1950), 2026)).toBeNull();
+    expect(deathDateGapOf({}, null, 2026)).toBeNull();
+    // Als verstorben erfasst: nie „vermutlich“, auch über 100 Jahre nach der Geburt.
+    expect(deathDateGapOf({ deathPlace: "Musterstadt" }, old, 2026)).toBe("deathPlaceWithoutDeathDate");
+  });
+
+  it("wer ohne Sterbedatum als verstorben erfasst ist, steht immer unter genau einer Lücke", () => {
+    for (const birth of [old, day(1950), null]) {
+      for (const facts of [{ deceased: true }, { deathCause: "Fieber" }, { deathDatePhrase: "Palmsonntag 1964" }]) {
+        expect(deathDateGapOf(facts, birth, 2026), JSON.stringify(facts)).toBe("deceasedWithoutDeathDate");
+        expect(deathDateGapOf({ ...facts, deathPlace: "Musterstadt" }, birth, 2026)).toBe("deathPlaceWithoutDeathDate");
+      }
+      expect(deathDateGapOf({ deceased: true, deathPlace: "Musterstadt", deathDate: new Date("1950-01-01") }, birth, 2026)).toBeNull();
+    }
   });
 });
 

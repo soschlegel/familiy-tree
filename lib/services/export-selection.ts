@@ -3,13 +3,13 @@ import { personVisibilityFilter, viewableFamilyIds, type Scope } from "../scope"
 import {
   isPersonSelection,
   parseLineageOptions,
+  personCard,
   type AnyExportSelection,
   type ExportFamilyOverview,
   type ExportPersonCard,
   type ExportSelection,
 } from "../export-selection";
 import { collectLineage, type LineageCounts, type LineageOptions } from "../export-lineage";
-import { lifeSpan } from "../tree-layout";
 import { forbiddenError, notFoundError, validationError } from "./errors";
 import { resolvePersonRedirect } from "./redirects";
 
@@ -131,18 +131,21 @@ export async function exportStartPersonCard(scope: Scope, id: string | null | un
       deathDateTo: true,
       deathDateToPrecision: true,
       deceased: true,
+      birthDatePhrase: true,
+      deathDatePhrase: true,
+      deathPlace: true,
+      deathCause: true,
     },
   });
   if (!p) return null;
   const iso = (d: Date | null) => d?.toISOString() ?? null;
-  const lifespan = lifeSpan({
+  return personCard({
     ...p,
     birthDate: iso(p.birthDate),
     birthDateTo: iso(p.birthDateTo),
     deathDate: iso(p.deathDate),
     deathDateTo: iso(p.deathDateTo),
   });
-  return { id: p.id, name: [p.givenName, p.familyName].filter(Boolean).join(" "), lifespan };
 }
 
 /** Prisma-Filter auf die Personen der Auswahl (zusätzlich zur Sichtbarkeit). */

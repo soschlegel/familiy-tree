@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import type { PersonSummary } from "@/lib/services/dto";
+import { lifeSpan } from "@/lib/tree-layout";
 import { useDismiss } from "./useDismiss";
 
-type Hit = { id: string; givenName: string; familyName: string | null; birthDate: string | null; deathDate: string | null };
-
-const year = (iso: string | null) => (iso ? iso.slice(0, 4) : "");
+type Hit = PersonSummary;
 
 /** Breite des Suchfelds (22rem) und Mindestabstand zum Bildrand in px. */
 const BOX_WIDTH = 352;
@@ -126,12 +126,7 @@ export function ReferenceChooser({
                   }}
                 >
                   <span className="font-medium">{[h.givenName, h.familyName].filter(Boolean).join(" ")}</span>
-                  {(h.birthDate || h.deathDate) && (
-                    <span className="muted">
-                      {" "}
-                      · {year(h.birthDate) || "?"} – {year(h.deathDate) || "?"}
-                    </span>
-                  )}
+                  {lifeSpan(h) && <span className="muted"> · {lifeSpan(h)}</span>}
                 </button>
               </li>
             ))}

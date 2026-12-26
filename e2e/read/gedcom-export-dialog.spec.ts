@@ -126,6 +126,17 @@ async function chooseMode(dialog: Locator, name: "Nach Familien" | "Ab einer Per
 test.describe("Ab einer Person (Admin)", () => {
   test.use({ storageState: authFile("admin") });
 
+  test("Lebensdaten in Treffer und Auswahl wie auf der Personenseite („vor …“ bleibt stehen)", async ({ page }) => {
+    const id = L.impreciseDates.before;
+    const death = mock.persons.find((p) => p.id === id)!.deathDate!.getUTCFullYear();
+    const { dialog } = await openDialog(page);
+    await chooseMode(dialog, "Ab einer Person");
+    await dialog.getByTestId("export-person-search").fill(fullName(id));
+    const hit = dialog.getByRole("button", { name: new RegExp(`^${fullName(id)}.*vor ${death}$`) });
+    await hit.click();
+    await expect(dialog.getByTestId("export-person")).toContainText(`– vor ${death}`);
+  });
+
   test("Umschalter, Person suchen, Kästchen ändern die Zahl, abhängiges Kästchen, Download mit erwarteter Personenzahl", async ({ page }) => {
     const { dialog } = await openDialog(page);
     await expect(dialog.getByRole("radio", { name: "Nach Familien" })).toBeChecked();

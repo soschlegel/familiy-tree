@@ -847,15 +847,19 @@ Statistik, Datenlücken, mögliche Dubletten.
   (`lib/life-status.ts`) — dieselben Zahlen wie auf der Seite „Statistik“:
   Vermutlich Verstorbene (über 100 Jahre, ohne Sterbeangabe) zählen als
   verstorben und stehen zusätzlich in `presumedDeceased`. Die Lücken folgen
-  derselben zentralen Regel. `missing.deathDateLikely` ist eine andere Frage
-  („Sterbedatum fehlt“) und zählt auch Personen mit Sterbeort.
-- „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
-  verstorben erfasst (Häkchen oder Todesursache), aber weder Sterbedatum noch
-  -wortlaut noch -ort — die Lücke „Sterbedatum fehlt“ bleibt so sichtbar.
-- „Vermutlich verstorben“: ohne Sterbedatum und sicher älter als 100 Jahre;
-  Personen der vorigen Liste erscheinen hier nicht noch einmal;
-  bei ungenauem Geburtsdatum zählt der späteste mögliche Zeitpunkt („nach
-  1900“ also nie).
+  derselben zentralen Regel; `missing.deathDateLikely` ist gleich
+  `presumedDeceased`.
+- Fehlendes Sterbedatum: jede Person steht unter höchstens einer Lücke
+  (`deathDateGapOf` in `lib/life-status.ts`), und wer als verstorben erfasst
+  ist, fällt nie heraus:
+  - „Vermutlich verstorben“: genau die Personen mit Lebensstand „presumed“
+    (nicht als verstorben erfasst, sicher älter als 100 Jahre) — dieselbe
+    Zahl wie im Hinweis unter den Kennzahlen.
+  - „Sterbeort ohne Sterbedatum“: als verstorben erfasst, mit Sterbeort.
+  - „Verstorben, ohne Sterbedatum“ (`deceasedWithoutDeathDate`): als
+    verstorben erfasst ohne Sterbeort (Häkchen, Todesursache oder nur ein
+    Sterbedatum im Wortlaut). Einen Wortlaut nennt `detail` („gestorben
+    „Palmsonntag 1864““).
 - Unplausibles Elternalter: leiblicher Elternteil bei der Geburt unter 14 oder
   über 70; bei ungenauen Daten nur, wenn es für jede Lesart gilt.
 - „Ohne Beleg“: Geburt bzw. Tod erfasst (Datum oder Ort), aber kein Beleg mit
@@ -3553,8 +3557,8 @@ und Zahlen für den Dialog liefern (Regeln in `lib/export-selection.ts` und
   ruft `collectLineage` auf.
 - `exportLineageCount(scope, params)` — nur die Zahlen je Gruppe für den
   Dialog (`GET /api/export/count`).
-- `exportStartPersonCard(scope, id)` — Name und Lebensdaten einer sichtbaren
-  Person für die Vorbelegung (eigene Person bzw. Einstieg von der
+- `exportStartPersonCard(scope, id)` — Name und Lebensdaten (`personCard`,
+  wie die Suchtreffer im Dialog) einer sichtbaren Person für die Vorbelegung (eigene Person bzw. Einstieg von der
   Personenseite), sonst `null`.
 - `selectionPersonFilter(auswahl)` — Datenbankfilter: Personen der gewählten
   Familien und/oder ohne Familie bzw. die berechneten Kennungen „Ab einer

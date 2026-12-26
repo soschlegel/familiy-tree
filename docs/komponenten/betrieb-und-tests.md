@@ -870,7 +870,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Hochzeiten.
 - **`life-status.test.ts`** — zentrale Regel lebend/verstorben
   (`lib/life-status.ts`): Häkchen allein, jede einzelne Sterbeangabe,
-  „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum; dazu
+  „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum, ihre
+  Datenlücke (genau eine, niemand fällt heraus); dazu
   die Auswirkung auf Geburtstage, Lebensjahre „1925 – ?“, Statistik,
   Rekorde, Lebenslauf und Widersprüche.
 - **`map.test.ts`** — Lebend- und Ortsregel der Karte, Auswertung eines
