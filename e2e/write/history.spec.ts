@@ -11,7 +11,7 @@ import {
   waitForHydration,
   waitForTree,
 } from "../support/fixtures";
-import { apiAs } from "../support/api";
+import { apiAs, BASE_URL } from "../support/api";
 import { mock } from "../support/mock";
 import { mainNav, openAdminMenu } from "../support/nav";
 
@@ -233,7 +233,6 @@ test.describe("Einträge der KI", () => {
     return p.birthDate.getUTCFullYear() < 1914 && p.deathDate.getUTCFullYear() > 1918;
   })!;
 
-  const BASE_URL = `http://localhost:${process.env.MOCK_PORT ?? 3100}`;
   const secret = mock.apiTokens.find((t) => t.id === "mock-token-admin-write")!.secret;
   let rpcId = 1;
 

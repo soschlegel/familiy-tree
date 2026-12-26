@@ -21,14 +21,15 @@ import { placeRefOf } from "./place-pages";
  */
 export async function placeRefsFor(
   texts: Iterable<string | null | undefined>,
-  opts: { exportForms?: boolean } = {},
+  /** `db`: laufende Transaktion (sonst eine eigene Verbindung). */
+  opts: { exportForms?: boolean; db?: Pick<typeof prisma, "place"> } = {},
 ): Promise<PlaceRefOf> {
   const byKey = new Map<string, string>();
   for (const t of texts) if (t?.trim()) byKey.set(placeKey(t), t);
   const refs = new Map<string, string>();
   const keys = [...byKey.keys()];
   for (let i = 0; i < keys.length; i += 2000) {
-    const rows = await prisma.place.findMany({
+    const rows = await (opts.db ?? prisma).place.findMany({
       where: { key: { in: keys.slice(i, i + 2000) } },
       select: { key: true, gazetteerId: true, latitude: true, longitude: true, unresolvable: true },
     });
@@ -40,7 +41,7 @@ export async function placeRefsFor(
   const forms = new Map<string, string | null>();
   if (opts.exportForms && refs.size) {
     const assigned = [...refs.keys()].map((k) => byKey.get(k)!);
-    const resolve = await gedcomPlaceResolver(assigned);
+    const resolve = await gedcomPlaceResolver(assigned, opts.db);
     for (const text of assigned) {
       const form = placeKey(resolve(text).name);
       const ref = refs.get(placeKey(text))!;

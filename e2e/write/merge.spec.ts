@@ -188,3 +188,25 @@ test.describe("als Betrachter", () => {
     await expect(page.locator("p.alert-error")).toContainText("Berechtigung");
   });
 });
+
+test("„Kein Duplikat“ sperrt den Vergleich mit Grund und Namen; aufheben kann nur der Benutzer selbst", async ({ page }) => {
+  acceptDialogs(page);
+  const a = await person({ givenName: "E2E Ottilie", gender: "FEMALE", birthDate: "1850-03-12", deathDate: "1910-06-01" });
+  const b = await person({ givenName: "E2E Ottilie", gender: "FEMALE", birthDate: "1850-03-12", deathDate: "1910-06-01" });
+  expect((await page.request.post("/api/duplicates/dismiss", { data: { a: a.id, b: b.id } })).status()).toBe(200);
+
+  await page.goto(`/people/merge?keep=${a.id}&other=${b.id}`);
+  const blockers = page.getByTestId("merge-blockers");
+  await expect(blockers).toContainText("„kein Duplikat“ markiert");
+  await expect(blockers).toContainText(`„E2E Ottilie ${surname}“`);
+  await expect(page.getByTestId("merge-confirm")).toBeDisabled();
+  await expectNoA11yViolations(page);
+  await shot(page, "merge-kein-duplikat");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await page.getByTestId("merge-undismiss").click();
+  await expect(blockers).toHaveCount(0);
+  await expect(page.getByTestId("merge-confirm")).toBeEnabled();
+});

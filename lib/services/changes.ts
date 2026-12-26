@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { canEditPerson, canViewPerson, type Scope } from "../scope";
 import { formatFuzzyDate, fuzzyField, type FuzzyKey } from "../dates";
-import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL } from "../events";
+import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, eventLabelText } from "../events";
 import { CITATION_FACT_LABEL, CONFIDENCE_LABEL, SOURCE_KIND_LABEL } from "../source-labels";
 import { PARTNER_SUBTYPE_LABEL } from "../partner-labels";
 import { forbiddenError, notFoundError, validationError } from "./errors";
@@ -423,6 +423,7 @@ function enumLabel(entityType: string, field: string, v: string): string {
     if (entityType === "Event") return (EVENT_TYPE_LABEL as Record<string, string>)[v] ?? v;
     if (entityType === "PersonName") return (PERSON_NAME_TYPE_LABEL as Record<string, string>)[v] ?? v;
   }
+  if (entityType === "Event" && field === "label") return eventLabelText(v) ?? v;
   if (entityType === "HistoryEvent" && field === "kind") return (HISTORY_KIND_LABEL as Record<string, string>)[v] ?? v;
   if (entityType === "HistoryEvent" && field === "origin") return (HISTORY_ORIGIN_LABEL as Record<string, string>)[v] ?? v;
   if (field === "fact") return (CITATION_FACT_LABEL as Record<string, string>)[v] ?? v;

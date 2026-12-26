@@ -17,6 +17,25 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-26.1 — Sichereres Zusammenführen, Bilder über den KI-Zugang
+
+- „Kein Duplikat“ schützt jetzt zuverlässig: So markierte Personen lassen
+  sich nicht mehr zusammenführen, auch nicht über einen dritten Eintrag. Im
+  Vergleich steht der Grund; dort kannst du die Markierung wieder aufheben.
+- Beim Zusammenführen wird nur genau Gleiches zu einem Eintrag. Was sich
+  bloß ähnelt, etwa mit anderer Notiz oder anderer Internetadresse, bleibt
+  erhalten. Quellen werden dabei nicht zusammengelegt.
+- „Importe verbinden“ ist vorsichtiger: Verwandte mit gleichem Vornamen,
+  aber anderem Nachnamen gelten nicht mehr als „sicher“ und sind nicht
+  vorausgewählt. Hat sich seit dem Abgleich etwas geändert, wird nichts
+  zusammengeführt, und du gleichst neu ab.
+- Dein KI-Assistent kann Bilder von deinem Rechner direkt in den Stammbaum
+  hochladen und an Personen, Beziehungen, Ereignisse, Belege oder Quellen
+  hängen. Dafür braucht dein Schlüssel die Stufe „lesen und schreiben“; wie
+  es geht, steht in der Hilfe unter „KI-Zugang“.
+- Ereignisse aus importierten Dateien heißen überall verständlich: In der
+  Suche und auf den Personenseiten steht zum Beispiel „Heirat“ statt „MARR“.
+
 ## 2026-12-07.1 — Keine doppelten Einträge mehr beim Import
 
 - Spielst du einen Stammbaum ein, der Personen enthält, die es schon gibt,

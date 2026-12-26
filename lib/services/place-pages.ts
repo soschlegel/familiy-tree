@@ -2,7 +2,7 @@ import type { Place, Prisma } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import { personVisibilityFilter, type Scope } from "../scope";
-import { EVENT_TYPE_LABEL, type EventTypeName } from "../events";
+import { EVENT_TYPE_LABEL, eventLabelText, type EventTypeName } from "../events";
 import { entryLabel, type Gazetteer, type GeoEntry } from "../places/gazetteer";
 import { getGazetteer } from "../places/gazetteer-file";
 import { normalizeForLookup, placeKey } from "../places/normalize";
@@ -259,7 +259,7 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
     }
     for (const e of events) {
       const owners = e.person ? [e.person] : e.relationship ? [e.relationship.fromPerson, e.relationship.toPerson] : [];
-      const label = e.label || EVENT_TYPE_LABEL[e.type as EventTypeName] || e.type;
+      const label = eventLabelText(e.label) || EVENT_TYPE_LABEL[e.type as EventTypeName] || e.type;
       for (const who of owners) if (canSee(who)) add(who, "event", label, yearOf(e.date), e.place!, e.isAlternative);
     }
   }

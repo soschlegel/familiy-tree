@@ -32,7 +32,8 @@ Der Vergleich zeigt, **was geschieht**, bevor etwas geschieht:
 
 - Leeres wird aus dem anderen Eintrag ergänzt; von zwei passenden Daten gewinnt das genauere („12.03.1850“ statt „um 1850“).
 - Bei einem echten Widerspruch gilt der Wert des **bleibenden** Eintrags; der andere geht nicht verloren, sondern wird eine abweichende Angabe bzw. ein weiterer Name.
-- Ereignisse, Namen, Belege, Bilder, Beziehungen und Familien ziehen mit um; Gleiches fällt zusammen.
+- Ereignisse, Namen, Belege, Bilder, Beziehungen und Familien ziehen mit um. Was **genau gleich** ist, wird ein Eintrag. Was sich nur ähnelt — etwa dasselbe Ereignis mit einer anderen Notiz oder derselbe Beleg mit einer anderen Internetadresse —, bleibt getrennt, damit nichts verloren geht. Überflüssiges kannst du danach selbst löschen.
+- **Quellen bleiben, wie sie sind.** Stehen zwei gleiche Quellen im Stammbaum, etwa aus zwei Importen, gibt es nach dem Zusammenführen weiter beide, jede mit ihren Belegen. Ein Administrator kann sie unter **Daten** zusammenlegen (siehe [Doppelte Einträge zusammenlegen](08-import-und-export.md#doppelte-eintraege-zusammenlegen)).
 - **Familien werden vereinigt** — wer eine der Familien sehen darf, sieht die Person danach. Der Vergleich sagt das.
 
 Mit **„Angaben einzeln ansehen und wählen“** siehst du beide Einträge nebeneinander und wählst je Angabe; **„Seiten tauschen“** bestimmt, welcher Eintrag bleibt. Was die Regeln verletzen würde (z.B. mehr als zwei leibliche Eltern, ein Großvater und sein gleichnamiger Enkel), wird mit Erklärung **blockiert**.
@@ -47,7 +48,11 @@ Nach dem Zusammenführen stehen oft Verwandte doppelt da: Die bleibende Person h
 
 Auf „Mögliche Dubletten“ lassen sich mehrere **sichere** Paare auswählen („Alle sicheren auf dieser Seite auswählen“) und nach einer gemeinsamen Vorschau in einem Rutsch zusammenführen.
 
-**Kein Duplikat** blendet ein Paar dauerhaft aus — für alle Benutzer.
+### Kein Duplikat
+
+**Kein Duplikat** blendet ein Paar dauerhaft aus — für alle Benutzer. Zugleich ist es eine **Sperre**: Die beiden lassen sich nicht mehr zusammenführen, auch nicht auf dem Umweg über einen dritten Eintrag. Beispiel: „Anna Vogt“ (*1850) und „Anna Vogt“ (*1852) sind als „kein Duplikat“ markiert. Führst du einen dritten Eintrag „Anna Vogt“ mit der ersten zusammen, ist er danach auch für die zweite gesperrt.
+
+Der Vergleich nennt dann den Grund und die beiden Personen. War die Markierung ein Irrtum, öffne eine der beiden Personen, wähle **Zusammenführen …**, suche dort die andere und öffne mit **Vergleichen** den Vergleich. Klicke dort auf **Markierung „kein Duplikat“ aufheben …** — danach sind sie wieder eine mögliche Dublette.
 
 ### Alte Links funktionieren weiter
 
@@ -79,6 +84,10 @@ Wichtig zu wissen:
 ## Importe verbinden (Administratoren)
 
 Wurden mehrere Stammbäume importiert (z.B. die MyHeritage-Bäume zweier Verwandter), findet **Recherche → Importe verbinden** die Personen, die in mehreren Importen vorkommen, und führt sie nach Bestätigung zusammen — so wird aus mehreren Importen ein gemeinsamer Stammbaum. Dort gibt es zusätzlich die Klasse „sehr wahrscheinlich“; vorausgewählt sind nur die sicheren Verbindungen.
+
+Ehepartner, Eltern und Kinder einer sicheren Verbindung prüft die App gleich mit. Passt dabei nur der Vorname, der Nachname aber nicht — zum Beispiel bei der ersten und der zweiten Ehefrau, die beide Maria hießen —, ist das Paar höchstens „wahrscheinlich“ und nicht vorausgewählt.
+
+Sind zwei Personen als „kein Duplikat“ markiert, würden aber über eine dritte doch zusammenkommen, lässt die gemeinsame Vorschau die ganze Gruppe aus und nennt die Namen. Wähle dann die falsche Verbindung ab. Hat sich seit dem Abgleich etwas geändert, sodass eine ausgewählte Verbindung nicht mehr passt, führt die App nichts zusammen und bittet dich, **neu abzugleichen**.
 
 Die KI (siehe [KI-Zugang](10-ki-zugang.md)) kann mögliche Dubletten finden, vorprüfen und ihre Einschätzung begründen (siehe [Von der KI vorgeprüfte Paare](#von-der-ki-vorgepruefte-paare)), aber **nie selbst zusammenführen** — das geht nur hier in der App.
 

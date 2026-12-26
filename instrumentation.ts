@@ -6,9 +6,13 @@
  * mit PUSH_NOTIFICATIONS=off oder NOTIFY_AUTO=off). Blockiert den Start nicht; Fehler landen nur im Log.
  */
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { startSearchIndexer } = await import("./lib/search/schedule");
-  startSearchIndexer();
-  const { startNotificationScheduler } = await import("./lib/notifications/schedule");
-  startNotificationScheduler();
+  // Die Importe müssen IM Block stehen: Der Entwicklungsserver übersetzt diese
+  // Datei auch für die Edge-Laufzeit, und nur so lässt er die Node-Module
+  // (web-push → http) dort weg. Ein früher Ausstieg davor genügt nicht.
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { startSearchIndexer } = await import("./lib/search/schedule");
+    startSearchIndexer();
+    const { startNotificationScheduler } = await import("./lib/notifications/schedule");
+    startNotificationScheduler();
+  }
 }

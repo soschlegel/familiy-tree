@@ -25,7 +25,8 @@ import { removeOrphanedMedia } from "./media";
 /**
  * Bilder anlegen und an Einträge hängen bzw. davon lösen — gemeinsam für den
  * Upload der App (app/api/media), die Verknüpfungen (app/api/media/[id]/links)
- * und die MCP-Werkzeuge add_media / link_media.
+ * und die MCP-Werkzeuge add_media / link_media / request_media_upload
+ * (media-uploads.ts).
  *
  * Ziele: Personen, Beziehungen, Ereignisse, Belege, Quellen. Jedes Ziel muss
  * der Benutzer BEARBEITEN dürfen (geprüft, bevor etwas gespeichert wird);
@@ -51,11 +52,14 @@ export function maxUploadBytes(): number {
   return Number.isFinite(n) && n > 0 ? n : 15 * 1024 * 1024;
 }
 
+/** Meldung zur Größengrenze — überall gleich. */
+export const tooLargeMessage = (max = maxUploadBytes()) => `Datei zu groß (max. ${mb(max)} MB)`;
+
 const mb = (n: number) => Math.round(n / 1024 / 1024);
 
 /** Fehler mit Grund für die HTTP-Abbildung (413/415) — sonst ein normaler VALIDATION-Fehler. */
 export type MediaErrorReason = "TOO_LARGE" | "FORMAT" | "FETCH" | "TYPE_MISMATCH" | "DATA";
-const mediaError = (reason: MediaErrorReason, message: string, path = "file") =>
+export const mediaError = (reason: MediaErrorReason, message: string, path = "file") =>
   new ServiceError("VALIDATION", message, { issues: [{ path: [path], message }], details: { reason } });
 
 export function mediaErrorReason(err: unknown): MediaErrorReason | null {
@@ -166,7 +170,7 @@ export async function resolveTargets(scope: Scope, t: MediaTargets): Promise<Res
 }
 
 /** Zusammenfassung der Ziele fürs Audit und die Antwort. */
-function targetSummary(r: Resolved): Record<string, string[]> {
+export function targetSummary(r: Resolved): Record<string, string[]> {
   return Object.fromEntries(
     Object.entries({
       personIds: r.persons,
@@ -271,7 +275,7 @@ export function decodeBase64Image(input: string, maxBytes = maxUploadBytes()): {
   const unpadded = s.replace(/=+$/, "");
   if (unpadded.length % 4 === 1) throw mediaError("DATA", "data_base64 ist kein gültiges base64", "data_base64");
   const estimated = Math.floor((unpadded.length * 3) / 4);
-  if (estimated > maxBytes) throw mediaError("TOO_LARGE", `Datei zu groß (max. ${mb(maxBytes)} MB)`, "data_base64");
+  if (estimated > maxBytes) throw mediaError("TOO_LARGE", tooLargeMessage(maxBytes), "data_base64");
   const bytes = Buffer.from(unpadded, "base64");
   if (bytes.byteLength === 0) throw mediaError("DATA", "Keine Bilddaten übermittelt", "data_base64");
   return { bytes, declaredMime };
@@ -346,7 +350,7 @@ export type AddMediaInput = {
   /** Ohne Ziel ablehnen (MCP); in der App dürfen Admins ohne Ziel hochladen. */
   requireTarget?: boolean;
   /** Herkunft fürs Audit. */
-  via?: "upload" | "url" | "data";
+  via?: "upload" | "url" | "data" | "upload_link";
   url?: string | null;
 };
 
@@ -366,7 +370,7 @@ export async function addMedia(scope: Scope, input: AddMediaInput): Promise<{ me
   }
   const max = maxUploadBytes();
   if (input.bytes.byteLength === 0) throw mediaError("DATA", "Leere Datei");
-  if (input.bytes.byteLength > max) throw mediaError("TOO_LARGE", `Datei zu groß (max. ${mb(max)} MB)`);
+  if (input.bytes.byteLength > max) throw mediaError("TOO_LARGE", tooLargeMessage(max));
   await checkFormat(input.bytes, input.declaredMime);
 
   let stored: StoredImage;

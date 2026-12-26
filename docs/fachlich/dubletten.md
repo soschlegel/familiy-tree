@@ -44,11 +44,14 @@ Zusammenführen selbst sperrt Zyklen ohnehin über alle Kanten). Drei Klassen:
 | **unklar — bitte prüfen** | einzelne Übereinstimmungen oder ein Widerspruch (verschiedene Sterbedaten, verschiedene Eltern, nur der erste Vorname gleich) |
 
 **Kein Duplikat** blendet ein Paar dauerhaft aus (für alle, Tabelle
-`DuplicateDismissal`); zusammengeführte Paare verschwinden ohnehin — die
+`DuplicateDismissal`) und **sperrt** es: Die beiden dürfen nie in derselben
+Zusammenführung landen, auch nicht über Dritte (Entscheidung des Eigentümers
+vom 26.12.2026). Zusammengeführte Paare verschwinden ohnehin — die
 Liste wird kürzer, je weiter man kommt. Paare der Klasse „sicher“ lassen sich
 auswählen und nach einer gemeinsamen Vorschau **in einem Rutsch**
 zusammenführen: Eltern vor Kindern, jedes Paar in einer eigenen Transaktion,
-die Klasse wird dabei neu geprüft; bleibend ist der Eintrag mit mehr Angaben.
+die Klasse und „kein Duplikat“ werden dabei neu geprüft; bleibend ist der
+Eintrag mit mehr Angaben.
 
 ## Vergleich und Zusammenführen
 
@@ -72,16 +75,31 @@ bestimmt, welcher Eintrag bleibt.
 Danach zieht alles um: Lebensereignisse, Namensvarianten, Belege, Bilder
 (ein Hauptbild, kein doppelter Verweis), Familien (Vereinigung — wer eine
 der Familien sehen darf, sieht die Person danach; die Vorschau sagt das),
-Fremdkennungen, Rohdaten und die Herkunft aus Importen. Gleiches fällt
-zusammen (gleiche Ereignisse, Belege, Namen); Beziehungen werden umgehängt,
+Fremdkennungen, Rohdaten und die Herkunft aus Importen. **Exakt Gleiches
+fällt zusammen**, nach denselben Regeln wie beim
+[Import](gedcom.md) und bei „Doppelte Einträge zusammenlegen“
+([lib/import-equality.ts](../../lib/import-equality.ts)): Ereignisse mit
+gleichem Datum, Ort (Ortskennung vor Text) und gleichen Texten; Belege mit
+gleicher Quelle, Fundstelle, Webadresse, Verlässlichkeit und Abschrift.
+**Nur Ähnliches bleibt getrennt** — andere Datumsschärfe, Ort nur auf einer
+Seite zugeordnet, andere Notiz, andere Webadresse. Gleiche Namen (ohne
+Notiz verglichen) werden einer, alle verschiedenen Notizen bleiben daran.
+**Quellen werden dabei nie zusammengelegt**, auch wenn zwei inhaltlich gleich
+sind: Belege fremder Personen zögen sonst mit um. Beide Quellen und ihre
+Belege bleiben; zusammenlegen kann sie ein Administrator mit „Doppelte
+Einträge zusammenlegen“ (Seite „Daten“, eigene Vorschau). Beziehungen werden umgehängt,
 und zwei gleiche Beziehungen (beide Einträge mit demselben Elternteil bzw.
 Partner) werden eine — mit der genaueren Art (verheiratet vor „Ehestand
 unbekannt“, Adoption vor leiblich; wählbar), ergänzten Daten und Orten,
 abweichender Heirat/Scheidung als Zweitangabe und den Belegen und Ereignissen
 beider.
 
-**Blockiert** — mit Erklärung, schon in der Vorschau — wird, was die Regeln
-der App verletzen würde: die beiden sind miteinander verbunden; zusammen
+**Blockiert** — mit Erklärung, schon in der Vorschau und beim Ausführen
+erneut — wird, was die Regeln der App verletzen würde: die beiden sind als
+**„kein Duplikat“** markiert (die Meldung nennt beide; die Markierung zieht
+beim Zusammenführen mit um und gilt so auch über Dritte: Ist A≠C markiert und
+B in A aufgegangen, ist auch B≠C gesperrt; aufheben kann sie nur der Benutzer
+selbst mit dem Knopf an der Sperre); die beiden sind miteinander verbunden; zusammen
 hätten sie mehr als zwei leibliche Eltern (dann sind meist die Eltern selbst
 doppelt — der Vergleich verlinkt das Elternpaar: erst die Eltern, dann das
 Kind); ein Zyklus (Großvater und Enkel gleichen Namens); eine Person wäre
@@ -122,14 +140,24 @@ Abgleich ([lib/import-linking.ts](../../lib/import-linking.ts)): Kandidaten nur
 zwischen verschiedenen Importen (bzw. innerhalb eines Imports, wenn gewählt),
 geblockt nach Vor- und Nachnamen; dann Ausbreitung über Eltern, Partner und
 Kinder schon verbundener Paare; je Person und Import höchstens ein Partner;
-Gruppen über mehrere Importe nur, wenn alle Mitglieder zueinander passen.
+Gruppen über mehrere Importe nur, wenn alle Mitglieder zueinander passen und
+keine zwei davon als „kein Duplikat“ markiert sind. Passt jemand zu beiden
+Seiten einer solchen Markierung, ist offen, zu wem er gehört — dann ist in
+dieser Gruppe nichts „sicher“.
 
 | Klasse | Bedeutung | vorausgewählt |
 |---|---|---|
-| **sicher** | wie bei den Dubletten (gleicher ganzer Name, gleiche tagesgenaue Geburts- und Sterbedaten bzw. gemeinsame Eltern, kein Widerspruch) oder über einen *sicheren* Verwandten mit gleichem ganzen Vornamen und vereinbarem Geburtsdatum | ja |
+| **sicher** | wie bei den Dubletten (gleicher ganzer Name, gleiche tagesgenaue Geburts- und Sterbedaten bzw. gemeinsame Eltern, kein Widerspruch) oder über einen *sicheren* Verwandten mit gleichem ganzen Vornamen und vereinbarem Geburtsdatum — aber nur, wenn auch die eigenen Angaben zueinander passen | ja |
 | **sehr wahrscheinlich** | zwei übereinstimmende Verwandte, oder gleiches tagesgenaues Geburtsdatum plus ein Verwandter; nie einseitig fehlendes Geburtsdatum | nein |
 | **wahrscheinlich** | Name und vereinbare Daten plus ein weiterer Beleg (tagesgenaue Geburt, passender Tod oder Verwandte) | nein |
 | **unklar** | nur Name und ungefähres Jahr, Widerspruch, mehrere gleich gute Kandidaten | nein |
+
+Trägt **allein der Verwandte** ein Paar — die eigene Bewertung kennt es nicht,
+etwa weil der Nachname ein anderer ist (erste und zweite Ehefrau gleichen
+Vornamens) —, ist es höchstens „wahrscheinlich“ und nie vorausgewählt
+(Entscheidung des Eigentümers vom 26.12.2026). Ob Verwandte ein Paar stützen,
+entscheidet die Kennung der Begründung, nie ihr Text: Ein Ort wie „Kindelbrück“
+ist kein Kind.
 
 Eine Verbindung, die als **einzige** zwei sonst getrennte Familien
 zusammenführt und sich auf keinen übereinstimmenden Verwandten stützt, ist
@@ -154,6 +182,16 @@ Testbäumen (letzter Import = Datei, die übrigen = Bestand; sieben
 Szenarien): „sicher“ 4 629 Paare und „sehr wahrscheinlich“ 4 157 Paare
 ohne Fehler, „wahrscheinlich“ 99,6 %, „unklar“ 3 % richtig
 (`tests/import-suggestions.test.ts`).
+
+Vor dem Ausführen prüft die App den Lauf gegen den **heutigen Stand** (wie die
+Verknüpfungen beim GEDCOM-Import): Findet ein neuer Abgleich ein ausgewähltes
+Paar nicht mehr oder stuft er es schlechter ein, wird der ganze Lauf mit
+Nennung der Paare abgelehnt und nichts zusammengeführt — dann neu abgleichen.
+Beim **Fortsetzen** nach einer Unterbrechung entfällt diese Prüfung (der Lauf
+hat den Stand selbst verändert); die Sperren gelten auch dort. Enthält eine
+ausgewählte Personengruppe zwei als „kein Duplikat“ markierte Einträge — auch
+nur über Dritte —, wird die ganze Gruppe ausgelassen und mit den Namen
+genannt.
 
 Ausführen im Hintergrund; jede Personengruppe ist eine eigene Transaktion
 (danach ist der Stammbaum stimmig). Der Lauf liegt als Datei unter

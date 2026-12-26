@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { FollowUpDuplicates } from "./FollowUpDuplicates";
+import { HelpLink } from "./HelpLink";
 import type { FieldChoice, MergeField, MergePreview, MergeResult } from "@/lib/services/merge";
 
 /** Ein Elternpaar, das vor diesem Paar zusammengeführt würde, mit seiner eigenen Vorschau. */
@@ -69,6 +70,17 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** „Kein Duplikat“ aufheben — nur auf ausdrücklichen Klick; danach zählt die neue Vorschau. */
+  async function undismiss([a, b]: [string, string]) {
+    if (busy) return;
+    if (!confirm("Die Markierung „kein Duplikat“ aufheben? Dann gelten die beiden wieder als mögliche Dublette — für alle Benutzer.")) return;
+    setBusy(true);
+    const res = await apiFetch("/api/duplicates/dismiss", jsonBody("DELETE", { a, b }));
+    setBusy(false);
+    if (!res.ok) return setError(res.message);
+    void load();
+  }
 
   function swap() {
     router.replace(`/people/merge?keep=${otherId}&other=${keepId}`);
@@ -227,6 +239,14 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
             {preview.blockers.map((b, i) => (
               <li key={i}>
                 {b.message}
+                {b.dismissedPair && (
+                  <span className="mt-2 flex flex-wrap items-center gap-3">
+                    <button type="button" className="btn-secondary btn-sm" disabled={busy || loading} onClick={() => void undismiss(b.dismissedPair!)} data-testid="merge-undismiss">
+                      Markierung „kein Duplikat“ aufheben …
+                    </button>
+                    <HelpLink to="dublettenKein" />
+                  </span>
+                )}
                 {(b.suggestions ?? []).map((sg) => (
                   <Link key={`${sg.a}-${sg.b}`} href={`/people/merge?keep=${sg.a}&other=${sg.b}`} className="mt-1 block underline" data-testid="merge-parent-link">
                     {sg.label}

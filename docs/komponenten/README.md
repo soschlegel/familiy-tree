@@ -33,6 +33,7 @@ fortschreiben“).
 | [pwa.md](pwa.md) | Installierbare App: Web-Manifest, Symbole (`scripts/icons.mjs`), Service Worker `/sw.js` (cacht nur die Offline-Seite), Versionswechsel, Installationshinweis und Seite „Als App installieren“, sichere Bereiche im eigenen Fenster | Bei Änderungen an Manifest, Service Worker, Symbolen, Kopf-/Fußzeile auf dem Telefon |
 | [benachrichtigungen.md](benachrichtigungen.md) | Push-Benachrichtigungen: Web-Push mit VAPID (`web-push`; Schlüsselpaar selbst erzeugt und verschlüsselt gespeichert, Variablen als Übersteuerung), Geräte-Abos, Seite „Benachrichtigungen“, Geburtstags-Erinnerungen (Berechnung, Zeitplan im App-Prozess, Versandprotokoll gegen Doppelversand), Rechte, Nahtstelle zu den Favoriten | Bei Änderungen an Push, Service Worker, Geburtstagsregeln oder Favoriten |
 | [betrieb-und-tests.md](betrieb-und-tests.md) | Skripte, Docker, Compose, CI, Konfiguration, Mock-Umgebung, Geodaten, Umgebungsvariablen; Aufbau von `tests/` und `e2e/`, bekannte Flakes | Bei Betrieb, Ausrollen und Tests |
+| [paket-skills.md](paket-skills.md) | Paket-Skills unter `.claude/skills/` (Worktree einrichten, prüfen, ansehen, abschließen): Herkunft aus der Skills-Vorlage, `projekt.json`, Schutzregeln | Bei Änderungen an Worktree-Abläufen, Mock-Port oder Skills |
 | [../sicherheit.md](../sicherheit.md) | Sicherheitsprüfung: geprüfte Bereiche, behobene Befunde, akzeptierte Restrisiken, Hinweise für den Betrieb | Bei Änderungen an Anmeldung, Rechten, Schnittstellen oder Betrieb |
 
 ## Grobe Architektur

@@ -1,9 +1,12 @@
+import path from "node:path";
+
 import { request as pwRequest, expect, type APIRequestContext } from "@playwright/test";
 
+import { mockPort } from "../../scripts/mock-port.mjs";
 import { authFile } from "./fixtures";
 import type { Role } from "./mock";
 
-const BASE_URL = `http://localhost:${process.env.MOCK_PORT ?? 3100}`;
+export const BASE_URL = `http://localhost:${mockPort(path.join(__dirname, "..", ".."))}`;
 
 /** API-Zugang mit den Anmeldedaten einer Rolle (für Testdaten und Aufräumen). */
 export async function apiAs(role: Role): Promise<APIRequestContext> {

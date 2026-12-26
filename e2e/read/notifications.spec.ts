@@ -18,6 +18,10 @@ import { test, expect, authFile } from "../support/fixtures";
 // (Erlaubnis immer „denied“) — diese Datei läuft im vollen Chromium.
 test.use({ storageState: authFile("viewer"), channel: "chromium" });
 
+/** Merker im Service Worker: Stand der Anzeige der zugestellten Mitteilung. */
+type PushProbe = { pushProbe: string };
+type Show = (this: unknown, ...args: unknown[]) => Promise<void>;
+
 async function waitForWorker(page: Page) {
   await expect
     .poll(() =>
@@ -95,6 +99,27 @@ test("Service Worker zeigt eine zugestellte Push-Nachricht als Mitteilung", asyn
   const src = await (await page.request.get("/sw.js")).text();
   for (const ev of ["push", "notificationclick", "pushsubscriptionchange"]) expect(src).toContain(`addEventListener("${ev}"`);
 
+  // Im Worker mitschreiben, wann die Mitteilung angezeigt ist; der Handler
+  // selbst läuft unverändert. Vorher nicht mit getNotifications() nachsehen:
+  // Eine Abfrage, während Chromium die Mitteilung gerade anzeigt, lässt sie
+  // dauerhaft verschwinden (gemessen: bei ununterbrochenem Abfragen in 54 von
+  // 100 Läufen, bei Abfrage erst nach der Anzeige in 0 von 100).
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as PushProbe & { ServiceWorkerRegistration: { prototype: { showNotification: Show } } };
+    const proto = scope.ServiceWorkerRegistration.prototype;
+    const show = proto.showNotification;
+    scope.pushProbe = "wartet";
+    proto.showNotification = function (...args) {
+      const shown = show.apply(this, args);
+      shown.then(
+        () => (scope.pushProbe = "angezeigt"),
+        (e) => (scope.pushProbe = `Fehler: ${String(e)}`),
+      );
+      return shown;
+    };
+  });
+
   const cdp = await context.newCDPSession(page);
   const registrationId = new Promise<string>((resolve) => {
     cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => {
@@ -110,15 +135,13 @@ test("Service Worker zeigt eine zugestellte Push-Nachricht als Mitteilung", asyn
     data: JSON.stringify({ title: "Heute Geburtstag", body: "Erika Beispiel wird heute 50", url: "/people", tag: "e2e-push" }),
   });
 
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const reg = await navigator.serviceWorker.getRegistration("/");
-        const list = (await reg?.getNotifications({ tag: "e2e-push" })) ?? [];
-        return list.map((n) => ({ title: n.title, body: n.body, url: (n.data as { url?: string })?.url }));
-      }),
-    )
-    .toEqual([{ title: "Heute Geburtstag", body: "Erika Beispiel wird heute 50", url: `${origin}/people` }]);
+  await expect.poll(() => worker.evaluate(() => (globalThis as unknown as PushProbe).pushProbe)).toBe("angezeigt");
+  const shown = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const list = (await reg?.getNotifications({ tag: "e2e-push" })) ?? [];
+    return list.map((n) => ({ title: n.title, body: n.body, url: (n.data as { url?: string })?.url }));
+  });
+  expect(shown).toEqual([{ title: "Heute Geburtstag", body: "Erika Beispiel wird heute 50", url: `${origin}/people` }]);
 
   // Aufräumen: Mitteilung schließen.
   await page.evaluate(async () => {

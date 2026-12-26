@@ -62,6 +62,9 @@ import {
   fetchImageFromUrl,
   linkMedia,
   resolveTargets,
+  requestMediaUpload,
+  MEDIA_UPLOAD_MAX_OPEN,
+  MEDIA_UPLOAD_TTL_MINUTES,
   maxUploadBytes,
   unlinkMedia,
   MAX_MEDIA_TARGETS,
@@ -2006,7 +2009,7 @@ export function registerWriteTools(baseServer: McpServer, ctx: ToolContext): voi
         "least one; every target must be editable for the user). Give EXACTLY ONE of: `url` — an https address the " +
         "server downloads itself (public internet only, no internal addresses, max. " + maxMb + " MB, JPEG/PNG/WebP/GIF/AVIF/TIFF); " +
         "or `data_base64` — the file bytes as base64 (only for clients that can read the original file, e.g. Claude Code " +
-        "reading a local file; a data: URL works too). An image you merely SEE in the chat cannot be passed on — ask the " +
+        "reading a local file; a data: URL works too; if you can run shell commands, use request_media_upload instead). An image you merely SEE in the chat cannot be passed on — ask the " +
         "user for a link (url) or to upload it in the app, or attach an existing image with link_media. The type is checked " +
         "from the bytes; `mime_type` is only a cross-check. `caption` becomes the alt text: describe what the picture shows " +
         "in German (e.g. 'Taufeintrag Anna Becker, Kirchenbuch St. Marien 1850, S. 12'). " +
@@ -2067,6 +2070,63 @@ export function registerWriteTools(baseServer: McpServer, ctx: ToolContext): voi
         url: a.url ?? null,
       });
       return { media: r.media, linked: r.linked };
+    }),
+  );
+
+  server.registerTool(
+    "request_media_upload",
+    {
+      title: "Bild-Upload anfordern",
+      description:
+        "Preferred way for a LOCAL image file when you can run shell commands: returns a one-time upload address and a " +
+        "ready curl command (HTTP PUT) — the bytes go straight to the server, not through you. Same targets and rights as " +
+        "add_media (at least one target; every target must be editable), checked now and again on upload. The address works " +
+        "once, expires after " + MEDIA_UPLOAD_TTL_MINUTES + " minutes and is a secret: do not show or store it, use it at once. " +
+        "One address per file, max. " + maxMb + " MB, JPEG/PNG/WebP/GIF/AVIF/TIFF; at most " + MEDIA_UPLOAD_MAX_OPEN + " open addresses. " +
+        "The image exists only after the upload answered 201 (its JSON contains media.id); on any other answer nothing was " +
+        "saved — request a new address. If no answer arrived, check the target (e.g. get_person) before retrying. Nothing is attached by this call itself. " +
+        WRITE_NOTE,
+      inputSchema: {
+        change_set_id: changeSetIdInput,
+        file_name: z.string().max(200).optional().describe("Original file name, e.g. 'taufe_1850.jpg'."),
+        mime_type: z.string().max(100).optional().describe("Declared type, e.g. image/jpeg — must match the content."),
+        caption: z.string().max(500).optional().describe("German description; used as alt text."),
+        ...mediaTargetsInput,
+      },
+      outputSchema: {
+        uploadUrl: z.string(),
+        method: z.literal("PUT"),
+        curl: z.string().describe("Replace DATEIPFAD by the path of the local file."),
+        expiresAt: z.string(),
+        maxBytes: z.number(),
+        targets: z.record(z.array(z.string())),
+      },
+      annotations: {
+        title: "Bild-Upload anfordern",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    runWrite(ctx, async (scope, a) => {
+      const r = await requestMediaUpload(scope, {
+        targets: targetsOf(a),
+        fileName: a.file_name,
+        declaredMime: a.mime_type,
+        caption: a.caption,
+        changeSetId: a.change_set_id,
+      });
+      return {
+        uploadUrl: r.url,
+        method: "PUT",
+        // Fester Platzhalter statt des Dateinamens: ein Name mit
+        // Sonderzeichen soll nie als Shell-Text in einem Befehl landen.
+        curl: `curl -sS -T "DATEIPFAD" "${r.url}"`,
+        expiresAt: r.expiresAt.toISOString(),
+        maxBytes: r.maxBytes,
+        targets: r.targets,
+      };
     }),
   );
 
@@ -2477,7 +2537,8 @@ function registerDuplicateReviewReadTools(server: McpServer, ctx: ToolContext): 
         "families, imports, counts), `fields` (per field both values, whether they differ, the default choice and why), " +
         "`sentences` (German: what would move, what becomes one, which differing facts stay as second records), " +
         "`alternates`, `newNames`, `dropped` and `blockers` (reasons that make the merge impossible, e.g. the two are " +
-        "parent and child, different biological parents, incompatible dates; `suggestions` = pairs to compare first). " +
+        "parent and child, different biological parents, incompatible dates, or a human marked them as 'kein Duplikat' (code " +
+        "DISMISSED — also inherited from a record merged earlier; that decision stands, only the human can lift it); `suggestions` = pairs to compare first). " +
         "`canMerge: false` means blocked. Requires edit rights for both persons, like the app. Use it to found a verdict " +
         "for review_duplicate. " +
         NO_MERGE_NOTE,

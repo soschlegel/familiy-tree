@@ -34,8 +34,9 @@ Wissen); Verwaltungstexte nur für Administratoren (Import-Notizen,
 
 Fingerabdruck je Eintrag: `md5` in SQL über alle Felder, die Inhalt,
 Einordnung oder Träger bestimmen, plus `DOC_VERSION` (erhöhen, wenn sich
-Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; zuletzt auf
-„2“, seit `plainText` auch mehrfach maskiertes HTML auflöst).
+Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; „2“, seit
+`plainText` auch mehrfach maskiertes HTML auflöst; „3“, seit die Einordnung
+von Ereignissen GEDCOM-Kürzel deutsch nennt).
 
 ## Zerlegung und Volltext
 
@@ -140,7 +141,8 @@ Aufbau oder Zerlegung ändert — dann wird alles neu indexiert; zuletzt auf
 6. Je Eintrag ein Treffer (der beste Abschnitt), höchstens `limit` (≤ 50).
 7. Beschreibung aus dem heutigen Stand: Titel (Name mit Lebensjahren, bei
    Beziehungen beide Namen, bei Quellen der Titel), `kindLabel` („Notiz zur
-   Person“, „Beruf“, „Beleg zu „Taufe““ …), `href` (`/people/<id>` bzw.
+   Person“, „Beruf“, „Beleg zu „Taufe““ …; GEDCOM-Kürzel als Ereignisname
+   übersetzt `eventTitle`: „Heirat“ statt „MARR“), `href` (`/people/<id>` bzw.
    `/sources/<id>`; Beziehungen führen zur ersten Person), `personId`,
    `source` (bei Quellen und Belegen), `snippet`, `match` (`text`, `sinn`,
    `beides`), `similarity`.

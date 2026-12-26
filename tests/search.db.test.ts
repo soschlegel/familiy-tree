@@ -189,6 +189,24 @@ describe.skipIf(skipReason)("Suche über die Freitexte (Mock-DB)", () => {
     expect(ev[0].snippet.parts.find((p) => p.mark)?.text).toBe("Zuckerbäckermeister");
   });
 
+  it("GEDCOM-Kürzel als Ereignisname erscheint im Treffer deutsch — Ereignis und Beleg daran", async () => {
+    // Wie nach dem Import von `1 EVEN` / `2 TYPE MARR`: CUSTOM mit dem Kürzel als Bezeichnung.
+    await prisma.event.create({ data: { id: `${P}e-marr`, personId: `${P}a1`, type: "CUSTOM", label: "MARR", notes: "Trauung in der Kupferschmiede" } });
+    await prisma.citation.create({ data: { id: `${P}c-marr`, sourceId: `${P}s2`, personId: `${P}a1`, eventId: `${P}e-marr`, fact: "EVENT", text: "Eintrag Kupferschmiede" } });
+    try {
+      await syncSearchIndex();
+      const hits = (await searchNotes(viewerA, { q: "Kupferschmiede" })).hits.filter((h) => h.personId === `${P}a1`);
+      expect(hits.map((h) => h.kindLabel).sort()).toEqual(["Beleg zu „Heirat“", "Heirat"]);
+      const [chunk] = await prisma.searchChunk.findMany({ where: { eventId: `${P}e-marr` }, select: { context: true } });
+      expect(chunk.context).toBe("Sonstiges Ereignis: Heirat");
+      // Gespeichert bleibt, was in der Datei stand.
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: `${P}e-marr` } })).label).toBe("MARR");
+    } finally {
+      await prisma.citation.deleteMany({ where: { id: `${P}c-marr` } });
+      await prisma.event.deleteMany({ where: { id: `${P}e-marr` } });
+    }
+  });
+
   it("Filter nach Art", async () => {
     const q = await searchNotes(editorAB, { q: "Zuckerbäckerei", filter: "quellen" });
     expect(q.hits.every((h) => h.kind === "SOURCE")).toBe(true);

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { canEditPerson, canViewPerson, editableFamilyIds, viewableFamilyIds, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
-import { findDuplicatePairs, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
+import { findDuplicatePairs, reasonTexts, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
 import { evidenceSentence } from "../import-linking";
 import { firstGivenKey, nameKey } from "../name-keys";
 import { MANUAL_ORIGIN_LABEL, toPersonBrief, type PersonBrief } from "./dto";
@@ -191,7 +191,7 @@ export async function listDuplicateCandidates(
       b: toPersonBrief(b),
       score: p.score,
       confidence: p.confidence,
-      reasons: p.reasons,
+      reasons: reasonTexts(p.reasons),
       conflicts: p.conflicts,
       crossTree: p.crossTree,
       canMerge: canMerge(p),
@@ -385,9 +385,9 @@ export async function listDuplicatesOfPerson(
         origin: [...(originOf.get(otherId) ?? [MANUAL_ORIGIN_LABEL])],
         score: p.score,
         confidence: p.confidence,
-        reasons: p.reasons,
+        reasons: reasonTexts(p.reasons),
         conflicts: p.conflicts,
-        sentence: evidenceSentence(p.reasons),
+        sentence: evidenceSentence(reasonTexts(p.reasons)),
         ...(review ? { review: { verdict: review.verdict, stale: review.stale } } : {}),
       };
     }),

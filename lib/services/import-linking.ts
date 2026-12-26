@@ -6,7 +6,8 @@ import { z } from "zod";
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { formatFuzzyYear } from "../dates";
-import { linkImports, type LinkPair, type LinkPerson, type LinkResult } from "../import-linking";
+import { reasonTexts, type Confidence } from "../duplicates";
+import { dismissedPairIn, linkImportsPaced, type LinkPair, type LinkPerson, type LinkResult } from "../import-linking";
 import { getObjectBuffer, putObject } from "../storage";
 import { conflictError, forbiddenError, notFoundError, parseOrThrow, ServiceError } from "./errors";
 import { loadDuplicatePeople } from "./duplicates";
@@ -28,6 +29,12 @@ import { nameChangeSet } from "../change-sets";
  * der Lauf mit seinem Fortschritt in der Datei — „Fortsetzen“ macht beim
  * nächsten Cluster weiter (jedes Cluster ist eine Transaktion; ein schon
  * zusammengeführtes Cluster erkennt mergePersons am Audit und überspringt es).
+ *
+ * Vor dem Zusammenführen wird gegen den heutigen Stand geprüft
+ * (`verifyAcceptedPairs`, wie `verifyImportLinks` beim GEDCOM-Import): Findet
+ * ein neuer Abgleich ein angenommenes Paar nicht mehr oder stuft er es
+ * schlechter ein, wird der ganze Lauf abgelehnt. „Kein Duplikat“ sperrt eine
+ * ganze Personengruppe, auch wenn die beiden nur über Dritte zusammenkämen.
  */
 
 const DIR = "connect";
@@ -36,7 +43,9 @@ const INDEX = `${DIR}/index.json`;
 
 export type ConnectPerson = { id: string; name: string; life: string; group: string; groupLabel: string };
 
-export type ConnectPair = Omit<LinkPair, "a" | "b"> & {
+export type ConnectPair = Omit<LinkPair, "a" | "b" | "reasons"> & {
+  /** Begründungen als Text (Anzeige). */
+  reasons: string[];
   key: string;
   a: ConnectPerson;
   b: ConnectPerson;
@@ -192,21 +201,62 @@ function background(id: string, work: () => Promise<void>) {
 
 const nameOf = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
-async function analyze(scope: Scope, run: ConnectRun) {
+const dismissalKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** „Kein Duplikat“-Markierungen unter den angegebenen Personen. */
+async function dismissedAmong(ids: string[]): Promise<Set<string>> {
+  const rows = await prisma.duplicateDismissal.findMany({ where: { personAId: { in: ids }, personBId: { in: ids } }, select: { personAId: true, personBId: true } });
+  return new Set(rows.map((d) => dismissalKey(d.personAId, d.personBId)));
+}
+
+/** Abgleich mit dem heutigen Stand — beim Start eines Laufs und zur Prüfung vor dem Zusammenführen. */
+async function matchNow(scope: Scope, selection: ConnectRun["selection"]) {
   const { graph, people } = await loadDuplicatePeople(scope);
-  const labels = new Map(run.groups.map((x) => [x.id, x.label]));
   const groupOf = (p: { trees: string[] }) => (p.trees.length ? [...p.trees].sort().join("+") : "manual");
-  const linkPeople: LinkPerson[] = people.map((p) => ({ ...p, group: groupOf(p) }));
-  const selected = run.selection.groups;
-  const ids = linkPeople.map((p) => p.id);
-  const dismissed = new Set(
-    (await prisma.duplicateDismissal.findMany({ where: { personAId: { in: ids } }, select: { personAId: true, personBId: true } })).map((d) => `${d.personAId}|${d.personBId}`),
-  );
-  const res = linkImports(linkPeople, {
+  // Feste Reihenfolge: Gleicher Stand muss dasselbe Ergebnis geben (verifyAcceptedPairs).
+  const linkPeople: LinkPerson[] = people.map((p) => ({ ...p, group: groupOf(p) })).sort((x, y) => (x.id < y.id ? -1 : 1));
+  const selected = selection.groups;
+  const res = await linkImportsPaced(linkPeople, {
     groups: selected ? linkPeople.map((p) => p.group).filter((x) => x.split("+").some((t) => selected.includes(t))) : undefined,
-    withinGroup: run.selection.withinGroup,
-    dismissed,
+    withinGroup: selection.withinGroup,
+    dismissed: await dismissedAmong(linkPeople.map((p) => p.id)),
   });
+  return { graph, linkPeople, res };
+}
+
+const RANK: Record<Confidence, number> = { high: 0, medium: 1, low: 2 };
+const CLASS_LABEL: Record<Confidence, string> = { high: "sicher", medium: "wahrscheinlich", low: "unklar" };
+export type ConnectIssue = { key: string; names: string; reason: string };
+
+/**
+ * Sind die angenommenen Paare heute noch so wie beim Abgleich? Geprüft wird
+ * mit demselben Abgleich über den heutigen Stand; ist eines verschwunden oder
+ * schlechter eingestuft, wird nichts ausgeführt (CONFLICT mit allen Abweichungen).
+ */
+async function verifyAcceptedPairs(scope: Scope, run: ConnectRun): Promise<void> {
+  const accepted = (run.pairs ?? []).filter((p) => p.decision === "accept");
+  if (!accepted.length) return;
+  const { graph, res } = await matchNow(scope, run.selection);
+  const now = new Map(res.pairs.map((p) => [dismissalKey(p.a, p.b), p]));
+  const issues: ConnectIssue[] = [];
+  for (const p of accepted) {
+    const issue = (reason: string) => issues.push({ key: p.key, names: p.a.name === p.b.name ? p.a.name : `${p.a.name} / ${p.b.name}`, reason });
+    const fresh = now.get(dismissalKey(p.a.id, p.b.id));
+    if (!graph.persons.has(p.a.id) || !graph.persons.has(p.b.id)) issue("eine der beiden Personen gibt es nicht mehr (gelöscht oder schon zusammengeführt)");
+    else if (!fresh) issue("passt nach den heutigen Daten nicht mehr oder ist als „kein Duplikat“ markiert");
+    else if (RANK[fresh.confidence] > RANK[p.confidence]) issue(`Einstufung jetzt „${CLASS_LABEL[fresh.confidence]}“ statt „${CLASS_LABEL[p.confidence]}“`);
+  }
+  if (!issues.length) return;
+  const shown = issues.slice(0, 3).map((i) => `${i.names}: ${i.reason}`).join("; ");
+  throw conflictError(
+    `Seit dem Abgleich hat sich etwas geändert — es wurde nichts zusammengeführt. Bitte neu abgleichen. Betroffen: ${shown}${issues.length > 3 ? ` und ${issues.length - 3} weitere` : ""}.`,
+    { connectIssues: issues },
+  );
+}
+
+async function analyze(scope: Scope, run: ConnectRun) {
+  const { graph, linkPeople, res } = await matchNow(scope, run.selection);
+  const labels = new Map(run.groups.map((x) => [x.id, x.label]));
   const byId = new Map(linkPeople.map((p) => [p.id, p]));
   const label = (group: string) => group.split("+").map((t) => labels.get(t) ?? (t === "manual" ? "Von Hand erfasst" : t)).join(" + ");
   const person = (id: string): ConnectPerson => {
@@ -218,6 +268,7 @@ async function analyze(scope: Scope, run: ConnectRun) {
   };
   run.pairs = res.pairs.map((p) => ({
     ...p,
+    reasons: reasonTexts(p.reasons),
     key: `${p.a}|${p.b}`,
     a: person(p.a),
     b: person(p.b),
@@ -285,8 +336,13 @@ export async function decideConnectPairs(scope: Scope, id: string, input: unknow
   return { accepted: (run.pairs ?? []).filter((p) => p.decision === "accept").length };
 }
 
-/** Angenommene Paare → Cluster; bleibend ist der vollständigste Eintrag; Vorfahren zuerst. */
-async function clustersOf(run: ConnectRun): Promise<{ keep: string; merge: string[] }[]> {
+/**
+ * Angenommene Paare → Cluster; bleibend ist der vollständigste Eintrag;
+ * Vorfahren zuerst. Enthält ein Cluster zwei als „kein Duplikat“ markierte
+ * Personen — auch nur über Dritte (A≠C, aber A–B und B–C angenommen) —, wird
+ * es als Ganzes gesperrt: Zu wem B gehört, kann nur der Benutzer entscheiden.
+ */
+async function clustersOf(run: ConnectRun): Promise<{ clusters: { keep: string; merge: string[] }[]; vetoed: ConnectPreview["blocked"] }> {
   const acc = (run.pairs ?? []).filter((p) => p.decision === "accept");
   const uf = new Map<string, string>();
   const find = (x: string): string => {
@@ -307,8 +363,27 @@ async function clustersOf(run: ConnectRun): Promise<{ keep: string; merge: strin
     select: { id: true, createdAt: true, birthDate: true, _count: { select: { events: true, citations: true, names: true, relationsFrom: true, relationsTo: true, media: true } } },
   });
   const info = new Map(rows.map((r) => [r.id, r]));
+  const dismissed = await dismissedAmong(ids);
+  const personOf = new Map(acc.flatMap((p) => [p.a, p.b]).map((p) => [p.id, p]));
+  const label = (id: string) => {
+    const p = personOf.get(id)!;
+    return `${p.name}${p.life ? ` (${p.life})` : ""}, ${p.groupLabel}`;
+  };
+  const vetoed: ConnectPreview["blocked"] = [];
+  const allowed = [...groups.values()].filter((list) => {
+    const pair = dismissedPairIn(list, dismissed);
+    if (!pair) return true;
+    vetoed.push({
+      key: list.join("|"),
+      names: list.map(label).join(" / "),
+      reason:
+        `„${label(pair[0])}“ und „${label(pair[1])}“ sind als „kein Duplikat“ markiert und dürfen nicht dieselbe Person werden. ` +
+        "Die ganze Gruppe wird ausgelassen — bitte die falsche Verbindung abwählen.",
+    });
+    return false;
+  });
   const weight = (id: string) => Object.values(info.get(id)?._count ?? {}).reduce((s, x) => s + x, 0);
-  return [...groups.values()]
+  const clusters = allowed
     .filter((list) => list.every((id) => info.has(id)))
     .map((list) => {
       const sorted = [...list].sort((x, y) => weight(y) - weight(x) || info.get(x)!.createdAt.getTime() - info.get(y)!.createdAt.getTime() || x.localeCompare(y));
@@ -316,6 +391,7 @@ async function clustersOf(run: ConnectRun): Promise<{ keep: string; merge: strin
     })
     .sort((x, y) => x.birth - y.birth || x.keep.localeCompare(y.keep))
     .map(({ keep, merge }) => ({ keep, merge }));
+  return { clusters, vetoed };
 }
 
 /** Gemeinsame Vorschau der angenommenen Paare (Hintergrund). */
@@ -335,11 +411,11 @@ export async function startConnectPreview(scope: Scope, id: string): Promise<Con
 }
 
 async function preview(scope: Scope, run: ConnectRun) {
-  const clusters = await clustersOf(run);
+  const { clusters, vetoed } = await clustersOf(run);
   const edges = (await prisma.relationship.findMany({ where: { type: "PARENT_OF" }, select: { fromPersonId: true, toPersonId: true } })).map((r) => ({ from: r.fromPersonId, to: r.toPersonId }));
   const inRun = new Set(clusters.flatMap((c) => c.merge.map((m) => [`${c.keep}|${m}`, `${m}|${c.keep}`]).flat()));
   const totals: ConnectPreview["totals"] = { relationships: 0, collapsedRelationships: 0, events: 0, citations: 0, alternates: 0, newNames: 0 };
-  const blocked: ConnectPreview["blocked"] = [];
+  const blocked: ConnectPreview["blocked"] = [...vetoed];
   let widerVisibility = 0;
   let persons = 0;
   run.progress = { phase: "Vorschau", done: 0, total: clusters.length };
@@ -405,9 +481,27 @@ export async function startConnectApply(scope: Scope, id: string): Promise<Conne
   if (run.status !== "previewed" && !(run.status === "applying" && run.interrupted)) {
     throw conflictError("Bitte zuerst die gemeinsame Vorschau ansehen");
   }
+  // Ab hier gilt der Lauf als beschäftigt: Die Prüfung dauert bei großen
+  // Beständen Sekunden, ein zweiter Klick darf nicht parallel starten.
+  running.add(id);
+  try {
+    await prepareApply(scope, run);
+  } catch (err) {
+    running.delete(id);
+    throw err;
+  }
+  // Alle Zusammenführungen dieses Laufs bilden ein Paket.
+  nameChangeSet(scope, `Importe verbinden (${run.apply!.clusters.length} Gruppen)`, "CONNECT");
+  background(id, () => apply(scope, run));
+  return run;
+}
+
+/** Prüfen (nur beim ersten Start, nicht beim Fortsetzen) und den Lauf auf „applying“ setzen. */
+async function prepareApply(scope: Scope, run: ConnectRun) {
   if (!run.apply) {
+    await verifyAcceptedPairs(scope, run);
     const blockedKeys = new Set(run.preview?.blocked.map((b) => b.key));
-    const clusters = (await clustersOf(run))
+    const clusters = (await clustersOf(run)).clusters
       .map((c) => ({ keep: c.keep, merge: c.merge.filter((m) => !blockedKeys.has(`${c.keep}|${m}`)) }))
       .filter((c) => c.merge.length);
     run.apply = { clusters, done: 0, merged: 0, failed: [], startedAt: new Date().toISOString() };
@@ -415,10 +509,6 @@ export async function startConnectApply(scope: Scope, id: string): Promise<Conne
   run.status = "applying";
   run.interrupted = false;
   await save(run);
-  // Alle Zusammenführungen dieses Laufs bilden ein Paket.
-  nameChangeSet(scope, `Importe verbinden (${run.apply.clusters.length} Gruppen)`, "CONNECT");
-  background(id, () => apply(scope, run));
-  return run;
 }
 
 async function apply(scope: Scope, run: ConnectRun) {

@@ -20,8 +20,12 @@
 // Ausgabe: je Pfad Aufrufe/Fehler und die Gesamtrate; Exit 1, wenn Fehler
 // gezählt wurden. Siehe docs/komponenten/betrieb-und-tests.md.
 import http from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
+
+import { mockPort } from "./mock-port.mjs";
 
 const arg = (name, fallback) => {
   const hit = process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -29,7 +33,7 @@ const arg = (name, fallback) => {
   return hit.includes("=") ? hit.slice(hit.indexOf("=") + 1) : "1";
 };
 
-const PORT = process.env.MOCK_PORT ?? "3100";
+const PORT = mockPort(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const ORIGIN = `http://localhost:${PORT}`;
 const N = Number(arg("n", "600"));
 const TABS = Number(arg("tabs", "6"));

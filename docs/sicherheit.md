@@ -20,7 +20,9 @@ nicht sehen darf, existiert für ihn nicht** (Antwort wie „nicht gefunden“).
 - **KI-Zugang** (`/api/mcp`, `mcp/`): Anmeldung mit Schlüssel, Stufen,
   Fehlermeldungen, Grenzen, Nebenwirkungen schreibender Werkzeuge.
 - **Verarbeitung von Fremdtext**: HTML-Fragmente aus Importen und Eingaben.
-- **Öffentliche Endpunkte**: Lebenszeichen `/api/health`.
+- **Öffentliche Endpunkte**: Lebenszeichen `/api/health`; einmalige
+  Upload-Adressen `/api/media-upload/<Token>` (Abschnitt
+  [unten](#einmalige-upload-adressen)).
 - **Anmeldung per E-Mail-Link** (`lib/email-login.ts`, `lib/auth.ts`,
   Abschnitt unten).
 - **Kopfzeilen aller Antworten** (`next.config.mjs`) und
@@ -53,6 +55,27 @@ Tests zu den Befunden: `tests/request-guard.test.ts`,
 `tests/health.test.ts`, `tests/ai-token-delete.db.test.ts`,
 `tests/changelog-subject.db.test.ts`, `tests/csp.test.ts`,
 `e2e/read/csp.spec.ts`.
+
+## Einmalige Upload-Adressen
+
+`PUT /api/media-upload/<Token>` nimmt ein Bild ohne Anmeldung an; das Token
+stellt nur das KI-Werkzeug `request_media_upload` aus
+([mcp.md](komponenten/mcp.md#upload-adresse-put-apimedia-uploadtoken)).
+
+- 256 Bit Zufall, 15 Minuten gültig, genau einmal verwendbar, nur als Hash
+  gespeichert, höchstens 20 offene je Benutzer.
+- Wer eine Adresse abfängt, kann höchstens **ein Bild an genau die
+  festgelegten Einträge** hängen — nichts lesen, nichts ändern, nichts
+  löschen. Es erscheint in der Änderungsgeschichte unter dem Schlüssel.
+- Schlüssel, Benutzer und Rechte gelten nach dem Stand beim Hochladen;
+  Widerruf und Sperre machen offene Adressen sofort wertlos.
+- Unbekannt, abgelaufen, benutzt, widerrufen: dieselbe 404. Größe wird beim
+  Lesen begrenzt, erst nach gültigem Token wird überhaupt gelesen.
+- Das Token steht in der Adresse und gehört deshalb nicht ins
+  Zugriffsprotokoll des Proxys
+  ([reverse-proxy.md](betrieb/reverse-proxy.md#upload-adressen-nicht-protokollieren)).
+
+Test: `tests/media-upload.db.test.ts`.
 
 ## Content-Security-Policy
 

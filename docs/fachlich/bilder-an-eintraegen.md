@@ -63,4 +63,5 @@ API: `POST /api/media` (Formular mit `file` und genau einem von `personId`,
 `relationshipId`, `eventId`, `citationId`, `sourceId`),
 `POST /api/media/{id}/links` (JSON mit einem oder mehreren Zielen, auch als
 Listen `eventIds` …), `DELETE /api/media/{id}/links?eventId=…`.
-Über die KI: `add_media` und `link_media` ([KI-Zugang](../betrieb/ki-zugang.md)).
+Über die KI: `request_media_upload` (lokale Datei), `add_media` und
+`link_media` ([KI-Zugang](../betrieb/ki-zugang.md)).

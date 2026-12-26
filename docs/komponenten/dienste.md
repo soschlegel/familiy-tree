@@ -774,7 +774,7 @@ Ziele: Personen, Beziehungen, Ereignisse, Belege, Quellen.
 Quellen kommen aus `lib/media-scope.ts`. Ein vorhandenes Bild lässt sich nur
 verknüpfen bzw. lösen, wenn der Benutzer es sehen darf.
 
-**Protokoll:** `CREATE MediaAsset` (Name, Größe, Herkunft upload/url/data,
+**Protokoll:** `CREATE MediaAsset` (Name, Größe, Herkunft upload/url/data/upload_link,
 Adresse, Ziele; erste Person bzw. Beziehung rückwärtsverträglich),
 `UPDATE MediaAsset` beim Verknüpfen (nur wenn neue Verknüpfungen
 entstanden), `UPDATE` bzw. `DELETE MediaAsset` beim Lösen. Betroffene
@@ -782,10 +782,39 @@ Personen werden mitgegeben — bei Quellen alle Personen, die die Quelle belegt
 (höchstens 1000).
 
 **Benutzt von:** `app/api/media/route.ts`, `app/api/media/[id]/links/route.ts`;
-MCP: `add_media`, `link_media`.
+MCP: `add_media`, `link_media`; `lib/services/media-uploads.ts`.
 
 **Tests:** `tests/media-links.db.test.ts`, `tests/media-links.test.ts`, MCP-Tests;
 `e2e/write/media.spec.ts`, `e2e/write/attached-media.spec.ts`.
+
+### lib/services/media-uploads.ts
+
+**Zweck:** Einmalige Upload-Adressen für Bilder (MCP-Werkzeug
+`request_media_upload`), damit eine lokale Datei direkt an den Server geht.
+Ablauf und Statuscodes der Route: [mcp.md](mcp.md#upload-adresse-put-apimedia-uploadtoken).
+
+**Wichtige Funktionen:**
+- `requestMediaUpload(scope, {targets, fileName, declaredMime, caption,
+  changeSetId})` — Rechte und Ziele prüfen (`resolveTargets`), Adresse
+  ausstellen. Nur mit Schlüssel der Schreibstufe; braucht `AUTH_URL`
+  (die Adresse entsteht nie aus dem Host-Header).
+- `redeemMediaUpload(token, readBytes, {contentType})` — einlösen: atomar
+  beanspruchen, Zugang (`authorizeAiKeyId`) und Ziele vor und nach dem Lesen
+  prüfen, speichern über `addMedia`. Wirft `MediaUploadUnavailableError`
+  für alles, was nach außen eine 404 ohne Grund ist.
+- `purgeMediaUploads()` — Abgelaufenes löschen; läuft bei jedem Anfordern.
+- `isTargetGone(err)`; Grenzen `MEDIA_UPLOAD_TTL_MINUTES` (15),
+  `MEDIA_UPLOAD_MAX_OPEN` (20).
+
+**Regeln und Entscheidungen:**
+- Token: 32 Zufallsbytes, gespeichert nur als SHA-256 (`MediaUploadTicket`).
+- Die Höchstzahl offener Adressen wird unter einer Sperre der Benutzerzeile
+  gezählt, damit gleichzeitige Anforderungen sie nicht überschreiten.
+- Anfordern schreibt kein Audit (es ändert keine Stammbaumdaten); das
+  gespeicherte Bild steht wie bei `add_media` im Protokoll.
+
+**Benutzt von:** `mcp/tools.ts`, `mcp/media-upload.ts`.
+**Tests:** `tests/media-upload.db.test.ts`.
 
 ---
 
@@ -1159,9 +1188,20 @@ Hauptangaben in `lib/merge-rules.ts`.
   Fremdkennungen, Rohdaten, Herkunft (`ImportLink` mit `mergedFromId`/
   `mergedAt`), „kein Duplikat“-Markierungen und „das bin ich“
   (`User.personId`) sowie die Favoriten aller Benutzer (`PersonFavorite`,
-  ohne Duplikat, wenn jemand beide markiert hatte). Gleiches fällt zusammen (Ereignisse, Namen, Belege nach
-  Schlüssel aus `lib/merge-rules.ts`; Bilder gleich­fallender Belege bzw.
-  Ereignisse ziehen mit).
+  ohne Duplikat, wenn jemand beide markiert hatte). Bilder zusammenfallender
+  Belege bzw. Ereignisse ziehen mit.
+- **Gleiches fällt zusammen** nach `lib/import-equality.ts` (dieselben Regeln
+  wie Import und „Doppelte Einträge zusammenlegen“): Ereignisse
+  (`compareEvents`, Ortskennungen über `placeRefsFor` nur, wo sich Ortstexte
+  unterscheiden), Belege (`citationKeyExact`, samt Webadresse). Nur Ähnliches —
+  auch eine andere Notiz am Ereignis — bleibt getrennt. Namen: `personNameKey`,
+  alle verschiedenen Notizen bleiben. Vorschau und Ausführung benutzen
+  dieselbe Zuordnung (`matchEvents`).
+- **Quellen werden nie zusammengelegt** (Entscheidung des Eigentümers vom
+  26.12.2026), auch inhaltsgleiche nicht, auch nicht für Administratoren:
+  Dabei zögen Belege fremder Personen mit um. Zwei Belege aus zwei Quellen
+  bleiben zwei. Zusammenlegen nur über die Admin-Aktion „Doppelte Einträge
+  zusammenlegen“ (`import-cleanup.ts`) mit eigener Vorschau.
 - **Verstorben:** Die bleibende Person gilt als verstorben, wenn eine der
   beiden es ist (Häkchen oder Sterbeangabe) — unabhängig von der Feldwahl;
   die Vorschau zeigt das als Feld „Verstorben“. Gespeichert wird das Häkchen
@@ -1175,7 +1215,10 @@ Hauptangaben in `lib/merge-rules.ts`.
   sonst bleibt er „in der App geändert“. So erkennt ein späterer Import jeder
   beteiligten Datei die Person wieder.
 - **Blocker** (schon in der Vorschau, mit Erklärung): dieselbe Person
-  (`SAME`); die beiden sind miteinander verbunden (`RELATED`); zusammen mehr
+  (`SAME`); „kein Duplikat“ (`DISMISSED`, mit beiden Namen und
+  `dismissedPair`; die Markierung zieht beim Zusammenführen mit um und sperrt
+  so auch über Dritte; ein so markiertes Elternpaar wird bei `BIO_PARENTS` nicht
+  vorgeschlagen); die beiden sind miteinander verbunden (`RELATED`); zusammen mehr
   als zwei leibliche Eltern (`BIO_PARENTS`, mit Vorschlag, welche
   Elternpaare vermutlich selbst doppelt sind und zuerst zusammengeführt werden
   sollten); Zyklus (`CYCLE`, Vorfahre der einen und Nachfahre der anderen bzw.
@@ -1235,7 +1278,8 @@ Typen in `components/MergeView.tsx`.
 
 **Tests:** `tests/merge.db.test.ts`, `tests/changelog.db.test.ts`, `tests/favorites.db.test.ts` (Favoriten ziehen mit),
 `tests/reference.db.test.ts` (Regeln: `tests/merge-rules.test.ts`), `tests/merge-followups.db.test.ts`
-(Eltern zuerst), `tests/person-redirect.db.test.ts` (Umleitung);
+(Eltern zuerst), `tests/merge-safety.db.test.ts` (Gleichheitsregeln, Quellen,
+Notizen, Webadressen, „kein Duplikat“), `tests/person-redirect.db.test.ts` (Umleitung);
 `e2e/write/merge.spec.ts`, `e2e/write/merge-comfort.spec.ts`.
 
 ### lib/services/merge-bulk.ts
@@ -1255,6 +1299,8 @@ Typen in `components/MergeView.tsx`.
 - **„sicher“-Klasse:** Nur Paare der Klasse „sicher“ — beim Ausführen erneut
   bewertet (`scoreDuplicate` mit derselben Abstammungsregel wie die Liste),
   nicht der Liste des Browsers geglaubt. Die Klasse wird nie gelockert.
+- „Kein Duplikat“ sperrt auch hier: in der Vorschau `blocked`, beim Ausführen
+  je Paar erneut geprüft (`mergePersons`).
 - Jede Person in höchstens einem Paar; höchstens 200 Paare
   (`MAX_BULK_PAIRS`).
 - Keine Feldwahl, nur die Vorgaben der Regeln. Bleibend ist die Person mit
@@ -2311,6 +2357,9 @@ Prüfung bei jedem Werkzeugaufruf.
 - `authorizeAiCall(credential, need)` — Wächter für jeden Werkzeugaufruf
   (Schlüssel aus dem HTTP-Header oder lokaler Entwicklungsmodus per E-Mail mit
   `allowWrite`); liefert Scope mit `via`, wirksame Stufe und Schlüssel-ID.
+- `authorizeAiKeyId(tokenId, need)` — dieselbe Prüfung für einen Schlüssel,
+  der nur über seine Kennung bekannt ist (Einlösen einer Upload-Adresse). Nie
+  mit einer Kennung aus einer Anfrage aufrufen — sie ist kein Geheimnis.
 - `effectiveAiLevel`, `aiLevelSatisfies`, `AI_AUTH_FAILURE_MESSAGE`,
   `requireAiCall`.
 
@@ -3264,6 +3313,13 @@ zusammenführen.
 - Paare der Klasse „sicher“ sind vorausgewählt. Die Klassen und die Regel,
   dass eine einzelne Brücke zwischen sonst getrennten Familien nie „sicher“
   ist, liegen in `lib/import-linking.ts`.
+- **Prüfung vor dem Ausführen** (`verifyAcceptedPairs`): neuer Abgleich mit
+  derselben Auswahl; fehlt ein angenommenes Paar oder ist es schlechter
+  eingestuft, `CONFLICT` mit `details.connectIssues`, der Lauf bleibt
+  unverändert. Nicht beim Fortsetzen nach einer Unterbrechung.
+- **„Kein Duplikat“ sperrt die ganze Personengruppe**, auch über Dritte
+  (`clustersOf`, in Vorschau und Ausführung frisch gelesen); sie steht mit den
+  Namen unter `preview.blocked`.
 - Angenommene Paare werden zu Clustern vereinigt; bleibend ist der
   vollständigste Eintrag (bei Gleichstand der ältere); Cluster nach frühestem
   Geburtsdatum sortiert (Vorfahren zuerst).
@@ -3286,8 +3342,9 @@ Zusammenführungen und Fehlschlägen; „kein Duplikat“ als `UPDATE Person`
 **Benutzt von:** `app/api/connect/route.ts`, `app/api/connect/[id]/route.ts`;
 Typen in `components/ConnectImports.tsx`.
 
-**Tests:** `tests/import-linking.db.test.ts` (Abgleich-Regeln:
-`tests/import-linking.test.ts`); `e2e/write/connect.spec.ts`.
+**Tests:** `tests/import-linking.db.test.ts`, `tests/merge-safety.db.test.ts`
+(gesperrte Gruppe, veralteter Lauf) (Abgleich-Regeln:
+`tests/import-linking.test.ts`, `tests/merge-safety.test.ts`); `e2e/write/connect.spec.ts`.
 
 ### lib/services/origin.ts
 

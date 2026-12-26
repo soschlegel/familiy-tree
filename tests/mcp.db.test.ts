@@ -142,6 +142,7 @@ const WRITE_TOOLS = [
   "update_person",
   "update_relationship",
   "link_media",
+  "request_media_upload",
   "review_duplicate",
   "add_history_event",
   "update_history_event",

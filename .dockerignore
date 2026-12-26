@@ -28,6 +28,10 @@ test-results
 blob-report
 coverage
 
+# Paket-Skills für die Entwicklung samt ihren Bildern
+.claude
+.agent-bilder
+
 # Betriebsdateien (Compose, Backup-Skript)
 docker-compose*.yml
 scripts/backup.sh

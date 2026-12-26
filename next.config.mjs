@@ -21,6 +21,14 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // Erzeugt .next/standalone — der Docker-Image bleibt dadurch klein.
   output: "standalone",
+  // Der Entwicklungsserver protokolliert jede Anfrage samt Pfad. Die einmalige
+  // Upload-Adresse trägt ihr Token im Pfad — nie ins Protokoll
+  // (mcp/media-upload.ts). Nur dort: Der Produktionsserver protokolliert keine
+  // Anfragen, und im Standalone-Bundle liegt diese Datei als JSON — ein
+  // regulärer Ausdruck käme als leeres Objekt an.
+  ...(process.env.NODE_ENV === "development"
+    ? { logging: { incomingRequests: { ignore: [/\/api\/media-upload\//] } } }
+    : {}),
   // Keine Versionsangabe „X-Powered-By: Next.js“ nach außen.
   poweredByHeader: false,
   // Kopfzeilen für jede Antwort (docs/sicherheit.md): nicht in fremde Seiten

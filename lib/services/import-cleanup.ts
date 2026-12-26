@@ -4,7 +4,7 @@ import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { auditActor, auditData } from "../audit";
 import { nameChangeSet } from "../change-sets";
-import { EVENT_TYPE_LABEL, eventHasValue, eventTitle, type EventTypeName } from "../events";
+import { eventHasValue, eventTitle, type EventTypeName } from "../events";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
@@ -387,7 +387,7 @@ export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSele
     const { groups, rows } = await eventGroups();
     result.events = await runGroups(scope, groups, "Event", mergeEvent, (g) => {
       const e = rows.get(g.keep)!;
-      return { type: e.type, title: e.type === "CUSTOM" ? e.label : EVENT_TYPE_LABEL[e.type as EventTypeName], personId: e.personId, relationshipId: e.relationshipId };
+      return { type: e.type, title: eventTitle({ type: e.type as EventTypeName, label: e.label }), personId: e.personId, relationshipId: e.relationshipId };
     });
   }
   if (selection.citations) {

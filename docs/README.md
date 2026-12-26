@@ -45,6 +45,7 @@ hier nicht wiederholt. Weicht eine Beschreibung vom Code ab, gilt der Code.
 
 | Datei | Inhalt |
 |---|---|
+| [entwicklung/pakete.md](entwicklung/pakete.md) | Arbeiten in Paketen: Worktree einrichten, prüfen, Seiten ansehen, aufräumen (Paket-Skills) |
 | [entwicklung/tests.md](entwicklung/tests.md) | Prüfbefehle, Unit- und E2E-Tests, Teilläufe, Sharding, Fehlersuche bei roten Tests |
 | [entwicklung/mock-daten.md](entwicklung/mock-daten.md) | Mock-Umgebung: Befehle, Inhalt, Testbenutzer, feste KI-Schlüssel |
 | [entwicklung/neuigkeiten.md](entwicklung/neuigkeiten.md) | Wie `CHANGELOG.md` zu „Was ist neu?“ und der Seite „Neuigkeiten“ wird |

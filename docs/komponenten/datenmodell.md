@@ -15,7 +15,7 @@ Querverweise: Datumslogik `lib/dates.ts`, Rechte `lib/scope.ts` und
 | Bereich | Modelle | Enums |
 |---|---|---|
 | Benutzer und Anmeldung | `User`, `Account`, `Session`, `VerificationToken` | `Role`, `UserStatus` |
-| KI-Zugang (MCP) | `ApiToken` | `AiAccess`, `ApiTokenLevel`, `ApiTokenKind` |
+| KI-Zugang (MCP) | `ApiToken`, `MediaUploadTicket` | `AiAccess`, `ApiTokenLevel`, `ApiTokenKind` |
 | Familien (Rechte) | `Family`, `PersonFamily`, `UserFamily` | `FamilyRole` |
 | Stammbaum | `Person`, `PersonName`, `Relationship` | `Gender`, `PersonNameType`, `RelationType`, `RelationSubtype`, `DatePrecision`, `DateQualifier` |
 | Lebensereignisse | `Event` | `EventType` |
@@ -204,10 +204,12 @@ nicht in der Datenbank.
 **Beziehungen:** Konten (`Account`), Sitzungen (`Session`), hochgeladene
 Medien, Audit-Einträge, Pakete (`ChangeSet`), Familienmitgliedschaften
 (`UserFamily`), angelegte Quellen, Schlüssel (`ApiToken`), Importläufe,
+Upload-Adressen (`MediaUploadTicket`),
 „kein Duplikat“-Markierungen, Push-Geräte (`PushSubscription`) und
 Versandprotokoll (`NotificationLog`); `person` über die Relation `UserSelf`.
 
 **Löschverhalten:** `Account`, `Session`, `UserFamily`, `ApiToken`,
+`MediaUploadTicket`,
 `PushSubscription`, `NotificationLog` werden mit dem Benutzer gelöscht
 (Cascade). Medien, Quellen, Importläufe, Audit,
 Pakete und Markierungen behalten ihren Inhalt, der Verweis wird `NULL`.
@@ -253,6 +255,24 @@ neu berechnet — ein Herabsetzen der Benutzerrechte wirkt sofort.
 ohne Fremdschlüssel auf `ApiToken.id` und bleiben deshalb erhalten.
 
 **Indizes:** eindeutig `prefix`; `userId` (Schlüsselliste eines Benutzers).
+
+### `MediaUploadTicket`
+**Bedeutung:** einmalige, 15 Minuten gültige Upload-Adresse für ein Bild
+(`request_media_upload`, `lib/services/media-uploads.ts`).
+
+**Felder:** `tokenHash` (SHA-256 des Tokens — das Token selbst steht
+nirgends), `userId`, `apiTokenId`, Ziele als Listen (`personIds`,
+`relationshipIds`, `eventIds`, `citationIds`, `sourceIds`), `fileName`,
+`mimeType`, `caption`, `changeSetId` (gewähltes Paket, optional),
+`createdAt`, `expiresAt`, `usedAt` (gesetzt = verbraucht).
+
+**Regel:** Ziele und Paket bewusst **ohne** Fremdschlüssel — beim Hochladen
+wird alles samt Rechten neu geprüft.
+
+**Löschverhalten:** Cascade mit Benutzer und Schlüssel. Abgelaufene Zeilen
+entfernt das nächste Anfordern (egal welches Benutzers).
+
+**Indizes:** eindeutig `tokenHash`; `userId`, `apiTokenId`, `expiresAt`.
 
 ### `Family`
 **Bedeutung:** Einheit der Rechtevergabe. Eine Person kann zu beliebig
@@ -563,7 +583,10 @@ Rohdaten abgelegt hat; ältere Stände bleiben, bis ein Admin sie entfernt —
 ### `DuplicateDismissal`
 **Bedeutung:** Ein Paar, das ein Bearbeiter als „kein Duplikat“ markiert
 hat. Es erscheint nicht mehr unter „Mögliche Dubletten“, nicht als
-Importvorschlag und nicht beim Zusammenlegen von Bäumen. Kanonisch
+Importvorschlag und nicht beim Zusammenlegen von Bäumen, und die beiden
+lassen sich nicht zusammenführen (Sperre `DISMISSED`,
+`lib/services/merge.ts`). Beim Zusammenführen zieht die Markierung auf die
+bleibende Person um und gilt so auch über Dritte. Kanonisch
 gespeichert (`personAId` < `personBId`, geprüft im Dienst).
 
 **Felder:** `personAId`, `personBId` (Primärschlüssel), `userId`,
@@ -866,6 +889,7 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
 | `20261202000100_favoriten` | Tabelle `PersonFavorite` (Favoriten je Benutzer) mit zusammengesetztem Primärschlüssel, Index auf `personId` und zwei Fremdschlüsseln (Benutzer und Person, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 | `20261202000200_push_benachrichtigungen` | Tabellen `PushSubscription` (Geräte für Web-Push, eindeutige Adresse) und `NotificationLog` (Versandprotokoll, eindeutig je Benutzer/Art/Person/Stichtag), je Index und Fremdschlüssel auf `User` (Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 | `20261202000300_verstorben` | Spalte `Person.deceased` (`BOOLEAN NOT NULL DEFAULT false`, Häkchen „verstorben“ ohne Sterbedaten) — nur `ADD COLUMN` mit Standardwert, keine Datennachführung. |
+| `20261226000100_bild_upload_adressen` | Tabelle `MediaUploadTicket` (einmalige Upload-Adressen für Bilder) mit eindeutigem `tokenHash`, drei Indizes und zwei Fremdschlüsseln (Benutzer und Schlüssel, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 

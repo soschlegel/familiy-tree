@@ -133,6 +133,7 @@ Dienst über den `Scope`.
 | `GET, POST /api/auth/[...nextauth]` | Auth.js (Anmeldung, Rückruf, Abmeldung); E-Mail-Link nur über Anmeldeseite und Bestätigung | öffentlich |
 | `GET /api/health` | Lebenszeichen | öffentlich |
 | `POST /api/mcp` (übrige Methoden 405) | MCP-Endpunkt für KI-Assistenten | eigener Schlüssel, siehe [mcp.md](mcp.md) |
+| `PUT /api/media-upload/[token]` (übrige Methoden 405) | Bild an eine einmalige Upload-Adresse schicken (KI-Assistenten) | einmaliges Token im Pfad, siehe [mcp.md](mcp.md#upload-adresse-put-apimedia-uploadtoken) |
 | `GET /api/tree` | Ganzer Graph mit Platzhaltern | angemeldet |
 | `GET /api/map` | Kartendaten | angemeldet |
 | `GET, POST /api/persons` | Personen suchen / anlegen | angemeldet (Anlegen: Dienst) |
@@ -1089,7 +1090,9 @@ Fehlercodes aus den Grundregeln.
   `no-store`; Fehler nur als eine Zeile im Server-Log. Das Ergebnis gilt
   5 s (`lib/health-cache.ts`): viele Aufrufe von außen lösen höchstens eine
   Prüfung je Zeitfenster aus. Test: `tests/health.test.ts`.
-- **`/api/mcp`**: siehe [mcp.md](mcp.md).
+- **`/api/mcp`** und **`PUT /api/media-upload/[token]`**: siehe
+  [mcp.md](mcp.md). Beide laufen nicht über `route()` und lesen kein
+  Sitzungs-Cookie.
 
 ### Baum und Karte
 

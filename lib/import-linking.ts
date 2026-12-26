@@ -17,21 +17,41 @@
  *    Partner×Partner und Kinder×Kinder Kandidaten — mit gelockerter Schwelle
  *    (gleicher ganzer Vorname bzw. ein Vorname mehr, gleiches Geschlecht,
  *    vereinbare Daten). „sicher“ wird ein so gefundenes Paar nur, wenn das
- *    Paar, auf dem es ruht, selbst „sicher“ ist, der ganze Vorname gleich ist
- *    und beide ein vereinbares Geburtsdatum haben; sonst höchstens
- *    „wahrscheinlich“ (schwache Belege werden nicht „gewaschen“).
+ *    Paar, auf dem es ruht, selbst „sicher“ ist, der ganze Vorname gleich ist,
+ *    beide ein vereinbares Geburtsdatum haben UND die eigene Bewertung
+ *    (scoreDuplicate) das Paar überhaupt kennt; sonst höchstens
+ *    „wahrscheinlich“ (schwache Belege werden nicht „gewaschen“). Ohne eigene
+ *    Bewertung — etwa anderer Nachname: erste und zweite Ehefrau gleichen
+ *    Vornamens — ist ein Paar also nie „sicher“ (Entscheidung des
+ *    Eigentümers vom 26.12.2026).
  * 3. **Eindeutigkeit**: je Person und anderer Gruppe höchstens ein Partner;
  *    zwei ähnlich gute Kandidaten → beide „unklar“.
  * 4. **Cluster** (mehr als zwei Importe): Vereinigung der angenommenen Paare;
- *    je Gruppe höchstens ein Mitglied, alle Mitglieder paarweise vereinbar —
- *    sonst wird die schwächste Kante gelöst („unklar“) und neu geprüft.
+ *    je Gruppe höchstens ein Mitglied, alle Mitglieder paarweise vereinbar und
+ *    keine zwei davon als „kein Duplikat“ markiert — sonst wird die schwächste
+ *    Kante gelöst („unklar“) und neu geprüft. Bei „kein Duplikat“ ist zudem
+ *    offen, zu welchem der beiden ein Dritter gehört: Keine Verbindung der
+ *    Gruppe bleibt „sicher“.
  * 5. **Brücken**: Eine Verbindung zwischen zwei sonst getrennten Teilen ist
  *    eine Brücke. Ist sie die einzige zwischen diesen Teilen und stützt sie
  *    sich auf keinen schon verbundenen Verwandten, ist sie nie „sicher“.
+ *
+ * Ob Verwandte ein Paar stützen, entscheidet überall die Kennung der
+ * Begründung (`Reason.code`), nie ihr Text — darin stehen auch Namen und Orte.
  */
 import { datesCompatible } from "./merge-rules";
 import { minYearDistance } from "./dates";
-import { findDuplicatePairsSteps, lineageOf, scoreDuplicate, type Confidence, type DupPerson, type Lineage } from "./duplicates";
+import {
+  findDuplicatePairsSteps,
+  hasReason,
+  isRelativeReason,
+  lineageOf,
+  scoreDuplicate,
+  type Confidence,
+  type DupPerson,
+  type Lineage,
+  type Reason,
+} from "./duplicates";
 import { firstGivenKey, nameKey } from "./name-keys";
 import { runPaced, runSync, type Steps } from "./pace";
 
@@ -42,7 +62,7 @@ export type LinkPair = {
   b: string;
   confidence: Confidence;
   score: number;
-  reasons: string[];
+  reasons: Reason[];
   conflicts: string[];
   /** Über einen Verwandten gefunden (Ausbreitung). */
   viaRelative: boolean;
@@ -82,7 +102,7 @@ export type LinkOptions = {
   groups?: string[];
   /** Innerhalb derselben Gruppe vergleichen („Dubletten in diesem Import“). */
   withinGroup?: boolean;
-  /** Paare, die nie vorgeschlagen werden („kein Duplikat“). */
+  /** „Kein Duplikat“ (Schlüssel „a|b“, a < b): nie ein Paar und nie zusammen in einem Cluster. */
   dismissed?: Set<string>;
   /**
    * Abstammung (Vorfahre/Nachkomme schließt ein Paar aus); ohne Angabe aus
@@ -127,6 +147,19 @@ export function relaxedMatch(a: DupPerson, b: DupPerson): { ok: boolean; fullGiv
     if (x && y && !datesCompatible(x, y) && minYearDistance(x, y) > 1) return no;
   }
   return { ok: true, fullGiven, birthBoth: Boolean(a.birth && b.birth && datesCompatible(a.birth, b.birth)) };
+}
+
+/**
+ * Ein als „kein Duplikat“ markiertes Paar unter den Mitgliedern einer Gruppe
+ * (Schlüssel „a|b“, a < b), oder null. Gemeinsam für den Abgleich und die
+ * Gruppen beim Ausführen (lib/services/import-linking.ts).
+ */
+export function dismissedPairIn(members: string[], dismissed: ReadonlySet<string>): [string, string] | null {
+  if (!dismissed.size) return null;
+  for (let i = 0; i < members.length; i++) {
+    for (let j = i + 1; j < members.length; j++) if (dismissed.has(pk(members[i], members[j]))) return [members[i], members[j]];
+  }
+  return null;
 }
 
 /** Zusammenhängende Teile über Eltern-, Partner- und Kindkanten. */
@@ -204,10 +237,10 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
     // hinaus: tagesgenau gleiche Geburt, passender Tod oder Verwandte. Sonst
     // sind es oft zwei Menschen gleichen Namens aus derselben Gegend und Zeit.
     if (confidence === "medium") {
-      const strong = p.reasons.some((r) => /gleiches Geburtsdatum|gleiches Sterbedatum|^Tod |Eltern|Partner|Kind/.test(r));
+      const strong = p.reasons.some((r) => isRelativeReason(r)) || hasReason(p.reasons, "BIRTH_SAME_DAY", "DEATH_SAME_DAY", "DEATH_FITS");
       if (!strong) {
         confidence = "low";
-        reasons.push("nur Name und ungefähres Geburtsjahr stimmen überein");
+        reasons.push({ code: "NAME_AND_YEAR_ONLY", text: "nur Name und ungefähres Geburtsjahr stimmen überein" });
       }
     }
     cand.set(pk(p.a, p.b), { a: p.a, b: p.b, confidence, score: p.score, reasons, conflicts: p.conflicts, viaRelative: false });
@@ -306,14 +339,20 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
           if (lineage(px.id, py.id)) continue;
           const s = scoreDuplicate(px, py, { lineage });
           if (s && s.conflicts.length) continue;
-          const sure = base.confidence === "high" && m.fullGiven && m.birthBoth && !(s && s.conflicts.length);
+          // Ohne eigene Bewertung (s === null: anderer Nachname, zu verschiedene
+          // Jahre) trägt allein der Verwandte — das reicht nie für „sicher“.
+          const sure = s !== null && base.confidence === "high" && m.fullGiven && m.birthBoth;
+          const own: Reason[] = s?.reasons ?? [
+            { code: "GIVEN_NAME", text: `Vorname ${px.givenName} / ${py.givenName}` },
+            { code: "NO_OWN_SCORE", text: "Nachname oder Lebensdaten passen nicht eindeutig" },
+          ];
           const [ia, ib] = px.id < py.id ? [px.id, py.id] : [py.id, px.id];
           found.push({
             a: ia,
             b: ib,
             confidence: sure ? "high" : "medium",
             score: Math.max(s?.score ?? 0, sure ? 0.9 : 0.75),
-            reasons: [...(s?.reasons ?? [`Vorname ${px.givenName} / ${py.givenName}`]), `${rel} bereits zugeordnet`],
+            reasons: [...own, { code: "RELATIVE_MATCHED", text: `${rel} bereits zugeordnet` }],
             conflicts: [],
             viaRelative: true,
           });
@@ -354,7 +393,8 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
       yield;
       if (list.length <= 2) continue;
       const seenGroups = new Set<string>();
-      let bad = false;
+      const vetoed = dismissedPairIn(list, dismissed) !== null;
+      let bad = vetoed;
       for (const id of list) {
         const g = byId.get(id)!.group;
         if (seenGroups.has(g) && !options.withinGroup) bad = true;
@@ -370,6 +410,13 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
       const weakest = live
         .filter((e) => list.includes(e.a))
         .sort((x, y) => RANK[y.confidence] - RANK[x.confidence] || x.score - y.score)[0];
+      if (vetoed) {
+        for (const e of live) {
+          if (!list.includes(e.a) || hasReason(e.reasons, "NOT_DUPLICATE_IN_GROUP")) continue;
+          if (e.confidence === "high") e.confidence = "medium";
+          e.reasons = [...e.reasons, { code: "NOT_DUPLICATE_IN_GROUP", text: "passt auch zu einem Eintrag, der als „kein Duplikat“ markiert ist — bitte prüfen" }];
+        }
+      }
       accepted.delete(pk(weakest.a, weakest.b));
       unclear.set(pk(weakest.a, weakest.b), { ...weakest, confidence: "low", conflicts: [...weakest.conflicts, "widerspricht einem anderen Eintrag dieser Personengruppe"] });
       changed = true;
@@ -392,18 +439,17 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
     const only = list.length === 1;
     for (const p of list) {
       p.bridge = { sizeA: before.size.get(before.find(p.a)) ?? 1, sizeB: before.size.get(before.find(p.b)) ?? 1, only };
-      if (only && !p.viaRelative && !p.reasons.some((r) => /Eltern|Partner|Kind/.test(r)) && p.confidence === "high") {
+      if (only && !p.viaRelative && !p.reasons.some(isRelativeReason) && p.confidence === "high") {
         p.confidence = "medium";
-        p.reasons = [...p.reasons, "einzige Verbindung zweier sonst getrennter Familien — bitte prüfen"];
+        p.reasons = [...p.reasons, { code: "ONLY_BRIDGE", text: "einzige Verbindung zweier sonst getrennter Familien — bitte prüfen" }];
       }
     }
   }
 
-  const REL = /Eltern|Partner|Kind/;
   for (const p of acceptedList) {
-    if (p.confidence !== "medium" || p.bridge?.only || p.reasons.some((r) => /nur bei einer Person/.test(r))) continue;
-    const rel = p.reasons.filter((r) => REL.test(r)).length;
-    if (rel >= 2 || (rel >= 1 && p.reasons.some((r) => /gleiches Geburtsdatum/.test(r)))) p.veryLikely = true;
+    if (p.confidence !== "medium" || p.bridge?.only || hasReason(p.reasons, "BIRTH_ONE_SIDED", "NO_OWN_SCORE", "NOT_DUPLICATE_IN_GROUP")) continue;
+    const rel = p.reasons.filter(isRelativeReason).length;
+    if (rel >= 2 || (rel >= 1 && hasReason(p.reasons, "BIRTH_SAME_DAY"))) p.veryLikely = true;
   }
   const sure = acceptedList.filter((p) => p.confidence === "high");
   const after = components(people, sure.map((p) => [p.a, p.b] as [string, string]));

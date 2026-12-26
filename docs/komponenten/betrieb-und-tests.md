@@ -53,9 +53,9 @@ Code, und die Beschreibung wird berichtigt.
 
 Plattformunabhängiger Starter für alles, was gegen die Mock-Umgebung läuft
 (unter Windows funktioniert `VAR=wert befehl` in npm-Skripten nicht). Lädt
-die `.env` des Projekts, **nachdem** es `MOCK_PORT` und `MOCK_MEDIA_DIR` aus
-der Shell gelesen hat — diese beiden wirken also nur aus der Shell, nicht aus
-der `.env`.
+die `.env` des Projekts, **nachdem** es `MOCK_MEDIA_DIR` aus der Shell
+gelesen hat — diese Variable wirkt also nur aus der Shell. Den Port bestimmt
+`scripts/mock-port.mjs`.
 
 - **Ziel bestimmen:** Die Mock-Datenbank-URL kommt aus `MOCK_DATABASE_URL`
   oder wird aus `DATABASE_URL` abgeleitet (Datenbankname plus `_mock`; eine
@@ -132,6 +132,16 @@ nacheinander — Setup ohne Filter, gefilterte lesende Tests, gefilterte
 folgen die weiteren nicht. Der HTML-Bericht enthält danach nur den letzten
 Schritt. Zur Erkennung eines Filters kennt das Skript, welche
 Playwright-Optionen einen Wert verbrauchen.
+
+### `scripts/mock-port.mjs`
+
+Eine gemeinsame Stelle für den Port der Mock-Umgebung: `MOCK_PORT` aus der
+Shell, sonst aus der `.env` des Projekts, sonst 3100; ein leerer Wert zählt
+als nicht gesetzt, ein ungültiger bricht ab. Die `.env` wird nur gelesen,
+nicht in die Umgebung übernommen. Benutzt von `mock.mjs`, `e2e.mjs`,
+`hydration-rate.mjs`, `playwright.config.ts` und `e2e/support/api.ts`. Der
+Aufrufer übergibt die Projektwurzel, weil Playwright die Datei nach CommonJS
+übersetzt und `import.meta` dort nicht geht. Test: `tests/mock-port.test.ts`.
 
 ### `scripts/vapid-keys.mjs`
 
@@ -479,7 +489,10 @@ Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-
 und den Zeitplan der Geburtstags-Erinnerungen per Push
 (`startNotificationScheduler`, außer mit `PUSH_NOTIFICATIONS=off` oder
 `NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
-Blockiert den Start nicht.
+Blockiert den Start nicht. Die Importe stehen in einem Block, der nur in der
+Node-Laufzeit gilt: Der Entwicklungsserver übersetzt die Datei auch für die
+Edge-Laufzeit und lässt nur so die Node-Module dort weg (sonst Fehler 500
+auf jeder Seite).
 
 ### `middleware.ts`
 
@@ -503,7 +516,8 @@ deshalb kein statisches Rendern. Tests: `tests/csp.test.ts`,
 Eigene Datenbank (Name endet auf `_mock`/`_test`) und eigener Medienordner
 (endet auf `-mock`/`-test`) auf demselben Postgres; die normale Datenbank und
 `data/media` bleiben unberührt. Für parallele Worktrees: je Worktree eigene
-`MOCK_DATABASE_URL` in der `.env` und eigener `MOCK_PORT` in der Shell.
+`MOCK_DATABASE_URL` und eigener `MOCK_PORT` in der `.env` — beides trägt
+`paket-einrichten` ein ([paket-skills.md](paket-skills.md)).
 
 ### `prisma/mock-data.ts`
 
@@ -562,7 +576,8 @@ gegen schon aufgeräumte Daten weiter; `tests/places-ai.db.test.ts` schaltet
 sie für sich ein), `SEARCH_INDEX_AUTO=off` und `SEARCH_EMBEDDINGS=off` (kein
 Abgleich des Suchindex im Hintergrund, kein echtes Modell — die Such-Tests
 rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). Umgebung Node, Alias `@` auf das
-Projekt, nur `tests/**/*.test.ts`, Zeitgrenzen 30 s, **Dateien nacheinander**
+Projekt, nur `tests/**/*.test.ts` und die Tests der
+[Paket-Skills](paket-skills.md) (`.claude/skills/**/*.test.ts`), Zeitgrenzen 30 s, **Dateien nacheinander**
 (die Datenbank-Tests teilen sich eine Datenbank und zählen).
 
 ### `playwright.config.ts`
@@ -572,7 +587,7 @@ Projekt, nur `tests/**/*.test.ts`, Zeitgrenzen 30 s, **Dateien nacheinander**
 - Zeitgrenzen: Test 60 s, `expect` 10 s, Aktion 15 s, Navigation 45 s;
   keine Wiederholungen; Trace und Screenshot nur bei Fehlern.
 - Locale `de-DE`, Zeitzone Europe/Berlin; Basis-URL localhost mit
-  `MOCK_PORT` (Standard 3100).
+  `MOCK_PORT` (Shell vor `.env`, Standard 3100; `scripts/mock-port.mjs`).
 - Server-Art aus `E2E_SERVER` (von `scripts/e2e.mjs`): `prod` (Standard,
   Produktions-Build) oder `dev` (Dev-Server).
 - Worker (gilt für `read`): 6 gegen den Build, 4 gegen den Dev-Server, in
@@ -686,7 +701,7 @@ selbst gelesen, nicht im eigenen Code.
 |---|---|
 | `MOCK_DATABASE_URL` | Mock-Datenbank ausdrücklich setzen (`scripts/mock.mjs`, `vitest.config.ts`) |
 | `MOCK_MEDIA_DIR` | Mock-Medienordner (nur aus der Shell wirksam) |
-| `MOCK_PORT` | Port des Mock-Servers (Standard 3100; `scripts/mock.mjs`, `playwright.config.ts`, `e2e/support/api.ts`; nur aus der Shell wirksam) |
+| `MOCK_PORT` | Port des Mock-Servers (Shell vor `.env`, Standard 3100; gelesen in `scripts/mock-port.mjs`) |
 | `MCP_USER_EMAIL` | Benutzer, als der der stdio-MCP-Server handelt (Pflicht) |
 | `MCP_ALLOW_WRITE` | `true` schaltet im stdio-Server Schreibwerkzeuge frei (zusätzlich KI-Recht nötig) |
 | `MCP_KEY_NAME` | intern: Übergabe des Schlüsselnamens an den `mcp-key`-Unterprozess |
@@ -754,6 +769,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`build-info.test.ts`** — Build-Angabe der Fußzeile, Rückfall „Build
   lokal“, ohne Anmeldung kein Commit.
 - **`changelog.test.ts`** — Feldänderungen und Paket-Titel des Changelogs.
+- **`mock-port.test.ts`** — Port der Mock-Umgebung: Shell vor `.env` vor
+  3100, leerer Wert, ungültiger Wert.
 - **`pwa.test.ts`** — Web-Manifest, Symbole und Offline-Seite; Service
   Worker in einer nachgebildeten Worker-Umgebung: speichert nur die
   Offline-Seite, nie Seiten/API/Bilder, alte Caches beim Versionswechsel
@@ -806,7 +823,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Lauf; große Messung nur mit `GEDCOM_PERF`.
 - **`gedcom-writer.test.ts`** — Rundreise lesen → schreiben → lesen, Kopf und
   Format, Familien.
-- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln, Plausibilität
+- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln (auch
+  GEDCOM-Kürzel als Bezeichnung), Plausibilität
   mit Ereignissen, Ehestand unbekannt, Import-Hilfen.
 - **`graph.test.ts`** — Vorfahren/Nachfahren, kürzester Weg, Zyklen- und
   Geschwisterprüfung, auch auf den Mock-Daten.
@@ -864,6 +882,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   SSRF-Schutz (ohne echtes Netz) und die Belegbild-Regel.
 - **`merge-rules.test.ts`** — Regeln des Zusammenführens (Datumsverfeinerung,
   Hauptangaben, Beziehungen).
+- **`merge-safety.test.ts`** — „Importe verbinden“ ohne falsche Sicherheit, kleine
+  feste Fälle: Verwandte mit anderem Nachnamen nie „sicher“, Begründungen
+  zählen nach Kennung (Ortsname „Kindelbrück“), „kein Duplikat“ über Dritte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und
   Zuordnung, mit kleinem Verzeichnis und mit dem mitgelieferten
   `geo/gazetteer.tsv.gz`.
@@ -934,7 +955,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Eltern- und Heiratsalter, Zukunft), Partnerschaftsdauer (Tod, Scheidung,
   besteht noch, Offenes), Kinder/Paare, Nachkommen und Linie nur über
   sichtbare Personen, Kreise, Vornamen je Jahrhundert, nicht sichtbare
-  Personen, Familienfilter, Leistung bei 12 000 Personen.
+  Personen, Familienfilter, Leistung bei 12 000 Personen (Zeit im Verhältnis
+  zu einem Achtel der Daten im selben Lauf statt fester Sekunde; erkennt
+  quadratischen Aufwand, nicht eine gleichmäßige Verlangsamung).
 - **`statistics.test.ts`** — Seite „Statistik“: Datumsregeln (Jahr und
   Alter bei ungenauen Daten), Namensregeln (Geburtsname vor Ehename, erster
   Vorname, Platzhalter), Kennzahlen, Sichtbarkeit (gesperrte Personen und
@@ -996,6 +1019,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   und Massenimport.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
+- **`merge-safety.db.test.ts`** — sicheres Zusammenführen: exakt Gleiches nach
+  den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt;
+  inhaltsgleiche Quellen bleiben zwei samt Belegen; keine Notiz und keine
+  Webadresse geht verloren; „kein Duplikat“ sperrt einzeln, gesammelt, über Dritte und bei „Importe verbinden“; ein
+  veralteter Lauf wird abgelehnt.
 - **`import-dubletten.db.test.ts`** — Zweiter Import an vorhandenen
   Personen: exakt Gleiches (Ereignis, Quelle, Belege) wiederverwendet mit
   beiden Herkünften und Zähler `reused`; andere Schreibweisen (Ortstext
@@ -1026,6 +1054,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   nicht mehr benutzte Bilder ab (Dateiablage als Attrappe).
 - **`media-links.db.test.ts`** — Bilder an Ereignissen, Belegen und Quellen:
   Rechte, Regeln, Audit, MCP-Werkzeuge, Export.
+- **`media-upload.db.test.ts`** — einmalige Upload-Adressen über den KI-Zugang:
+  Werkzeug und Route wie von Next.js aufgerufen, Rechte, Grenzen, Einmaligkeit
+  ([mcp.md](mcp.md)).
 - **`sicherheit.db.test.ts`** — Befunde der Sicherheitsprüfung
   ([../sicherheit.md](../sicherheit.md)): Löschregel für Quellen-Scans auch
   beim Lösen, verborgene Personen beim Anlegen von Beziehungen, keine
@@ -1093,7 +1124,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Personen, Ortstexte und Zuordnungen an und räumt sie ab.
 - **`search.db.test.ts`** — Suche gegen die Mock-DB mit Ersatz-Embeddings:
   Rechte dreier Rollen und ohne Familie (auch sinngemäß und über MCP
-  `search_notes`), Umlaute/Präfix, Filter, Schwelle, nur Volltext ohne
+  `search_notes`), Umlaute/Präfix, deutscher Ereignisname statt
+  GEDCOM-Kürzel, Filter, Schwelle, nur Volltext ohne
   Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
   und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
   „test-suche-…“-Datensätze an und räumt sie ab.
@@ -1177,7 +1209,7 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Barrierefreiheitsprüfung mit axe (WCAG 2.1 A/AA, begründete Ausnahmen),
   Prüfung auf waagerechte Scrollleiste, Warten auf Baum und Hydration,
   Muster für erwartete HTTP-Fehler.
-- **`api.ts`** — API-Kontext je Rolle, eindeutige Zusätze für Testnamen,
+- **`api.ts`** — Adresse des Mock-Servers (`BASE_URL`), API-Kontext je Rolle, eindeutige Zusätze für Testnamen,
   Anlegen/Löschen von Personen, Beziehungen und Quellen, ein von Hand
   gebautes kleines PNG, verlängerte Zeitgrenze für Importe.
 - **`mock.ts`** — derselbe Mock-Datensatz wie im Seed, Sonderfall-IDs,
@@ -1473,6 +1505,10 @@ zum nächsten Setup).
   nachübersetzt, der Server bleibt klein, zwischen read und write ist kein
   Neustart nötig, und Dateiänderungen während des Laufs wirken erst nach
   dem nächsten Build.
+- **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
+  Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
+  das Ende von `showNotification` im Worker warten, dann einmal abfragen
+  (`e2e/read/notifications.spec.ts`).
 - **Veralteter Build** — `scripts/e2e.mjs` baut neu, wenn Quellen jünger
   sind; läuft auf dem Port aber schon ein Server, wird der mitbenutzt, auch
   wenn er einen älteren Stand zeigt. Nach Änderungen also einen von Hand
@@ -1489,6 +1525,10 @@ zum nächsten Setup).
 - **Worktrees mit eigener Mock-Datenbank** — `tests/mcp.db.test.ts` liest den
   Namen der Mock-Datenbank aus der Testumgebung (`vitest.config.ts`) und
   läuft deshalb auch mit `MOCK_DATABASE_URL=…/familytree_<paket>_mock`.
+- **Vitest kurz nach den ändernden E2E-Tests** — `e2e/write/history.spec.ts`
+  lässt ein mit `begin_change_set` geöffnetes KI-Paket zurück; innerhalb des
+  Bündelungsfensters hängt sich `tests/places-ai.db.test.ts` daran an und
+  scheitert am Pakettitel. Abhilfe: vorher `npm run mock:setup`.
 - **Windows** — `prisma generate` scheitert mit EPERM, solange ein
   Dev-Server die Engine geladen hat. Nach `npm install` mit neueren
   npm-Versionen einmal `npx prisma generate` ausführen.
