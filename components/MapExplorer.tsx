@@ -39,6 +39,7 @@ import {
   type HistoryEvent,
 } from "@/lib/history/events";
 import { areaOfKey, bestMatch, type AreaOfPlace } from "@/lib/history/areas";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Karte „Wurzeln nach Jahr“ (docs/fachlich/karte-und-orte.md): eigene SVG-Karte
@@ -1008,7 +1009,8 @@ function HistoryYearLine({ year, events, foreign }: { year: number; events: Hist
       </p>
       {foreign.length > 0 && (
         <details data-testid="map-history-foreign">
-          <summary className="cursor-pointer text-accent-700 max-md:py-2.5 dark:text-accent-300">
+          <summary className="disclosure gap-1 text-accent-700 max-md:py-2.5 dark:text-accent-300">
+            <DisclosureIcon />
             {foreign.length === 1 ? "1 Ereignis anderer Gegenden" : `${foreign.length} Ereignisse anderer Gegenden`}
           </summary>
           <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
@@ -1084,13 +1086,16 @@ function YearEventsLine({ year, events, persons }: { year: number; events: YearE
   );
   return (
     <details className="card p-3 text-sm" data-testid="map-year-events">
-      <summary className="cursor-pointer">
-        <span className="font-medium">In diesem Jahr ({year}):</span>{" "}
-        <span data-testid="map-year-events-summary">
-          {plural(births.length, "Geburt", "Geburten")} · {plural(marriages.length, "Hochzeit", "Hochzeiten")} ·{" "}
-          {plural(deaths.length, "Todesfall", "Todesfälle")}
+      <summary className="disclosure">
+        <DisclosureIcon />
+        <span className="min-w-0">
+          <span className="font-medium">In diesem Jahr ({year}):</span>{" "}
+          <span data-testid="map-year-events-summary">
+            {plural(births.length, "Geburt", "Geburten")} · {plural(marriages.length, "Hochzeit", "Hochzeiten")} ·{" "}
+            {plural(deaths.length, "Todesfall", "Todesfälle")}
+          </span>
+          {total > 0 && <span className="muted"> — Namen zeigen</span>}
         </span>
-        {total > 0 && <span className="muted"> — Namen zeigen</span>}
       </summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-3">
         {column(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Block „Verwaltung“ am Ende der Personenseite (Beziehungen, Familien,
@@ -54,13 +55,11 @@ export function PersonManage({ personId, children }: { personId: string; childre
           // siehe oben
         }
       }}
-      className="group scroll-mt-4 rounded-xl border border-stone-200 bg-stone-100/50 dark:border-stone-800 dark:bg-stone-900/40"
+      className="scroll-mt-4 rounded-xl border border-stone-200 bg-stone-100/50 dark:border-stone-800 dark:bg-stone-900/40"
       data-testid="person-manage"
     >
-      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-5 py-3.5 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40 max-md:min-h-11 dark:hover:bg-stone-900/70 [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className="inline-block w-3 text-accent-700 transition-transform group-open:rotate-90 dark:text-accent-300">
-          ▸
-        </span>
+      <summary className="disclosure flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-5 py-3.5 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40 max-md:min-h-11 dark:hover:bg-stone-900/70">
+        <DisclosureIcon className="self-center" />
         <h2 id="manage-h" className="section-title">
           Verwaltung
         </h2>

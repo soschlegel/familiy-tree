@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import { ImportLinkSuggestions, type LinkIssue, type LinkSuggestion, type LinkSummary } from "./ImportLinkSuggestions";
 import { plural } from "@/lib/plural";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * GEDCOM-Import mit Vorschau: Datei hochladen → Vorschau (Quell-Baum,
@@ -332,7 +333,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
                 setFile(e.target.files?.[0] ?? null);
                 setError(null);
               }}
-              className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-stone-300 file:bg-surface file:px-3 file:py-1.5 file:text-sm max-md:file:min-h-11 dark:file:border-stone-700 dark:file:text-stone-100"
+              className="file-input"
             />
           </div>
           <button type="button" className="btn-primary" disabled={!file || Boolean(busy)} onClick={() => void upload()}>
@@ -746,9 +747,12 @@ function GroupList(props: {
 
   return (
     <details data-testid={`gedcom-group-${group}`} className="rounded-lg border border-stone-200 dark:border-stone-700" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="cursor-pointer select-none px-3 py-2 text-sm">
-        <span className="font-medium">{GROUP_INFO[group].label}</span> <span className="badge ml-1">{count}</span>
-        <span className="block text-xs muted sm:ml-2 sm:inline">{GROUP_INFO[group].help}</span>
+      <summary className="disclosure select-none px-3 py-2 text-sm">
+        <DisclosureIcon />
+        <span className="min-w-0">
+          <span className="font-medium">{GROUP_INFO[group].label}</span> <span className="badge ml-1">{count}</span>
+          <span className="block text-xs muted sm:ml-2 sm:inline">{GROUP_INFO[group].help}</span>
+        </span>
       </summary>
       {open && (
         <div className="space-y-2 border-t border-stone-200 px-3 py-2 dark:border-stone-700">
@@ -902,8 +906,11 @@ function Notices({ summary: s }: { summary: Summary }) {
       {lists.length === 0 && <p className="text-sm muted">Keine Auffälligkeiten.</p>}
       {lists.map((l) => (
         <details key={l.title} className="text-sm">
-          <summary className="cursor-pointer">
-            {l.title}: {l.items.reduce((n, x) => n + x.count, 0)}
+          <summary className="disclosure">
+            <DisclosureIcon />
+            <span className="min-w-0">
+              {l.title}: {l.items.reduce((n, x) => n + x.count, 0)}
+            </span>
           </summary>
           <ul className="mt-1 space-y-1 pl-4">
             {l.items.map((x) => (
@@ -923,7 +930,10 @@ function Notices({ summary: s }: { summary: Summary }) {
       ))}
       {s.unknownTags.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer">Nicht gedeutete Angaben (in den Rohdaten erhalten): {s.unknownTags.length} Arten</summary>
+          <summary className="disclosure">
+            <DisclosureIcon />
+            <span className="min-w-0">Nicht gedeutete Angaben (in den Rohdaten erhalten): {s.unknownTags.length} Arten</span>
+          </summary>
           <ul className="mt-1 flex flex-wrap gap-1 pl-4">
             {s.unknownTags.map((t) => (
               <li key={t.tag} className="badge" title={t.examplePath}>

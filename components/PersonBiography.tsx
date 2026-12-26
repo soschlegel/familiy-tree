@@ -9,6 +9,7 @@ import { formatHistoryYears, HISTORY_KIND_LABEL, type HistoryEvent } from "@/lib
 import type { LifetimeHistory } from "@/lib/history/lifetime";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { HistoryAiNote } from "./HistoryAiNote";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Abschnitt „Lebenslauf“ der Personenseite: der aus den erfassten Daten
@@ -159,7 +160,8 @@ function LifetimeHistoryLine({ history }: { history: LifetimeHistory }) {
       )}
       {more > 0 && (
         <details data-testid="biography-history-more">
-          <summary className="cursor-pointer text-accent-700 max-md:py-2.5 dark:text-accent-300">
+          <summary className="disclosure gap-1 text-accent-700 max-md:py-2.5 dark:text-accent-300">
+            <DisclosureIcon />
             {more === 1 ? "1 weiteres Ereignis" : `${more} weitere Ereignisse`}
           </summary>
           {history.rest.length > 0 && <p className="mt-1">{joined(history.rest)}</p>}

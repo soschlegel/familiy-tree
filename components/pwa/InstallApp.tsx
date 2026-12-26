@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { promptInstall, useInstallMode } from "./install-state";
+import { DisclosureIcon } from "../DisclosureIcon";
 
 type Guide = "ios" | "android" | "desktop";
 
@@ -120,7 +121,8 @@ export function InstallApp() {
       )}
 
       <details>
-        <summary className="cursor-pointer font-semibold text-accent-700 max-md:py-3 dark:text-accent-300">
+        <summary className="disclosure font-semibold text-accent-700 max-md:py-3 dark:text-accent-300">
+          <DisclosureIcon />
           {mode === "prompt" ? "Anleitung zum Installieren von Hand" : "Andere Geräte"}
         </summary>
         <div className="mt-2 space-y-3">

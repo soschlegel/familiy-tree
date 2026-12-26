@@ -6,6 +6,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { KinshipPersonField } from "@/components/KinshipPersonField";
 import { KinshipBloodDiagram, KinshipLegend, KinshipPathDiagram, type Roles } from "@/components/KinshipDiagram";
 import { kinshipHref } from "@/components/kinship-url";
+import { DisclosureIcon } from "@/components/DisclosureIcon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Wie sind wir verwandt?" };
@@ -123,15 +124,13 @@ function Found({ r }: { r: KinshipFound }) {
           <ul className="space-y-2">
             {more.map((c, i) => (
               <li key={i}>
-                <details className="group rounded-lg border border-stone-200 dark:border-stone-700">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
+                <details className="rounded-lg border border-stone-200 dark:border-stone-700">
+                  <summary className="disclosure min-h-11 px-3 py-2 text-sm">
                     <span className="min-w-0 flex-1">
                       {b} ist <strong className="font-semibold">{c.bForA}</strong> von {a} — über {ancestorsText(c)} (
                       {c.up === c.down ? `je ${generations(c.up)}` : `${generations(c.up)} / ${generations(c.down)}`})
                     </span>
-                    <span aria-hidden className="text-xs muted transition group-open:rotate-90">
-                      ▸
-                    </span>
+                    <DisclosureIcon />
                   </summary>
                   <div className="border-t border-stone-200 p-3 dark:border-stone-700">
                     <KinshipBloodDiagram conn={c} roles={ROLES} testId="kinship-diagram-more" />

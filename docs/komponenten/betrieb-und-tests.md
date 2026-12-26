@@ -575,7 +575,8 @@ wie `scripts/mock.mjs`, `MOCK_DATABASE_URL` hat Vorrang). Setzt für alle Tests
 gegen schon aufgeräumte Daten weiter; `tests/places-ai.db.test.ts` schaltet
 sie für sich ein), `SEARCH_INDEX_AUTO=off` und `SEARCH_EMBEDDINGS=off` (kein
 Abgleich des Suchindex im Hintergrund, kein echtes Modell — die Such-Tests
-rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). Umgebung Node, Alias `@` auf das
+rufen den Abgleich selbst auf und setzen Ersatz-Embeddings). JSX wie bei Next ohne
+eigenen React-Import (`esbuild.jsx`), damit Tests Komponenten rendern können. Umgebung Node, Alias `@` auf das
 Projekt, nur `tests/**/*.test.ts` und die Tests der
 [Paket-Skills](paket-skills.md) (`.claude/skills/**/*.test.ts`), Zeitgrenzen 30 s, **Dateien nacheinander**
 (die Datenbank-Tests teilen sich eine Datenbank und zählen).

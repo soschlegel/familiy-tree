@@ -32,7 +32,12 @@ function Part({ part }: { part: RecordPart }) {
         <span key={p.id}>
           {i > 0 && (i === part.persons.length - 1 ? " und " : ", ")}
           <PersonLink {...p} />
-          {p.lifespan && <span className="text-xs muted"> ({p.lifespan})</span>}
+          {p.lifespan && (
+            <>
+              {" "}
+              <span className="keep-together text-xs muted">({p.lifespan})</span>
+            </>
+          )}
         </span>
       ))}
     </>

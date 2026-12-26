@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api-client";
 import { HelpLink } from "./HelpLink";
 import { plural } from "@/lib/plural";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
  * Import-Vorschau, Abschnitt „Zusammenhang mit vorhandenen Daten“: Personen
@@ -225,10 +226,13 @@ function ClassGroup(props: {
       onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
       data-testid={`gedcom-links-${cls}`}
     >
-      <summary className="cursor-pointer select-none px-3 py-2 text-sm max-md:min-h-11">
-        <span className={CLASS_INFO[cls].badge}>{CLASS_INFO[cls].label}</span>{" "}
-        <span className="font-medium">{plural(props.count, "Person", "Personen")}</span>
-        <span className="block text-xs muted">{CLASS_INFO[cls].help}</span>
+      <summary className="disclosure select-none px-3 py-2 text-sm max-md:min-h-11">
+        <DisclosureIcon />
+        <span className="min-w-0">
+          <span className={CLASS_INFO[cls].badge}>{CLASS_INFO[cls].label}</span>{" "}
+          <span className="font-medium">{plural(props.count, "Person", "Personen")}</span>
+          <span className="block text-xs muted">{CLASS_INFO[cls].help}</span>
+        </span>
       </summary>
       {open && (
         <div className="space-y-2 border-t border-stone-200 px-3 py-2 dark:border-stone-700">
