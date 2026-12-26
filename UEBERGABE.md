@@ -12,9 +12,20 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (GitHub Actions, Workflow „Images“) und zieht den Branch `deploy` nach;
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
-- `optimierung` = Arbeitsbranch; gegenüber `main` nur um Übergabe-Notizen
-  voraus.
-- Letztes Release: **2026-12-26.1**, am 26.12. über Pull Request #9 nach
+- `optimierung` = Arbeitsbranch.
+- Release **2026-12-26.2** am selben Tag (Zusammenführen: Auswahl der
+  abweichenden Angaben vor dem Knopf — `components/MergeView.tsx`;
+  Dublettenkarten je Person; Lebensdaten überall über `lifeSpan`, auch
+  Ortsseite, Suchtitel, Karte und Trefferlisten; Reihenfolge bei gleichem
+  Datum an einer Stelle — `lifeOrderRank` in `lib/events.ts`; eine
+  Zählregel lebend/verstorben — `lib/life-status.ts`, Datenlücken daran
+  angeglichen; gemeinsamer Aufklapp-Pfeil `components/DisclosureIcon.tsx`;
+  Neuigkeiten setzen Fettdruck um; „Rekorde“ ohne Vorabladen der
+  Personen-Links. Prüfstand: keine Migration, Typecheck, Lint, Vitest
+  1758/1758, `npm run test:e2e` 542 bestanden, 1 übersprungen. Nur an
+  Mock-Daten und in der Sicht eines Administrators angesehen; offene Funde
+  der Oberflächen-Durchsicht stehen in der Brain-Notiz „Aufgaben“).
+- Davor: **2026-12-26.1**, am 26.12. über Pull Request #9 nach
   `main` gegangen, Image gebaut, `deploy` nachgezogen (Sicheres Zusammenführen: eine
   Gleichheitsregel mit dem Import — `lib/import-equality.ts` in
   `lib/services/merge.ts`; „kein Duplikat“ sperrt hart, auch über Dritte;
