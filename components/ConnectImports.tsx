@@ -7,6 +7,7 @@ import { apiFetch, jsonBody } from "./api-client";
 import type { ConnectPair, ConnectRun } from "@/lib/services/import-linking";
 import { evidenceSentence } from "@/lib/import-linking";
 import { plural } from "@/lib/plural";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 type Group = ConnectRun["groups"][number];
 type RunView = ConnectRun & { total: number; counts: Record<string, number>; accepted: number };
@@ -226,7 +227,12 @@ export function ConnectImports() {
               )}
               {run.preview.blocked.length > 0 && (
                 <details className="text-sm">
-                  <summary className="cursor-pointer">{plural(run.preview.blocked.length, "Paar oder Gruppe ist blockiert und wird", "Paare oder Gruppen sind blockiert und werden")} ausgelassen</summary>
+                  <summary className="disclosure">
+                    <DisclosureIcon />
+                    <span className="min-w-0">
+                      {plural(run.preview.blocked.length, "Paar oder Gruppe ist blockiert und wird", "Paare oder Gruppen sind blockiert und werden")} ausgelassen
+                    </span>
+                  </summary>
                   <ul className="mt-1 list-disc pl-5">
                     {run.preview.blocked.map((b) => (
                       <li key={b.key}>

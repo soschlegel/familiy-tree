@@ -9,6 +9,7 @@ import { DateInput, dateInputError, datePayload } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { parseFuzzyDate } from "@/lib/dates";
 import { personDateIssues } from "@/lib/validation";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 export type PersonFormValues = {
   id?: string;
@@ -285,13 +286,16 @@ export function PersonForm({
       </fieldset>
 
       <details
-        className="group rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800"
+        className="rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800"
         open={MORE_KEYS.some((k) => Boolean(initial?.[k])) || MORE_KEYS.some((k) => Boolean(fields[k]))}
         data-testid="person-more"
       >
-        <summary className="cursor-pointer text-sm font-medium text-accent-700 max-md:py-1 dark:text-accent-300">
-          Weitere Angaben
-          <span className="ml-2 text-xs font-normal muted">Rufname, Namenszusätze, Todesursache</span>
+        <summary className="disclosure text-sm font-medium text-accent-700 max-md:py-1 dark:text-accent-300">
+          <DisclosureIcon />
+          <span className="min-w-0">
+            Weitere Angaben
+            <span className="ml-2 text-xs font-normal muted">Rufname, Namenszusätze, Todesursache</span>
+          </span>
         </summary>
         <div className="mt-3 grid gap-3 pb-1 sm:grid-cols-2">
           {text("nickname", "Rufname / Spitzname")}

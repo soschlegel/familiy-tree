@@ -20,6 +20,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { ReferenceBar } from "@/components/ReferenceBar";
 import { LineCode } from "@/components/ReferenceLines";
 import { EmptyHint, formatCount, KeyFigure, StatsCard } from "@/components/StatisticsCharts";
+import { DisclosureIcon } from "@/components/DisclosureIcon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Forschungs-Fortschritt" };
@@ -346,8 +347,9 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                     ))}
                   </ol>
                   {more.length > 0 && (
-                    <details className="group" data-testid="progress-more">
-                      <summary className="btn-link inline-flex min-h-11 cursor-pointer list-none items-center">
+                    <details data-testid="progress-more">
+                      <summary className="disclosure btn-link inline-flex min-h-11 gap-1">
+                        <DisclosureIcon />
                         Weitere {formatCount(more.length)} anzeigen
                       </summary>
                       <ol className="space-y-1" start={shown.length + 1}>
@@ -368,7 +370,10 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           </div>
 
           <details className="card p-3 text-sm" data-testid="progress-rules">
-            <summary className="flex min-h-11 cursor-pointer items-center font-medium">Wie wird gezählt?</summary>
+            <summary className="disclosure min-h-11 font-medium">
+              <DisclosureIcon />
+              Wie wird gezählt?
+            </summary>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>
                 <strong>Plätze:</strong> Die Eltern sind die 1. Generation mit 2 Plätzen, die Großeltern die 2. mit 4,

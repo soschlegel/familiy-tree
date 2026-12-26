@@ -12,6 +12,9 @@
  *     - Stichpunkt in Anwendersprache
  *       (Fortsetzung eingerückt)
  *
+ * In Stichpunkten ist als einzige Auszeichnung `**fett**` erlaubt
+ * (`releaseItemParts`), im Kurztitel keine.
+ *
  * Die Kennung ist das Datum des Ausrollens plus laufende Nummer am Tag —
  * bewusst keine Commit-Kennung. Alles vor der ersten `## `-Überschrift
  * (Titel, Einleitung) und HTML-Kommentare werden übergangen.
@@ -58,6 +61,27 @@ export function compareReleaseIds(a: string, b: string): number {
 }
 
 /**
+ * Teilt einen Stichpunkt in normalen und fetten Text (`**fett**`) — die
+ * einzige Auszeichnung in Neuigkeiten. Sternchen ohne Gegenstück, leere oder
+ * verschachtelte bleiben als Text stehen; HTML wird nie gedeutet (die Anzeige
+ * gibt jeden Teil als Text aus).
+ */
+export function releaseItemParts(item: string): { text: string; bold: boolean }[] {
+  const parts: { text: string; bold: boolean }[] = [];
+  let last = 0;
+  for (const m of item.matchAll(/\*\*(?!\s)([^*]+)(?<!\s)\*\*/g)) {
+    if (m.index > last) parts.push({ text: item.slice(last, m.index), bold: false });
+    parts.push({ text: m[1], bold: true });
+    last = m.index + m[0].length;
+  }
+  if (last < item.length) parts.push({ text: item.slice(last), bold: false });
+  return parts;
+}
+
+/** Auszeichnung, die die Anzeige nicht umsetzt: übrige Sternchen, `Code`, Links. */
+const UNSUPPORTED_MARKUP_RE = /[*`]|\]\(/;
+
+/**
  * Liest den Text von `CHANGELOG.md`. Fehlerhafte Stellen landen mit
  * Zeilennummer in `errors` (der Test der echten Datei verlangt eine leere
  * Liste); die App zeigt dann nur die einwandfreien Releases.
@@ -73,6 +97,15 @@ export function parseReleaseNotes(text: string): ParseResult {
 
   const finish = () => {
     if (!current) return;
+    // Nur melden: Das Release bleibt lesbar, die Zeichen stehen dann als Text da.
+    if (UNSUPPORTED_MARKUP_RE.test(current.title)) {
+      errors.push(`Zeile ${current.line}: Kurztitel von ${current.id} ohne Auszeichnung schreiben`);
+    }
+    current.items.forEach((item, i) => {
+      if (releaseItemParts(item).some((p) => UNSUPPORTED_MARKUP_RE.test(p.text))) {
+        errors.push(`Release ${current!.id}, Stichpunkt ${i + 1}: nur **fett** ist als Auszeichnung erlaubt`);
+      }
+    });
     if (current.items.length === 0) errors.push(`Zeile ${current.line}: Release ${current.id} ohne Stichpunkte`);
     else if (current.valid) {
       const { line: _line, valid: _valid, ...release } = current;

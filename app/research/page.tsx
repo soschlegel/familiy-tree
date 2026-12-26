@@ -16,6 +16,7 @@ import type { ConsistencyKind } from "@/lib/consistency";
 import { lifeSpan } from "@/lib/tree-layout";
 import { formatCount, PresumedDeceasedNote } from "@/components/StatisticsCharts";
 import { DuplicateList } from "@/components/DuplicateList";
+import { DisclosureIcon } from "@/components/DisclosureIcon";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Recherche" };
@@ -252,14 +253,14 @@ export default async function ResearchPage() {
               ) : (
                 <div className="cols-card items-start gap-2">
                   {gapKinds.map((k) => (
-                    <details key={k} className="card group">
-                      <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                    <details key={k} className="card">
+                      <summary className="disclosure gap-3 p-3">
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{GAP_LABEL[k].title}</span>
                           <span className="block text-xs muted">{GAP_LABEL[k].hint}</span>
                         </span>
                         <span className="badge-accent tabular-nums">{gaps.counts[k]}</span>
-                        <span aria-hidden className="text-xs muted transition group-open:rotate-90">▸</span>
+                        <DisclosureIcon />
                       </summary>
                       <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
                         {gaps.items[k].map((item) => (
@@ -276,14 +277,14 @@ export default async function ResearchPage() {
                     </details>
                   ))}
                   {relGapKinds.map((k) => (
-                    <details key={k} className="card group" data-testid={`gap-${k}`}>
-                      <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                    <details key={k} className="card" data-testid={`gap-${k}`}>
+                      <summary className="disclosure gap-3 p-3">
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{REL_GAP_LABEL[k].title}</span>
                           <span className="block text-xs muted">{REL_GAP_LABEL[k].hint}</span>
                         </span>
                         <span className="badge-accent tabular-nums">{gaps.relationshipGaps.counts[k]}</span>
-                        <span aria-hidden className="text-xs muted transition group-open:rotate-90">▸</span>
+                        <DisclosureIcon />
                       </summary>
                       <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
                         {gaps.relationshipGaps.items[k].map((item) => (
@@ -348,11 +349,11 @@ export default async function ResearchPage() {
                 {issueKinds.map((k) => {
                   const items = consistency.items.filter((i) => i.kind === k);
                   return (
-                    <details key={k} className="card group" data-testid={`issue-${k}`}>
-                      <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                    <details key={k} className="card" data-testid={`issue-${k}`}>
+                      <summary className="disclosure gap-3 p-3">
                         <span className="min-w-0 flex-1 font-medium">{CONSISTENCY_LABEL[k]}</span>
                         <span className="badge-accent tabular-nums">{consistency.counts[k]}</span>
-                        <span aria-hidden className="text-xs muted transition group-open:rotate-90">▸</span>
+                        <DisclosureIcon />
                       </summary>
                       <ul className="space-y-1 border-t border-stone-200 p-2 dark:border-stone-800">
                         {items.map((i, n) => (

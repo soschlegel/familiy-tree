@@ -36,7 +36,8 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
         {items.map((d) => (
           <li key={d.person.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" data-testid="duplicate-banner-item" data-confidence={d.confidence}>
             <span>
-              <span className="font-medium">{fullName(d.person)}</span> ({lifeSpan(d.person) || "Lebensdaten unbekannt"}, {d.origin.join(", ")})
+              <span className="font-medium">{fullName(d.person)}</span> <span className="keep-together">({lifeSpan(d.person) || "Lebensdaten unbekannt"},</span>{" "}
+              {d.origin.join(", ")})
             </span>
             <span className="badge">{CONFIDENCE_LABEL[d.confidence]}</span>
             {d.review && (

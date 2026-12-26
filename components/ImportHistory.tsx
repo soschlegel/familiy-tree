@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import { plural } from "@/lib/plural";
 import { ImportSources } from "./ImportSources";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 type Entry = {
   id: string;
@@ -150,8 +151,11 @@ export function ImportHistory() {
       )}
       {previews.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer">
-            {plural(previews.length, "nicht ausgeführte Vorschau", "nicht ausgeführte Vorschauen")} (werden nach 7 Tagen verworfen)
+          <summary className="disclosure">
+            <DisclosureIcon />
+            <span className="min-w-0">
+              {plural(previews.length, "nicht ausgeführte Vorschau", "nicht ausgeführte Vorschauen")} (werden nach 7 Tagen verworfen)
+            </span>
           </summary>
           <ul className="mt-1 divide-y divide-stone-100 dark:divide-stone-800">
             {previews.map((e) => (

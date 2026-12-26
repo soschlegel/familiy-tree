@@ -3384,6 +3384,7 @@ in den E2E-Tests benutzt).
 (Gedankenstrich, Halbgeviertstrich oder Bindestrich), darunter Stichpunkte
 `- …` bzw. `* …`; eingerückte Folgezeilen setzen den Stichpunkt fort.
 Alles vor der ersten Überschrift und HTML-Kommentare werden übergangen.
+Einzige Auszeichnung ist `**fett**` in Stichpunkten.
 Kennung = Tag des Ausrollens plus laufende Nummer am Tag, bewusst keine
 Commit-Kennung (die Git-Historie kann sich ändern).
 
@@ -3391,9 +3392,12 @@ Commit-Kennung (die Git-Historie kann sich ändern).
 - `Release` (`id`, `date`, `seq`, `title`, `items`).
 - `parseReleaseNotes(text)` → `{ releases, errors }`: Fehler mit Zeilennummer
   (falsche Überschrift, Freitext statt Stichpunkt, Release ohne Stichpunkte,
-  doppelte Kennung, falsche Reihenfolge). Fehlerhafte Releases fallen weg,
+  doppelte Kennung, falsche Reihenfolge, nicht erlaubte Auszeichnung — diese
+  wird nur gemeldet, das Release bleibt). Fehlerhafte Releases fallen weg,
   der Rest wird absteigend sortiert — die App bricht an einer kaputten Datei
   nie ab; der Test der echten Datei verlangt eine leere Fehlerliste.
+- `releaseItemParts(item)` → Teile `{ text, bold }` eines Stichpunkts für die
+  Anzeige; Sternchen ohne Gegenstück oder verschachtelte bleiben Text.
 - `parseReleaseId`, `compareReleaseIds` (Datum, dann Nummer numerisch:
   `.10` nach `.9`).
 - `releasesSince(releases, lastSeenId, limit = WHATS_NEW_LIMIT (3))` →
@@ -3406,7 +3410,7 @@ Commit-Kennung (die Git-Historie kann sich ändern).
 `lib/services/release-notes.ts` (Typ), `components/ReleaseNoteList.tsx`,
 `prisma/seed-mock.ts`, E2E-Tests.
 
-**Tests:** `tests/release-notes.test.ts` (Parser, Auswahl, echte Datei: fehlerfrei,
+**Tests:** `tests/release-notes.test.ts` (Parser, Fettdruck samt Anzeige, Auswahl, echte Datei: fehlerfrei,
 keine Commit-Kennungen und Technikbegriffe).
 
 ### lib/release-notes-data.ts

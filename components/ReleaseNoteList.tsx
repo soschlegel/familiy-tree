@@ -1,10 +1,11 @@
-import { formatReleaseDate, type Release } from "@/lib/release-notes";
+import { formatReleaseDate, releaseItemParts, type Release } from "@/lib/release-notes";
 
 /**
  * Darstellung von Releases aus CHANGELOG.md (Neuigkeiten): je Release Datum,
  * Kurztitel und Stichpunkte. Gemeinsam für die Seite „Neuigkeiten“ und das
  * Fenster „Was ist neu?“. `headingLevel` passt die Überschriften an die
- * Umgebung an (Seite: h2, Fenster unter seinem h2: h3).
+ * Umgebung an (Seite: h2, Fenster unter seinem h2: h3). `**fett**` in
+ * Stichpunkten erscheint als `<strong>`, alles andere bleibt Text.
  */
 export function ReleaseNoteList({ releases, headingLevel = 2 }: { releases: Release[]; headingLevel?: 2 | 3 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
@@ -22,7 +23,7 @@ export function ReleaseNoteList({ releases, headingLevel = 2 }: { releases: Rele
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
             {r.items.map((item, i) => (
               <li key={i} className="break-words">
-                {item}
+                {releaseItemParts(item).map((part, j) => (part.bold ? <strong key={j}>{part.text}</strong> : part.text))}
               </li>
             ))}
           </ul>

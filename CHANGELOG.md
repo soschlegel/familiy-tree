@@ -14,6 +14,7 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Darunter Stichpunkte ("- …") in Anwendersprache: Was kann ich jetzt, was
   hat sich geändert? Keine Technikbegriffe, keine echten Namen, Orte oder
   Daten. Ein Stichpunkt darf über mehrere, eingerückte Zeilen gehen.
+- Einzige Auszeichnung: **fett** in Stichpunkten.
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 

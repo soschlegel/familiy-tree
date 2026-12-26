@@ -382,6 +382,32 @@ h3 {
     @apply mt-1 block text-xs text-red-700 dark:text-red-400;
   }
 
+  /* Dateiauswahl. Der Rahmenstil muss ausdrücklich `solid` sein: Tailwinds
+     Grundstile setzen ihn nicht für ::file-selector-button, der Browser
+     zeichnet sonst `outset` — zwei Seiten heller, scheinbar fehlend. */
+  .file-input {
+    @apply block w-full text-sm;
+  }
+  .file-input::file-selector-button {
+    @apply mr-3 rounded-lg border border-solid border-stone-300 bg-surface px-3 py-1.5 text-sm dark:border-stone-700 dark:text-stone-100 max-md:min-h-11;
+  }
+
+  /* Zeile zum Aufklappen (<summary>) mit eigenem Pfeil statt der Marke des
+     Browsers (components/DisclosureIcon.tsx). Der Pfeil dreht sich nur mit
+     dem <details>, zu dem seine Zeile gehört. */
+  .disclosure {
+    @apply flex cursor-pointer list-none items-center gap-2;
+  }
+  .disclosure::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure-icon {
+    @apply h-5 w-5 shrink-0 text-accent-700 transition-transform motion-reduce:transition-none dark:text-accent-300;
+  }
+  details[open] > summary .disclosure-icon {
+    transform: rotate(90deg);
+  }
+
   .card {
     @apply rounded-xl border border-stone-200/80 bg-surface shadow-card dark:border-stone-800 dark:shadow-none;
   }
@@ -416,6 +442,12 @@ h3 {
 
   .muted {
     @apply text-stone-600 dark:text-stone-400;
+  }
+  /* Kurze Angabe, die als Ganzes in die nächste Zeile rückt statt in sich
+     umzubrechen (Lebensdaten in Klammern). Nur wenn sie allein breiter als
+     die Zeile ist, bricht sie doch — sie läuft also nie über. */
+  .keep-together {
+    @apply inline-block max-w-full;
   }
   .page-title {
     @apply font-serif text-2xl font-semibold tracking-tight sm:text-3xl;

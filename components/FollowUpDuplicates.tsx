@@ -14,7 +14,21 @@ const CLASS_BADGE = { high: "badge-accent", medium: "badge", low: "badge-alt" } 
 const VIA_TEXT = { parents: "Beide als Eltern von", partners: "Beide als Partner von", children: "Beide als Kinder von" } as const;
 
 const fullName = (p: PersonBrief) => [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
-const withLife = (p: PersonBrief) => `${fullName(p)}${lifeSpan(p) ? ` (${lifeSpan(p)})` : ""}`;
+/** Name mit Lebensdaten in Klammern; die Klammer bricht nicht in sich um. */
+function WithLife({ p }: { p: PersonBrief }) {
+  const span = lifeSpan(p);
+  return (
+    <>
+      {fullName(p)}
+      {span && (
+        <>
+          {" "}
+          <span className="keep-together">({span})</span>
+        </>
+      )}
+    </>
+  );
+}
 
 type Preview = BulkPreview & { skipped: BulkResult["skipped"] };
 
@@ -113,11 +127,11 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
                 <span className={CLASS_BADGE[d.confidence]}>{CONFIDENCE_LABEL[d.confidence]}</span>
                 <span>
                   <Link href={`/people/${d.a.id}`} className="font-medium hover:underline">
-                    {withLife(d.a)}
+                    <WithLife p={d.a} />
                   </Link>{" "}
                   ↔{" "}
                   <Link href={`/people/${d.b.id}`} className="font-medium hover:underline">
-                    {withLife(d.b)}
+                    <WithLife p={d.b} />
                   </Link>
                 </span>
               </div>

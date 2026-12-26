@@ -29,7 +29,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
-  `WhatsNewDialog`, `ReleaseNoteList`, `HelpLink` (mit `FooterHelpLink`),
+  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
   — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
@@ -619,7 +619,9 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
-- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`.
+- `.file-input`: Dateiauswahl (`DataTransfer`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
+- `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
+- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
 **Telefon-Regeln (unter 768 px)**
 
@@ -1235,8 +1237,8 @@ ohne Skript (CSP); die Karte selbst ist `StatsCard`.
 
 **Verhalten:** Jeder Eintrag ist ein Satz aus Teilen (Vorwort wie „bei der
 Geburt von“, „von … bis …“, „Kinder von“) mit Personen als Links zur
-Personenseite (`records-person`), Lebensjahre klein dahinter; mehrere
-Personen mit „und“. Zusätze: Einzelwerte (`detail`, etwa beide Heiratsalter)
+Personenseite (`records-person`), Lebensjahre klein dahinter (die Klammer
+bricht nicht in sich um, `.keep-together`); mehrere Personen mit „und“. Zusätze: Einzelwerte (`detail`, etwa beide Heiratsalter)
 und Plakette (`note`, „besteht noch“). Gleichstand: alle Einträge eines
 Platzes untereinander, darüber hinaus „und N weitere Einträge mit demselben
 Wert“. Unter md vergrößert ein Innenabstand die Tippfläche der Namen auf
@@ -1730,9 +1732,18 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Darstellung von Releases (Kurztitel als Überschrift, Datum ausgeschrieben, ab der zweiten Version des Tages mit Nummer, Stichpunkte).
 - **Wo eingesetzt:** `app/neuigkeiten/page.tsx` (Überschriften `h2`) und `WhatsNewDialog` (`h3`).
 - **Props:** `releases`, `headingLevel` (2 oder 3).
-- **Verhalten:** je Release ein `<section>` mit `data-testid="release"` und `data-release-id`; lange Wörter brechen um.
+- **Verhalten:** je Release ein `<section>` mit `data-testid="release"` und `data-release-id`; lange Wörter brechen um. `**fett**` in Stichpunkten wird `<strong>` (`releaseItemParts` in `lib/release-notes.ts`), alles andere — auch HTML — bleibt Text.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
-- **Tests:** über `e2e/read/neuigkeiten.spec.ts` und `e2e/write/whats-new.spec.ts`.
+- **Tests:** Fettdruck in `tests/release-notes.test.ts`; sonst über `e2e/read/neuigkeiten.spec.ts` und `e2e/write/whats-new.spec.ts`.
+
+### components/DisclosureIcon.tsx
+
+- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
+- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“). Ausnahme: `MergeView` hat einen eigenen Pfeil.
+- **Props:** `className` (optional, etwa zur Ausrichtung).
+- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
+- **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
+- **Tests:** keine gezielten; das Aufklappen prüfen die Specs der Seiten.
 
 ### components/AutoSubmit.tsx
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 /** Bild an einem Ereignis, Beleg oder einer Quelle (lib/services/attached-media.ts). */
 export type AttachedItem = {
@@ -194,8 +195,11 @@ export function AttachedMedia({
 
       {canEdit && (
         <details className="text-xs">
-          <summary className="cursor-pointer font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
-            Bild hinzufügen<span className="sr-only"> zu {label}</span>
+          <summary className="disclosure gap-1 font-medium text-accent-700 max-md:py-3 max-md:text-sm dark:text-accent-300">
+            <DisclosureIcon />
+            <span>
+              Bild hinzufügen<span className="sr-only"> zu {label}</span>
+            </span>
           </summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <input
