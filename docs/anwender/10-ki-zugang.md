@@ -21,6 +21,15 @@ Die KI kann die [Zeitgeschichte](12-einstellungen.md#zeitgeschichte) lesen — j
 - Regionale Ereignisse trägt die KI mit ihrem [Geltungsbereich](12-einstellungen.md#geltungsbereich) ein — Land, Region oder ein historisches Gebiet wie „Ostdeutschland (Gebiet der DDR)“. Vorher soll sie nachsehen, wo und wann deine Vorfahren lebten, und nichts für Gegenden eintragen, in denen niemand aus dem Stammbaum lebte.
 - Was die KI einträgt, sehen alle sofort — aber mit dem Vermerk **von KI, ungeprüft**, bis ein Administrator es bestätigt. Wie das geht, steht unter [Einträge der KI](12-einstellungen.md#eintraege-der-ki). Die KI selbst kann nichts bestätigen; ändert sie einen Eintrag, ist er wieder ungeprüft.
 
+### Bilder hochladen lassen
+
+Liegt ein Bild als Datei auf dem Rechner, auf dem dein Assistent arbeitet, kann er es selbst in den Stammbaum hochladen — zum Beispiel mit **Claude Code**. Bitte ihn etwa: „Lade das Foto hochzeit.jpg aus meinem Bilderordner hoch und häng es an die Hochzeit von Anna und Karl Vogt“. Das Bild kann an Personen, einer Beziehung, einem Ereignis, einem Beleg oder einer Quelle hängen.
+
+- Der Assistent holt sich dafür eine **einmalige Upload-Adresse** und schickt die Datei direkt an den Stammbaum. Die Adresse gilt 15 Minuten und nur für ein Bild — gib sie nicht weiter.
+- Der Schlüssel braucht die Stufe „lesen und schreiben“, und du musst den Eintrag bearbeiten dürfen.
+- Erlaubt sind dieselben Bildarten und dieselbe Größe wie beim Hochladen in der App.
+- Klappt es nicht, weil der Assistent den Stammbaum von seinem Rechner aus nicht erreicht, lade das Bild in der App hoch; die KI kann es danach zuordnen.
+
 ## Wer darf was
 
 - Den KI-Zugang gibt der **Administrator** je Benutzer frei (unter „Benutzer“): **kein Zugang** (Standard), **lesen** oder **lesen und schreiben**. Auch Administratoren müssen ihn sich ausdrücklich selbst geben.
@@ -57,7 +66,7 @@ Diese drei verbinden sich über einen **Custom Connector**, den du **einmal** au
 5. „Add“ und „Connect“ — es öffnet sich die Anmeldeseite des Stammbaums: dort deinen Schlüssel einfügen.
 6. Auf dem Handy in der Claude-App im Chat über „+“ bzw. das Werkzeug-Symbol den Connector „Stammbaum“ einschalten.
 
-Ein Bild, das du Claude im Chat zeigst, kann Claude nicht in den Stammbaum hochladen — lade es in der App hoch, dann kann Claude es zuordnen. Im kostenlosen Claude-Tarif ist nur ein eigener Connector möglich.
+Ein Bild, das du Claude nur im Chat zeigst, kann Claude in der Regel nicht in den Stammbaum hochladen — lade es in der App hoch, dann kann Claude es zuordnen. Mit Dateien auf deinem Rechner geht es, siehe [Bilder hochladen lassen](#bilder-hochladen-lassen). Im kostenlosen Claude-Tarif ist nur ein eigener Connector möglich.
 
 Für **Claude Code** (Terminal, VS Code) zeigt die Seite „KI-Zugang“ nach dem Anlegen eines Schlüssels den fertigen Befehl zum Kopieren.
 

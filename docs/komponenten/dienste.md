@@ -774,7 +774,7 @@ Ziele: Personen, Beziehungen, Ereignisse, Belege, Quellen.
 Quellen kommen aus `lib/media-scope.ts`. Ein vorhandenes Bild lässt sich nur
 verknüpfen bzw. lösen, wenn der Benutzer es sehen darf.
 
-**Protokoll:** `CREATE MediaAsset` (Name, Größe, Herkunft upload/url/data,
+**Protokoll:** `CREATE MediaAsset` (Name, Größe, Herkunft upload/url/data/upload_link,
 Adresse, Ziele; erste Person bzw. Beziehung rückwärtsverträglich),
 `UPDATE MediaAsset` beim Verknüpfen (nur wenn neue Verknüpfungen
 entstanden), `UPDATE` bzw. `DELETE MediaAsset` beim Lösen. Betroffene
@@ -782,10 +782,39 @@ Personen werden mitgegeben — bei Quellen alle Personen, die die Quelle belegt
 (höchstens 1000).
 
 **Benutzt von:** `app/api/media/route.ts`, `app/api/media/[id]/links/route.ts`;
-MCP: `add_media`, `link_media`.
+MCP: `add_media`, `link_media`; `lib/services/media-uploads.ts`.
 
 **Tests:** `tests/media-links.db.test.ts`, `tests/media-links.test.ts`, MCP-Tests;
 `e2e/write/media.spec.ts`, `e2e/write/attached-media.spec.ts`.
+
+### lib/services/media-uploads.ts
+
+**Zweck:** Einmalige Upload-Adressen für Bilder (MCP-Werkzeug
+`request_media_upload`), damit eine lokale Datei direkt an den Server geht.
+Ablauf und Statuscodes der Route: [mcp.md](mcp.md#upload-adresse-put-apimedia-uploadtoken).
+
+**Wichtige Funktionen:**
+- `requestMediaUpload(scope, {targets, fileName, declaredMime, caption,
+  changeSetId})` — Rechte und Ziele prüfen (`resolveTargets`), Adresse
+  ausstellen. Nur mit Schlüssel der Schreibstufe; braucht `AUTH_URL`
+  (die Adresse entsteht nie aus dem Host-Header).
+- `redeemMediaUpload(token, readBytes, {contentType})` — einlösen: atomar
+  beanspruchen, Zugang (`authorizeAiKeyId`) und Ziele vor und nach dem Lesen
+  prüfen, speichern über `addMedia`. Wirft `MediaUploadUnavailableError`
+  für alles, was nach außen eine 404 ohne Grund ist.
+- `purgeMediaUploads()` — Abgelaufenes löschen; läuft bei jedem Anfordern.
+- `isTargetGone(err)`; Grenzen `MEDIA_UPLOAD_TTL_MINUTES` (15),
+  `MEDIA_UPLOAD_MAX_OPEN` (20).
+
+**Regeln und Entscheidungen:**
+- Token: 32 Zufallsbytes, gespeichert nur als SHA-256 (`MediaUploadTicket`).
+- Die Höchstzahl offener Adressen wird unter einer Sperre der Benutzerzeile
+  gezählt, damit gleichzeitige Anforderungen sie nicht überschreiten.
+- Anfordern schreibt kein Audit (es ändert keine Stammbaumdaten); das
+  gespeicherte Bild steht wie bei `add_media` im Protokoll.
+
+**Benutzt von:** `mcp/tools.ts`, `mcp/media-upload.ts`.
+**Tests:** `tests/media-upload.db.test.ts`.
 
 ---
 
@@ -2311,6 +2340,9 @@ Prüfung bei jedem Werkzeugaufruf.
 - `authorizeAiCall(credential, need)` — Wächter für jeden Werkzeugaufruf
   (Schlüssel aus dem HTTP-Header oder lokaler Entwicklungsmodus per E-Mail mit
   `allowWrite`); liefert Scope mit `via`, wirksame Stufe und Schlüssel-ID.
+- `authorizeAiKeyId(tokenId, need)` — dieselbe Prüfung für einen Schlüssel,
+  der nur über seine Kennung bekannt ist (Einlösen einer Upload-Adresse). Nie
+  mit einer Kennung aus einer Anfrage aufrufen — sie ist kein Geheimnis.
 - `effectiveAiLevel`, `aiLevelSatisfies`, `AI_AUTH_FAILURE_MESSAGE`,
   `requireAiCall`.
 

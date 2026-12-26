@@ -136,8 +136,23 @@ export function checkMcpRate(key: string, now = Date.now()): RateResult {
   return mcpLimiter.hit(`mcp:${key}`, MCP_RULE, now);
 }
 
+/**
+ * Einmalige Upload-Adressen (mcp/media-upload.ts): Anfragen je Absender,
+ * gezählt vor jeder Prüfung des Tokens. Erraten lässt sich ein Token nicht
+ * (256 Bit) — die Grenze hält die Last klein.
+ */
+export const MEDIA_UPLOAD_RULE: RateRule = { limit: 60, windowMs: MINUTE };
+
+const mediaUploadLimiter = new RateLimiter();
+
+export function checkMediaUploadRate(client: string, now = Date.now()): RateResult {
+  if (!rateLimitEnabled()) return { ok: true };
+  return mediaUploadLimiter.hit(client, MEDIA_UPLOAD_RULE, now);
+}
+
 /** Nur für Tests. */
 export function resetApiRateLimit(): void {
+  mediaUploadLimiter.reset();
   apiLimiter.reset();
   mcpLimiter.reset();
 }

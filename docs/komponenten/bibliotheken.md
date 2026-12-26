@@ -300,8 +300,10 @@ arbeitet (kein `next/*`, keine Datenbank).
   `Content-Length` **vor** dem Lesen: JSON 2 MiB, `/api/media`
   `MAX_UPLOAD_BYTES` + 1 MiB, Importe 201 MiB. Ohne Längenangabe (chunked)
   oder mit unlesbarer Länge: „Länge verlangt“.
+- `readBodyLimited(body, max)` — Rumpf stückweise lesen und beim
+  Überschreiten abbrechen (`null`), unabhängig von `Content-Length`.
 
-**Benutzt von:** `lib/api.ts`. **Tests:** `tests/request-guard.test.ts`.
+**Benutzt von:** `lib/api.ts`, `mcp/media-upload.ts`. **Tests:** `tests/request-guard.test.ts`.
 
 ### lib/csp.ts
 **Zweck:** Content-Security-Policy als reine Funktionen (kein `next/*`,
@@ -348,11 +350,13 @@ Reverse-Proxy.
 - `checkMcpRate(key)` — KI-Zugang je Schlüssel, 300 Anfragen/min, gezählt
   nach erfolgreicher Anmeldung in `mcp/http.ts` (Fehlversuche begrenzt
   `mcp/http.ts` getrennt je Absender).
-- `RATE_LIMIT=off` schaltet beides ab — gesetzt nur für den
+- `checkMediaUploadRate(client)` — einmalige Upload-Adressen je Absender,
+  60 Anfragen/min, gezählt vor der Prüfung des Tokens.
+- `RATE_LIMIT=off` schaltet alles ab — gesetzt nur für den
   Produktions-Build der E2E-Tests (`scripts/mock.mjs`), weil viele
   parallele Testläufer sich wenige Testbenutzer teilen.
 
-**Benutzt von:** `lib/api.ts`, `mcp/http.ts`. **Tests:**
+**Benutzt von:** `lib/api.ts`, `mcp/http.ts`, `mcp/media-upload.ts`. **Tests:**
 `tests/rate-limit.test.ts`, `tests/api-guard.db.test.ts`.
 
 ### lib/health-cache.ts

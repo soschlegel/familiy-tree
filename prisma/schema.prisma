@@ -57,6 +57,7 @@ model User {
   families          UserFamily[]
   createdSources    Source[]             @relation("SourceCreator")
   apiTokens         ApiToken[]
+  mediaUploads      MediaUploadTicket[]
   importBatches     ImportBatch[]        @relation("ImportUser")
   dismissals        DuplicateDismissal[]
   dupReviews        DuplicateReview[]
@@ -161,9 +162,41 @@ model ApiToken {
   expiresAt  DateTime?
   revokedAt  DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaUploads MediaUploadTicket[]
 
   @@index([userId])
+}
+
+// Einmalige Upload-Adresse für ein Bild (MCP-Werkzeug request_media_upload,
+// lib/services/media-uploads.ts). Vom Token steht hier nur der SHA-256-Hash.
+// Die Ziele sind bewusst ohne Fremdschlüssel: Beim Hochladen werden sie samt
+// Rechten neu geprüft. Kurzlebig (15 Minuten), Abgelaufenes wird aufgeräumt.
+model MediaUploadTicket {
+  id              String    @id @default(cuid())
+  tokenHash       String    @unique
+  userId          String
+  apiTokenId      String
+  personIds       String[]
+  relationshipIds String[]
+  eventIds        String[]
+  citationIds     String[]
+  sourceIds       String[]
+  fileName        String?
+  mimeType        String?
+  caption         String?
+  // Mit change_set_id gewähltes Changelog-Paket; leer = automatisch bündeln.
+  changeSetId     String?
+  createdAt       DateTime  @default(now())
+  expiresAt       DateTime
+  usedAt          DateTime?
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiToken ApiToken @relation(fields: [apiTokenId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([apiTokenId])
+  @@index([expiresAt])
 }
 
 // ---------------------------------------------------------------------------

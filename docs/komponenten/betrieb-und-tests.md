@@ -1026,6 +1026,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   nicht mehr benutzte Bilder ab (Dateiablage als Attrappe).
 - **`media-links.db.test.ts`** — Bilder an Ereignissen, Belegen und Quellen:
   Rechte, Regeln, Audit, MCP-Werkzeuge, Export.
+- **`media-upload.db.test.ts`** — einmalige Upload-Adressen über den KI-Zugang:
+  Werkzeug und Route wie von Next.js aufgerufen, Rechte, Grenzen, Einmaligkeit
+  ([mcp.md](mcp.md)).
 - **`sicherheit.db.test.ts`** — Befunde der Sicherheitsprüfung
   ([../sicherheit.md](../sicherheit.md)): Löschregel für Quellen-Scans auch
   beim Lösen, verborgene Personen beim Anlegen von Beziehungen, keine

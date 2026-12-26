@@ -40,6 +40,7 @@ export * from "./import-apply";
 export { loadGraph, type GraphPerson, type GraphRelationship, type LoadedGraph } from "./graph-data";
 export * from "./changes";
 export * from "./media-links";
+export * from "./media-uploads";
 export * from "./attached-media";
 export * from "./release-notes";
 export * from "./origin";
