@@ -32,7 +32,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    // Dazu die Tests der Paket-Skills (Kopie der Skills-Vorlage; prüfen auch
+    // .claude/skills/projekt.json).
+    include: ["tests/**/*.test.ts", ".claude/skills/**/*.test.ts"],
     // Die Playwright-Tests (e2e/, npm run test:e2e) laufen getrennt.
     exclude: ["e2e/**", "node_modules/**"],
     testTimeout: 30_000,

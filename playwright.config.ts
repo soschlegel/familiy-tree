@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { mockPort } from "./scripts/mock-port.mjs";
+
 /**
  * End-to-End-Tests gegen die Mock-Umgebung (Port MOCK_PORT, Standard 3100).
  *
@@ -26,7 +28,7 @@ import { defineConfig, devices } from "@playwright/test";
  *   E2E_SKIP_SETUP=1    kein Setup (Zustand schon vorbereitet)
  * Siehe docs/entwicklung/tests.md.
  */
-const PORT = Number(process.env.MOCK_PORT ?? 3100);
+const PORT = Number(mockPort(__dirname));
 const SETUP = process.env.E2E_SKIP_SETUP === "1" ? [] : ["setup"];
 const WRITE_DEPS = process.env.E2E_AREA === "write" ? SETUP : ["read"];
 const BASE_URL = `http://localhost:${PORT}`;

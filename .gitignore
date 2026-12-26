@@ -18,6 +18,10 @@ next-env.d.ts
 .DS_Store
 dev.log
 
+# Paket-Skills (.claude/skills): Protokoll und Bilder des letzten Laufs
+.agent-run.log
+/.agent-bilder/
+
 # Zweiter Build-Ordner für den Mock-Server (npm run dev:mock)
 .next-mock/
 # Produktions-Build der Mock-Umgebung für die E2E-Tests (npm run mock:build)

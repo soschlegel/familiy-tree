@@ -1,0 +1,69 @@
+{
+  "beschreibung": "Projektwerte der Paket-Skills für die Stammbaum-App; Felder im README der Skills-Vorlage.",
+  "praefix": "familytree",
+  "integrationsbranch": "optimierung",
+  "worktreeOrdner": "{repo}-{paket}",
+  "reservierteNamen": ["mock", "test", "dev", "e2e", "main", "optimierung"],
+  "geschuetzt": {
+    "datenbanken": ["familytree", "familytree_mock", "familytree_test"],
+    "namensteile": ["digitalbrain", "digital-brain"]
+  },
+  "datenbank": {
+    "container": "familiy-tree-db-1",
+    "hostPort": 5432,
+    "suffixe": ["mock"]
+  },
+  "ports": {
+    "hauptrepo": 3100,
+    "erster": 3110,
+    "schritt": 10,
+    "bis": 3200,
+    "versatz": [],
+    "variablen": ["MOCK_PORT"]
+  },
+  "env": {
+    "MOCK_DATABASE_URL": "{datenbankUrl:mock}",
+    "MOCK_PORT": "{port}"
+  },
+  "envInAnfuehrungszeichen": true,
+  "geheimnis": {
+    "variable": "AUTH_SECRET",
+    "platzhalter": ["", "bitte-ersetzen"]
+  },
+  "prozessEnv": {
+    "PRISMA_HIDE_UPDATE_MESSAGE": "1"
+  },
+  "einrichten": {
+    "vorDatenbanken": [
+      { "name": "prisma generate", "node": ["node_modules/prisma/build/index.js", "generate"] }
+    ],
+    "jeDatenbank": { "variable": "MOCK_DATABASE_URL", "schritte": [] },
+    "nachDatenbanken": [
+      { "name": "Mock-Daten", "node": ["scripts/mock.mjs", "setup"] }
+    ],
+    "playwrightChromium": true
+  },
+  "pruefen": {
+    "schritte": [
+      { "name": "prisma validate", "node": ["node_modules/prisma/build/index.js", "validate"], "abbrechen": true },
+      { "name": "typecheck", "npm": ["run", "typecheck"] },
+      { "name": "lint", "npm": ["run", "lint"] },
+      { "name": "vitest", "node": ["node_modules/vitest/vitest.mjs", "run"], "vitest": true }
+    ],
+    "nurUnter": ""
+  },
+  "ansehen": {
+    "playwrightPaket": "@playwright/test",
+    "server": { "node": ["scripts/mock.mjs", "dev"] },
+    "serverEnv": { "MOCK_PORT": "{port}" },
+    "gesundheit": "/api/health",
+    "anmeldung": {
+      "seite": "/login",
+      "knopf": "Anmelden",
+      "feld": { "beschriftung": "Dev-Login: E-Mail-Adresse", "wert": "admin@example.test" },
+      "hinweis": "Die Mock-Umgebung schaltet den Dev-Login ein; Mock-Daten vorhanden (npm run mock:setup)?"
+    },
+    "ausblendenCss": "nextjs-portal{display:none!important}",
+    "breiten": [390, 900, 1440, 1920, 2560]
+  }
+}

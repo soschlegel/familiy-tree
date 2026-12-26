@@ -15,7 +15,7 @@ npm run dev:mock      # Dev-Server gegen die Mock-Daten: http://localhost:3100
 |---|---|
 | `npm run mock:setup` | legt `familytree_mock` an (falls nötig), `prisma db push`, befüllt |
 | `npm run db:mock` | nur neu befüllen (löscht vorher alle Mock-Daten) |
-| `npm run dev:mock` | `next dev` auf Port **3100** mit Build-Ordner `.next-mock` — läuft parallel zum normalen Dev-Server auf 3000 |
+| `npm run dev:mock` | `next dev` auf Port **3100** (anderer über `MOCK_PORT` in der Shell oder `.env`) mit Build-Ordner `.next-mock` — läuft parallel zum normalen Dev-Server auf 3000 |
 | `npm run mock:env` | zeigt die berechnete Mock-Umgebung |
 
 Push-Benachrichtigungen: Die Mock-Befehle setzen bei jedem Aufruf ein

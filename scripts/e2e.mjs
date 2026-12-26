@@ -41,6 +41,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { mockPort } from "./mock-port.mjs";
+
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [area = "all", ...rest] = process.argv.slice(2);
@@ -57,7 +59,7 @@ const own = new Set(rest.filter((a) => OWN_OPTIONS.includes(a)));
 const args = rest.filter((a) => !OWN_OPTIONS.includes(a));
 const skipSetup = own.has("--skip-setup") || process.env.E2E_SKIP_SETUP === "1";
 const dev = own.has("--dev");
-const PORT = process.env.MOCK_PORT ?? "3100";
+const PORT = mockPort(root);
 const LOGIN_URL = `http://localhost:${PORT}/login`;
 
 // Optionen von `playwright test`, die den nächsten Wert verbrauchen (wenn
