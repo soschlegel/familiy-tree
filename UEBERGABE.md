@@ -29,9 +29,11 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Export schreibt Kennungen nur aus früheren Importen, eine eigene stabile
   Kennung fehlt, und ob MyHeritage Kennungen beim Rundlauf erhält, ist
   ungeprüft; Zusammenführen und „Importe verbinden“ vergleichen weiter
-  nach `eventKey`/`citationKey`; `tests/records.test.ts` (Zeitgrenze
-  12 000 Personen unter 1 s) scheiterte am 07.12. auf dem
-  Entwicklungsrechner auch ohne die Änderung.
+  nach `eventKey`/`citationKey`.
+  Wackelnde Tests behoben: `tests/records.test.ts` misst das Wachstum
+  statt einer festen Sekunde; `e2e/read/notifications.spec.ts` wartet auf
+  die Anzeige im Service Worker (das Abfragen selbst löschte die
+  Mitteilung).
   Davor **2026-12-04.4** (Suche: Anführungszeichen suchen eine
   genaue Wortfolge — `parseQuery` in `lib/search/text.ts`,
   `phraseto_tsquery` in `lib/search/search.ts`; mit Wortfolge keine rein
@@ -49,8 +51,12 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Ausrollen neu auf). Offen: Auf dem Telefon wird die Leiste mit „Sicht
   von …“ bzw. „Nur hier …“ mehrzeilig und schiebt den Baum nach unten
   (nicht nachgemessen).
-  In Suchtreffern erscheint „MARR“ als Ereignisname (vermutlich beim
-  Import nicht übersetzt), nicht untersucht.
+  „MARR“ als Ereignisname in Suchtreffern: behoben — frei benannte
+  Ereignisse, deren Bezeichnung in der Datei nur ein GEDCOM-Kürzel ist
+  (`EVEN` mit `TYPE MARR`), zeigt die App überall deutsch
+  (`eventLabelText`, `lib/events.ts`); gespeicherte Daten unverändert,
+  Suchindex `DOC_VERSION` 3 baut sich nach dem Ausrollen neu auf. Offen:
+  ob solche Ereignisse zur Heirat der Partnerschaft werden sollen.
   Am selben Tag **.2** (Seite „Als App installieren“
   `/als-app` mit Menüeintrag „App installieren“ —
   `components/pwa/InstallApp.tsx`, gemeinsamer Stand

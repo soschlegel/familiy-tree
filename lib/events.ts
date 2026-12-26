@@ -32,6 +32,8 @@
  * Anschrift bei Geburt/Tod, Notiz oder TYPE an MARR …), legt der Import im
  * Rohdatenspeicher (ImportRawRecord) der Person bzw. Beziehung ab.
  */
+import { EVENT_TYPE_MAP } from "./gedcom-import/event-types";
+import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "./gedcom/event-tags";
 
 export const EVENT_TYPES = [
   "BIRTH",
@@ -243,9 +245,28 @@ export function eventIssues(e: {
   return issues;
 }
 
+/**
+ * Bezeichnung eines Ereignisses für die Anzeige. Manche Programme schreiben
+ * bei frei benannten Ereignissen das GEDCOM-Kürzel in die Bezeichnung
+ * (`1 EVEN` / `2 TYPE MARR`): Dann steht hier die deutsche Bezeichnung der
+ * Art. Übersetzt wird nur, was genau ein bekanntes Kürzel in Großbuchstaben
+ * ist. Gespeichert bleibt die Bezeichnung, wie sie in der Datei stand —
+ * erneuter Import, Dublettenvergleich und Export vergleichen bzw. schreiben sie.
+ */
+export function eventLabelText(label: string | null | undefined): string | null {
+  const text = label?.trim();
+  if (!text) return null;
+  const tag = Object.hasOwn(FAMILY_EVENT_TAGS, text)
+    ? FAMILY_EVENT_TAGS[text]
+    : Object.hasOwn(INDIVIDUAL_EVENT_TAGS, text)
+      ? INDIVIDUAL_EVENT_TAGS[text]
+      : null;
+  return tag ? EVENT_TYPE_LABEL[EVENT_TYPE_MAP[tag] ?? "CUSTOM"] : text;
+}
+
 /** Anzeigename eines Ereignisses: Bezeichnung bei CUSTOM, sonst die Art. */
 export function eventTitle(e: { type: EventTypeName; label?: string | null }): string {
-  if (e.type === "CUSTOM") return e.label?.trim() || EVENT_TYPE_LABEL.CUSTOM;
+  if (e.type === "CUSTOM") return eventLabelText(e.label) ?? EVENT_TYPE_LABEL.CUSTOM;
   return EVENT_TYPE_LABEL[e.type];
 }
 

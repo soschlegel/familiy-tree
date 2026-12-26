@@ -10,7 +10,7 @@
 
 import { formatGedcomDate } from "./dates";
 import { encodeUtf8 } from "./encoding";
-import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "./interpret";
+import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "./event-tags";
 import { UNMARRIED_MARKER } from "./relationships";
 import type {
   GedcomAddress,

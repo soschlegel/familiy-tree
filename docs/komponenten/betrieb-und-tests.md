@@ -823,7 +823,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Lauf; große Messung nur mit `GEDCOM_PERF`.
 - **`gedcom-writer.test.ts`** — Rundreise lesen → schreiben → lesen, Kopf und
   Format, Familien.
-- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln, Plausibilität
+- **`genealogy.test.ts`** — Datumsbereiche, Ereignisregeln (auch
+  GEDCOM-Kürzel als Bezeichnung), Plausibilität
   mit Ereignissen, Ehestand unbekannt, Import-Hilfen.
 - **`graph.test.ts`** — Vorfahren/Nachfahren, kürzester Weg, Zyklen- und
   Geschwisterprüfung, auch auf den Mock-Daten.
@@ -951,7 +952,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Eltern- und Heiratsalter, Zukunft), Partnerschaftsdauer (Tod, Scheidung,
   besteht noch, Offenes), Kinder/Paare, Nachkommen und Linie nur über
   sichtbare Personen, Kreise, Vornamen je Jahrhundert, nicht sichtbare
-  Personen, Familienfilter, Leistung bei 12 000 Personen.
+  Personen, Familienfilter, Leistung bei 12 000 Personen (Zeit im Verhältnis
+  zu einem Achtel der Daten im selben Lauf statt fester Sekunde; erkennt
+  quadratischen Aufwand, nicht eine gleichmäßige Verlangsamung).
 - **`statistics.test.ts`** — Seite „Statistik“: Datumsregeln (Jahr und
   Alter bei ungenauen Daten), Namensregeln (Geburtsname vor Ehename, erster
   Vorname, Platzhalter), Kennzahlen, Sichtbarkeit (gesperrte Personen und
@@ -1113,7 +1116,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Personen, Ortstexte und Zuordnungen an und räumt sie ab.
 - **`search.db.test.ts`** — Suche gegen die Mock-DB mit Ersatz-Embeddings:
   Rechte dreier Rollen und ohne Familie (auch sinngemäß und über MCP
-  `search_notes`), Umlaute/Präfix, Filter, Schwelle, nur Volltext ohne
+  `search_notes`), Umlaute/Präfix, deutscher Ereignisname statt
+  GEDCOM-Kürzel, Filter, Schwelle, nur Volltext ohne
   Modell, Abgleich (geändert/geleert/gelöscht, kein Doppel), Familienentzug
   und Trägerwechsel ohne neuen Abgleich, Stand nur für Admins. Legt
   „test-suche-…“-Datensätze an und räumt sie ab.
@@ -1493,6 +1497,10 @@ zum nächsten Setup).
   nachübersetzt, der Server bleibt klein, zwischen read und write ist kein
   Neustart nötig, und Dateiänderungen während des Laufs wirken erst nach
   dem nächsten Build.
+- **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
+  Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
+  das Ende von `showNotification` im Worker warten, dann einmal abfragen
+  (`e2e/read/notifications.spec.ts`).
 - **Veralteter Build** — `scripts/e2e.mjs` baut neu, wenn Quellen jünger
   sind; läuft auf dem Port aber schon ein Server, wird der mitbenutzt, auch
   wenn er einen älteren Stand zeigt. Nach Änderungen also einen von Hand
