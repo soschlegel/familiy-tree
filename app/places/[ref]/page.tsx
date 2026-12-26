@@ -23,7 +23,6 @@ export async function generateMetadata({ params }: { params: Promise<{ ref: stri
 }
 
 const coord = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(4).replace(".", ",")}° ${v < 0 ? neg : pos}`;
-const years = (a: number | null, b: number | null) => (a || b ? `${a ?? "?"} – ${b ?? ""}`.trim() : "");
 
 /**
  * Ortsseite (docs/fachlich/karte-und-orte.md): ein zugeordneter Ort mit Lage,
@@ -160,14 +159,12 @@ export default async function PlacePage({
                   <Link href={`/people/${e.person.id}`} className="btn-link">
                     {e.person.name}
                   </Link>
-                  {years(e.person.birthYear, e.person.deathYear) && (
-                    <span className="muted"> ({years(e.person.birthYear, e.person.deathYear)})</span>
-                  )}
+                  {e.person.lifespan && <span className="muted"> ({e.person.lifespan})</span>}
                 </span>
                 <span className="muted">
                   {e.label}
                   {e.alternative && " (abweichende Angabe)"}
-                  {e.year && ` ${e.year}`}
+                  {e.dateText && ` ${e.dateText}`}
                   {e.text && ` · „${e.text}“`}
                 </span>
               </li>

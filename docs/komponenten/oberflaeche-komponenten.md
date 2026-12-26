@@ -1193,13 +1193,16 @@ im `style`-Attribut (CSP: `style-src 'unsafe-inline'`).
 `formatCount` auch auf `app/records/page.tsx` bzw. in `RecordCards`;
 `StatsCard`, `KeyFigure`, `EmptyHint` und `formatCount` auf
 `app/progress/page.tsx` (Forschungs-Fortschritt; dessen gestapelte Balken
-„gefunden | nicht freigegeben“ sind seitenintern).
+„gefunden | nicht freigegeben“ sind seitenintern);
+`PresumedDeceasedNote` und `formatCount` auf `app/research/page.tsx`.
 
 **Props/Daten:** `StatsCard` (`id`, `title`, `basis` = Grundlage als Text,
 `testId`, optional `actions` rechts neben der Überschrift), `BarList`
 (`bars` aus `lib/statistics.ts`, `caption`, Spaltenköpfe, `wideLabels` für
 Namen), `AverageTable` (`rows` mit Bezeichnung, Durchschnitt oder `null`,
-Anzahl; `unit`), `KeyFigure`, `EmptyHint`; Hilfen `formatCount`
+Anzahl; `unit`), `KeyFigure`, `EmptyHint`, `PresumedDeceasedNote` (`count`,
+`testId`; Hinweis „Als verstorben zählen auch … ohne Sterbeangabe“,
+gleicher Wortlaut auf Statistik und Recherche, bei 0 nichts); Hilfen `formatCount`
 (Tausenderpunkt), `formatAverage` (eine Nachkommastelle), `basisText`
 („aus 812 von 1.240 Personen mit …“).
 

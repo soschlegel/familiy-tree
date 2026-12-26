@@ -10,7 +10,9 @@ import {
   bornOverLifespanAgo,
   deceasedWithoutDeathDate,
   hasDeathDetails,
+  countLifeStatus,
   isLivingPerson,
+  lifeStatusOf,
   isRecordedDeceased,
   presumedDeadByBirth,
 } from "@/lib/life-status";
@@ -61,6 +63,10 @@ describe("zentrale Regel", () => {
     expect(isLivingPerson(true, day(1950), 2026)).toBe(false);
     expect(isLivingPerson(false, day(1900), 2026)).toBe(false);
     expect(isLivingPerson(false, null, 2026)).toBe(true);
+    // Zählregel für Summen: vermutlich Verstorbene zählen als verstorben und eigens.
+    const statuses = [lifeStatusOf(false, day(1950), 2026), lifeStatusOf(false, null, 2026), lifeStatusOf(true, day(1900), 2026), lifeStatusOf(false, day(1900), 2026)];
+    expect(statuses).toEqual(["living", "living", "deceased", "presumed"]);
+    expect(countLifeStatus(statuses)).toEqual({ living: 2, deceased: 2, presumedDeceased: 1 });
   });
 });
 

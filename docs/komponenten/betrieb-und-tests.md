@@ -1162,7 +1162,7 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   (Admin mit Familie A = Betrachter; fremde Familie = „Alle“), Benutzer ohne
   Familie (nur lesend).
 - **`statistics.db.test.ts`** — Statistik je Rolle (Zahlen wie
-  `getStatistics`, eingeschränkte Benutzer sehen weniger), keine Kennungen
+  `getStatistics`, auch lebend/verstorben/vermutlich verstorben; eingeschränkte Benutzer sehen weniger), keine Kennungen
   und keine Namen aus gesperrten Familien, Familienfilter (fremde Familie =
   „Alle“), Stufe Region, Benutzer ohne Familie (nur lesend).
 - **`today.db.test.ts`** — Startseite je Rolle an einem festen Tag: Ergebnis

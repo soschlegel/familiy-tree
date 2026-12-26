@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toFuzzyDate, type FuzzyDate } from "@/lib/dates";
+import { lifeOrderRank, type EventTypeName } from "@/lib/events";
 import {
   buildLifePath,
   nextInLine,
@@ -68,6 +69,31 @@ describe("orderStations", () => {
       st("vor1849", "middle", year(1849, "BEFORE"), "A"),
     ]);
     expect(line.map((s) => s.key)).toEqual(["vor1849", "tag1850", "jahr1850", "um1850", "1851"]);
+  });
+
+  it("gleiches Datum: feste fachliche Reihenfolge statt Eingabereihenfolge — auch vor der Genauigkeit", () => {
+    const at = (key: string, type: EventTypeName, date: FuzzyDate, owner?: "person" | "partnership") =>
+      st(key, "middle", date, "A", { rank: lifeOrderRank(type, owner) });
+    const { line } = orderStations([
+      at("scheidung", "DIVORCE", year(1868), "partnership"),
+      at("testament", "WILL", year(1868)),
+      at("heirat", "MARRIAGE", day("1868-01-01"), "partnership"),
+      at("wohnort des Paars", "RESIDENCE", year(1868), "partnership"),
+      at("verlobung", "ENGAGEMENT", year(1868), "partnership"),
+      at("wohnort", "RESIDENCE", year(1868)),
+      at("konfirmation", "CONFIRMATION", year(1868)),
+      at("vorher", "WILL", year(1867)),
+    ]);
+    expect(line.map((s) => s.key)).toEqual([
+      "vorher",
+      "konfirmation",
+      "wohnort",
+      "verlobung",
+      "heirat",
+      "wohnort des Paars",
+      "scheidung",
+      "testament",
+    ]);
   });
 
   it("mittlere Stationen ohne Datum kommen unter „ohne Datum“, in gegebener Reihenfolge", () => {

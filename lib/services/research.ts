@@ -1,5 +1,5 @@
 import { prisma } from "../prisma";
-import { presumedDeadByBirth } from "../life-status";
+import { countLifeStatus, lifeStatusOf, presumedDeadByBirth, type LifeStatusCounts } from "../life-status";
 import { maskPerson, type Scope } from "../scope";
 import {
   ancestorsOf,
@@ -192,12 +192,10 @@ export function relationshipPathInGraph(
 export type Statistics = {
   persons: {
     total: number;
-    living: number;
-    deceased: number;
     byGender: Record<"MALE" | "FEMALE" | "OTHER" | "UNKNOWN", number>;
     /** Nur für Administratoren aussagekräftig; sonst immer 0. */
     withoutFamily: number;
-  };
+  } & LifeStatusCounts;
   relationships: {
     /** Nur Beziehungen, deren beide Seiten sichtbar sind. */
     parentChild: number;
@@ -244,14 +242,13 @@ export async function getStatistics(scope: Scope): Promise<Statistics> {
   const visibleIds = new Set(visible.map((p) => p.id));
 
   const byGender = { MALE: 0, FEMALE: 0, OTHER: 0, UNKNOWN: 0 };
-  let deceased = 0;
+  const life = countLifeStatus(visible.map((p) => lifeStatusOf(p.deceased, fuzzyField(p, "birthDate"), now.getUTCFullYear())));
   let withoutFamily = 0;
   const missing = { birthDate: 0, birthPlace: 0, parents: 0, gender: 0, deathDateLikely: 0 };
   const years: number[] = [];
 
   for (const p of visible) {
     byGender[p.gender]++;
-    if (p.deceased) deceased++;
     if (p.familyIds.length === 0) withoutFamily++;
     if (!p.birthDate) missing.birthDate++;
     else years.push(p.birthDate.getUTCFullYear());
@@ -284,8 +281,7 @@ export async function getStatistics(scope: Scope): Promise<Statistics> {
   return {
     persons: {
       total: visible.length,
-      living: visible.length - deceased,
-      deceased,
+      ...life,
       byGender,
       withoutFamily: scope.isAdmin ? withoutFamily : 0,
     },

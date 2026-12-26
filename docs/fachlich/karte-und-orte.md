@@ -108,7 +108,9 @@ der Stationen; Liste und Karte wählen gegenseitig.
   (ohne Zweitangaben `isAlternative`). Reihenfolge: Geburt vorn; Tod, danach
   Beerdigung/Einäscherung/Testamentseröffnung hinten — auch ohne Datum;
   dazwischen nach dem Anker des Datums (wie [ungenaue Daten](ungenaue-daten.md)
-  sortieren), bei gleichem Anker die genauere Angabe zuerst. Mittlere
+  sortieren), bei gleichem Anker in fester fachlicher Reihenfolge wie im
+  Lebenslauf (Taufe, übriges Leben, Verlobung, Heirat, Scheidung …), dann die
+  genauere Angabe zuerst. Mittlere
   Stationen ohne Datum stehen unter „ohne Datum“ und gehören nicht zur Linie.
   Ungenaue Daten tragen keinen eigenen Hinweis — die Unsicherheit steht in
   der Datumsangabe selbst („um 1858“, „vor 1900“); reine Jahres- oder
@@ -169,7 +171,7 @@ zugeordnete Ort hat eine Seite mit heutigem Namen (früherer/deutscher Name),
 Region, Land, Koordinaten und kleiner Lagekarte, Herkunft der Zuordnung
 (Begründung nur für Admins), den Freitexten, die auf ihn zeigen, weiteren
 Namen aus dem Verzeichnis und den Personen mit Angaben dort (Geburt, Tod,
-Heirat, Scheidung, Ereignisse — mit Art und Jahr), 50 je Seite. Ein Ort sind
+Heirat, Scheidung, Ereignisse — mit Art und Datum in Kurzform, „vor 1939“), 50 je Seite. Ein Ort sind
 alle Zuordnungen mit demselben Verzeichniseintrag bzw. bei eigenen Orten
 denselben Koordinaten. Es erscheinen nur Personen, die der Benutzer sehen
 darf; Freitexte nur gesperrter Personen fehlen, ein Ort ohne sichtbare

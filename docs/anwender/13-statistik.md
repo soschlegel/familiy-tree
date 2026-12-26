@@ -26,7 +26,7 @@ Hast du mehrere Familien, wählst du oben unter **Familie** eine einzelne aus od
 
 Unter jeder Überschrift steht die **Grundlage**, zum Beispiel „aus 812 von 1.240 Personen mit Geburts- oder Taufort“. So siehst du, wie viele Personen wirklich hinter einem Diagramm stehen.
 
-- **Lebend oder verstorben:** Verstorben ist, wer ein Sterbedatum, einen Sterbeort oder eine Todesursache hat oder bei wem das Häkchen **verstorben** gesetzt ist ([Personen](02-personen.md#verstorben-aber-ohne-sterbedatum)). Wer keine Sterbeangabe hat, laut Geburtsdatum aber über 100 Jahre alt wäre, zählt als vermutlich verstorben — die Seite sagt dazu, wie viele das sind.
+- **Lebend oder verstorben:** Verstorben ist, wer ein Sterbedatum, einen Sterbeort oder eine Todesursache hat oder bei wem das Häkchen **verstorben** gesetzt ist ([Personen](02-personen.md#verstorben-aber-ohne-sterbedatum)). Wer keine Sterbeangabe hat, laut Geburtsdatum aber über 100 Jahre alt wäre, zählt als vermutlich verstorben — die Seite sagt dazu, wie viele das sind. Unter **Recherche** stehen dieselben Zahlen.
 - **Geburtsorte:** Es zählt der Geburtsort, fehlt er, der Ort der Taufe — wie bei den [Wurzeln](05-karte.md#wurzeln-auf-der-personenseite). **Ort nicht zugeordnet** heißt: Ein Ort steht da, ist aber noch keinem Ort im Ortsverzeichnis zugeordnet. **Unbekannt** heißt: kein Geburts- und kein Taufort. Sehr kleine Länder (unter 2 %) stehen zusammen unter **Sonstige**.
 - **Nachnamen:** Bei verheirateten Frauen zählt der **Geburtsname**, sonst der Nachname. Anna Muster, geb. Beispiel, zählt also bei „Beispiel“. Groß- und Kleinschreibung spielt keine Rolle.
 - **Vornamen:** Es zählt der **erste** Vorname — „Johann Georg“ zählt als „Johann“.

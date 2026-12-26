@@ -15,6 +15,7 @@ import {
   formatAverage,
   formatCount,
   KeyFigure,
+  PresumedDeceasedNote,
   StatsCard,
 } from "@/components/StatisticsCharts";
 
@@ -178,12 +179,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
               testId="stats-latest"
             />
           </section>
-          {totals.presumedDeceased > 0 && (
-            <p className="-mt-3 text-xs muted" data-testid="stats-presumed">
-              Als verstorben zählen auch {persons(totals.presumedDeceased)} ohne Sterbeangabe, die laut Geburtsdatum
-              über 100 Jahre alt wären.
-            </p>
-          )}
+          <PresumedDeceasedNote count={totals.presumedDeceased} className="-mt-3" testId="stats-presumed" />
 
           <div className="flow-panels">
             <StatsCard

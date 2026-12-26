@@ -20,7 +20,7 @@ import { prisma } from "@/lib/prisma";
 import type { Scope } from "@/lib/scope";
 import { scopeForEmail } from "@/lib/services";
 import { assignNewPlaceTexts, choosePlaceForEntry } from "@/lib/services/places";
-import { getPlacePage, placeLinksFor } from "@/lib/services/place-pages";
+import { getPlacePage, placeLinksFor, placeRefForText } from "@/lib/services/place-pages";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
 import { buildExport } from "@/lib/services/exchange-export";
 import { placeKey } from "@/lib/places/normalize";
@@ -68,6 +68,9 @@ describe.skipIf(Boolean(skipReason))("Ortsseiten, Ortsverweise, Auswahl, Export 
         birthDate: new Date(Date.UTC(1880, 0, 1)),
         birthDatePrecision: "YEAR",
         deathPlace: T.danzigA,
+        deathDate: new Date(Date.UTC(1939, 0, 1)),
+        deathDatePrecision: "YEAR",
+        deathDateQualifier: "BEFORE",
         families: { create: [{ familyId: "mock-family-a" }] },
         events: { create: [{ type: "RESIDENCE", place: T.ownA, date: new Date(Date.UTC(1905, 0, 1)), datePrecision: "YEAR" }] },
       },
@@ -77,6 +80,7 @@ describe.skipIf(Boolean(skipReason))("Ortsseiten, Ortsverweise, Auswahl, Export 
         givenName: "Berta",
         familyName: "Vitest-Ortsseite",
         birthPlace: T.wroclawB,
+        birthDate: new Date(Date.UTC(1956, 2, 12)),
         families: { create: [{ familyId: "mock-family-b" }] },
       },
     });
@@ -123,6 +127,15 @@ describe.skipIf(Boolean(skipReason))("Ortsseiten, Ortsverweise, Auswahl, Export 
     expect(await getPlacePage(await scope("nofamily@example.test"), ref)).toBeNull();
     expect(await getPlacePage(await scope("admin@example.test"), "g-gibtesnicht")).toBeNull();
     expect(await getPlacePage(await scope("admin@example.test"), "unsinn")).toBeNull();
+  });
+
+  it("Lebensdaten und Datum der Angabe wie überall: ungenau bleibt ungenau, Lebende mit „*“", async () => {
+    const admin = await scope("admin@example.test");
+    const breslau = (await getPlacePage(admin, `g-${GAZ_BRESLAU}`))!.entries;
+    expect(breslau.find((e) => e.person.id === personA)).toMatchObject({ dateText: "1880", person: { lifespan: "1880 – vor 1939" } });
+    expect(breslau.find((e) => e.person.id === personB)).toMatchObject({ dateText: "1956", person: { lifespan: "* 1956" } });
+    const danzig = (await getPlacePage(admin, (await placeRefForText(T.danzigA))!))!.entries;
+    expect(danzig.find((e) => e.person.id === personA)).toMatchObject({ kind: "death", label: "Tod", dateText: "vor 1939" });
   });
 
   it("Verweise für die Personenseite: eine Abfrage, Zusatz nur bei anderem Namen", async () => {
@@ -212,6 +225,10 @@ describe.skipIf(Boolean(skipReason))("Ortsseiten, Ortsverweise, Auswahl, Export 
     expect(JSON.stringify(place.data)).not.toContain("Berta");
     const byText = await s.call("get_place", { text: T.danzigA });
     expect(byText.data.label).toMatch(/^Gdańsk/);
+    const death = byText.data.entries.find((e: { person: { id: string } }) => e.person.id === personA);
+    expect(death).toMatchObject({ kind: "death", dateText: "vor 1939" });
+    // Lebensdaten wie bei jeder anderen Person des KI-Zugangs.
+    expect(death.person).toMatchObject({ name: "Anna Vitest-Ortsseite", lifespan: "1880 – vor 1939" });
     expect((await s.call("get_place", { text: "Unbekanntes Nest" })).isError).toBe(true);
   });
 });

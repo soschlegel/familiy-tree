@@ -87,6 +87,11 @@ describe.skipIf(Boolean(skipReason))("Lebensweg (Mock-Datenbank)", () => {
     // Heirat mit der sichtbaren Ehefrau samt Verlobung (Ereignis der Ehe).
     expect(line.some((s) => s.title.startsWith("Heirat mit "))).toBe(true);
     expect(line.some((s) => s.title.startsWith("Verlobung (mit "))).toBe(true);
+    // Beide „1.1. des Jahres“: Die Verlobung steht trotzdem vor der Heirat.
+    const engaged = line.find((s) => s.title.startsWith("Verlobung (mit "))!;
+    const married = line.find((s) => s.title.startsWith("Heirat mit "))!;
+    expect(engaged.yearText).toBe(married.yearText);
+    expect(engaged.n!).toBeLessThan(married.n!);
     // Beruf ohne Datum: nur in der Liste, ohne Nummer und Punkt.
     const job = path.stations.find((s) => s.title === "Beruf")!;
     expect(job).toMatchObject({ n: null, point: null });
