@@ -12,10 +12,10 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (GitHub Actions, Workflow „Images“) und zieht den Branch `deploy` nach;
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
-- `optimierung` = Arbeitsbranch; Release 2026-12-26.1 liegt dort als Pull
-  Request nach `main` bereit (zusammenführen und damit ausrollen tut der
-  Eigentümer).
-- Vorbereitetes Release: **2026-12-26.1** (Sicheres Zusammenführen: eine
+- `optimierung` = Arbeitsbranch; gegenüber `main` nur um Übergabe-Notizen
+  voraus.
+- Letztes Release: **2026-12-26.1**, am 26.12. über Pull Request #9 nach
+  `main` gegangen, Image gebaut, `deploy` nachgezogen (Sicheres Zusammenführen: eine
   Gleichheitsregel mit dem Import — `lib/import-equality.ts` in
   `lib/services/merge.ts`; „kein Duplikat“ sperrt hart, auch über Dritte;
   ohne eigene Bewertung höchstens „wahrscheinlich“; Begründungen als
@@ -25,7 +25,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   `lib/services/media-uploads.ts`. GEDCOM-Kürzel als Ereignisbezeichnung
   werden bei der Anzeige übersetzt — `eventLabelText` in `lib/events.ts`,
   `DOC_VERSION` 3. Paket-Skills aus der Skills-Vorlage 1.2.0 unter
-  `.claude/skills/`). Vor dem Ausrollen am Reverse-Proxy
+  `.claude/skills/`). Offen beim Eigentümer: am Reverse-Proxy
   `/api/media-upload/` vom Zugriffsprotokoll ausnehmen
   ([docs/betrieb/reverse-proxy.md](docs/betrieb/reverse-proxy.md), an
   keinem echten Proxy ausprobiert). Ungeprüft: alles an echten Daten, die
