@@ -935,7 +935,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Eltern- und Heiratsalter, Zukunft), Partnerschaftsdauer (Tod, Scheidung,
   besteht noch, Offenes), Kinder/Paare, Nachkommen und Linie nur über
   sichtbare Personen, Kreise, Vornamen je Jahrhundert, nicht sichtbare
-  Personen, Familienfilter, Leistung bei 12 000 Personen.
+  Personen, Familienfilter, Leistung bei 12 000 Personen (Zeit im Verhältnis
+  zu einem Achtel der Daten im selben Lauf statt fester Sekunde; erkennt
+  quadratischen Aufwand, nicht eine gleichmäßige Verlangsamung).
 - **`statistics.test.ts`** — Seite „Statistik“: Datumsregeln (Jahr und
   Alter bei ungenauen Daten), Namensregeln (Geburtsname vor Ehename, erster
   Vorname, Platzhalter), Kennzahlen, Sichtbarkeit (gesperrte Personen und
@@ -1475,6 +1477,10 @@ zum nächsten Setup).
   nachübersetzt, der Server bleibt klein, zwischen read und write ist kein
   Neustart nötig, und Dateiänderungen während des Laufs wirken erst nach
   dem nächsten Build.
+- **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
+  Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
+  das Ende von `showNotification` im Worker warten, dann einmal abfragen
+  (`e2e/read/notifications.spec.ts`).
 - **Veralteter Build** — `scripts/e2e.mjs` baut neu, wenn Quellen jünger
   sind; läuft auf dem Port aber schon ein Server, wird der mitbenutzt, auch
   wenn er einen älteren Stand zeigt. Nach Änderungen also einen von Hand

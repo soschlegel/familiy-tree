@@ -331,7 +331,10 @@ die Übersteuerung) ist nicht im Image.
 - `e2e/read/notifications.spec.ts`: Seite, Menü, Kontexthilfe, Zustände
   (aus, iPhone im Browser, blockiert, nicht unterstützt), echte
   Push-Nachricht über das DevTools-Protokoll (`ServiceWorker.deliverPushMessage`)
-  → Mitteilung mit Titel, Text und Ziel.
+  → Mitteilung mit Titel, Text und Ziel. Der Test wartet im Worker, bis
+  `showNotification` fertig ist, und fragt erst dann `getNotifications()` ab:
+  Eine Abfrage während der Anzeige lässt die Mitteilung in Chromium
+  verschwinden (frühere Ursache des Wackelns).
 - `e2e/write/notifications.spec.ts`: Einschalten (Browser-Abo nachgebildet),
   Gerät in der Liste, Schalter nach Neuladen, Testmitteilung (nicht
   erreichbar → Meldung, Fehlerzähler), Ausschalten, Entfernen; Browser-Abo

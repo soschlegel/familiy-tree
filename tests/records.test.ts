@@ -393,14 +393,15 @@ describe("Vornamen und Sichtbarkeit", () => {
 });
 
 describe("Leistung", () => {
-  it("12 000 Personen mit rund 40 000 Beziehungen in deutlich unter einer Sekunde", () => {
+  /** `trees` Stämme à `size` Personen über 400 Jahre: Paare, je drei Kinder, über viele Generationen. */
+  function generated(trees: number, size: number) {
     const persons: RecordPerson[] = [];
     const rels: RecordRelationship[] = [];
-    // Zehn Stämme à 1 200 Personen: Paare, je drei Kinder, über viele Generationen.
-    for (let tree = 0; tree < 10; tree++) {
-      const base = tree * 1200;
-      for (let i = 0; i < 1200; i++) {
-        const year = 1600 + Math.floor(i / 6) * 2;
+    const yearOf = (i: number) => 1600 + Math.floor((Math.floor(i / 6) * 2 * 1200) / size);
+    for (let tree = 0; tree < trees; tree++) {
+      const base = tree * size;
+      for (let i = 0; i < size; i++) {
+        const year = yearOf(i);
         persons.push(
           person(`t${base + i}`, {
             gender: i % 2 ? "MALE" : "FEMALE",
@@ -410,22 +411,44 @@ describe("Leistung", () => {
           }),
         );
       }
-      for (let i = 0; i + 1 < 1200; i += 2) {
-        rels.push(partner(`t${base + i}`, `t${base + i + 1}`, `${1620 + Math.floor(i / 6) * 2}-05-01`));
+      for (let i = 0; i + 1 < size; i += 2) {
+        rels.push(partner(`t${base + i}`, `t${base + i + 1}`, `${yearOf(i) + 20}-05-01`));
         for (const k of [1, 2, 3]) {
           const child = i + 2 * k + 4;
-          if (child < 1200) {
+          if (child < size) {
             rels.push(parentOf(`t${base + i}`, `t${base + child}`));
             rels.push(parentOf(`t${base + i + 1}`, `t${base + child}`));
           }
         }
       }
     }
-    const started = performance.now();
-    const r = computeRecords({ persons, relationships: rels, now: NOW });
-    const ms = performance.now() - started;
-    expect(r.persons).toBe(12_000);
-    expect(r.cards.mostDescendants.places.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(1000);
+    return { persons, relationships: rels, now: NOW };
+  }
+
+  it("12 000 Personen mit rund 40 000 Beziehungen: Aufwand wächst mit der Größe, nicht im Quadrat", () => {
+    // Keine feste Sekunde: Die hängt vom Rechner und seiner Last ab. Verglichen
+    // wird mit einem Achtel der Daten im selben Lauf (weniger und kleinere
+    // Stämme). Linear bräuchte die 8-fache Zeit, quadratisch die 64-fache;
+    // gemessen 13- bis 18-fach (Sortieren, Speicher), mit einer eingebauten
+    // Suche über alle Personen 58-fach. Die Grenze liegt dazwischen.
+    // Abwechselnd gemessen, je die schnellste Runde zählt: Fremde Last
+    // verlängert einzelne Runden, verkürzt aber nie eine.
+    const small = generated(5, 300);
+    const large = generated(10, 1200);
+    let smallMs = Infinity;
+    let largeMs = Infinity;
+    const timed = (input: typeof small) => {
+      const started = performance.now();
+      const result = computeRecords(input);
+      return { result, ms: performance.now() - started };
+    };
+    for (let round = 0; round < 5; round++) {
+      smallMs = Math.min(smallMs, timed(small).ms);
+      const { result, ms } = timed(large);
+      largeMs = Math.min(largeMs, ms);
+      expect(result.persons).toBe(12_000);
+      expect(result.cards.mostDescendants.places.length).toBeGreaterThan(0);
+    }
+    expect(largeMs / smallMs, `${largeMs.toFixed(0)} ms gegen ${smallMs.toFixed(0)} ms bei einem Achtel`).toBeLessThan(30);
   });
 });

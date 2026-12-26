@@ -29,9 +29,11 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Export schreibt Kennungen nur aus früheren Importen, eine eigene stabile
   Kennung fehlt, und ob MyHeritage Kennungen beim Rundlauf erhält, ist
   ungeprüft; Zusammenführen und „Importe verbinden“ vergleichen weiter
-  nach `eventKey`/`citationKey`; `tests/records.test.ts` (Zeitgrenze
-  12 000 Personen unter 1 s) scheiterte am 07.12. auf dem
-  Entwicklungsrechner auch ohne die Änderung.
+  nach `eventKey`/`citationKey`.
+  Wackelnde Tests behoben: `tests/records.test.ts` misst das Wachstum
+  statt einer festen Sekunde; `e2e/read/notifications.spec.ts` wartet auf
+  die Anzeige im Service Worker (das Abfragen selbst löschte die
+  Mitteilung).
   Davor **2026-12-04.4** (Suche: Anführungszeichen suchen eine
   genaue Wortfolge — `parseQuery` in `lib/search/text.ts`,
   `phraseto_tsquery` in `lib/search/search.ts`; mit Wortfolge keine rein

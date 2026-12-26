@@ -1334,7 +1334,8 @@ Summen). Keine zusätzlichen Rekorde über die Vorgabe hinaus.
 
 **Leistung:** Kahn-Reihenfolge für Generationen, Breitensuche nur für
 Kandidaten der Nachkommen; 12 000 erzeugte Personen mit rund 40 000
-Beziehungen in rund 0,4 s (`tests/records.test.ts`).
+Beziehungen in rund 0,4 s (Entwicklungsrechner). `tests/records.test.ts`
+prüft, dass der Aufwand nicht im Quadrat mit der Größe wächst.
 
 **Benutzt von:** `lib/services/records.ts`, `app/records/page.tsx` (Grenzen
 für die Zählsätze), `components/RecordCards.tsx` (Typen).
