@@ -24,6 +24,7 @@ import {
   getDescendants,
   getPersonDetail,
   getStatistics,
+  listPickablePersons,
   loadTree,
   scopeForEmail,
   searchPersons,
@@ -32,6 +33,7 @@ import {
   updatePerson,
   updateRelationship,
 } from "@/lib/services";
+import { lifeSpan } from "@/lib/tree-layout";
 import { mockData } from "./helpers";
 
 const skipReason = await mockDbSkipReason();
@@ -58,6 +60,27 @@ async function expectServiceError(promise: Promise<unknown>, code: ServiceError[
 
 describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
   const created: string[] = [];
+
+  it("Personenauswahl: Lebensspanne auch bei Sterbeort, Todesursache und Wortlaut — ohne Ort und Ursache auszuliefern", async () => {
+    const id = "test-auswahl-lebensdaten";
+    await prisma.person.deleteMany({ where: { id } });
+    const birth = { birthDate: new Date("1925-01-01T00:00:00Z"), birthDatePrecision: "YEAR" as const };
+    await prisma.person.create({ data: { id, givenName: "Testa", familyName: "Auswahl", ...birth, deathCause: "Fieber", families: { create: [{ familyId: FAMILY_B }] } } });
+    try {
+      const admin = await scope("admin@example.test");
+      const find = async (s: Scope) => (await listPickablePersons(s)).find((p) => p.id === id);
+      const row = (await find(admin))!;
+      expect(lifeSpan(row)).toBe("1925 – ?");
+      expect(row).not.toHaveProperty("deathCause");
+      expect(row).not.toHaveProperty("deathPlace");
+      await prisma.person.update({ where: { id }, data: { deathCause: null, deathDatePhrase: "Palmsonntag 1964" } });
+      expect(lifeSpan((await find(admin))!)).toBe("1925 – Palmsonntag 1964");
+      // Betrachter der Familie A sieht die Person weiterhin gar nicht.
+      expect(await find(await scope("viewer@example.test"))).toBeUndefined();
+    } finally {
+      await prisma.person.deleteMany({ where: { id } });
+    }
+  });
   const startedAt = new Date();
 
   afterAll(async () => {

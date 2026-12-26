@@ -96,6 +96,16 @@ describe("buildMapData: wer lebt wann", () => {
     expect([r.persons[0].y0, r.persons[0].y1]).toEqual([1850, 1900]);
     expect(r.persons[0].life).toBe("um 1850 – vor 1900");
   });
+
+  it("Lebensdaten wie überall: Lebende „* 1956“, verstorben ohne Datum „1925 – ?“, Wortlaut", () => {
+    const life = (p: Partial<MapPersonInput>) => build([person({ id: "a", ...p })], [{ personId: "a", date: d("1950"), place: "Kiel" }]).persons[0].life;
+    expect(life({ birth: d("1956") })).toBe("* 1956");
+    expect(life({ death: d("1960") })).toBe("† 1960");
+    expect(life({ birth: d("1925"), deceased: true })).toBe("1925 – ?");
+    expect(life({ birth: d("1925"), deathPhrase: "Palmsonntag 1964", deceased: true })).toBe("1925 – Palmsonntag 1964");
+    expect(life({ birthPhrase: "Weihnachten 1925" })).toBe("* Weihnachten 1925");
+    expect(life({})).toBe("");
+  });
 });
 
 describe("buildMapData: wo", () => {

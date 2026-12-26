@@ -10,11 +10,17 @@ import { EmptyHint, formatCount } from "@/components/StatisticsCharts";
  * Skript (CSP); die Karte selbst ist `StatsCard` aus StatisticsCharts.
  */
 
-/** Person als Link — unter md vergrößert der Innenabstand die Tippfläche (44 px), nicht die Zeilenhöhe. */
+/**
+ * Person als Link — unter md vergrößert der Innenabstand die Tippfläche
+ * (44 px), nicht die Zeilenhöhe. Ohne Vorabladen: Die Seite zeigt Dutzende
+ * Personen; das Vorabladen aller belegt die Verbindungen des Browsers, und
+ * die angeklickte Seite wartet bei ausgelastetem Server sekundenlang dahinter.
+ */
 function PersonLink({ id, name, lifespan }: { id: string; name: string; lifespan: string }) {
   return (
     <Link
       href={`/people/${id}`}
+      prefetch={false}
       data-testid="records-person"
       title={lifespan || undefined}
       className="font-medium text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current max-md:py-3 dark:text-accent-300 dark:decoration-accent-700"

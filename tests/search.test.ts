@@ -10,7 +10,7 @@ import { fold, makeSnippet, matchRanges, parseQuery, queryTokens, toTsQuery } fr
 import { reciprocalRankFusion } from "@/lib/search/rrf";
 import { passageText, splitText } from "@/lib/search/chunk";
 import { bytesToVector, dot, EMBEDDING_DIMENSIONS, embeddingsEnabled, vectorToBytes } from "@/lib/search/embedder";
-import { minSimilarity } from "@/lib/search/search";
+import { minSimilarity, personLabel } from "@/lib/search/search";
 import { autoIndexEnabled } from "@/lib/search/schedule";
 import { buildDocument } from "@/lib/search/documents";
 
@@ -195,5 +195,25 @@ describe("Vektoren und Einstellungen", () => {
     expect(embeddingsEnabled({ SEARCH_EMBEDDINGS: "off" })).toBe(false);
     expect(autoIndexEnabled({})).toBe(true);
     expect(autoIndexEnabled({ SEARCH_INDEX_AUTO: "off" })).toBe(false);
+  });
+});
+
+describe("Titel der Treffer (personLabel)", () => {
+  const p = { id: "p", givenName: "Anna", familyName: "Beispiel", birthDate: null, deathDate: null };
+  const year = (y: number) => new Date(Date.UTC(y, 0, 1));
+
+  it("Lebensdaten wie überall: ungenaue Angaben mit Zusatz, Lebende mit „*“", () => {
+    expect(
+      personLabel({ ...p, birthDate: year(1850), birthDatePrecision: "YEAR", birthDateQualifier: "ABOUT", deathDate: year(1900), deathDatePrecision: "YEAR", deathDateQualifier: "BEFORE" }),
+    ).toBe("Anna Beispiel (um 1850 – vor 1900)");
+    expect(personLabel({ ...p, birthDate: year(1956) })).toBe("Anna Beispiel (* 1956)");
+    expect(personLabel({ ...p, deathDate: year(1912) })).toBe("Anna Beispiel († 1912)");
+  });
+
+  it("verstorben ohne Sterbedatum, Wortlaut, ohne Angaben", () => {
+    expect(personLabel({ ...p, birthDate: year(1925), deathPlace: "Musterstadt" })).toBe("Anna Beispiel (1925 – ?)");
+    expect(personLabel({ ...p, birthDate: year(1810), deathDatePhrase: "Palmsonntag 1864" })).toBe("Anna Beispiel (1810 – Palmsonntag 1864)");
+    expect(personLabel(p)).toBe("Anna Beispiel");
+    expect(personLabel({ ...p, givenName: "", familyName: null })).toBe("Unbekannt");
   });
 });

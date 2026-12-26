@@ -26,6 +26,7 @@ export type GraphPerson = {
   gender: Gender;
   birthDate: Date | null;
   birthPlace: string | null;
+  birthDatePhrase: string | null;
   deathDate: Date | null;
   deathPlace: string | null;
   deathDatePhrase: string | null;
@@ -82,6 +83,7 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
         gender: true,
         birthDate: true,
         birthPlace: true,
+        birthDatePhrase: true,
         deathDate: true,
         deathPlace: true,
         deathDatePhrase: true,
@@ -136,6 +138,7 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
       gender: p.gender,
       birthDate: p.birthDate,
       birthPlace: p.birthPlace,
+      birthDatePhrase: p.birthDatePhrase,
       deathDate: p.deathDate,
       deathPlace: p.deathPlace,
       deathDatePhrase: p.deathDatePhrase,

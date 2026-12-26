@@ -21,6 +21,8 @@ export type PickerPerson = {
   birthDateToPrecision?: string;
   deathDateTo?: string | null;
   deathDateToPrecision?: string;
+  birthDatePhrase?: string | null;
+  deathDatePhrase?: string | null;
   /** Als verstorben erfasst, auch ohne Sterbedatum. */
   deceased?: boolean;
 };

@@ -54,7 +54,7 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
 
       <div className="card flex flex-wrap items-center gap-3 p-3 text-sm" data-testid="places-summary">
         <span>
-          <strong>{list.counts.all}</strong> Ortstexte, <strong>{list.counts.occurrences}</strong> Angaben:
+          <strong>{list.counts.all}</strong> {list.counts.all === 1 ? "Ortstext" : "Ortstexte"}, <strong>{list.counts.occurrences}</strong> {list.counts.occurrences === 1 ? "Angabe" : "Angaben"}:
         </span>
         <nav aria-label="Filter" className="flex flex-wrap gap-1">
           {FILTERS.map((f) => {

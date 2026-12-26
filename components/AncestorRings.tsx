@@ -42,6 +42,7 @@ import { ringsPrintUrl } from "@/lib/rings-print";
 import type { DescendantRingsDto } from "@/lib/services/descendant-rings";
 import type { PersonSummary } from "@/lib/services/dto";
 import { lifeSpan } from "@/lib/tree-layout";
+import { plural } from "@/lib/plural";
 import { HelpLink } from "./HelpLink";
 import { RingsSlotLabel as SlotLabel } from "./RingsSlotLabel";
 import { treeUrl } from "./tree-url";
@@ -506,7 +507,7 @@ export function AncestorRings({
               width={size}
               height={size}
               role="group"
-              aria-label={`${what} von ${rootName} in Ringen, ${geometry.rings.length} Generationen`}
+              aria-label={`${what} von ${rootName} in Ringen, ${plural(geometry.rings.length, "Generation", "Generationen")}`}
               data-testid="rings-chart"
               className="block max-w-full touch-manipulation select-none"
             >

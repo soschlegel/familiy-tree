@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { requireScope } from "@/lib/session";
 import { listDuplicateCandidates } from "@/lib/services";
+import { plural } from "@/lib/plural";
 import { DuplicateList } from "@/components/DuplicateList";
 import { HelpLink } from "@/components/HelpLink";
 
@@ -59,7 +60,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
         <p className="mt-1 max-w-2xl text-sm muted">
           Einträge, die vermutlich dieselbe Person meinen — auch unter Ehe- und Geburtsnamen und aus verschiedenen
           Importen. „Sicher“ heißt: gleicher Name, gleiches tagesgenaues Geburts- und Sterbedatum (oder
-          dieselben Eltern) und kein Widerspruch. {list.dismissed > 0 && `${list.dismissed} Paare sind als „kein Duplikat“ markiert.`}
+          dieselben Eltern) und kein Widerspruch. {list.dismissed > 0 && `${plural(list.dismissed, "Paar ist", "Paare sind")} als „kein Duplikat“ markiert.`}
         </p>
         <p className="mt-1">
           <HelpLink to="dubletten" label="Wie funktionieren Dubletten und Zusammenführen?" />

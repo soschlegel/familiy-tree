@@ -14,6 +14,7 @@ import {
 } from "@/lib/services";
 import type { ConsistencyKind } from "@/lib/consistency";
 import { lifeSpan } from "@/lib/tree-layout";
+import { plural } from "@/lib/plural";
 import { formatCount, PresumedDeceasedNote } from "@/components/StatisticsCharts";
 import { DuplicateList } from "@/components/DuplicateList";
 import { DisclosureIcon } from "@/components/DisclosureIcon";
@@ -207,7 +208,7 @@ export default async function ResearchPage() {
                 <Stat
                   label="Beziehungen"
                   value={stats.relationships.parentChild + stats.relationships.partnerships}
-                  sub={`${stats.relationships.parentChild} Eltern-Kind · ${stats.relationships.partnerships} Partnerschaften`}
+                  sub={`${stats.relationships.parentChild} Eltern-Kind · ${plural(stats.relationships.partnerships, "Partnerschaft", "Partnerschaften")}`}
                 />
                 <Stat label="Zeitraum" value={span} sub="Geburtsjahre" />
                 <Stat label="Porträts & Bilder" value={stats.media.personImages} sub="an Personen" />

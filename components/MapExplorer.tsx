@@ -39,6 +39,7 @@ import {
   type HistoryEvent,
 } from "@/lib/history/events";
 import { areaOfKey, bestMatch, type AreaOfPlace } from "@/lib/history/areas";
+import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
 
 /**
@@ -613,7 +614,7 @@ export function MapExplorer({
               height="100%"
               className="relative block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
               role="img"
-              aria-label={`Karte (heutige Grenzen): ${placed} Personen an ${snap.groups.length} Orten im Jahr ${year}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Orte stehen auch in der Liste unter der Karte.`}
+              aria-label={`Karte (heutige Grenzen): ${plural(placed, "Person", "Personen")} an ${plural(snap.groups.length, "Ort", "Orten")} im Jahr ${year}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Orte stehen auch in der Liste unter der Karte.`}
               tabIndex={0}
               onKeyDown={onMapKey}
               onPointerDown={onPointerDown}
@@ -1055,8 +1056,6 @@ function LivedRow({
     </li>
   );
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Zeile „In diesem Jahr“: Geburten, Hochzeiten, Todesfälle — Zahl, Namen aufklappbar. */
 function YearEventsLine({ year, events, persons }: { year: number; events: YearEvents; persons: MapPerson[] }) {

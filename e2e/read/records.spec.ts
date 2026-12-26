@@ -79,6 +79,24 @@ test.describe("Rekorde als Admin", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("lädt die vielen verlinkten Personenseiten nicht vorab — ein Klick wartet sonst hinter ihnen", async ({ page }) => {
+    const prefetched: string[] = [];
+    let others = 0;
+    page.on("request", (r) => {
+      if (!r.headers()["next-router-prefetch"]) return;
+      const { pathname } = new URL(r.url());
+      if (pathname.startsWith("/people/")) prefetched.push(pathname);
+      else others++;
+    });
+    await page.goto("/records");
+    await waitForHydration(page, '[data-testid="records-person"]');
+    await page.getByTestId("records-names-table").scrollIntoViewIfNeeded();
+    // Beleg, dass das Vorabladen überhaupt läuft: die Verweise der Kopfzeile.
+    await expect.poll(() => others).toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    expect(prefetched).toEqual([]);
+  });
+
   test("Verweise zwischen Statistik und Rekorden behalten die Familie; Filter in der Adresse", async ({ page }) => {
     await page.goto(`/statistics?family=${FAMILY.A}`);
     await page.getByTestId("stats-to-records").click();

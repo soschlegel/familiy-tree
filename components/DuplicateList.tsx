@@ -7,6 +7,7 @@ import { useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import { lifeSpan } from "@/lib/tree-layout";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
+import { bulkMergedText, bulkMergeText, bulkPreviewText } from "@/lib/merge-labels";
 import { formatDateTime } from "./ai-access-labels";
 import type { DuplicateCandidate } from "@/lib/services/duplicates";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
@@ -97,12 +98,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
             Gemeinsame Vorschau
           </h2>
           <p className="text-sm">
-            {ready.length} von {bulk.pairs.length} Paaren lassen sich zusammenführen (Eltern zuerst, jedes Paar für sich). Dabei ziehen{" "}
-            {bulk.totals.relationships} Beziehungen, {bulk.totals.events} Ereignisse, {bulk.totals.citations} Belege und {bulk.totals.media} Bilder um;{" "}
-            {bulk.totals.collapsedRelationships} doppelte Beziehungen werden eins; {bulk.totals.alternates} abweichende Angaben bleiben als Zweitangabe,{" "}
-            {bulk.totals.newNames} Namen als Namensvariante erhalten.
-            {bulk.totals.newFamilyMemberships > 0 &&
-              ` ${bulk.totals.newFamilyMemberships} Personen gehören danach zu zusätzlichen Familien — wer diese sehen darf, sieht sie dann auch.`}
+            {bulkPreviewText(ready.length, bulk.pairs.length, bulk.totals)}
           </p>
           <ul className="space-y-1 text-sm">
             {bulk.pairs.map((p) => (
@@ -119,7 +115,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
           </ul>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={ready.length === 0 || busy === "bulk"} onClick={() => void runBulk()} data-testid="dup-bulk-confirm">
-              {busy === "bulk" ? "Wird zusammengeführt…" : `${ready.length} Paare zusammenführen`}
+              {busy === "bulk" ? "Wird zusammengeführt…" : bulkMergeText(ready.length)}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setBulk(null)}>
               Abbrechen
@@ -130,7 +126,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
 
       {bulkResult && (
         <div className="alert-success" role="status" data-testid="dup-bulk-result">
-          {bulkResult.merged.length} Paare zusammengeführt
+          {bulkMergedText(bulkResult.merged.length)}
           {bulkResult.failed.length > 0 && `, ${bulkResult.failed.length} nicht möglich (${bulkResult.failed.map((f) => `${f.name}: ${f.reason}`).join("; ")})`}.
         </div>
       )}

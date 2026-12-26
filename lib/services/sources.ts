@@ -156,11 +156,20 @@ const personSelect = {
   birthDate: true,
   birthPlace: true,
   deathDate: true,
+  // Für die Lebensspanne („1850 – ?“, Bereiche, Wortlaut) in toPersonBrief.
   deceased: true,
+  deathPlace: true,
+  deathCause: true,
   birthDatePrecision: true,
   birthDateQualifier: true,
+  birthDateTo: true,
+  birthDateToPrecision: true,
+  birthDatePhrase: true,
   deathDatePrecision: true,
   deathDateQualifier: true,
+  deathDateTo: true,
+  deathDateToPrecision: true,
+  deathDatePhrase: true,
   families: { select: { familyId: true } },
 } as const;
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch } from "./api-client";
+import { plural } from "@/lib/plural";
 
 /**
  * Löschen mit zweistufiger Bestätigung: Hat die Person noch Beziehungen,
@@ -35,7 +36,7 @@ export function DeletePersonButton({
     if (!res.ok && res.status === 409) {
       const count = Number(res.body.relationCount ?? 0);
       const ok = confirm(
-        `„${personName}" ist noch mit ${count} Beziehung(en) verknüpft.\n\n` +
+        `„${personName}" ist noch mit ${plural(count, "Beziehung", "Beziehungen")} verknüpft.\n\n` +
           `Beim Löschen gehen diese Verbindungen verloren — Eltern und Kinder ` +
           `werden im Stammbaum dadurch getrennt.\n\nTrotzdem löschen?`,
       );
