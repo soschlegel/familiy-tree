@@ -1503,6 +1503,10 @@ zum nächsten Setup).
 - **Worktrees mit eigener Mock-Datenbank** — `tests/mcp.db.test.ts` liest den
   Namen der Mock-Datenbank aus der Testumgebung (`vitest.config.ts`) und
   läuft deshalb auch mit `MOCK_DATABASE_URL=…/familytree_<paket>_mock`.
+- **Vitest kurz nach den ändernden E2E-Tests** — `e2e/write/history.spec.ts`
+  lässt ein mit `begin_change_set` geöffnetes KI-Paket zurück; innerhalb des
+  Bündelungsfensters hängt sich `tests/places-ai.db.test.ts` daran an und
+  scheitert am Pakettitel. Abhilfe: vorher `npm run mock:setup`.
 - **Windows** — `prisma generate` scheitert mit EPERM, solange ein
   Dev-Server die Engine geladen hat. Nach `npm install` mit neueren
   npm-Versionen einmal `npx prisma generate` ausführen.
