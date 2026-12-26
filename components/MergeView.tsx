@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import { FollowUpDuplicates } from "./FollowUpDuplicates";
 import { HelpLink } from "./HelpLink";
+import { differingText, mergeCountsLine } from "@/lib/merge-labels";
 import type { FieldChoice, MergeField, MergePreview, MergeResult } from "@/lib/services/merge";
 
 /** Ein Elternpaar, das vor diesem Paar zusammengeführt würde, mit seiner eigenen Vorschau. */
@@ -27,7 +28,9 @@ const SUBTYPE_LABEL: Record<string, string> = {
 /**
  * Vergleich zweier Personen vor dem Zusammenführen: beide Seiten
  * nebeneinander, Abweichungen markiert, je Feld wählbar, darunter in ganzen
- * Sätzen, was geschieht (umziehen, zusammenfallen, Zweitangaben, Blockaden).
+ * Sätzen, was geschieht (umziehen, zusammenfallen, Zweitangaben), und erst
+ * danach die Knöpfe. Weicht etwas ab, ist die Auswahl von selbst aufgeklappt:
+ * Niemand soll den Knopf erreichen, ohne die Unterschiede gesehen zu haben.
  * Jede Änderung der Wahl holt die Vorschau neu — sie ist die Rechnung des
  * Servers, nicht eine Schätzung im Browser.
  */
@@ -43,9 +46,11 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<MergeResult | null>(null);
-  const [openDetails, setOpenDetails] = useState(false);
+  // null = noch nicht von Hand auf- oder zugeklappt: offen, sobald etwas abweicht.
+  const [openDetails, setOpenDetails] = useState<boolean | null>(null);
   // „Erst die Eltern, dann dieses Paar“: Vorschau je Elternpaar (null = nicht geöffnet).
   const [parentPlan, setParentPlan] = useState<ParentPlan[] | null>(null);
+  const parentPlanRef = useRef<HTMLHeadingElement>(null);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -70,6 +75,11 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Der Eltern-Abschnitt steht unter der Auswahl, sein Knopf darüber: hinspringen.
+  useEffect(() => {
+    if (parentPlan) parentPlanRef.current?.focus();
+  }, [parentPlan]);
 
   /** „Kein Duplikat“ aufheben — nur auf ausdrücklichen Klick; danach zählt die neue Vorschau. */
   async function undismiss([a, b]: [string, string]) {
@@ -200,7 +210,9 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
     );
   }
 
-  const differing = preview.fields.filter((f) => f.differs).length;
+  // Beziehungen stehen nur dann zur Wahl, wenn ihre Art abweicht — sie zählen mit.
+  const differing = preview.fields.filter((f) => f.differs).length + preview.relationshipChoices.length;
+  const detailsOpen = openDetails ?? differing > 0;
   // Nur wenn NICHTS anderes im Weg steht als doppelt erfasste Eltern, die sich
   // alle zuordnen lassen (der Server prüft das beim Ausführen noch einmal).
   const parentPairs = preview.blockers.flatMap((b) => b.suggestions ?? []);
@@ -218,19 +230,6 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
         </div>
         <PersonCard label="Geht darin auf" side={preview.other} testId="merge-other" />
       </div>
-
-      <section aria-labelledby="merge-what-h" className="card space-y-2 p-4" data-testid="merge-summary">
-        <h2 id="merge-what-h" className="section-title">
-          Was dabei passiert
-        </h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm">
-          {preview.summary.sentences
-            .filter((s) => !s.startsWith("Blockiert"))
-            .map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-        </ul>
-      </section>
 
       {preview.blockers.length > 0 && (
         <div role="alert" className="alert-error space-y-2" data-testid="merge-blockers">
@@ -263,9 +262,123 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
         </div>
       )}
 
+      <details className="card group p-4" data-testid="merge-details" open={detailsOpen}>
+        <summary className="flex cursor-pointer list-none items-center gap-2" onClick={(e) => { e.preventDefault(); setOpenDetails(!detailsOpen); }}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="section-title">Angaben einzeln ansehen und wählen</span>
+            <span className="text-sm muted">— {differing === 0 ? "nichts widerspricht sich" : differingText(differing)}</span>
+          </span>
+          <svg viewBox="0 0 20 20" aria-hidden className="ml-auto h-6 w-6 shrink-0 text-accent-700 transition-transform group-open:rotate-90 dark:text-accent-300" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
+          </svg>
+        </summary>
+        <div className="mt-3 space-y-4">
+        <section aria-labelledby="merge-fields-h" className="">
+          <h2 id="merge-fields-h" className="sr-only">
+            Angaben
+          </h2>
+          <p className="mb-3 text-sm muted">
+            {differing === 0
+              ? "Keine widersprüchlichen Angaben — leere Felder werden aus dem anderen Eintrag ergänzt."
+              : `${differingText(differing)} (markiert). Nicht gewählte Geburts- und Sterbeangaben bleiben als Zweitangabe, nicht gewählte Namen als Namensvariante erhalten.`}
+          </p>
+          {/* Spaltenköpfe: welche Spalte zu welchem Eintrag gehört (auf dem Telefon steht es an jeder Angabe). */}
+          <div aria-hidden className="hidden gap-2 pb-2 sm:grid sm:grid-cols-[10rem_1fr_1fr]">
+            <span />
+            <span className="eyebrow">Bleibt</span>
+            <span className="eyebrow">Geht darin auf</span>
+          </div>
+          <div className="divide-y divide-stone-200 dark:divide-stone-800">
+            {preview.fields
+              .filter((f) => f.keep || f.other)
+              .map((f) => (
+                <fieldset
+                  key={f.field}
+                  className={`grid gap-2 py-2 sm:grid-cols-[10rem_1fr_1fr] sm:items-start ${
+                    f.differs ? "-mx-2 rounded-md bg-amber-50 px-2 dark:bg-amber-900/20" : ""
+                  }`}
+                  data-testid={`merge-field-${f.field}`}
+                  data-differs={f.differs}
+                >
+                  <legend className="contents">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                      {f.label}
+                      {f.differs && <DiffersBadge />}
+                    </span>
+                  </legend>
+                  {(["keep", "other"] as const).map((side) => (
+                    <ChoiceCell
+                      key={side}
+                      name={f.field}
+                      value={side}
+                      text={f[side]}
+                      checked={(choices[f.field] ?? f.choice) === side}
+                      selectable={f.differs}
+                      onChange={() => setChoices((c) => ({ ...c, [f.field]: side }))}
+                    />
+                  ))}
+                  {f.options.includes("both") && f.differs && (
+                    <label className="flex items-center gap-2 text-sm sm:col-start-2">
+                      <input
+                        type="radio"
+                        name={f.field}
+                        checked={(choices[f.field] ?? f.choice) === "both"}
+                        onChange={() => setChoices((c) => ({ ...c, [f.field]: "both" }))}
+                      />
+                      beide behalten (aneinandergehängt)
+                    </label>
+                  )}
+                  {f.why && <p className="text-xs muted sm:col-start-2 sm:col-span-2">{f.why}</p>}
+                </fieldset>
+              ))}
+          </div>
+        </section>
+
+        {preview.relationshipChoices.length > 0 && (
+          <section aria-labelledby="merge-rel-h" className="card space-y-2 p-4">
+            <h2 id="merge-rel-h" className="section-title">
+              Beziehungen, die beide haben
+            </h2>
+            {preview.relationshipChoices.map((r) => (
+              <label key={r.survivorId} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  {r.label} <DiffersBadge />
+                </span>
+                <select
+                  className="field w-auto"
+                  value={subtypes[r.survivorId] ?? r.chosen}
+                  onChange={(e) => setSubtypes((s) => ({ ...s, [r.survivorId]: e.target.value }))}
+                >
+                  {r.options.map((o) => (
+                    <option key={o} value={o}>
+                      {SUBTYPE_LABEL[o] ?? o}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </section>
+        )}
+
+        </div>
+      </details>
+
+      <section aria-labelledby="merge-what-h" className="card space-y-2 p-4" data-testid="merge-summary">
+        <h2 id="merge-what-h" className="section-title">
+          Was dabei passiert
+        </h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {preview.summary.sentences
+            .filter((s) => !s.startsWith("Blockiert"))
+            .map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+        </ul>
+      </section>
+
       {parentPlan && (
         <section className="card space-y-3 p-4" aria-labelledby="parents-first-h" data-testid="merge-parents-plan">
-          <h2 id="parents-first-h" className="section-title">
+          <h2 id="parents-first-h" ref={parentPlanRef} tabIndex={-1} className="section-title scroll-mt-20 outline-none">
             Erst die Eltern, dann dieses Paar
           </h2>
           <p className="text-sm muted">
@@ -328,104 +441,14 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
         <Link href={`/people/${keepId}`} className="btn-secondary">
           Abbrechen
         </Link>
+        {!preview.canMerge && <p className="text-sm muted">Zusammenführen ist gesperrt — der Grund steht oben.</p>}
       </div>
 
-      <details className="card group p-4" data-testid="merge-details" open={openDetails}>
-        <summary className="flex cursor-pointer list-none items-center gap-2" onClick={(e) => { e.preventDefault(); setOpenDetails((o) => !o); }}>
-          <span className="section-title">Angaben einzeln ansehen und wählen</span>
-          <span className="text-sm muted">
-            {differing === 0 ? "— nichts widerspricht sich" : `— ${differing} ${differing === 1 ? "Angabe weicht" : "Angaben weichen"} ab`}
-          </span>
-          <span aria-hidden className="ml-auto text-xs muted transition group-open:rotate-90">▸</span>
-        </summary>
-        <div className="mt-3 space-y-4">
-        <section aria-labelledby="merge-fields-h" className="">
-          <h2 id="merge-fields-h" className="sr-only">
-            Angaben
-          </h2>
-          <p className="mb-3 text-sm muted">
-            {differing === 0
-              ? "Keine widersprüchlichen Angaben — leere Felder werden aus dem anderen Eintrag ergänzt."
-              : `${differing} ${differing === 1 ? "Angabe weicht" : "Angaben weichen"} ab (markiert). Nicht gewählte Geburts- und Sterbeangaben bleiben als Zweitangabe, nicht gewählte Namen als Namensvariante erhalten.`}
-          </p>
-          <div className="divide-y divide-stone-200 dark:divide-stone-800">
-            {preview.fields
-              .filter((f) => f.keep || f.other)
-              .map((f) => (
-                <fieldset
-                  key={f.field}
-                  className={`grid gap-2 py-2 sm:grid-cols-[10rem_1fr_1fr] sm:items-start ${
-                    f.differs ? "-mx-2 rounded-md bg-amber-50 px-2 dark:bg-amber-900/20" : ""
-                  }`}
-                  data-testid={`merge-field-${f.field}`}
-                  data-differs={f.differs}
-                >
-                  <legend className="contents">
-                    <span className="text-sm font-medium">
-                      {f.label}
-                      {f.differs && <span className="sr-only"> (weicht ab)</span>}
-                    </span>
-                  </legend>
-                  {(["keep", "other"] as const).map((side) => (
-                    <ChoiceCell
-                      key={side}
-                      name={f.field}
-                      value={side}
-                      text={f[side]}
-                      checked={(choices[f.field] ?? f.choice) === side}
-                      selectable={f.differs}
-                      onChange={() => setChoices((c) => ({ ...c, [f.field]: side }))}
-                    />
-                  ))}
-                  {f.options.includes("both") && f.differs && (
-                    <label className="flex items-center gap-2 text-sm sm:col-start-2">
-                      <input
-                        type="radio"
-                        name={f.field}
-                        checked={(choices[f.field] ?? f.choice) === "both"}
-                        onChange={() => setChoices((c) => ({ ...c, [f.field]: "both" }))}
-                      />
-                      beide behalten (aneinandergehängt)
-                    </label>
-                  )}
-                  {f.why && <p className="text-xs muted sm:col-start-2 sm:col-span-2">{f.why}</p>}
-                </fieldset>
-              ))}
-          </div>
-        </section>
-
-        {preview.relationshipChoices.length > 0 && (
-          <section aria-labelledby="merge-rel-h" className="card space-y-2 p-4">
-            <h2 id="merge-rel-h" className="section-title">
-              Beziehungen, die beide haben
-            </h2>
-            {preview.relationshipChoices.map((r) => (
-              <label key={r.survivorId} className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">{r.label}</span>
-                <select
-                  className="field w-auto"
-                  value={subtypes[r.survivorId] ?? r.chosen}
-                  onChange={(e) => setSubtypes((s) => ({ ...s, [r.survivorId]: e.target.value }))}
-                >
-                  {r.options.map((o) => (
-                    <option key={o} value={o}>
-                      {SUBTYPE_LABEL[o] ?? o}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </section>
-        )}
-
-        </div>
-      </details>
     </div>
   );
 }
 
 function PersonCard({ label, side, testId }: { label: string; side: MergePreview["keep"]; testId: string }) {
-  const c = side.counts;
   const row = (term: string, value: string | null | undefined) =>
     value ? (
       <div className="flex gap-2">
@@ -451,10 +474,15 @@ function PersonCard({ label, side, testId }: { label: string; side: MergePreview
         {row("Import", side.imports.join(", "))}
       </dl>
       <p className="mt-2 text-xs muted">
-        {c.events} Ereignisse · {c.names} Namensvarianten · {c.citations} Belege · {c.media} Bilder
+        {mergeCountsLine(side.counts)}
       </p>
     </div>
   );
+}
+
+/** Kennzeichnung in Worten — die Farbfläche allein sieht nicht jeder. */
+function DiffersBadge() {
+  return <span className="badge-alt">weicht ab</span>;
 }
 
 function ChoiceCell({
