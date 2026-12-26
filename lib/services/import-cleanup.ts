@@ -63,7 +63,8 @@ export type CleanupResult = Record<CleanupKind, number>;
 
 const GROUPS_PER_TX = 100;
 const EXAMPLES = 10;
-const LOCK = "import-cleanup";
+/** Sperre beim Zusammenlegen (auch beim Zusammenführen von Personen, lib/services/merge.ts). */
+export const CLEANUP_LOCK = "import-cleanup";
 
 type Group = { keep: string; remove: string[] };
 
@@ -296,7 +297,8 @@ async function moveExternalIds(tx: Tx, col: "eventId" | "sourceId", g: Group) {
   if (move.length) await tx.externalId.updateMany({ where: { id: { in: move } }, data: { [col]: g.keep } });
 }
 
-async function mergeSource(tx: Tx, g: Group, now: Date) {
+/** Eine Quelle in einer gleichen aufgehen lassen (auch von lib/services/merge.ts benutzt). */
+export async function mergeSource(tx: Tx, g: Group, now: Date) {
   await tx.citation.updateMany({ where: { sourceId: { in: g.remove } }, data: { sourceId: g.keep } });
   const media = await tx.sourceMedia.findMany({ where: { sourceId: { in: g.remove } } });
   if (media.length) await tx.sourceMedia.createMany({ data: media.map((m) => ({ ...m, sourceId: g.keep })), skipDuplicates: true });
@@ -341,7 +343,7 @@ async function runGroups(
     const diffs = part.map(diffOf);
     await prisma.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CLEANUP_LOCK}))`;
         const now = new Date();
         for (const [j, g] of part.entries()) {
           // Inzwischen gelöscht oder schon zusammengelegt: auslassen.

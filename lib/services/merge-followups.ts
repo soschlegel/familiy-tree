@@ -1,6 +1,6 @@
 import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
-import { lineageOf, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
+import { lineageOf, reasonTexts, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
 import { evidenceSentence, relaxedMatch } from "../import-linking";
 import { fullName, toPersonBrief, type PersonBrief } from "./dto";
 import { loadDuplicatePeople } from "./duplicates";
@@ -104,7 +104,7 @@ export async function listFollowUpDuplicates(scope: Scope, personIds: unknown): 
             via: { id: base.id, name: fullName(graph.persons.get(base.id)!), relation },
             score: s?.score ?? 0,
             confidence: s?.confidence ?? "low",
-            reasons: s?.reasons ?? [`Vorname ${x.givenName} / ${y.givenName}`, SHARED_REASON[relation], "Nachname oder Lebensdaten passen nicht eindeutig"],
+            reasons: s ? reasonTexts(s.reasons) : [`Vorname ${x.givenName} / ${y.givenName}`, SHARED_REASON[relation], "Nachname oder Lebensdaten passen nicht eindeutig"],
             conflicts: s?.conflicts ?? [],
           });
         }

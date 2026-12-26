@@ -864,6 +864,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   SSRF-Schutz (ohne echtes Netz) und die Belegbild-Regel.
 - **`merge-rules.test.ts`** — Regeln des Zusammenführens (Datumsverfeinerung,
   Hauptangaben, Beziehungen).
+- **`merge-safety.test.ts`** — „Importe verbinden“ ohne falsche Sicherheit, kleine
+  feste Fälle: Verwandte mit anderem Nachnamen nie „sicher“, Begründungen
+  zählen nach Kennung (Ortsname „Kindelbrück“), „kein Duplikat“ über Dritte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und
   Zuordnung, mit kleinem Verzeichnis und mit dem mitgelieferten
   `geo/gazetteer.tsv.gz`.
@@ -996,6 +999,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   und Massenimport.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
+- **`merge-safety.db.test.ts`** — sicheres Zusammenführen: exakt Gleiches nach
+  den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt; gleiche
+  Quellen; keine Notiz und keine Webadresse geht verloren; „kein Duplikat“
+  sperrt einzeln, gesammelt, über Dritte und bei „Importe verbinden“; ein
+  veralteter Lauf wird abgelehnt.
 - **`import-dubletten.db.test.ts`** — Zweiter Import an vorhandenen
   Personen: exakt Gleiches (Ereignis, Quelle, Belege) wiederverwendet mit
   beiden Herkünften und Zähler `reused`; andere Schreibweisen (Ortstext

@@ -9,8 +9,8 @@ import { fuzzyColumns, fuzzyField, formatDateWithPhrase, formatFuzzyYear, type F
 import { scoreDuplicate, type DupPerson } from "../duplicates";
 import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL } from "../events";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
+import { citationKeyExact, compareEvents, compareSources, eventBucketKey, normPlace, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import {
-  citationKey,
   compareFields,
   eventKey,
   mergeNotes,
@@ -29,7 +29,9 @@ import {
 } from "../merge-rules";
 import { personDateIssues, MAX_BIOLOGICAL_PARENTS, PARENT_SUBTYPES, PARTNER_SUBTYPES } from "../validation";
 import { conflictError, forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
+import { CLEANUP_LOCK, mergeSource } from "./import-cleanup";
 import { newId } from "./imports";
+import { placeRefsFor } from "./place-identity";
 import { plural } from "../plural";
 import { loadImportDirectory, type ImportDirectory } from "./origin";
 import { auditActor, auditData, fieldChanges } from "../audit";
@@ -51,10 +53,16 @@ import { recordPersonRedirect } from "./redirects";
  * Regeln der Hauptangaben: lib/merge-rules.ts. Untereinträge (Ereignisse,
  * Namensvarianten, Belege, Bilder, Familien, Fremdkennungen, Rohdaten,
  * Herkunft) ziehen um; gleiche fallen zusammen (Belege, Herkunft und
- * Fremdkennungen beider bleiben am verbleibenden Eintrag). Beziehungen werden
+ * Fremdkennungen beider bleiben am verbleibenden Eintrag). „Gleich“ heißt
+ * dasselbe wie beim Import und bei „Doppelte Einträge zusammenlegen“
+ * (lib/import-equality.ts): exakt Gleiches wird ein Eintrag, nur Ähnliches —
+ * andere Datumsschärfe, andere Notiz, andere Webadresse — bleibt getrennt.
+ * Gleiche Quellen, die danach an derselben Person bzw. Beziehung zitiert sind,
+ * werden eine — nur, wenn ein Administrator zusammenführt (eine Quelle kann
+ * über Familien hinweg zitiert sein) und beide dieselben Bilder haben. Beziehungen werden
  * umgehängt; gleiche Beziehungen (dieselben zwei Personen, gleicher Typ)
  * fallen zusammen (resolveRelationshipMerge). Was die Regeln der App
- * verletzen würde (Beziehung zwischen den beiden, mehr als zwei leibliche
+ * verletzen würde („kein Duplikat“, Beziehung zwischen den beiden, mehr als zwei leibliche
  * Eltern, Zyklus, Partner und zugleich Elternteil, Tod vor Geburt), blockiert
  * schon die Vorschau — mit Erklärung.
  *
@@ -169,7 +177,37 @@ export type MergeSnapshot = {
   relationships: RelBundle[];
   /** Alle Eltern-Kind-Kanten (für Zyklen); vom Massen-Zusammenführen geteilt. */
   parentEdges: { from: string; to: string }[];
+  /** „Kein Duplikat“ unter den beiden und ihren Eltern (Schlüssel `pairKey`). */
+  dismissed: Set<string>;
+  /** Quellen beider Seiten (zum Vergleich); leer, wenn es nichts zu vergleichen gibt. */
+  sources: SourceRow[];
+  /** Ortskennungen für den Vergleich der Ereignisse (nur geladen, wo Ortstexte abweichen). */
+  placeRef: PlaceRefOf;
 };
+
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+async function loadSources(db: Db | typeof prisma, ids: string[]) {
+  return db.source.findMany({ where: { id: { in: ids } }, include: { images: { select: { mediaId: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+}
+type SourceRow = Awaited<ReturnType<typeof loadSources>>[number];
+
+/** Alle Quellen, die an einer Person bzw. Beziehung (samt Ereignissen) zitiert sind. */
+const citedSources = (x: { citations: { sourceId: string }[]; events: { citations: { sourceId: string }[] }[] }) =>
+  new Set([...x.citations, ...x.events.flatMap((e) => e.citations)].map((c) => c.sourceId));
+
+/** Ortskennungen nur für Ereignisse, die bis auf den Ortstext gleich sein könnten — meist keine Abfrage. */
+async function placeRefsOfEvents(db: Db | typeof prisma, events: EventBundle[]): Promise<PlaceRefOf> {
+  const buckets = new Map<string, Map<string, string>>();
+  for (const e of events) {
+    const text = normPlace(e.place);
+    if (!text) continue;
+    const key = eventBucketKey(e);
+    buckets.set(key, (buckets.get(key) ?? new Map<string, string>()).set(text, e.place!));
+  }
+  const texts = [...buckets.values()].filter((b) => b.size > 1).flatMap((b) => [...b.values()]);
+  return texts.length ? placeRefsFor(texts, { exportForms: true, db }) : () => null;
+}
 
 export async function loadMergeSnapshot(
   db: Db | typeof prisma,
@@ -186,7 +224,21 @@ export async function loadMergeSnapshot(
       from: r.fromPersonId,
       to: r.toPersonId,
     }));
-  return { keep, other, relationships, parentEdges: edges };
+  const people = [...new Set([keepId, mergeId, ...relationships.filter((r) => r.type === "PARENT_OF").map((r) => r.fromPersonId)])];
+  const dismissed = new Set(
+    (await db.duplicateDismissal.findMany({ where: { personAId: { in: people }, personBId: { in: people } }, select: { personAId: true, personBId: true } })).map((d) =>
+      pairKey(d.personAId, d.personBId),
+    ),
+  );
+  // Quellen beider Seiten — nur, wenn es überhaupt zwei verschiedene gibt.
+  const sideSources = (id: string, p: PersonBundle) =>
+    new Set([p, ...relationships.filter((r) => r.fromPersonId === id || r.toPersonId === id)].flatMap((x) => [...citedSources(x)]));
+  const a = sideSources(keepId, keep);
+  const b = sideSources(mergeId, other);
+  const cited = [...new Set([...a, ...b])];
+  const sources = a.size && b.size && cited.length > 1 ? await loadSources(db, cited) : [];
+  const placeRef = await placeRefsOfEvents(db, [...keep.events, ...other.events, ...relationships.flatMap((r) => r.events)]);
+  return { keep, other, relationships, parentEdges: edges, dismissed, sources, placeRef };
 }
 
 // ---------------------------------------------------------------------------
@@ -194,8 +246,10 @@ export async function loadMergeSnapshot(
 // ---------------------------------------------------------------------------
 
 export type MergeBlocker = {
-  code: "RELATED" | "BIO_PARENTS" | "CYCLE" | "PARTNER_AND_PARENT" | "DATES" | "SAME";
+  code: "RELATED" | "BIO_PARENTS" | "CYCLE" | "PARTNER_AND_PARENT" | "DATES" | "SAME" | "DISMISSED";
   message: string;
+  /** Nur `DISMISSED`: das als „kein Duplikat“ markierte Paar (Kennungen); aufheben kann es nur der Benutzer. */
+  dismissedPair?: [string, string];
   /** Personen, die zuerst zusammengeführt werden könnten (IDs, nur sichtbare), bestes Paar zuerst. */
   suggestPairs?: [string, string][];
   /** Dieselben Paare mit Beschriftung („Anna X (*1820) ↔ Anna Y (*1821) vergleichen“). */
@@ -226,6 +280,8 @@ export type MergePlan = {
   moves: RelMove[];
   collapses: RelCollapse[];
   blockers: MergeBlocker[];
+  /** Gleiche Quellen: aufgehende → bleibende (nur für Administratoren). */
+  sourceMap: Map<string, string>;
   /** Stand der beiden Personen samt Untereinträgen (für expectedToken). */
   token: string;
 };
@@ -324,6 +380,28 @@ export function planMerge(
   });
   for (const i of dateIssues) {
     blockers.push({ code: "DATES", message: `Die gewählten Daten passen nicht zusammen: ${i.message}. Bitte bei Geburts- oder Sterbedatum die andere Angabe wählen.` });
+  }
+
+  // „Kein Duplikat“ sperrt hart. Beim Zusammenführen zieht die Markierung mit
+  // um (executePlan, Schritt 8) — so gilt sie auch über Dritte: Ist A≠C
+  // markiert und B in A aufgegangen, ist auch B≠C gesperrt.
+  if (K !== X && snapshot.dismissed.has(pairKey(K, X))) {
+    const named = (p: PersonBundle) => {
+      const dates = [
+        formatDateWithPhrase(fuzzyField(p, "birthDate"), p.birthDatePhrase),
+        formatDateWithPhrase(fuzzyField(p, "deathDate"), p.deathDatePhrase),
+      ].map((d, i) => (d ? `${i ? "†" : "*"}${d}` : null));
+      const text = dates.filter(Boolean).join(", ");
+      return `„${personName(p)}“${text ? ` (${text})` : ""}`;
+    };
+    blockers.push({
+      code: "DISMISSED",
+      message:
+        `${named(keep)} und ${named(other)} sind als „kein Duplikat“ markiert, gelten also als zwei verschiedene Menschen. ` +
+        "Die Markierung kann auch von einem Eintrag stammen, der früher in einem der beiden aufgegangen ist. " +
+        "Zusammenführen geht erst, wenn du die Markierung selbst aufhebst.",
+      dismissedPair: [K, X],
+    });
   }
 
   // Beziehungen zwischen den beiden
@@ -426,6 +504,8 @@ export function planMerge(
     for (const a of keepOnly) {
       for (const b of otherOnly) {
         if (a.gender !== "UNKNOWN" && b.gender !== "UNKNOWN" && a.gender !== b.gender) continue;
+        // „Kein Duplikat“: nie als „vermutlich dieselbe Person“ vorschlagen.
+        if (snapshot.dismissed.has(pairKey(a.id, b.id))) continue;
         const sc = scoreDuplicate(dup(a), dup(b));
         if (sc && sc.conflicts.length === 0) cands.push({ a, b, score: sc.score, weak: sc.confidence === "low" });
       }
@@ -517,7 +597,65 @@ export function planMerge(
     }
   }
 
-  return { snapshot, fields, resolved, moves, collapses, blockers, token: stateToken(snapshot) };
+  return { snapshot, fields, resolved, moves, collapses, blockers, sourceMap: equalSources(scope, snapshot, collapses), token: stateToken(snapshot) };
+}
+
+/**
+ * Gleiche Quellen (compareSources „same“ und dieselben Bilder), die nach dem
+ * Zusammenführen an derselben Person bzw. Beziehung zitiert wären — dieselbe
+ * Bedingung wie beim Import. Nur für Administratoren, wie die Admin-Aktion:
+ * Eine Quelle kann auch in Familien zitiert sein, die ein Bearbeiter nicht sieht.
+ */
+function equalSources(scope: Scope, snapshot: MergeSnapshot, collapses: RelCollapse[]): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!scope.isAdmin || !snapshot.sources.length) return map;
+  const byId = new Map(snapshot.sources.map((s) => [s.id, s]));
+  const images = (s: SourceRow) => [...new Set([s.mediaId, ...s.images.map((m) => m.mediaId)])].filter(Boolean).sort().join("|");
+  const final = (id: string): string => (map.has(id) ? final(map.get(id)!) : id);
+  const owners: [Set<string>, Set<string>][] = [
+    [citedSources(snapshot.keep), citedSources(snapshot.other)],
+    ...collapses.map((c) => [citedSources(c.survivor), citedSources(c.removed)] as [Set<string>, Set<string>]),
+  ];
+  for (const [stay, go] of owners) {
+    for (const id of go) {
+      const s = byId.get(id);
+      if (!s || stay.has(id)) continue;
+      const same = [...stay].map((x) => byId.get(x)).find((x) => x && sourceBucketKey(x) === sourceBucketKey(s) && compareSources(x, s) === "same" && images(x) === images(s));
+      if (same && final(same.id) !== final(id)) map.set(final(id), final(same.id));
+    }
+  }
+  for (const id of map.keys()) map.set(id, final(id));
+  return map;
+}
+
+type CitationTarget = { personId: string | null; relationshipId: string | null; eventId: string | null };
+
+/** Schlüssel eines Belegs, wie er am neuen Träger stünde (gleiche Quelle schon zusammengelegt). */
+const citationKeyAt = (plan: Pick<MergePlan, "sourceMap">, c: CitationBundle, target: CitationTarget) =>
+  citationKeyExact({ ...c, ...target, sourceId: plan.sourceMap.get(c.sourceId) ?? c.sourceId });
+
+/**
+ * Welche der umziehenden Ereignisse in welchem aufgehen (Kennung →
+ * bleibendes); gemeinsam für Vorschau und Ausführung. Auch zwei gleiche des
+ * aufgehenden Eintrags werden eines.
+ */
+function matchEvents(existing: EventBundle[], rows: EventBundle[], placeRef: PlaceRefOf): Map<string, EventBundle> {
+  const buckets = new Map<string, EventBundle[]>();
+  const bucketOf = (e: EventBundle) => {
+    const key = eventBucketKey(e);
+    const list = buckets.get(key) ?? [];
+    buckets.set(key, list);
+    return list;
+  };
+  for (const e of existing) bucketOf(e).push(e);
+  const out = new Map<string, EventBundle>();
+  for (const e of rows) {
+    const list = bucketOf(e);
+    const same = list.find((x) => compareEvents(x, e, placeRef) === "same");
+    if (same) out.set(e.id, same);
+    else list.push(e);
+  }
+  return out;
 }
 
 function fuzzyColumnsToDate(cols: Record<string, unknown>, key: "birthDate" | "deathDate"): FuzzyDate | null {
@@ -537,7 +675,7 @@ function fuzzyColumnsToDate(cols: Record<string, unknown>, key: "birthDate" | "d
 
 export type MergeSummary = {
   moves: { events: number; names: number; citations: number; media: number; relationships: number; externalIds: number; rawRecords: number; importLinks: number; families: number };
-  collapses: { events: number; names: number; citations: number; media: number; relationships: number };
+  collapses: { events: number; names: number; citations: number; sources: number; media: number; relationships: number };
   alternates: { type: string; text: string }[];
   newNames: { type: string; text: string }[];
   dropped: string[];
@@ -550,17 +688,29 @@ function altText(a: AlternateFact): string {
 
 export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
   const { keep, other } = plan.snapshot;
-  const keepEventKeys = new Set(keep.events.map((e) => eventKey(e)));
   const keepNameKeys = new Set(keep.names.map((n) => personNameKey(n)));
-  const keepCitationKeys = new Set(keep.citations.map((c) => citationKey(c)));
   const keepMedia = new Set(keep.media.map((m) => m.mediaId));
-  const events = { move: 0, collapse: 0 };
-  for (const e of other.events) events[keepEventKeys.has(eventKey(e)) ? "collapse" : "move"]++;
+  const sameEvents = matchEvents(keep.events, other.events, plan.snapshot.placeRef);
+  const events = { move: other.events.length - sameEvents.size, collapse: sameEvents.size };
   const names = { move: 0, collapse: 0 };
   for (const n of other.names) names[keepNameKeys.has(personNameKey(n)) ? "collapse" : "move"]++;
   const citations = { move: 0, collapse: 0 };
-  for (const c of other.citations) citations[keepCitationKeys.has(citationKey(c)) ? "collapse" : "move"]++;
-  const eventCitations = other.events.reduce((n, e) => n + e.citations.length, 0);
+  const citationKeys = new Map<string | null, Set<string>>();
+  const countCitations = (rows: CitationBundle[], eventId: string | null, existing: CitationBundle[]) => {
+    const target = { personId: keep.id, relationshipId: null, eventId };
+    const have = citationKeys.get(eventId) ?? new Set(existing.map((c) => citationKeyAt(plan, c, target)));
+    citationKeys.set(eventId, have);
+    for (const c of rows) {
+      const key = citationKeyAt(plan, c, target);
+      citations[have.has(key) ? "collapse" : "move"]++;
+      have.add(key);
+    }
+  };
+  countCitations(other.citations, null, keep.citations);
+  for (const e of other.events) {
+    const same = sameEvents.get(e.id);
+    countCitations(e.citations, same?.id ?? e.id, same && keep.events.includes(same) ? same.citations : []);
+  }
   const media = { move: 0, collapse: 0 };
   for (const m of other.media) media[keepMedia.has(m.mediaId) ? "collapse" : "move"]++;
   const keepFamilies = new Set(keep.families.map((f) => f.familyId));
@@ -583,7 +733,7 @@ export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
   const moved = [
     events.move && plural(events.move, "Lebensereignis", "Lebensereignisse"),
     names.move && plural(names.move, "Namensvariante", "Namensvarianten"),
-    citations.move + eventCitations && plural(citations.move + eventCitations, "Beleg", "Belege"),
+    citations.move && plural(citations.move, "Beleg", "Belege"),
     media.move && plural(media.move, "Bild", "Bilder"),
     plan.moves.length && plural(plan.moves.length, "Beziehung", "Beziehungen"),
   ].filter(Boolean) as string[];
@@ -595,6 +745,7 @@ export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
     events.collapse && plural(events.collapse, "gleiches Ereignis", "gleiche Ereignisse"),
     names.collapse && plural(names.collapse, "gleiche Namensvariante", "gleiche Namensvarianten"),
     citations.collapse && plural(citations.collapse, "gleicher Beleg", "gleiche Belege"),
+    plan.sourceMap.size && plural(plan.sourceMap.size, "gleiche Quelle", "gleiche Quellen"),
     media.collapse && plural(media.collapse, "Bild, das beide haben", "Bilder, die beide haben"),
   ].filter(Boolean) as string[];
   if (same.length) s.push(`Doppelt Vorhandenes wird eins: ${same.join(", ")}.`);
@@ -623,7 +774,7 @@ export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
     moves: {
       events: events.move,
       names: names.move,
-      citations: citations.move + eventCitations,
+      citations: citations.move,
       media: media.move,
       relationships: plan.moves.length,
       externalIds: other.externalIds.length,
@@ -631,7 +782,7 @@ export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
       importLinks: other.importLinks.length,
       families: newFamilies.length,
     },
-    collapses: { events: events.collapse, names: names.collapse, citations: citations.collapse, media: media.collapse, relationships: plan.collapses.length },
+    collapses: { events: events.collapse, names: names.collapse, citations: citations.collapse, sources: plan.sourceMap.size, media: media.collapse, relationships: plan.collapses.length },
     alternates,
     newNames,
     dropped,
@@ -867,54 +1018,93 @@ async function moveAttachedMedia(db: Db, kind: "citation" | "event", fromId: str
   }
 }
 
-/** Belege an einen neuen Träger hängen; gleiche fallen mit den vorhandenen zusammen. */
-async function moveCitations(
-  db: Db,
-  rows: CitationBundle[],
-  target: { personId: string | null; relationshipId: string | null; eventId: string | null },
-  existing: CitationBundle[],
-  now: Date,
-) {
-  const byKey = new Map(existing.map((c) => [citationKey({ ...c, eventId: target.eventId }), c]));
+/**
+ * Gleiche Quellen zusammenlegen (vor allem anderen: Belege vergleichen danach
+ * mit der bleibenden). Alle Belege der aufgehenden Quelle ziehen um, auch die
+ * anderer Personen; ihr Fingerabdruck wird mitgerechnet, damit ein erneuter
+ * Import sie nicht als „in der App geändert“ meldet.
+ */
+async function mergeEqualSources(db: Db, scope: Scope, plan: MergePlan, now: Date) {
+  if (!plan.sourceMap.size) return;
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CLEANUP_LOCK}))`;
+  const ids = [...new Set([...plan.sourceMap.keys(), ...plan.sourceMap.values()])];
+  if ((await db.source.count({ where: { id: { in: ids } } })) !== ids.length) {
+    throw conflictError("Eine Quelle dieser Personen wurde gerade geändert — bitte die Vorschau neu laden und erneut prüfen.");
+  }
+  const rows = new Map(plan.snapshot.sources.map((s) => [s.id, s]));
+  for (const [remove, keep] of plan.sourceMap) {
+    const cited = await db.citation.findMany({ where: { sourceId: remove, importLinks: { some: {} } }, include: { importLinks: linkSelect } });
+    for (const c of cited) await rebaseLinks(db, "CITATION", c, { ...c, sourceId: keep }, c.importLinks);
+    await mergeSource(db, { keep, remove: [remove] }, now);
+    await db.auditLog.create({
+      data: await auditData(
+        {
+          ...auditActor(scope),
+          action: "MERGE",
+          entityType: "Source",
+          entityId: keep,
+          diff: JSON.parse(JSON.stringify({ title: rows.get(keep)!.title, removedIds: [remove], removed: rows.get(remove) })) as Prisma.InputJsonValue,
+        },
+        db,
+      ),
+    });
+  }
+}
+
+/**
+ * Belege an einen neuen Träger hängen; exakt gleiche (citationKeyExact, samt
+ * Webadresse) fallen mit den vorhandenen zusammen. Ergebnis: alle Belege, die
+ * danach am Träger hängen.
+ */
+async function moveCitations(db: Db, plan: MergePlan, rows: CitationBundle[], target: CitationTarget, existing: CitationBundle[], now: Date): Promise<CitationBundle[]> {
+  const byKey = new Map(existing.map((c) => [citationKeyAt(plan, c, target), c]));
   for (const c of rows) {
-    const after = { ...c, ...target };
-    const same = byKey.get(citationKey(after));
+    const idPatch = { ...target, sourceId: plan.sourceMap.get(c.sourceId) ?? c.sourceId };
+    const key = citationKeyAt(plan, c, target);
+    const same = byKey.get(key);
     if (same) {
-      await moveLinks(db, "CITATION", c, same.id, target, c.importLinks, now);
+      await moveLinks(db, "CITATION", c, same.id, idPatch, c.importLinks, now);
       await moveAttachedMedia(db, "citation", c.id, same.id);
       await db.citation.delete({ where: { id: c.id } });
     } else {
       await db.citation.update({ where: { id: c.id }, data: target });
-      await rebaseLinks(db, "CITATION", c, after, c.importLinks);
-      byKey.set(citationKey(after), { ...c, ...target } as CitationBundle);
+      await rebaseLinks(db, "CITATION", c, { ...c, ...idPatch }, c.importLinks);
+      byKey.set(key, c);
     }
   }
+  return [...byKey.values()];
 }
 
-/** Ereignisse an einen neuen Träger hängen; gleiche fallen zusammen (Belege, Herkunft, Kennungen ziehen mit). */
+/**
+ * Ereignisse an einen neuen Träger hängen; exakt gleiche (compareEvents, also
+ * auch mit gleicher Notiz) fallen zusammen — Belege, Bilder, Herkunft und
+ * Kennungen ziehen mit. Was inzwischen am bleibenden Ereignis hängt, wird
+ * mitgeführt, damit auch mehrere gleiche des aufgehenden Eintrags stimmen.
+ */
 async function moveEvents(
   db: Db,
+  plan: MergePlan,
   rows: EventBundle[],
   owner: { personId: string | null; relationshipId: string | null },
   existing: EventBundle[],
   now: Date,
 ) {
-  const byKey = new Map(existing.map((e) => [eventKey(e), e]));
+  const sameAs = matchEvents(existing, rows, plan.snapshot.placeRef);
+  const citationsAt = new Map(existing.map((e) => [e.id, e.citations]));
+  const externalAt = new Map([...existing, ...rows].map((e) => [e.id, e.externalIds]));
   for (const e of rows) {
-    const same = byKey.get(eventKey(e));
+    const same = sameAs.get(e.id);
     if (same) {
-      const notes = mergeNotes(same.notes, e.notes);
-      if ((notes ?? null) !== (same.notes ?? null)) await db.event.update({ where: { id: same.id }, data: { notes } });
-      await moveCitations(db, e.citations, { ...owner, eventId: same.id }, same.citations, now);
-      await moveExternalIds(db, e.externalIds, { eventId: same.id }, same.externalIds);
+      citationsAt.set(same.id, await moveCitations(db, plan, e.citations, { ...owner, eventId: same.id }, citationsAt.get(same.id) ?? [], now));
+      await moveExternalIds(db, e.externalIds, { eventId: same.id }, externalAt.get(same.id) ?? []);
+      externalAt.set(same.id, [...(externalAt.get(same.id) ?? []), ...e.externalIds]);
       await moveLinks(db, "EVENT", e, same.id, owner, e.importLinks, now);
       await moveAttachedMedia(db, "event", e.id, same.id);
       await db.event.delete({ where: { id: e.id } });
     } else {
       await db.event.update({ where: { id: e.id }, data: owner });
       await rebaseLinks(db, "EVENT", e, { ...e, ...owner }, e.importLinks);
-      await moveCitations(db, e.citations, { ...owner, eventId: e.id }, [], now);
-      byKey.set(eventKey(e), e);
+      citationsAt.set(e.id, await moveCitations(db, plan, e.citations, { ...owner, eventId: e.id }, [], now));
     }
   }
 }
@@ -954,6 +1144,9 @@ async function executePlan(db: Db, scope: Scope, plan: MergePlan, input: z.infer
   const role = roleLabels(keep as unknown as PersonValues, other as unknown as PersonValues);
   const labels = { keep: role.keepDat, other: role.otherDat };
 
+  // 0. Gleiche Quellen
+  await mergeEqualSources(db, scope, plan, now);
+
   // 1. Hauptangaben
   await db.person.update({ where: { id: K }, data: plan.resolved.columns as Prisma.PersonUpdateInput });
 
@@ -967,6 +1160,8 @@ async function executePlan(db: Db, scope: Scope, plan: MergePlan, input: z.infer
     if (same) {
       const notes = mergeNotes(same.notes, n.notes);
       if ((notes ?? null) !== (same.notes ?? null)) await db.personName.update({ where: { id: same.id }, data: { notes } });
+      // Gemerkten Stand nachführen — sonst überschriebe der nächste gleiche Name diese Notiz.
+      nameByKey.set(personNameKey(n), { ...same, notes });
       await moveLinks(db, "PERSON_NAME", n, same.id, { personId: K }, n.importLinks, now);
       await db.personName.delete({ where: { id: n.id } });
     } else {
@@ -987,10 +1182,10 @@ async function executePlan(db: Db, scope: Scope, plan: MergePlan, input: z.infer
   }
 
   // 4. Ereignisse, Belege, Zweitangaben
-  await moveEvents(db, other.events, { personId: K, relationshipId: null }, keep.events, now);
+  await moveEvents(db, plan, other.events, { personId: K, relationshipId: null }, keep.events, now);
   const keepEventsNow = await db.event.findMany({ where: { personId: K } });
   await createAlternates(db, plan.resolved.alternates, { personId: K, relationshipId: null }, keepEventsNow, labels);
-  await moveCitations(db, other.citations, { personId: K, relationshipId: null, eventId: null }, keep.citations, now);
+  await moveCitations(db, plan, other.citations, { personId: K, relationshipId: null, eventId: null }, keep.citations, now);
 
   // 5. Bilder: kein doppelter Verweis auf dasselbe Bild, ein Hauptbild
   const keepMedia = new Set(keep.media.map((m) => m.mediaId));
@@ -1024,10 +1219,10 @@ async function executePlan(db: Db, scope: Scope, plan: MergePlan, input: z.infer
     const R = c.removed;
     const relLabels = { keep: "der bleibenden Beziehung", other: "der zusammengeführten Beziehung" };
     if (Object.keys(c.patch).length) await db.relationship.update({ where: { id: S.id }, data: c.patch as Prisma.RelationshipUpdateInput });
-    await moveEvents(db, R.events, { personId: null, relationshipId: S.id }, S.events, now);
+    await moveEvents(db, plan, R.events, { personId: null, relationshipId: S.id }, S.events, now);
     const relEvents = await db.event.findMany({ where: { relationshipId: S.id } });
     await createAlternates(db, c.alternates, { personId: null, relationshipId: S.id }, relEvents, relLabels);
-    await moveCitations(db, R.citations, { personId: null, relationshipId: S.id, eventId: null }, S.citations, now);
+    await moveCitations(db, plan, R.citations, { personId: null, relationshipId: S.id, eventId: null }, S.citations, now);
     const sMedia = new Set(S.media.map((m) => m.mediaId));
     const sPrimary = S.media.some((m) => m.isPrimary);
     for (const m of R.media) {

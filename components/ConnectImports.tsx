@@ -14,9 +14,9 @@ type Filter = "bridges" | "high" | "veryLikely" | "medium" | "low";
 
 const FILTERS: { key: Filter; label: string; hint: string }[] = [
   { key: "bridges", label: "Verbindungspersonen", hint: "Verbinden zwei bisher getrennte Teile — bitte besonders sorgfältig prüfen." },
-  { key: "high", label: "Sicher", hint: "Gleicher Name, gleiche tagesgenaue Geburts- und Sterbedaten bzw. gemeinsame Eltern, kein Widerspruch. Vorausgewählt." },
+  { key: "high", label: "Sicher", hint: "Gleicher Name, gleiche tagesgenaue Geburts- und Sterbedaten bzw. gemeinsame Eltern, kein Widerspruch — oder Verwandte eines sicheren Paars, deren eigene Angaben (auch der Nachname) zusammenpassen. Vorausgewählt." },
   { key: "veryLikely", label: "Sehr wahrscheinlich", hint: "Zwei übereinstimmende Verwandte oder gleiches Geburtsdatum plus ein Verwandter. Nicht vorausgewählt." },
-  { key: "medium", label: "Wahrscheinlich", hint: "Achtung bei gleichnamigen Verwandten (Vater und Sohn, früh verstorbene Geschwister) mit fehlenden Daten." },
+  { key: "medium", label: "Wahrscheinlich", hint: "Achtung bei gleichnamigen Verwandten (Vater und Sohn, früh verstorbene Geschwister) mit fehlenden Daten und bei anderem Nachnamen (erste und zweite Ehefrau gleichen Vornamens). Nicht vorausgewählt." },
   { key: "low", label: "Unklar", hint: "Einzelne Übereinstimmungen oder Widersprüche — nur nach Prüfung im Vergleich." },
 ];
 const CLASS_LABEL: Record<string, string> = { high: "sicher", medium: "wahrscheinlich", low: "unklar" };
@@ -226,7 +226,7 @@ export function ConnectImports() {
               )}
               {run.preview.blocked.length > 0 && (
                 <details className="text-sm">
-                  <summary className="cursor-pointer">{run.preview.blocked.length} Paare sind blockiert und werden ausgelassen</summary>
+                  <summary className="cursor-pointer">{plural(run.preview.blocked.length, "Paar oder Gruppe ist blockiert und wird", "Paare oder Gruppen sind blockiert und werden")} ausgelassen</summary>
                   <ul className="mt-1 list-disc pl-5">
                     {run.preview.blocked.map((b) => (
                       <li key={b.key}>

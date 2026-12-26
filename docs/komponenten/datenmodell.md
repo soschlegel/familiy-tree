@@ -583,7 +583,10 @@ Rohdaten abgelegt hat; ältere Stände bleiben, bis ein Admin sie entfernt —
 ### `DuplicateDismissal`
 **Bedeutung:** Ein Paar, das ein Bearbeiter als „kein Duplikat“ markiert
 hat. Es erscheint nicht mehr unter „Mögliche Dubletten“, nicht als
-Importvorschlag und nicht beim Zusammenlegen von Bäumen. Kanonisch
+Importvorschlag und nicht beim Zusammenlegen von Bäumen, und die beiden
+lassen sich nicht zusammenführen (Sperre `DISMISSED`,
+`lib/services/merge.ts`). Beim Zusammenführen zieht die Markierung auf die
+bleibende Person um und gilt so auch über Dritte. Kanonisch
 gespeichert (`personAId` < `personBId`, geprüft im Dienst).
 
 **Felder:** `personAId`, `personBId` (Primärschlüssel), `userId`,

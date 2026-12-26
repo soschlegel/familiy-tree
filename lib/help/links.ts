@@ -21,6 +21,7 @@ export const HELP_LINKS = {
   lebenslauf: "/hilfe/personen#lebenslauf",
   dubletten: "/hilfe/dubletten",
   dublettenKlassen: "/hilfe/dubletten#was-bedeuten-sicher-wahrscheinlich-und-unklar",
+  dublettenKein: "/hilfe/dubletten#kein-duplikat",
   dublettenKi: "/hilfe/dubletten#von-der-ki-vorgepruefte-paare",
   kiZugang: "/hilfe/ki-zugang",
   einstellungen: "/hilfe/einstellungen",
