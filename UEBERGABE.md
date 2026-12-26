@@ -178,6 +178,11 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   verwenden — sonst landen Änderungen im Hauptordner. Das gilt auch für
   .NET-Aufrufe (`[IO.File]::…`): Sie lösen relative Pfade gegen den
   Hauptordner auf, nicht gegen `Set-Location`.
+- **PowerShell und Git-Nachrichten:** Commit- und Merge-Nachrichten mit
+  typografischen Anführungszeichen („…“) über eine Datei übergeben
+  (`git commit -F`, `git merge -F`) — PowerShell liest „“ als
+  Anführungszeichen, der Befehl scheitert dann still. Danach prüfen, dass
+  der Commit entstanden ist (`git log -1`).
 - **Mock-Daten:** `e2e/read/tree-whole.spec.ts` erwartet die Gesamtzahl der
   Personen und Beziehungen fest; ergänzt ein Paket Mock-Personen (nur am
   Ende des Generators, ohne Zufallszahlen), die Zahl dort nachziehen.

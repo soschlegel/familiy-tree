@@ -103,6 +103,11 @@ Anwender** (Familienmitglieder ohne Technikwissen), je Thema eine Datei
   setup → read → write ausführt und den Server wieder beendet (kein
   Neustart zwischen read und write nötig). Vorher keinen von Hand
   gestarteten Server auf dem Port laufen lassen (er würde mitbenutzt).
+- **Ein Lauf mit übersprungenen Datenbanktests gilt nicht als grün.**
+  Überspringt Vitest Datenbanktests oder meldet ein Lauf „Can't reach
+  database server“, zuerst die Auslastung des Rechners prüfen (dort laufen
+  zeitweise weitere Projekte) und den Lauf nach dem Abklingen wiederholen,
+  statt im Code zu suchen.
 - **Größere E2E-Läufe nie von selbst starten:** Der Gesamtlauf (und große
   Teilläufe) läuft nur auf Anfrage des Eigentümers — oder die Hauptsitzung
   schlägt ihn vor dem Ausrollen als geführte Frage vor und startet ihn erst
