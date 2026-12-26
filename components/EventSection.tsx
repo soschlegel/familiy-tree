@@ -13,6 +13,7 @@ import { toDateInput, toFuzzyDate, type DatePrecision, type DateQualifier } from
 import {
   ALTERNATIVE_ONLY_TYPES,
   EVENT_TYPE_LABEL,
+  eventLabelText,
   type EventOwner,
   type EventTypeName,
 } from "@/lib/events";
@@ -94,7 +95,7 @@ function valuesOf(e: EventRow): FormValues {
   return {
     ownerKey: e.ownerKey,
     type: e.type,
-    label: e.label ?? "",
+    label: eventLabelText(e.label) ?? "",
     isAlternative: e.isAlternative,
     date: date.text,
     dateAsPhrase: date.asPhrase,
@@ -399,7 +400,9 @@ function EventItem({
           <span className="font-semibold" data-testid="event-title">
             {e.title}
           </span>
-          {e.type !== "CUSTOM" && e.label && <span className="text-sm muted">({e.label})</span>}
+          {e.type !== "CUSTOM" && e.label && eventLabelText(e.label) !== e.title && (
+            <span className="text-sm muted">({eventLabelText(e.label)})</span>
+          )}
           {e.value && <span className="text-sm">— {e.value}</span>}
           {e.isAlternative && (
             <span className="badge-alt" data-testid="event-alternative">
@@ -546,10 +549,13 @@ export function EventSection({
     router.refresh();
   }
 
-  async function update(id: string, v: FormValues) {
+  async function update(e: EventRow, v: FormValues) {
     if (busy) return;
     begin();
-    const res = await apiFetch(`/api/events/${id}`, jsonBody("PATCH", payloadOf(v)));
+    const id = e.id;
+    // Das Feld zeigt ein GEDCOM-Kürzel übersetzt; unverändert bleibt gespeichert, was in der Datei stand.
+    const label = orNull(v.label) === eventLabelText(e.label) ? e.label : orNull(v.label);
+    const res = await apiFetch(`/api/events/${id}`, jsonBody("PATCH", { ...payloadOf(v), label }));
     if (!res.ok) {
       setBusy(false);
       setError(res.message);
@@ -604,7 +610,7 @@ export function EventSection({
             storedPhrase={e.datePhrase}
             busy={busy}
             fields={fields}
-            onSave={(v) => void update(e.id, v)}
+            onSave={(v) => void update(e, v)}
             onCancel={() => setEditing(null)}
           />
         </div>

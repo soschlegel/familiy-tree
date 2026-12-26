@@ -64,11 +64,22 @@ Anwender** (Familienmitglieder ohne Technikwissen), je Thema eine Datei
   knappem Auftrag starten. Kleinigkeiten (wenige Zeilen,
   Konfliktlösung beim Zusammenführen, Doku-Nachträge) darf die Hauptsitzung
   selbst erledigen.
-- **Jeder Sub-Agent arbeitet in einem eigenen Git-Worktree** (z.B.
-  `C:\Dev\VSCode\familiy-tree-<paket>`, eigener Branch) mit eigener
-  Mock-Datenbank (`MOCK_DATABASE_URL=…/familytree_<paket>_mock` in der
-  `.env` des Worktrees) und eigenem Port (`$env:MOCK_PORT` nur in der Shell
-  setzen). Einzelheiten und bekannte Fallen: UEBERGABE, Abschnitt „Stand“.
+- **Jeder Sub-Agent arbeitet in einem eigenen Git-Worktree**, angelegt mit
+  dem Skill `paket-einrichten` (`node
+  .claude/skills/paket-einrichten/einrichten.mjs <paket>`): Ordner
+  `C:\Dev\VSCode\familiy-tree-<paket>`, Branch `paket/<paket>`, eigene
+  Mock-Datenbank `familytree_<paket>_mock` und eigener Port, beides in der
+  `.env` des Worktrees. Prüfen mit `paket-pruefen`, Seiten ansehen mit
+  `ansehen`, nach dem Zusammenführen aufräumen mit `paket-abschliessen`
+  (erst `--trocken`). Anleitung:
+  [docs/entwicklung/pakete.md](docs/entwicklung/pakete.md); bekannte Fallen:
+  UEBERGABE, Abschnitt „Bekannte Fallen dieser Umgebung“.
+- **Die Skills kommen aus der gemeinsamen Skills-Vorlage** (Repository
+  `skills-vorlage`) und werden hier nie direkt geändert: Änderungen zuerst
+  dort und allgemeingültig, dann übernehmen; Stammbaum-Werte stehen nur in
+  `.claude/skills/projekt.json`. Vor einem Commit an `.claude/skills/` muss
+  der Abgleich `node <vorlage>/abgleich.mjs <worktree>` „keine Abweichung“
+  melden ([paket-skills.md](docs/komponenten/paket-skills.md)).
 - Der Auftrag an einen Sub-Agenten ist vollständig und für sich lesbar:
   Ziel, Entscheidungen des Eigentümers, Grenzen (nicht pushen, nicht mergen,
   keinen fremden Ordner ändern), Prüfauftrag, gewünschter Bericht — und

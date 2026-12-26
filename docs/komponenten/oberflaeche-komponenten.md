@@ -803,7 +803,9 @@ Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
 - Formular (`EventForm`, intern): „Gehört zu“ nur beim Anlegen und bei
   mehreren Trägern (Wechsel setzt die Art auf die erste passende zurück);
   Art gruppiert in häufige, „Eigenes Ereignis …“, „Weitere“ und „Abweichende
-  Angabe“ (`eventTypeGroups`); Bezeichnung Pflicht bei eigenem Ereignis;
+  Angabe“ (`eventTypeGroups`); Bezeichnung Pflicht bei eigenem Ereignis
+  (ein GEDCOM-Kürzel erscheint übersetzt; unverändert gespeichert bleibt der
+  Text der Datei);
   Datum mit Wortlaut-Option; Ort; Wertfeld mit artabhängiger Beschriftung
   (`valueCaption`); Häkchen „Abweichende Angabe“ (bei Nur-abweichend-Arten
   fest gesetzt und gesperrt); aufklappbare weitere Felder (Ursache, Alter,

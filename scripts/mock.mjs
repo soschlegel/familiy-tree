@@ -29,10 +29,12 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { mockPort } from "./mock-port.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 
-const MOCK_PORT = process.env.MOCK_PORT ?? "3100";
+const MOCK_PORT = mockPort(root);
 const MOCK_MEDIA_DIR = resolve(root, process.env.MOCK_MEDIA_DIR ?? join("data", "media-mock"));
 
 if (existsSync(join(root, ".env"))) {

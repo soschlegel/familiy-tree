@@ -10,6 +10,7 @@ Ausrollen alles grün sein muss: [AGENTS.md](../../AGENTS.md), Abschnitt 3.
 | `npm run lint` | ESLint (Flat-Config `eslint.config.mjs`, Next-Regeln) |
 | `npm test` | Vitest — Unit-Tests und Dienst-Tests |
 | `npm run test:watch` | Vitest im Watch-Modus |
+| `node .claude/skills/paket-pruefen/pruefen.mjs` | Schema, Typecheck, Lint und Vitest nacheinander, je Schritt eine Zeile ([pakete.md](pakete.md)) |
 
 Die Unit-Tests (Rechte, Validierung, Graph-Algorithmen, Layout) brauchen keine
 Datenbank. Die Dienst-Tests (`tests/services.db.test.ts`) laufen gegen die
@@ -49,8 +50,8 @@ Eigene Optionen von `scripts/e2e.mjs` (nach `--`): `--dev` testet wie
 früher gegen den Mock-Dev-Server (`npm run dev:mock`, Vorwärmen im Setup,
 4 bzw. 2 Worker), `--rebuild` baut in jedem Fall neu, `--no-build` nimmt den
 vorhandenen Build ungeprüft, `--skip-setup` siehe unten. Port und Datenbank
-je Worktree wie bisher: `MOCK_PORT` in der Shell, `MOCK_DATABASE_URL` in der
-`.env`. Läuft auf dem Port schon ein Server, wird er mitbenutzt und nicht
+je Worktree: `MOCK_PORT` und `MOCK_DATABASE_URL` in der `.env` (ein
+`MOCK_PORT` aus der Shell geht vor; [pakete.md](pakete.md)). Läuft auf dem Port schon ein Server, wird er mitbenutzt und nicht
 beendet (das Skript sagt, ob Dev-Server oder Build) — sonst startet und
 beendet es ihn selbst.
 

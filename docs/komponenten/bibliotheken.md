@@ -614,6 +614,7 @@ Bezeichnungen, Regeln „wo steht welche Angabe“.
 `PARTNERSHIP_EVENT_TYPES`, `POSTHUMOUS_EVENT_TYPES` (Beerdigung,
 Einäscherung, Testamentseröffnung), `EventOwner`,
 `eventTypeAllowed`, `eventTypesFor`, `eventIssues`, `eventTitle`,
+`eventLabelText`,
 `EVENT_TYPES_WITH_VALUE`, `eventHasValue`,
 `PERSON_NAME_TYPES`, `PERSON_NAME_TYPE_LABEL`.
 
@@ -633,6 +634,16 @@ Einäscherung, Testamentseröffnung), `EventOwner`,
 - Partnerschaftsarten nur an PARTNER_OF; Volkszählung, Wohnort und
   `CUSTOM` an Person und Beziehung; an PARENT_OF sonst nichts.
 - `CUSTOM` braucht eine Bezeichnung.
+- **GEDCOM-Kürzel als Bezeichnung** (`eventLabelText`): Manche Programme
+  schreiben frei benannte Ereignisse als `1 EVEN` / `2 TYPE MARR`. Ist die
+  Bezeichnung genau ein bekanntes Kürzel in Großbuchstaben (Tabellen
+  `lib/gedcom/event-tags.ts` und `lib/gedcom-import/event-types.ts`), zeigt
+  die App die deutsche Bezeichnung der Art („Heirat“). Nur Anzeige:
+  Gespeichert, exportiert und beim erneuten Import verglichen wird der Text
+  der Datei — sonst gälte dasselbe Ereignis beim nächsten Import als
+  verschieden. `eventTitle` übersetzt selbst; wer `label` direkt anzeigt,
+  nimmt `eventLabelText`. Die Art bleibt `CUSTOM` (keine Umdeutung in eine
+  Heirat der Partnerschaft).
 - Adoption: Ereignis `ADOPTION` an der Person; die Elternbeziehung ist
   PARENT_OF/ADOPTIVE, deren Beginn bleibt leer, wenn das Datum schon im
   Ereignis steht.
@@ -1327,7 +1338,8 @@ Summen). Keine zusätzlichen Rekorde über die Vorgabe hinaus.
 
 **Leistung:** Kahn-Reihenfolge für Generationen, Breitensuche nur für
 Kandidaten der Nachkommen; 12 000 erzeugte Personen mit rund 40 000
-Beziehungen in rund 0,4 s (`tests/records.test.ts`).
+Beziehungen in rund 0,4 s (Entwicklungsrechner). `tests/records.test.ts`
+prüft, dass der Aufwand nicht im Quadrat mit der Größe wächst.
 
 **Benutzt von:** `lib/services/records.ts`, `app/records/page.tsx` (Grenzen
 für die Zählsätze), `components/RecordCards.tsx` (Typen).
@@ -2263,6 +2275,14 @@ nur markiert. Eltern-Kind-Art aus PEDI, ADOP und `_FREL`/`_MREL`.
 **Benutzt von:** `parse`, `writer`, `index`.
 **Tests:** `tests/gedcom-interpret.test.ts`.
 
+#### lib/gedcom/event-tags.ts
+**Zweck:** Kürzel der Ereignisse und Merkmale an Person und Familie →
+Ereignisart des Lesers (`INDIVIDUAL_EVENT_TAGS`, `FAMILY_EVENT_TAGS`).
+Eigene Datei ohne den Leser, weil auch die Oberfläche sie über
+`lib/events.ts` lädt.
+**Benutzt von:** `interpret`, `writer`, `lib/events.ts`.
+**Tests:** `tests/genealogy.test.ts`.
+
 #### lib/gedcom/status.ts
 **Zweck:** Familienstand eines Paares: `MARRIED` (MARR), `DIVORCED`
 (DIV/ANUL), `UNMARRIED` nur bei ausdrücklicher Angabe (`NO MARR`,
@@ -2384,6 +2404,10 @@ der Tod herabgestuft, bis die Regeln aus `lib/validation.ts` erfüllt sind.
 **Benutzt von:** `gedcom-import/mapping`.
 **Tests:** `tests/gedcom-mapping.test.ts`.
 
+#### lib/gedcom-import/event-types.ts
+**Zweck:** `EVENT_TYPE_MAP` — Ereignisart des Lesers → Ereignisart der App.
+**Benutzt von:** `mapping`, `lib/events.ts` (`eventLabelText`).
+
 #### lib/gedcom-import/mapping.ts
 **Zweck:** Zwischenmodell → Eingabe für `applyGenealogyImport`
 (`lib/services/import-apply.ts`). Rein; Abgleich mit dem Bestand, Vorschau
@@ -2414,6 +2438,9 @@ Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
   Fingerabdrücke älterer Importe bleiben gültig).
 - Namen: `familyName` = heutiger Name (`_MARNM` bzw. NAME TYPE married),
   `birthName` nur bei Abweichung.
+- `EVEN` mit einem GEDCOM-Kürzel als TYPE bleibt ein frei benanntes Ereignis
+  mit genau diesem Text; übersetzt wird erst bei der Anzeige
+  (`eventLabelText`, `lib/events.ts`).
 - Art passt nicht zum Träger → frei benanntes Ereignis (Hinweis
   `EVENT_TYPE_ADJUSTED`); dasselbe Paar in zweiter Familie → Ereignisse an
   derselben Partnerschaft; Ende vor Beginn → Ende nur als Wortlaut.

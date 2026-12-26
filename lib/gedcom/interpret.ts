@@ -9,6 +9,7 @@
  */
 
 import { parseGedcomDate } from "./dates";
+import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "./event-tags";
 import { noteContent } from "./html";
 import { computeFamilyStatus, FAMILY_STATUS_TAGS, partnerStatusFromLabel } from "./status";
 import type {
@@ -48,64 +49,6 @@ import type { WarningSink } from "./warnings";
 // ---------------------------------------------------------------------------
 // Tabellen
 // ---------------------------------------------------------------------------
-
-export const INDIVIDUAL_EVENT_TAGS: Record<string, GedcomEventType> = {
-  BIRT: "BIRTH",
-  CHR: "CHRISTENING",
-  BAPM: "BAPTISM",
-  DEAT: "DEATH",
-  BURI: "BURIAL",
-  CREM: "CREMATION",
-  ADOP: "ADOPTION",
-  CHRA: "ADULT_CHRISTENING",
-  BARM: "BAR_MITZVAH",
-  BASM: "BAS_MITZVAH",
-  BLES: "BLESSING",
-  CONF: "CONFIRMATION",
-  FCOM: "FIRST_COMMUNION",
-  ORDN: "ORDINATION",
-  NATU: "NATURALIZATION",
-  EMIG: "EMIGRATION",
-  IMMI: "IMMIGRATION",
-  CENS: "CENSUS",
-  PROB: "PROBATE",
-  WILL: "WILL",
-  GRAD: "GRADUATION",
-  RETI: "RETIREMENT",
-  EVEN: "CUSTOM_EVENT",
-  // Merkmale
-  CAST: "CASTE",
-  DSCR: "PHYSICAL_DESCRIPTION",
-  EDUC: "EDUCATION",
-  IDNO: "ID_NUMBER",
-  NATI: "NATIONALITY",
-  NCHI: "CHILDREN_COUNT",
-  NMR: "MARRIAGE_COUNT",
-  OCCU: "OCCUPATION",
-  PROP: "PROPERTY",
-  RELI: "RELIGION",
-  RESI: "RESIDENCE",
-  SSN: "SOCIAL_SECURITY_NUMBER",
-  TITL: "NOBILITY_TITLE",
-  FACT: "CUSTOM_ATTRIBUTE",
-};
-
-export const FAMILY_EVENT_TAGS: Record<string, GedcomEventType> = {
-  ANUL: "ANNULMENT",
-  CENS: "CENSUS",
-  DIV: "DIVORCE",
-  DIVF: "DIVORCE_FILED",
-  ENGA: "ENGAGEMENT",
-  MARB: "MARRIAGE_BANN",
-  MARC: "MARRIAGE_CONTRACT",
-  MARR: "MARRIAGE",
-  MARL: "MARRIAGE_LICENSE",
-  MARS: "MARRIAGE_SETTLEMENT",
-  RESI: "RESIDENCE",
-  EVEN: "CUSTOM_EVENT",
-  NCHI: "CHILDREN_COUNT",
-  FACT: "CUSTOM_ATTRIBUTE",
-};
 
 const ID_TAGS: Record<string, string> = {
   _UID: "UID",
