@@ -2,43 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
-import { DateInput, dateInputError, datePayload } from "./DateInput";
+import { DateInput, dateInputError } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { parseFuzzyDate } from "@/lib/dates";
 import { personDateIssues } from "@/lib/validation";
+import {
+  changedPersonFields,
+  copyPersonField,
+  deathRecordedIn,
+  deceasedIn,
+  PERSON_FIELD_LABEL,
+  personFieldText,
+  personPayload,
+  rebasePersonForm,
+  type PersonField,
+  type PersonFieldConflict,
+  type PersonFormState,
+  type PersonFormValues,
+} from "@/lib/person-form";
 import { DisclosureIcon } from "./DisclosureIcon";
-
-export type PersonFormValues = {
-  id?: string;
-  givenName: string;
-  familyName: string | null;
-  birthName: string | null;
-  gender: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
-  /** Datum als Eingabetext (z.B. „12.03.1850“, „um 1850“), siehe lib/dates.ts. */
-  birthDate: string | null;
-  birthPlace: string | null;
-  deathDate: string | null;
-  deathPlace: string | null;
-  deathCause: string | null;
-  /**
-   * Häkchen „verstorben“ — auch ohne Sterbedatum und -ort. Mit einer
-   * Sterbeangabe immer gesetzt (lib/life-status.ts).
-   */
-  deceased?: boolean;
-  nickname: string | null;
-  namePrefix: string | null;
-  nameSuffix: string | null;
-  notes: string | null;
-  /** Unlesbarer Text im Datumsfeld wird als Wortlaut gespeichert. */
-  birthDateAsPhrase?: boolean;
-  deathDateAsPhrase?: boolean;
-  /** Gespeicherter Wortlaut neben einem Datum (nur Anzeige). */
-  birthDatePhrase?: string | null;
-  deathDatePhrase?: string | null;
-};
+import { HelpLink } from "./HelpLink";
 
 const EMPTY: PersonFormValues = {
   givenName: "",
@@ -58,7 +44,7 @@ const EMPTY: PersonFormValues = {
 
 type TextKey = Exclude<
   keyof PersonFormValues,
-  "id" | "gender" | "deceased" | "birthDateAsPhrase" | "deathDateAsPhrase" | "birthDatePhrase" | "deathDatePhrase"
+  "gender" | "deceased" | "birthDateAsPhrase" | "deathDateAsPhrase" | "birthDatePhrase" | "deathDatePhrase"
 >;
 
 /** Felder unter „Weitere Angaben“ — aufgeklappt, sobald eines davon belegt ist. */
@@ -85,15 +71,35 @@ function localIssues(v: PersonFormValues): Record<string, string> {
   return issues;
 }
 
+/** Offener Konflikt im Formular: die eigene Eingabe und die Entscheidung dazu. */
+type OpenConflict = PersonFieldConflict & { choice: "mine" | "current" | null };
+
 export function PersonForm({
+  personId,
   initial,
   families = [],
 }: {
-  initial?: PersonFormValues;
+  /** Mit `personId` und `initial` wird bearbeitet, sonst angelegt. */
+  personId?: string;
+  initial?: PersonFormState;
   families?: { id: string; name: string }[];
 }) {
   const router = useRouter();
-  const [values, setValues] = useState<PersonFormValues>(initial ?? EMPTY);
+  const [values, setValues] = useState<PersonFormValues>(initial?.values ?? EMPTY);
+  // Gespeicherter Stand, auf dem die Eingaben beruhen; nach einem Konflikt
+  // der heutige.
+  const [loaded, setLoaded] = useState<PersonFormState | undefined>(initial);
+  const [conflicts, setConflicts] = useState<OpenConflict[]>([]);
+  // Eigene Eingaben zu den Konflikten — bleiben erhalten, auch wenn gerade
+  // der heutige Wert im Feld steht.
+  const [mine, setMine] = useState<PersonFormValues>(EMPTY);
+  // Zählt die Konfliktmeldungen: jede neue bekommt den Fokus.
+  const [conflictRound, setConflictRound] = useState(0);
+  const [alsoAdopted, setAlsoAdopted] = useState("");
+  const conflictRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (conflictRound > 0) conflictRef.current?.focus();
+  }, [conflictRound]);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -102,7 +108,7 @@ export function PersonForm({
   const [familyIds, setFamilyIds] = useState<string[]>(
     families.length > 0 ? [families[0].id] : [],
   );
-  const isEdit = Boolean(initial?.id);
+  const isEdit = Boolean(personId);
   // Im Ortsfeld ausgewählte Orte (gespeichert nach der Person).
   const [placeChoice, setPlaceChoice] = useState<Partial<Record<"birthPlace" | "deathPlace", PlaceChoice | null>>>({});
 
@@ -112,7 +118,37 @@ export function PersonForm({
   ) => {
     setValues((v) => ({ ...v, [key]: value }));
     if (fields[key as string]) setFields((f) => ({ ...f, [key]: "" }));
+    // Weiterschreiben in einem strittigen Feld heißt: eigene Eingabe behalten.
+    const field = key.replace(/AsPhrase$/, "") as PersonField;
+    if (conflicts.some((c) => c.field === field && !c.fixed)) {
+      setMine({ ...copyPersonField(mine, values, field), [key]: value });
+      setConflicts((cs) => cs.map((c) => (c.field === field ? { ...c, choice: "mine" } : c)));
+    }
   };
+
+  function decide(field: PersonField, choice: "mine" | "current") {
+    if (!loaded) return;
+    setValues((v) => copyPersonField(v, choice === "mine" ? mine : loaded.values, field));
+    setConflicts((cs) => cs.map((c) => (c.field === field ? { ...c, choice } : c)));
+    setFields((f) => ({ ...f, [field]: "" }));
+  }
+
+  /**
+   * Der Server hat einen neueren Stand gemeldet: Eigene Eingaben bleiben,
+   * alles Übrige zeigt den heutigen Wert. Liefert die Felder, die sich dabei
+   * im Formular geändert haben.
+   */
+  function adopt(current: PersonFormState): string[] {
+    if (!loaded) return [];
+    const own = changedPersonFields(loaded.values, values);
+    const next = rebasePersonForm(loaded.values, values, current.values);
+    setLoaded(current);
+    setValues(next);
+    setMine(next);
+    return changedPersonFields(loaded.values, current.values)
+      .filter((f) => !own.includes(f))
+      .map((f) => PERSON_FIELD_LABEL[f]);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -125,33 +161,41 @@ export function PersonForm({
       return;
     }
 
+    if (conflicts.some((c) => !c.choice && !c.fixed)) {
+      setError("Bitte entscheide bei jedem genannten Feld, welcher Wert gelten soll.");
+      setConflictRound((n) => n + 1);
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setFields({});
 
-    // Leere Felder als null schicken, damit sie beim Bearbeiten wirklich
-    // geleert werden.
-    const skip = new Set(["id", "deceased", "birthDate", "deathDate", "birthDateAsPhrase", "deathDateAsPhrase", "birthDatePhrase", "deathDatePhrase"]);
-    const payload = {
-      ...Object.fromEntries(
-        Object.entries(values)
-          .filter(([k]) => !skip.has(k))
-          .map(([k, v]) => [k, typeof v === "string" && v.trim() === "" && k !== "givenName" ? null : v]),
-      ),
-      ...datePayload("birthDate", values.birthDate ?? "", values.birthDateAsPhrase),
-      ...datePayload("deathDate", values.deathDate ?? "", values.deathDateAsPhrase),
-      deceased,
-    };
-
-    const res = await apiFetch<{ id: string }>(
-      isEdit ? `/api/persons/${initial!.id}` : "/api/persons",
-      jsonBody(isEdit ? "PATCH" : "POST", isEdit ? payload : { ...payload, familyIds }),
-    );
+    // Beim Bearbeiten nur, was der Benutzer geändert hat, samt dem Stand, auf
+    // dem es beruht — sonst überschriebe das Formular, was andere inzwischen
+    // eingetragen haben. Ohne Änderung gibt es nichts zu senden.
+    const changed = loaded ? changedPersonFields(loaded.values, values) : [];
+    const res =
+      !loaded || !personId
+        ? await apiFetch<{ id: string }>("/api/persons", jsonBody("POST", { ...personPayload(values), familyIds }))
+        : changed.length > 0
+          ? await apiFetch<{ id: string }>(
+              `/api/persons/${personId}`,
+              jsonBody("PATCH", { ...personPayload(values, changed), base: loaded.base }),
+            )
+          : { ok: true as const, data: { id: personId } };
 
     if (!res.ok) {
       setSaving(false);
-      setError(res.message);
       setFields(res.fields);
+      const current = res.body.current as PersonFormState | undefined;
+      const adopted = current ? adopt(current) : [];
+      const adoptedNote = adopted.length > 0 ? `Ebenfalls inzwischen geändert und hier übernommen: ${adopted.join(", ")}.` : "";
+      const found = Array.isArray(res.body.conflicts) ? (res.body.conflicts as PersonFieldConflict[]) : [];
+      setConflicts(found.map((c) => ({ ...c, choice: null })));
+      setAlsoAdopted(adoptedNote);
+      if (found.length > 0) setConflictRound((n) => n + 1);
+      else setError([res.message, adoptedNote].filter(Boolean).join(" "));
       return;
     }
 
@@ -166,8 +210,8 @@ export function PersonForm({
   // Mit Sterbedatum, -ort oder Todesursache gilt die Person ohnehin als
   // verstorben: Häkchen dann gesetzt und nicht abwählbar (der Server setzt
   // es ebenso, lib/life-status.ts).
-  const deathRecorded = [values.deathDate, values.deathPlace, values.deathCause].some((v) => Boolean(v?.trim()));
-  const deceased = deathRecorded || Boolean(values.deceased);
+  const deathRecorded = deathRecordedIn(values);
+  const deceased = deceasedIn(values);
 
   const date = (key: "birthDate" | "deathDate", label: string) => (
     <DateInput
@@ -231,6 +275,29 @@ export function PersonForm({
         </p>
       )}
 
+      {conflicts.length > 0 && (
+        <div className="alert-warning space-y-3" data-testid="person-conflict">
+          <div role="alert" ref={conflictRef} tabIndex={-1} className="scroll-mt-20 space-y-1 outline-none">
+            <p className="font-semibold">Inzwischen von jemand anderem geändert</p>
+            <p>
+              Während du bearbeitet hast, wurde hier etwas anderes gespeichert:{" "}
+              {conflicts.map((c) => c.label).join(", ")}. Deine Eingaben sind noch da, gespeichert ist davon noch nichts.
+              Entscheide, was gelten soll, und speichere dann noch einmal.
+            </p>
+            {alsoAdopted && <p>{alsoAdopted}</p>}
+          </div>
+          {conflicts.map((c) => (
+            <ConflictChoice
+              key={c.field}
+              conflict={c}
+              mine={personFieldText(mine, c.field)}
+              onDecide={(choice) => decide(c.field, choice)}
+            />
+          ))}
+          <HelpLink to="gleichzeitigGeaendert" newTab />
+        </div>
+      )}
+
       <fieldset className="space-y-3">
         <legend className="eyebrow mb-2">Name</legend>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -252,6 +319,7 @@ export function PersonForm({
               <option value="MALE">männlich</option>
               <option value="OTHER">divers</option>
             </select>
+            {fields.gender && <span className="field-error">{fields.gender}</span>}
           </div>
         </div>
       </fieldset>
@@ -287,7 +355,7 @@ export function PersonForm({
 
       <details
         className="rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800"
-        open={MORE_KEYS.some((k) => Boolean(initial?.[k])) || MORE_KEYS.some((k) => Boolean(fields[k]))}
+        open={MORE_KEYS.some((k) => Boolean(loaded?.values[k])) || MORE_KEYS.some((k) => Boolean(fields[k]))}
         data-testid="person-more"
       >
         <summary className="disclosure text-sm font-medium text-accent-700 max-md:py-1 dark:text-accent-300">
@@ -354,16 +422,63 @@ export function PersonForm({
           value={values.notes ?? ""}
           onChange={(e) => set("notes", e.target.value)}
         />
+        {fields.notes && <span className="field-error">{fields.notes}</span>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-4 dark:border-stone-800">
         <button type="submit" disabled={saving} className="btn-primary">
           {saving ? "Speichert…" : isEdit ? "Änderungen speichern" : "Person anlegen"}
         </button>
-        <Link href={isEdit ? `/people/${initial!.id}` : "/people"} className="btn-secondary">
+        <Link href={isEdit ? `/people/${personId}` : "/people"} className="btn-secondary">
           Abbrechen
         </Link>
       </div>
     </form>
+  );
+}
+
+/** Ein strittiges Feld: heutiger Wert und eigene Eingabe zur Auswahl. */
+function ConflictChoice({
+  conflict: c,
+  mine,
+  onDecide,
+}: {
+  conflict: OpenConflict;
+  mine: string | null;
+  onDecide: (choice: "mine" | "current") => void;
+}) {
+  if (c.fixed) {
+    return (
+      <p data-testid={`conflict-${c.field}`}>
+        <span className="font-semibold">{c.label}:</span> Inzwischen ist eine Sterbeangabe eingetragen. Damit gilt die Person
+        als verstorben; das Häkchen lässt sich erst entfernen, wenn die Sterbeangaben leer sind.
+      </p>
+    );
+  }
+  const option = (choice: "mine" | "current", label: string, value: string | null) => (
+    <label className="flex items-start gap-2 max-md:min-h-11 max-md:py-1">
+      <input
+        type="radio"
+        name={`conflict-${c.field}`}
+        className="mt-1 shrink-0"
+        checked={c.choice === choice}
+        onChange={() => onDecide(choice)}
+      />
+      <span className="min-w-0 flex-1">
+        {label}
+        <span className="block max-h-48 overflow-auto whitespace-pre-wrap font-medium text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">
+          {value ?? "(leer)"}
+        </span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset className="rounded-lg bg-surface p-3 text-stone-700 dark:text-stone-300" data-testid={`conflict-${c.field}`}>
+      <legend className="float-left mb-1 w-full font-semibold">{c.label}</legend>
+      <div className="clear-both grid gap-2 sm:grid-cols-2">
+        {option("current", "Heutigen Wert übernehmen", c.current)}
+        {option("mine", "Meine Eingabe behalten", mine)}
+      </div>
+    </fieldset>
   );
 }

@@ -42,9 +42,15 @@ async function orMergedInto<T>(scope: Scope, id: string, work: () => Promise<T>)
   }
 }
 
+/**
+ * Teil-Update. Optional `base` (Stand-Kennung je Feld aus dem
+ * Bearbeitungsformular): Ist ein geändertes Feld inzwischen anders
+ * gespeichert, 409 mit `conflicts` und `current` (siehe updatePerson).
+ */
 export const PATCH = route<Params>(null, async (ctx, req, { id }) => {
   const body = await req.json();
-  const person = await orMergedInto(ctx.scope, id, () => updatePerson(ctx.scope, id, body));
+  const base = body && typeof body === "object" ? (body as { base?: unknown }).base : undefined;
+  const person = await orMergedInto(ctx.scope, id, () => updatePerson(ctx.scope, id, body, { base }));
   return NextResponse.json(person);
 });
 

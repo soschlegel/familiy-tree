@@ -681,11 +681,12 @@ auch die Familienzuordnung).
 **Wo eingesetzt:** `app/people/new/page.tsx` (mit `families`),
 `app/people/[id]/edit/page.tsx` (mit `initial`, ohne `families`).
 
-**Props/Daten:** `initial` – vorhandene Werte inkl. `id` (dann Bearbeiten-Modus);
-Datumsfelder kommen als Eingabetext in gespeicherter Genauigkeit, dazu je
-Datum ein Flag „als Wortlaut“ und ein gespeicherter Wortlaut neben dem Datum
-(nur Anzeige). `families` – Familien, denen der Benutzer eine neue Person
-zuordnen darf. Exportiert den Typ `PersonFormValues`.
+**Props/Daten:** `personId` und `initial` (dann Bearbeiten-Modus) – `initial`
+ist der gespeicherte Stand aus `personFormState`: Werte in Formularform
+(Datumsfelder als Eingabetext in gespeicherter Genauigkeit, dazu je Datum ein
+Flag „als Wortlaut“ und ein gespeicherter Wortlaut neben dem Datum, nur
+Anzeige) und je Feld eine Stand-Kennung. `families` – Familien, denen der
+Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
 
 **Verhalten:**
 - Gruppen „Name“ (Vorname Pflicht, Nachname, Geburtsname, Geschlecht),
@@ -699,12 +700,31 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
   angehakt und gesperrt (die Person gilt ohnehin als verstorben); werden
   diese Felder wieder geleert, ist es abwählbar. Gesendet wird `deceased`;
   der Server speichert es nur ohne Sterbeangabe (`updatePerson`).
+- **Beim Bearbeiten geht nur Geändertes an die API** (`changedPersonFields`,
+  `personPayload`), zusammen mit den Stand-Kennungen (`base`). Ein Datum samt
+  Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld. Ohne Änderung wird
+  nichts gesendet, das Formular führt direkt zur Person zurück.
+- **Konflikt (409 mit `conflicts` und `current`):** Der Kasten „Inzwischen von
+  jemand anderem geändert“ (`person-conflict`) nennt die Felder mit heutigem
+  Wert und eigener Eingabe; der Text darin ist `role="alert"` und bekommt den
+  Fokus. Eigene Eingaben bleiben, unberührte Felder zeigen den heutigen Stand
+  (`rebasePersonForm`) und werden genannt. Je Feld (`conflict-<feld>`) ist
+  „Heutigen Wert übernehmen“ oder „Meine Eingabe behalten“ zu wählen — nichts
+  ist vorausgewählt, ohne Entscheidung wird nicht gespeichert; Weitertippen
+  im Feld zählt als „Meine Eingabe behalten“. Gespeichert wird gegen den neuen
+  Stand, eine weitere Änderung dazwischen führt also wieder zur Rückfrage.
+  Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
+  gibt es nichts zu wählen, nur einen Hinweis. Verstößt eine Eingabe gegen ein
+  inzwischen ergänztes Datum (400 mit `current`), wird der heutige Stand
+  ebenso übernommen.
 - Vorabprüfung im Browser mit denselben Regeln wie der Server: Vorname
   gesetzt, Datumstext lesbar (oder bewusst Wortlaut), Datumslogik über
   `personDateIssues` (z. B. Tod vor Geburt). Fehler stehen am Feld
   (`aria-invalid`, `aria-describedby`), dazu eine Gesamtmeldung.
 - Leere Textfelder werden als `null` gesendet, damit Bearbeiten wirklich
   leert; Datumsfelder baut `datePayload`.
+- Kontexthilfe „Wie funktioniert das?“ im Konfliktkasten öffnet einen neuen
+  Tab (`HelpLink` mit `newTab`), damit die Eingaben stehen bleiben.
 - Nur beim Anlegen: Familien als Umschaltknöpfe (`aria-pressed`), die erste
   ist vorausgewählt; ohne Auswahl Warnung „nur für Administratoren sichtbar“.
 - Nach Erfolg Weiterleitung auf `/people/<id>`; `saving` bleibt bis dahin
@@ -715,7 +735,9 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
 
 **Ruft auf:** `POST /api/persons` (mit `familyIds`), `PATCH /api/persons/<id>`.
 
-**Tests:** `e2e/write/deceased.spec.ts` (Häkchen „verstorben“), `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
+**Tests:** `tests/person-form.test.ts`, `tests/person-form.db.test.ts`,
+`e2e/write/person-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/deceased.spec.ts` (Häkchen „verstorben“), `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
 Deutsch am Feld“, „bearbeiten“), `e2e/write/dates.spec.ts` (Datumshinweise,
 Rundreise durch das Bearbeitungsformular), `e2e/write/genealogy.spec.ts`
 (Rufname, Zusätze, Todesursache über `person-more`),
@@ -1806,8 +1828,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/HelpLink.tsx
 
 - **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
-- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`); `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
-- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`.
+- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
+- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`, `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
 - **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.
 - **Tests:** `e2e/read/help.spec.ts` (Karte, KI-Zugang, Personenseite, Dubletten, Daten, Fußzeile, Menü), Ziele in `tests/help.test.ts`.

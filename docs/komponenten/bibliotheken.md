@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -601,9 +601,31 @@ vorhandenen Wortlaut bei gleichem Datum; unlesbar mit Häkchen → nur
 Wortlaut).
 
 **Benutzt von:** `components/DateInput.tsx`, Bearbeitungsseiten für
-Personen und Quellen.
+Personen und Quellen, `person-form`.
 
 **Tests:** keine eigenen.
+
+### lib/person-form.ts
+**Zweck:** Regeln des Personenformulars für Browser, Dienst und Tests: was
+hat der Benutzer geändert, was geht an die API, wie kommen Eingaben auf einen
+neueren Stand.
+
+**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
+und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
+`changedPersonFields` (geänderte Felder), `personPayload` (API-Felder, leere
+Texte als `null`), `rebasePersonForm` (Eigenes bleibt, der Rest wird der
+heutige Stand), `copyPersonField`, `personFieldText` (Anzeigeform),
+`deathRecordedIn`, `deceasedIn`.
+
+**Regeln:** Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein
+Feld. Andere Schreibweise desselben Datums, Rand-Leerzeichen und Zeilenenden
+sind keine Änderung. „Verstorben“ zählt nur, wenn keine Sterbeangabe im
+Formular steht.
+
+**Benutzt von:** `components/PersonForm.tsx`, `lib/services/person-form.ts`,
+`lib/services/persons.ts`.
+
+**Tests:** `tests/person-form.test.ts`.
 
 ### lib/events.ts
 **Zweck:** Lebensereignisse und Namensvarianten — Arten, deutsche
