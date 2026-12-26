@@ -61,9 +61,8 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Einladen in einem Schritt (`POST /api/users` mit `userInviteInput`),
   Rückfragen über `components/ConfirmDialog.tsx`, Anwender-Hilfe
   `docs/anwender/20-benutzer-und-zugriffe.md`). Ungeprüft: Installation
-  auf echten Geräten. Bekannt, nicht untersucht: `npm run dev:mock`
-  lieferte in einem Worktree Fehler 500 auf `/login` (Modul `http` über
-  `instrumentation.ts`); der Produktions-Build läuft.
+  auf echten Geräten. Bekannt: `npm run dev:mock` antwortet
+  mit Fehler 500 (siehe „Bekannte Fallen“); der Produktions-Build läuft.
   Am selben Tag **.1** (Import-Speicher gesenkt: Schreiben
   in Stücken, Rechenschleifen mit Pausen — `lib/pace.ts`, Messpunkte
   `lib/gedcom-import/probe.ts`, Messskript
@@ -134,18 +133,19 @@ Je Paket ein eigener Worktree mit eigener Mock-Datenbank und eigenem Port
 (AGENTS.md, Abschnitt 2):
 
 ```powershell
-git -C C:\Dev\VSCode\familiy-tree worktree add -b <paket> C:\Dev\VSCode\familiy-tree-<paket> optimierung
-# .env ist nicht im Git: aus dem Hauptordner kopieren und darin setzen
-#   MOCK_DATABASE_URL="postgresql://familytree:familytree@localhost:5432/familytree_<paket>_mock"
-npm install; npx prisma generate                   # Install-Skripte sind blockiert
 docker compose -f docker-compose.dev.yml up -d     # Postgres (einmal für alle Worktrees)
-$env:MOCK_PORT = '31xx'                            # nur in der Shell, nie in die .env
-npm run mock:setup                                 # legt die eigene Mock-Datenbank an
+node .claude/skills/paket-einrichten/einrichten.mjs <paket>
 ```
 
-Gezielt prüfen: `npm run typecheck`, `npm run lint`, `npm test` und nur die
-Playwright-Specs des eigenen Bereichs (`npm run test:e2e -- e2e/read/….spec.ts`).
-Anleitungen: [docs/entwicklung/tests.md](docs/entwicklung/tests.md),
+Das legt Worktree, Branch `paket/<paket>`, `.env` (mit `MOCK_DATABASE_URL`
+und `MOCK_PORT`), Abhängigkeiten samt `prisma generate` (Install-Skripte
+sind blockiert) und die befüllte Mock-Datenbank an.
+
+Gezielt prüfen: `node .claude/skills/paket-pruefen/pruefen.mjs` (Schema,
+Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
+(`npm run test:e2e -- e2e/read/….spec.ts`); Seiten fotografieren mit
+`ansehen`. Anleitungen: [docs/entwicklung/pakete.md](docs/entwicklung/pakete.md),
+[docs/entwicklung/tests.md](docs/entwicklung/tests.md),
 [docs/entwicklung/mock-daten.md](docs/entwicklung/mock-daten.md).
 
 ### Bekannte Fallen dieser Umgebung
@@ -161,8 +161,22 @@ Anleitungen: [docs/entwicklung/tests.md](docs/entwicklung/tests.md),
   nach dem Löschen einer Datei mit `--rebuild` bauen.
 - **`npx prisma db push` ohne Mock-Skript** nimmt `DATABASE_URL` (die
   normale Dev-Datenbank), nicht die Mock-Datenbank.
-- **`MOCK_PORT`** wirkt nur aus der Shell (`scripts/mock.mjs` liest ihn vor
-  der `.env`); mehrere Worktrees brauchen verschiedene Ports.
+- **`npm run dev:mock` und damit `ansehen` scheitern derzeit mit Fehler
+  500 auf jeder Seite** („Can't resolve 'http'“, Import über
+  `instrumentation.ts` → `web-push`). Ursache: Next übersetzt
+  `instrumentation.ts` im Dev-Modus auch für die Edge-Laufzeit; das frühe
+  `if (process.env.NEXT_RUNTIME !== "nodejs") return;` nimmt die Importe
+  darunter dort nicht heraus. Mit den Importen in einem Block `if
+  (process.env.NEXT_RUNTIME === "nodejs") { … }` läuft der Dev-Server
+  (ausprobiert, noch nicht eingebaut — offene Entscheidung).
+- **`MOCK_PORT`** steht je Worktree in der `.env`; ein Wert aus der Shell
+  geht vor — ein vergessenes `$env:MOCK_PORT` lenkt `dev:mock` und die E2E
+  also auf einen anderen Port. `paket-einrichten` sieht nur Ports aus
+  `.env`-Dateien und laufende Server; in älteren Worktrees ohne `MOCK_PORT`
+  in der `.env` den Port nachtragen oder `--port` angeben.
+- **`paket-einrichten` zweigt von `origin/optimierung` ab**, nicht vom
+  lokalen Stand: noch nicht gepushte Commits im neuen Worktree mit `git merge
+  optimierung` nachholen.
 - **E2E laufen gegen einen Produktions-Build** (`npm run test:e2e` baut nach
   `.next-e2e`, nur bei geänderten Quellen). Ein schon laufender Server auf
   dem Port wird mitbenutzt — nach Codeänderungen einen von Hand gestarteten
