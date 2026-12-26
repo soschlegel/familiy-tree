@@ -18,6 +18,7 @@ import {
   type EventTypeName,
 } from "@/lib/events";
 import { eventTypeGroups, valueCaption } from "@/lib/event-labels";
+import { plural } from "@/lib/plural";
 import { AttachedMedia, type AttachedItem, type InheritedItem, type MediaCandidate } from "./AttachedMedia";
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
@@ -573,7 +574,7 @@ export function EventSection({
 
   async function remove(e: EventRow) {
     if (busy) return;
-    const extra = e.citations.length > 0 ? ` Seine ${e.citations.length} Beleg(e) werden mit entfernt; die Quellen bleiben erhalten.` : "";
+    const extra = e.citations.length > 0 ? ` ${plural(e.citations.length, "Beleg wird", "Belege werden")} mit entfernt; die Quellen bleiben erhalten.` : "";
     if (!confirm(`Ereignis „${e.title}${e.dateText ? ` (${e.dateText})` : ""}“ wirklich entfernen?${extra}`)) return;
     begin();
     const res = await apiFetch(`/api/events/${e.id}`, { method: "DELETE" });

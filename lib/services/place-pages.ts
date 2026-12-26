@@ -225,7 +225,7 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
     let person = people.get(p.id);
     if (!person) {
       const brief = toPersonBrief(p);
-      const lifespan = lifeSpan({ ...brief, birthDatePhrase: p.birthDatePhrase, deathDatePhrase: p.deathDatePhrase });
+      const lifespan = lifeSpan(brief);
       people.set(p.id, (person = { id: p.id, name: [p.givenName, p.familyName].filter(Boolean).join(" "), lifespan, brief }));
     }
     return person;

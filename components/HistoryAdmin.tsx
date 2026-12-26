@@ -17,6 +17,7 @@ import { compactAreas, GROUP_PREFIX, historyAreaGroup } from "@/lib/history/area
 import { HistoryAreaPicker, type AreaCatalog } from "./HistoryAreaPicker";
 import { safeHttpUrl } from "@/lib/source-classify";
 import type { HistoryAdminBuiltinDto, HistoryAdminCustomDto, HistoryAdminState } from "@/lib/services/history";
+import { plural } from "@/lib/plural";
 
 type Send = (url: string, init: RequestInit, success: string) => Promise<{ ok: boolean; fields?: Record<string, string> }>;
 
@@ -193,7 +194,7 @@ export function HistoryAdmin({ state }: { state: HistoryAdminState }) {
             Mitgelieferte Ereignisse
           </h2>
           <span className="text-sm muted" data-testid="history-builtin-count">
-            {state.builtin.length} Einträge{hiddenCount > 0 ? `, davon ${hiddenCount} ausgeblendet` : ""}
+            {plural(state.builtin.length, "Eintrag", "Einträge")}{hiddenCount > 0 ? `, davon ${hiddenCount} ausgeblendet` : ""}
           </span>
         </div>
         <p className="max-w-3xl text-sm muted">

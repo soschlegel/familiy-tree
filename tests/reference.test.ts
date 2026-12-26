@@ -24,6 +24,7 @@ function graphPerson(id: string, gender: Sex): GraphPerson {
     birthPlace: null,
     deathDate: null,
     deathPlace: null,
+    birthDatePhrase: null,
     deathDatePhrase: null,
     deceased: false,
     birthDatePrecision: "DAY",

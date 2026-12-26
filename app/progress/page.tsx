@@ -16,6 +16,7 @@ import {
 } from "@/lib/research-progress";
 import { getResearchProgress } from "@/lib/services/research-progress";
 import { loadReferenceSummary } from "@/lib/services/reference";
+import { plural } from "@/lib/plural";
 import { HelpLink } from "@/components/HelpLink";
 import { ReferenceBar } from "@/components/ReferenceBar";
 import { LineCode } from "@/components/ReferenceLines";
@@ -197,7 +198,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                 href={hrefFor({ generations: d })}
                 scroll={false}
                 aria-current={d === n ? "true" : undefined}
-                aria-label={`${d} Generationen`}
+                aria-label={plural(d, "Generation", "Generationen")}
                 data-testid={`progress-depth-${d}`}
                 className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border text-sm tabular-nums transition sm:min-h-9 sm:min-w-9 ${
                   d === n

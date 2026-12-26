@@ -1243,7 +1243,9 @@ und Plakette (`note`, „besteht noch“). Gleichstand: alle Einträge eines
 Platzes untereinander, darüber hinaus „und N weitere Einträge mit demselben
 Wert“. Unter md vergrößert ein Innenabstand die Tippfläche der Namen auf
 44 px, ohne die Zeilenhöhe zu ändern (wie `TodayList`); lange Namen brechen
-um (`overflow-wrap:anywhere`). Vornamenzelle ohne genug Träger: „zu wenige“.
+um (`overflow-wrap:anywhere`). Die Personen-Links laden nicht vorab
+(`prefetch={false}`): Bei Dutzenden Links belegt das Vorabladen die
+Verbindungen des Browsers, und die angeklickte Seite wartet dahinter. Vornamenzelle ohne genug Träger: „zu wenige“.
 Helles und dunkles Schema über Tailwind-Klassen.
 
 **Server oder Client:** beides (keine Hooks); eingesetzt als

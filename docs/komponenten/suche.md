@@ -139,7 +139,9 @@ von Ereignissen GEDCOM-Kürzel deutsch nennt).
    Listen steht, gewinnt; Gleichstand nach Zahl der Listen, bestem Rang, Kennung.
 5. **Zweite Rechteprüfung** der Kandidaten am heutigen Stand (siehe unten).
 6. Je Eintrag ein Treffer (der beste Abschnitt), höchstens `limit` (≤ 50).
-7. Beschreibung aus dem heutigen Stand: Titel (Name mit Lebensjahren, bei
+7. Beschreibung aus dem heutigen Stand: Titel (Name mit Lebensdaten
+   wie überall über `lifeSpan`, `personLabel` — entsteht bei der Abfrage, steht
+   nicht im Index und braucht kein neues `DOC_VERSION`; bei
    Beziehungen beide Namen, bei Quellen der Titel), `kindLabel` („Notiz zur
    Person“, „Beruf“, „Beleg zu „Taufe““ …; GEDCOM-Kürzel als Ereignisname
    übersetzt `eventTitle`: „Heirat“ statt „MARR“), `href` (`/people/<id>` bzw.

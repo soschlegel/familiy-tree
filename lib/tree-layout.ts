@@ -6,6 +6,7 @@ import {
   toFuzzyDate,
   type DatePrecision,
   type DateQualifier,
+  type FuzzyDate,
   type FuzzyKey,
 } from "./dates";
 import { isRecordedDeceased } from "./life-status";
@@ -254,14 +255,26 @@ export function lifeSpan(p: {
   deathPlace?: string | null;
   deathCause?: string | null;
 }): string {
-  const b =
-    formatFuzzyYear(
-      toFuzzyDate(p.birthDate, p.birthDatePrecision, p.birthDateQualifier, p.birthDateTo, p.birthDateToPrecision),
-    ) || shortPhrase(p.birthDatePhrase);
-  const d =
-    formatFuzzyYear(
-      toFuzzyDate(p.deathDate, p.deathDatePrecision, p.deathDateQualifier, p.deathDateTo, p.deathDateToPrecision),
-    ) || shortPhrase(p.deathDatePhrase) || (isRecordedDeceased(p) ? "?" : "");
+  return lifeSpanOf({
+    birth: toFuzzyDate(p.birthDate, p.birthDatePrecision, p.birthDateQualifier, p.birthDateTo, p.birthDateToPrecision),
+    birthPhrase: p.birthDatePhrase,
+    death: toFuzzyDate(p.deathDate, p.deathDatePrecision, p.deathDateQualifier, p.deathDateTo, p.deathDateToPrecision),
+    deathPhrase: p.deathDatePhrase,
+    deceased: isRecordedDeceased(p),
+  });
+}
+
+/** Dieselbe Darstellung wie `lifeSpan` aus schon zusammengesetzten Daten (Karte, lib/map/build.ts). */
+export function lifeSpanOf(p: {
+  birth: FuzzyDate | null;
+  birthPhrase?: string | null;
+  death: FuzzyDate | null;
+  deathPhrase?: string | null;
+  /** Als verstorben erfasst (lib/life-status.ts), auch ohne Sterbedatum. */
+  deceased?: boolean;
+}): string {
+  const b = formatFuzzyYear(p.birth) || shortPhrase(p.birthPhrase);
+  const d = formatFuzzyYear(p.death) || shortPhrase(p.deathPhrase) || (p.deceased ? "?" : "");
   if (!b && !d) return "";
   if (b && d) return `${b} – ${d}`;
   if (b) return `* ${b}`;

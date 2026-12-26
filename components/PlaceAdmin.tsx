@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition } from "react";
 
 import type { GazetteerHitDto, PlaceRowDto } from "@/lib/services/places";
+import { plural } from "@/lib/plural";
 import { apiFetch, jsonBody } from "./api-client";
 
 const STATUS_LABEL: Record<PlaceRowDto["status"], string> = {
@@ -100,7 +101,7 @@ function PlaceRow({ row }: { row: PlaceRowDto }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 break-words font-medium">
           {row.text}
-          {row.variants > 1 && <span className="muted"> (+{row.variants - 1} Schreibweisen)</span>}
+          {row.variants > 1 && <span className="muted"> (+{plural(row.variants - 1, "Schreibweise", "Schreibweisen")})</span>}
         </p>
         <p className="flex items-center gap-2">
           <span className="muted">{row.count}×</span>

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import type { ConnectPair, ConnectRun } from "@/lib/services/import-linking";
 import { evidenceSentence } from "@/lib/import-linking";
+import { collapsedText, keptText } from "@/lib/merge-labels";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
 
@@ -162,7 +163,7 @@ export function ConnectImports() {
             <div className="alert-warning flex flex-wrap items-center gap-3" data-testid="connect-interrupted">
               <span>
                 Dieser Lauf wurde unterbrochen (z.B. durch einen Neustart der App)
-                {run.apply ? ` — ${run.apply.done} von ${run.apply.clusters.length} Personengruppen sind schon zusammengeführt.` : "."}
+                {run.apply ? ` — ${run.apply.done} von ${plural(run.apply.clusters.length, "Personengruppe", "Personengruppen")} ${run.apply.done === 1 ? "ist" : "sind"} schon zusammengeführt.` : "."}
               </span>
               <button
                 type="button"
@@ -181,7 +182,7 @@ export function ConnectImports() {
               <p className="text-lg">
                 Jetzt <strong className="tabular-nums">{run.components.beforeGroups}</strong>{" "}
                 {run.components.beforeGroups === 1 ? "Familienverband" : "Familienverbände"}
-                {run.components.beforeSingles > 0 && ` und ${run.components.beforeSingles} Einzelpersonen ohne Verbindung`} — mit den sicheren
+                {run.components.beforeSingles > 0 && ` und ${plural(run.components.beforeSingles, "Einzelperson", "Einzelpersonen")} ohne Verbindung`} — mit den sicheren
                 Verbindungen <strong className="tabular-nums">{run.components.afterGroups}</strong>{" "}
                 {run.components.afterGroups === 1 ? "Familienverband" : "Familienverbände"}.
               </p>
@@ -193,8 +194,8 @@ export function ConnectImports() {
                 <ul className="text-sm">
                   {run.bridges!.map((b) => (
                     <li key={b.groups.join("|")}>
-                      Verbindungspersonen zwischen {b.labels[0]} ({personsOf(b.groups[0])} Personen) und {b.labels[1]} ({personsOf(b.groups[1])}{" "}
-                      Personen): <strong>{b.count}</strong>
+                      Verbindungspersonen zwischen {b.labels[0]} ({plural(personsOf(b.groups[0]), "Person", "Personen")}) und {b.labels[1]} (
+                      {plural(personsOf(b.groups[1]), "Person", "Personen")}): <strong>{b.count}</strong>
                     </li>
                   ))}
                 </ul>
@@ -205,7 +206,7 @@ export function ConnectImports() {
               </p>
               {["ready", "previewed"].includes(run.status) && (
                 <button type="button" className="btn-primary" disabled={busy || run.accepted === 0} onClick={() => void act({ action: "preview" })} data-testid="connect-preview">
-                  Gemeinsame Vorschau für {run.accepted} ausgewählte Paare
+                  Gemeinsame Vorschau für {plural(run.accepted, "ausgewähltes Paar", "ausgewählte Paare")}
                 </button>
               )}
             </div>
@@ -215,14 +216,15 @@ export function ConnectImports() {
             <div className="card space-y-2 p-4" data-testid="connect-preview-box">
               <h3 className="section-title">Was dabei passiert</h3>
               <p className="text-sm">
-                {run.preview.persons} Einträge gehen in {run.preview.clusters} Personen auf. Dabei ziehen {run.preview.totals.relationships} Beziehungen,{" "}
-                {run.preview.totals.events} Ereignisse und {run.preview.totals.citations} Belege um; {run.preview.totals.collapsedRelationships} doppelte
-                Beziehungen werden eins; {run.preview.totals.alternates} abweichende Angaben bleiben als Zweitangabe, {run.preview.totals.newNames} Namen als
-                Namensvariante erhalten. Danach sind es {run.preview.componentsAfter} getrennte Teile.
+                {plural(run.preview.persons, "Eintrag geht", "Einträge gehen")} in {plural(run.preview.clusters, "Person", "Personen")} auf. Dabei ziehen um:{" "}
+                {plural(run.preview.totals.relationships, "Beziehung", "Beziehungen")}, {plural(run.preview.totals.events, "Ereignis", "Ereignisse")} und{" "}
+                {plural(run.preview.totals.citations, "Beleg", "Belege")}. {collapsedText(run.preview.totals.collapsedRelationships)};{" "}
+                {keptText(run.preview.totals.alternates, run.preview.totals.newNames)}. Danach{" "}
+                {run.preview.componentsAfter === 1 ? "ist es ein zusammenhängender Teil" : `sind es ${run.preview.componentsAfter} getrennte Teile`}.
               </p>
               {run.preview.widerVisibility > 0 && (
                 <p className="alert-warning text-sm" data-testid="connect-visibility">
-                  {run.preview.widerVisibility} Personen gehören danach zu weiteren Familien — wer eine dieser Familien sehen darf, sieht sie dann auch.
+                  {plural(run.preview.widerVisibility, "Person gehört", "Personen gehören")} danach zu weiteren Familien — wer eine dieser Familien sehen darf, sieht sie dann auch.
                 </p>
               )}
               {run.preview.blocked.length > 0 && (
@@ -247,7 +249,7 @@ export function ConnectImports() {
                 className="btn-primary"
                 disabled={busy}
                 onClick={() => {
-                  if (confirm(`${run.preview!.persons} Einträge zusammenführen? Das lässt sich nicht mit einem Klick rückgängig machen.`)) void act({ action: "apply" });
+                  if (confirm(`${plural(run.preview!.persons, "Eintrag", "Einträge")} zusammenführen? Das lässt sich nicht mit einem Klick rückgängig machen.`)) void act({ action: "apply" });
                 }}
                 data-testid="connect-apply"
               >
@@ -259,8 +261,8 @@ export function ConnectImports() {
           {run.status === "done" && run.apply && (
             <div className="alert-success space-y-1" data-testid="connect-done">
               <p>
-                {run.apply.merged} Einträge zusammengeführt — aus den Importen ist ein gemeinsamer Stammbaum geworden.
-                {run.apply.failed.length > 0 && ` ${run.apply.failed.length} Gruppen ließen sich nicht zusammenführen.`}
+                {plural(run.apply.merged, "Eintrag", "Einträge")} zusammengeführt — aus den Importen ist ein gemeinsamer Stammbaum geworden.
+                {run.apply.failed.length > 0 && ` ${plural(run.apply.failed.length, "Gruppe ließ", "Gruppen ließen")} sich nicht zusammenführen.`}
               </p>
               {run.followUpId && (
                 <button type="button" className="btn-secondary btn-sm" onClick={() => setRunId(run.followUpId!)} data-testid="connect-followup">
@@ -343,7 +345,7 @@ function PairRow({ pair: p, editable, busy, onDecide }: { pair: ConnectPair; edi
         </span>
         {p.bridge && (
           <span className="badge-alt">
-            verbindet {p.bridge.sizeA} mit {p.bridge.sizeB} Personen{p.bridge.only ? " (einzige Verbindung)" : ""}
+            verbindet {p.bridge.sizeA} mit {plural(p.bridge.sizeB, "Person", "Personen")}{p.bridge.only ? " (einzige Verbindung)" : ""}
           </span>
         )}
       </div>

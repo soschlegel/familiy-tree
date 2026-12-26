@@ -49,6 +49,7 @@ export async function getFamilyRecords(scope: Scope, opts: RecordsOptions = {}):
         birthDateQualifier: true,
         birthDateTo: true,
         birthDateToPrecision: true,
+        birthDatePhrase: true,
         birthPlace: true,
         deathDate: true,
         deathDatePrecision: true,

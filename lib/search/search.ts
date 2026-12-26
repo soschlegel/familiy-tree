@@ -28,6 +28,8 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
+import { iso } from "../services/dto";
+import { lifeSpan } from "../tree-layout";
 import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
 import { SEARCH_KINDS, SEARCH_KIND_LABEL, type SearchKind } from "./documents";
 import { dot, getEmbedder } from "./embedder";
@@ -263,19 +265,45 @@ export async function searchNotes(
 // Beschreibung der Treffer (heutiger Stand)
 // ---------------------------------------------------------------------------
 
-type PersonRow = { id: string; givenName: string; familyName: string | null; birthDate: Date | null; deathDate: Date | null };
+/** Name und was die Lebensspanne braucht (lifeSpan). */
+type PersonRow = { id: string; givenName: string; familyName: string | null; birthDate: Date | null; deathDate: Date | null } & Omit<
+  Partial<Prisma.PersonGetPayload<{ select: typeof personSelect }>>,
+  "id" | "givenName" | "familyName" | "birthDate" | "deathDate"
+>;
 type Described = { kindLabel: string; title: string; href: string; personId: string | null; source: SearchHit["source"] };
 
-const personSelect = { id: true, givenName: true, familyName: true, birthDate: true, deathDate: true } as const;
+const personSelect = {
+  id: true,
+  givenName: true,
+  familyName: true,
+  birthDate: true,
+  birthDatePrecision: true,
+  birthDateQualifier: true,
+  birthDateTo: true,
+  birthDateToPrecision: true,
+  birthDatePhrase: true,
+  deathDate: true,
+  deathDatePrecision: true,
+  deathDateQualifier: true,
+  deathDateTo: true,
+  deathDateToPrecision: true,
+  deathDatePhrase: true,
+  deceased: true,
+  deathPlace: true,
+  deathCause: true,
+} as const;
 
+/** „Anna Beispiel (um 1850 – vor 1900)“ — Lebensdaten wie überall über lifeSpan. */
 export function personLabel(p: PersonRow): string {
   const name = [p.givenName, p.familyName].filter(Boolean).join(" ") || "Unbekannt";
-  const b = p.birthDate?.getUTCFullYear();
-  const d = p.deathDate?.getUTCFullYear();
-  if (b && d) return `${name} (${b}–${d})`;
-  if (b) return `${name} (* ${b})`;
-  if (d) return `${name} († ${d})`;
-  return name;
+  const span = lifeSpan({
+    ...p,
+    birthDate: iso(p.birthDate),
+    birthDateTo: iso(p.birthDateTo),
+    deathDate: iso(p.deathDate),
+    deathDateTo: iso(p.deathDateTo),
+  });
+  return span ? `${name} (${span})` : name;
 }
 
 const personHref = (id: string) => `/people/${encodeURIComponent(id)}`;

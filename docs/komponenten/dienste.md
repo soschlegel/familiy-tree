@@ -216,7 +216,10 @@ sollen sie immer über `formatFuzzyDate`/`lifeSpan` (sonst wird „1850“ zu
 - `toPersonSummary(scope, person, {familyIds, primaryMediaId})` — volle
   Angaben einer sichtbaren Person.
 - `toPersonBrief(p)` — Kurzform für Listen (Name, Geschlecht, Lebensdaten,
-  Bereichsende nur bei Bereichen).
+  Bereichsende nur bei Bereichen, Wortlaut nur, wenn erfasst). Sterbeort und
+  Todesursache gehen nicht mit, nur das daraus abgeleitete `deceased` — dafür
+  muss die Abfrage des Aufrufers beide Felder laden, sonst steht „* 1925“
+  statt „1925 – ?“.
 - `toPersonRef(sichtbar, p)` — Kurzform oder anonymer Platzhalter
   (`maskPerson`).
 - `toRelationshipDto(r)` — Beziehung samt allen Datumsfeldern und Orten.
@@ -357,7 +360,9 @@ einschließlich Familienzuordnung.
   Bildern, weiteren Namen und `canEdit`. `null`, wenn es sie nicht gibt oder
   sie unsichtbar ist.
 - `listPickablePersons(scope, {excludeId})` — sichtbare Personen als
-  Auswahlliste (Suchfeld beim Zuordnen).
+  Auswahlliste (Suchfeld beim Zuordnen), mit allem, was die Lebensspanne
+  braucht (Bereiche, Wortlaut, `deceased` auch aus Sterbeort oder
+  Todesursache; diese beiden selbst werden nicht ausgeliefert).
 - `createPerson(scope, input)` — legt eine Person an.
 - `updatePerson(scope, id, patch)` — Teil-Update.
 - `deletePerson(scope, id, {force})` — löscht eine Person.

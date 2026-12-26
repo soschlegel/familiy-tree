@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { CONFIDENCE_LABEL } from "@/lib/duplicates";
+import { bulkMergedText, bulkMergeText, bulkPreviewText } from "@/lib/merge-labels";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonBrief } from "@/lib/services/dto";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
@@ -106,7 +107,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
 
       {result && (
         <div className="alert-success" role="status" data-testid="followup-bulk-result">
-          {result.merged.length === 1 ? "1 Paar zusammengeführt" : `${result.merged.length} Paare zusammengeführt`}
+          {bulkMergedText(result.merged.length)}
           {result.failed.length > 0 && `, ${result.failed.length} nicht möglich (${result.failed.map((f) => `${f.name}: ${f.reason}`).join("; ")})`}.
         </div>
       )}
@@ -160,12 +161,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
         <div className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800" data-testid="followup-bulk-summary">
           <h3 className="font-semibold">Gemeinsame Vorschau</h3>
           <p className="text-sm">
-            {ready.length} von {preview.pairs.length} {preview.pairs.length === 1 ? "Paar lässt" : "Paaren lassen"} sich zusammenführen (Eltern zuerst, jedes Paar
-            für sich). Dabei ziehen {preview.totals.relationships} Beziehungen, {preview.totals.events} Ereignisse, {preview.totals.citations} Belege und{" "}
-            {preview.totals.media} Bilder um; {preview.totals.collapsedRelationships} doppelte Beziehungen werden eins; {preview.totals.alternates} abweichende
-            Angaben bleiben als Zweitangabe, {preview.totals.newNames} Namen als Namensvariante erhalten.
-            {preview.totals.newFamilyMemberships > 0 &&
-              ` ${preview.totals.newFamilyMemberships} Personen gehören danach zu zusätzlichen Familien — wer diese sehen darf, sieht sie dann auch.`}
+            {bulkPreviewText(ready.length, preview.pairs.length, preview.totals)}
           </p>
           <ul className="space-y-1 text-sm">
             {preview.pairs.map((p) => (
@@ -182,7 +178,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
           </ul>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={ready.length === 0 || busy} onClick={() => void runBulk()} data-testid="followup-bulk-confirm">
-              {busy ? "Wird zusammengeführt…" : ready.length === 1 ? "1 Paar zusammenführen" : `${ready.length} Paare zusammenführen`}
+              {busy ? "Wird zusammengeführt…" : bulkMergeText(ready.length)}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setPreview(null)}>
               Abbrechen

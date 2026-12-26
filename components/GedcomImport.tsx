@@ -434,7 +434,7 @@ function Preview(props: {
           {[h.producerName ?? h.producer, h.gedcomVersion && `GEDCOM ${h.gedcomVersion}`, h.charset, h.exportDate && `exportiert ${h.exportDate}`]
             .filter(Boolean)
             .join(" · ")}{" "}
-          · {s.records.persons} Personen, {s.records.families} Familien, {s.records.sources} Quellen
+          · {plural(s.records.persons, "Person", "Personen")}, {plural(s.records.families, "Familie", "Familien")}, {plural(s.records.sources, "Quelle", "Quellen")}
         </p>
       </div>
 
@@ -450,7 +450,7 @@ function Preview(props: {
           ) : (
             <>
               <strong className="font-medium">Neuer, unabhängiger Baum.</strong>
-              {s.otherTreeHits > 0 && ` Achtung: ${s.otherTreeHits} Personen tragen Kennungen, die schon in einem anderen importierten Baum vorkommen — vielleicht ist es eine Aktualisierung?`}
+              {s.otherTreeHits > 0 && ` Achtung: ${plural(s.otherTreeHits, "Person trägt", "Personen tragen")} Kennungen, die schon in einem anderen importierten Baum vorkommen — vielleicht ist es eine Aktualisierung?`}
             </>
           )}
         </p>
@@ -900,8 +900,8 @@ function Notices({ summary: s }: { summary: Summary }) {
     <div className="space-y-2">
       <h3 className="field-label">Hinweise</h3>
       <p className="text-sm">
-        Vollständigkeit: {s.lossless.lost === 0 ? "nichts geht verloren" : `${s.lossless.lost} Zeilen nicht erfasst`} —{" "}
-        {s.lossless.consumed} von {s.lossless.nodes} Zeilen gedeutet, {s.lossless.preserved} unverändert als Rohdaten erhalten.
+        Vollständigkeit: {s.lossless.lost === 0 ? "nichts geht verloren" : `${plural(s.lossless.lost, "Zeile", "Zeilen")} nicht erfasst`} —{" "}
+        {s.lossless.consumed} von {plural(s.lossless.nodes, "Zeile", "Zeilen")} gedeutet, {s.lossless.preserved} unverändert als Rohdaten erhalten.
       </p>
       {lists.length === 0 && <p className="text-sm muted">Keine Auffälligkeiten.</p>}
       {lists.map((l) => (
@@ -932,7 +932,7 @@ function Notices({ summary: s }: { summary: Summary }) {
         <details className="text-sm">
           <summary className="disclosure">
             <DisclosureIcon />
-            <span className="min-w-0">Nicht gedeutete Angaben (in den Rohdaten erhalten): {s.unknownTags.length} Arten</span>
+            <span className="min-w-0">Nicht gedeutete Angaben (in den Rohdaten erhalten): {plural(s.unknownTags.length, "Art", "Arten")}</span>
           </summary>
           <ul className="mt-1 flex flex-wrap gap-1 pl-4">
             {s.unknownTags.map((t) => (

@@ -1344,7 +1344,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Personen, Hilfe-Link, Verweise Statistik ↔ Rekorde mit Familie, Filter in
   der Adresse, Betrachter sieht nur sichtbare Personen (keine fremden
   Namen, fremde Familie gibt nichts frei), ohne Familie nur Hinweis, 390 px
-  hell/dunkel ohne Querscrollen mit 44-px-Tippflächen, axe.
+  hell/dunkel ohne Querscrollen mit 44-px-Tippflächen, axe; die verlinkten
+  Personenseiten werden nicht vorab geladen.
 - **`statistics.spec.ts`** — Seite „Statistik“: alle Karten mit Grundlage,
   Hilfe-Link, Umschalter Land/Region und Familienfilter in der Adresse,
   Betrachter sieht kleinere Zahlen (fremde Familie in der Adresse gibt
@@ -1507,6 +1508,14 @@ zum nächsten Setup).
   nachübersetzt, der Server bleibt klein, zwischen read und write ist kein
   Neustart nötig, und Dateiänderungen während des Laufs wirken erst nach
   dem nächsten Build.
+- **Klick auf einen Link, Adresse wechselt erst nach vielen Sekunden** —
+  Next.js lädt jeden sichtbaren `<Link>` vorab. Auf Seiten mit Dutzenden
+  Links stehen diese Anfragen bei ausgelastetem Server vor den Skripten der
+  angeklickten Seite (der Browser öffnet nur sechs Verbindungen), und die
+  Adresse wechselt erst, wenn alles geladen ist. So scheiterte
+  `records.spec.ts` nach dem Klick auf einen Namen; die Personen-Links der
+  Rekorde haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
+  Anfragen mit Kopfzeile `next-router-prefetch` nach dem Klick.
 - **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
   Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
   das Ende von `showNotification` im Worker warten, dann einmal abfragen

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import type { ChangeEntryDto, ChangePage } from "@/lib/services/changes";
+import { plural } from "@/lib/plural";
 import { apiFetch } from "./api-client";
 import { ChangeEntryList } from "./ChangeEntryList";
 
@@ -52,7 +53,7 @@ export function PersonChanges({ personId }: { personId: string }) {
 
       <div id={panelId} hidden={!open} className="mt-4 space-y-3">
         <p aria-live="polite" className="sr-only">
-          {loading ? "Änderungen werden geladen …" : entries ? `${entries.length} Änderungen geladen` : ""}
+          {loading ? "Änderungen werden geladen …" : entries ? `${plural(entries.length, "Änderung", "Änderungen")} geladen` : ""}
         </p>
         {error && (
           <p role="alert" className="alert-error">

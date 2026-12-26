@@ -277,7 +277,7 @@ test("löschen mit Bestätigung", async ({ page, consoleGuard }) => {
   answer = true;
   await page.getByRole("button", { name: "Person löschen" }).click();
   await page.waitForURL(/\/people\?deleted=/);
-  expect(dialogs[2]).toContain("noch mit 5 Beziehung(en) verknüpft");
+  expect(dialogs[2]).toContain("noch mit 5 Beziehungen verknüpft");
   await expect(page.getByRole("status")).toHaveText(`„${main.name}“ wurde gelöscht.`);
 
   const api = await apiAs("editor");

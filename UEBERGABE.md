@@ -224,6 +224,9 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   nicht schneller und trifft fremde „E2E …“-Datensätze); `serial`-Dateien
   überspringen nach einem Fehler den Rest der Datei. Weitere Flakes:
   [betrieb-und-tests.md](docs/komponenten/betrieb-und-tests.md#10-bekannte-flakes-und-stolperfallen).
+- **Viele Links auf einer Seite:** Next.js lädt jeden sichtbaren `<Link>`
+  vorab; unter Last wartet ein Klick dann hinter Dutzenden Anfragen. In
+  langen Personenlisten `prefetch={false}` setzen (wie `RecordCards`).
 - **Migrationen:** veröffentlichte nie ändern; jede neue mit
   `node docker/schema-diff-check.mjs < migration.sql` prüfen.
 - **Ausrollen:** Der Reverse-Proxy muss für `/api/mcp` größere Anfragen

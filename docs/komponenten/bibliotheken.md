@@ -1539,7 +1539,8 @@ Ansatzpunkt an Doppelkarten, Korridorpunkte), `MarriageInfo`,
 `displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
-„† ?“). `TreePerson.deceased` trägt das Merkmal in den Baum.
+„† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
+`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum.
 
 **Benutzt von:** Personen-, Quellen- und Rechercheseiten, `FamilyTree`,
 `PersonNode`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `PersonPicker`,
@@ -2633,13 +2634,14 @@ und Koordinaten — einmal je Ausgangsperson auf dem Server gerechnet.
 Lebensende mit `PRESUMED_LIFESPAN` aus `lib/consistency.ts`), `LINE_BIT`, `linesFromBits`, `MapPlace` (mit `ar`: Gebiet
 des Orts für die Zeitgeschichte, Region „DE.13“ bzw. nur das Land „DE“; fehlt
 ohne Land), `MapPerson` (kurze
-Schlüssel: Name, Lebensdaten, Beginn, Ende, geschätzt, Linien-Bits,
+Schlüssel: Name, Lebensdaten wie überall über `lifeSpanOf`, Beginn, Ende, geschätzt, Linien-Bits,
 Stationen als Jahr/Ortsindex-Paare; für die Zeitreise nur bei Bedarf
 `b` Geburtsjahr fürs Alter, wenn ≠ Beginn, `ba` ungenau, `bt` aus der Taufe,
 `nb` ohne Geburts- und Taufjahr), `MapPayload` (dazu `mar`: Hochzeiten als
 flache Liste Jahr/Index/Partnerindex oder −1, nach Jahr sortiert),
 `MapPersonInput` (mit `baptism`, früheste Taufe, und `deceased`: als
-verstorben erfasst, `lib/life-status.ts`), `MapFactInput`,
+verstorben erfasst, `lib/life-status.ts`; `birthPhrase`/`deathPhrase`:
+Wortlaut, nur für die Anzeige), `MapFactInput`,
 `MapMarriageInput`, `pickMarriages`, `CoordsLookup`.
 
 **Regeln (Lebend-Regel der Karte):**
@@ -3307,15 +3309,22 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.
 
-**Benutzt von:** `GedcomImport`, `ImportHistory`, `PersonNode`,
-`lib/services/merge.ts`, `lib/services/changes.ts`.
+Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl.
+
+**Benutzt von:** vielen Komponenten und Seiten (u.a. `GedcomImport`,
+`ConnectImports`, `MapExplorer`, `PersonNode`, `app/tree`, `app/research`),
+`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`.
 
 ### lib/merge-labels.ts
-**Zweck:** Zählwörter im Vergleich vor dem Zusammenführen, auf Grundlage von
+**Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von
 `plural`: `mergeCountsLine` (Ereignisse, Namensvarianten, Belege, Bilder
-eines Eintrags) und `differingText` („1 Angabe weicht ab“).
+eines Eintrags), `differingText` („1 Angabe weicht ab“) und für die
+gemeinsame Vorschau mehrerer Paare `bulkPreviewText` (ganzer Absatz),
+`bulkMergeText` (Knopf, „1 Paar zusammenführen“), `bulkMergedText`
+(Ergebnis), `keptText`, `collapsedText`.
 
-**Benutzt von:** `components/MergeView.tsx`. **Tests:**
+**Benutzt von:** `MergeView`, `DuplicateList`, `FollowUpDuplicates`,
+`ConnectImports`. **Tests:**
 `tests/merge-labels.test.ts`.
 
 ### lib/pace.ts
