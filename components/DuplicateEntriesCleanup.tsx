@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { FoldedCard } from "./DataSection";
 import { HelpLink } from "./HelpLink";
 import { plural } from "@/lib/plural";
 
@@ -58,13 +59,14 @@ export function DuplicateEntriesCleanup() {
   const nothing = preview && KINDS.every((k) => preview[k.kind].groups === 0);
 
   return (
-    <section className="card space-y-3 p-4" data-testid="duplicate-cleanup">
-      <div className="flex items-center gap-2">
-        <h2 className="section-title">Doppelte Einträge zusammenlegen</h2>
-        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" />
-      </div>
+    <FoldedCard
+      title="Doppelte Einträge zusammenlegen"
+      hint="Wenn nach einem Import ein Ereignis, eine Quelle oder ein Beleg doppelt dasteht — selten nötig."
+      testId="duplicate-cleanup"
+    >
       <p className="text-sm muted">
-        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.
+        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.{" "}
+        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" className="align-middle" />
       </p>
       <button type="button" className="btn-secondary btn-sm" onClick={search} disabled={busy !== null} data-testid="duplicate-cleanup-search">
         {busy === "search" ? "Suche läuft …" : "Doppelte Einträge suchen"}
@@ -143,6 +145,6 @@ export function DuplicateEntriesCleanup() {
           </button>
         </div>
       )}
-    </section>
+    </FoldedCard>
   );
 }

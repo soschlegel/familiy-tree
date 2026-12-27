@@ -897,9 +897,21 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   einer Person“ (eigene Person über `storedSelfPersonId`; mit
   `?gedcomPerson=<id>` von der Personenseite öffnet der Dialog gleich mit
   dieser Person — nur, wenn sie sichtbar ist), für Admins `listFamilies`.
-- **Anzeige:** `DataTransfer` (Export, Austauschformat-Import),
-  `GedcomImport`, `ImportHistory` (darin `ImportSources`: Importe
-  benennen), `DuplicateEntriesCleanup` (doppelte Einträge zusammenlegen).
+- **Anzeige:** gegliedert nach dem, was man vorhat (`DataSection`: `h2` und
+  ein Satz in Anwendersprache; darunter Karten mit `h3`):
+  1. „Sichern und weitergeben“ (alle): `DataExport` — Sicherung und GEDCOM.
+  2. „Daten einspielen“: `GedcomImport`, `ImportHistory` (darin
+     `ImportSources`: Importe benennen), eingeklappt `BackupImport`. Ohne
+     `data:import` steht dort nur „Nur Administratoren können Daten
+     einspielen.“
+  3. „Aufräumen“ (nur mit Recht): „Orte für die Karte“ mit Link nach
+     `/admin/places`, eingeklappt `DuplicateEntriesCleanup`.
+- **Regeln:** Fachbegriffe erst nach der Erklärung oder unter „Für
+  Fachleute“; selten Gebrauchtes und Riskantes eingeklappt und hinten. Der
+  Importverlauf bleibt offen, weil dort unterbrochene Importe gemeldet werden
+  und `GedcomImport` auf `#importe` verweist.
+- **Tests:** `e2e/read/data-page.spec.ts` (Gliederung, alle Bedienelemente
+  erreichbar, Tastatur, 44 px, axe hell/dunkel, Rollen).
 
 ### `/ai-access` — `app/ai-access/page.tsx`
 

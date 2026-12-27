@@ -347,13 +347,13 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
 
   return (
     <section className="card p-5" aria-labelledby="gedcom-import-title">
-      <h2 id="gedcom-import-title" className="section-title">
+      <h3 id="gedcom-import-title" className="section-title">
         GEDCOM importieren
-      </h2>
+      </h3>
       <p className="mt-1 text-sm muted">
-        Stammbaum aus MyHeritage, Ancestry, Gramps, Ahnenblatt u. a. (.ged oder .zip mit einer .ged). Erst kommt eine
-        Vorschau — geändert wird nichts, bevor du bestätigst. Ein erneuter Import desselben Baums erkennt bekannte Einträge
-        wieder; was du hier geändert hast, bleibt standardmäßig erhalten.
+        Für Stammbäume aus MyHeritage, Ancestry, Gramps, Ahnenblatt u. a.: Speichere den Stammbaum dort als GEDCOM-Datei
+        (Endung .ged, auch in einem .zip) und wähle sie hier aus. Spielst du denselben Baum später noch einmal ein, erkennt
+        die App bekannte Einträge wieder; was du hier geändert hast, bleibt standardmäßig erhalten.
       </p>
 
       {!summary && !result && (
@@ -583,7 +583,7 @@ function Preview(props: {
 
       {/* Übersicht */}
       <div>
-        <h3 className="field-label">Übersicht</h3>
+        <h4 className="field-label">Übersicht</h4>
         <ul className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["new", "changed", "edited", "missing", "invalid", "unchanged"] as Group[]).map((g) => (
             <li key={g} data-testid={`gedcom-tile-${g}`} className={`rounded-lg border p-2 text-sm dark:border-stone-700 ${g === "invalid" && props.total(g) ? "border-red-300" : "border-stone-200"}`}>
@@ -633,7 +633,7 @@ function Preview(props: {
 
       {/* Gruppen */}
       <div className="space-y-2">
-        <h3 className="field-label">Einträge</h3>
+        <h4 className="field-label">Einträge</h4>
         {GROUP_ORDER.filter((g) => props.total(g) > 0).map((g) => (
           <GroupList key={`${s.batchId}-${s.sourceTreeId}-${g}`} batchId={s.batchId} group={g} counts={s.counts} {...props} />
         ))}
@@ -846,9 +846,9 @@ function TreeMismatchNotice({
       data-testid="gedcom-mismatch"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id="gedcom-mismatch-title" className="font-medium">
+        <h4 id="gedcom-mismatch-title" className="font-medium">
           Diese Datei passt vermutlich nicht zum gewählten Baum
-        </h3>
+        </h4>
         <HelpLink to="importFalscherBaum" />
       </div>
       <p>
@@ -1068,7 +1068,7 @@ function Notices({ summary: s }: { summary: Summary }) {
   ].filter((l) => l.items.length);
   return (
     <div className="space-y-2">
-      <h3 className="field-label">Hinweise</h3>
+      <h4 className="field-label">Hinweise</h4>
       <p className="text-sm">
         Vollständigkeit: {s.lossless.lost === 0 ? "nichts geht verloren" : `${plural(s.lossless.lost, "Zeile", "Zeilen")} nicht erfasst`} —{" "}
         {s.lossless.consumed} von {plural(s.lossless.nodes, "Zeile", "Zeilen")} gedeutet, {s.lossless.preserved} unverändert als Rohdaten erhalten.

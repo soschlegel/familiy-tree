@@ -2224,7 +2224,7 @@ Auswahl schränkt nur ein. „Partner und Kinder der Geschwister“ gilt nur
 zusammen mit „Geschwister“ (beim Erzeugen und beim Lesen der Parameter);
 eine Generationenzahl muss eine ganze Zahl ab 1 sein, über 99 heißt „alle“.
 
-**Benutzt von:** `components/DataTransfer.tsx`,
+**Benutzt von:** `components/DataExport.tsx`,
 `components/GedcomExportDialog.tsx`, `app/admin/data/page.tsx`,
 `app/people/[id]/page.tsx`, Dienste `export-selection`, `exchange-export`,
 `gedcom-export`.

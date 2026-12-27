@@ -114,9 +114,9 @@ export function ImportDoubtful(props: {
       data-testid="gedcom-doubtful"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id="gedcom-doubtful-title" className="font-medium">
+        <h4 id="gedcom-doubtful-title" className="font-medium">
           Bitte entscheiden: {plural(refs.length, "Person", "Personen")}
-        </h3>
+        </h4>
         <HelpLink to="importZweifelsfaelle" />
       </div>
       <p className="text-sm">

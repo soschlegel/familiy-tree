@@ -121,12 +121,12 @@ export function ImportHistory() {
 
   return (
     <section id="importe" className="card p-5" aria-labelledby="import-history-title">
-      <h2 id="import-history-title" className="section-title">
+      <h3 id="import-history-title" className="section-title">
         Importe
-      </h2>
+      </h3>
       <p className="mt-1 text-sm muted">
-        Jeder ausgeführte Import mit Originaldatei. Rohdaten (nicht gedeutete Angaben) werden bei einem erneuten Import
-        durch den neuen Stand ersetzt; die überholten bleiben, bis du sie entfernst.
+        Was schon eingespielt wurde, wann und von wem. Hier holst du die Originaldatei zurück und gibst den Importen
+        verständliche Namen.
       </p>
       {error && (
         <p role="alert" className="alert-error mt-3 text-sm">
@@ -166,10 +166,27 @@ export function ImportHistory() {
                       : `Daten übernommen, aber danach unterbrochen. Noch offen: ${followUpText(e.followUp)}.`}
                   </p>
                 )}
-                <p className="muted">
-                  {plural(e.rawRecords, "Rohdatensatz", "Rohdatensätze")}
-                  {e.supersededRawRecords ? `, davon ${e.supersededRawRecords} überholt` : ""}
-                </p>
+                <details data-testid="import-raw">
+                  <summary className="disclosure max-md:min-h-11">
+                    <DisclosureIcon />
+                    <span className="min-w-0">Für Fachleute: Rohdaten</span>
+                  </summary>
+                  <div className="space-y-2 pb-1 pl-7">
+                    <p>
+                      {plural(e.rawRecords, "Rohdatensatz", "Rohdatensätze")}
+                      {e.supersededRawRecords ? `, davon ${e.supersededRawRecords} überholt` : ""}
+                    </p>
+                    <p className="muted">
+                      Angaben der Datei, die die App nicht deuten kann und unverändert aufbewahrt. Ein erneuter Import
+                      ersetzt sie durch den neuen Stand; die überholten bleiben, bis du sie entfernst.
+                    </p>
+                    {e.supersededRawRecords > 0 && (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => void prune(e)}>
+                        Überholte Rohdaten entfernen
+                      </button>
+                    )}
+                  </div>
+                </details>
               </div>
               <div className="flex flex-wrap gap-2">
                 {e.followUp && !e.followUp.running && (
@@ -187,11 +204,6 @@ export function ImportHistory() {
                     Aus der aufbewahrten Datei neu einlesen
                   </button>
                 )}
-                {e.supersededRawRecords > 0 && (
-                  <button type="button" className="btn-secondary btn-sm" onClick={() => void prune(e)}>
-                    Überholte Rohdaten entfernen
-                  </button>
-                )}
               </div>
             </li>
           ))}
@@ -199,7 +211,7 @@ export function ImportHistory() {
       )}
       {previews.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="disclosure">
+          <summary className="disclosure max-md:min-h-11">
             <DisclosureIcon />
             <span className="min-w-0">
               {plural(previews.length, "nicht ausgeführte Vorschau", "nicht ausgeführte Vorschauen")} (werden nach 7 Tagen verworfen)

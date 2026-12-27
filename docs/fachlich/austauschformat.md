@@ -1,6 +1,7 @@
 # Austauschformat
 
-`/admin/data` bietet Export und Import.
+`/admin/data` bietet Export („Sichern und weitergeben“) und Import („Daten
+einspielen“, dort eingeklappt „Sicherung einspielen“).
 
 - **JSON** — Personen, Beziehungen, Quellen mit Belegen und Bildzuordnungen.
   Bilder erscheinen als Verweis auf einen Dateinamen.

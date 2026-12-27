@@ -54,7 +54,7 @@ export function ImportSources() {
 
   return (
     <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800" data-testid="import-sources">
-      <h3 className="eyebrow">Namen der Importe</h3>
+      <h4 className="eyebrow">Namen der Importe</h4>
       <p className="mt-1 max-w-2xl text-sm muted">
         Jeder Import hat einen Buchstaben und eine Farbe (nach der Reihenfolge des ersten Imports). Gib ihm einen sprechenden
         Namen — er erscheint überall statt des Dateinamens, auch für Bearbeiter. Den Dateinamen sehen nur Administratoren.

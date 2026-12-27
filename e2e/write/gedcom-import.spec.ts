@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
 import { apiAs, deletePerson, deleteSource, IMPORT_TIMEOUT, uniq } from "../support/api";
+import { openFold } from "../support/data-page";
 import { parseGedcom } from "../../lib/gedcom";
 
 /**
@@ -405,6 +406,7 @@ test("Importverlauf: offene Vorschau zugeklappt und verwerfbar, überholte Rohda
   // Der erste Lauf hat durch Stand 2 überholte Rohdaten: Antons nicht gedeutete Angabe „_E2E“ hat sich geändert.
   const first = page.getByTestId("import-entry").filter({ hasText: `e2e-${tag}.ged` });
   await expect(first).toContainText("überholt");
+  await openFold(first.getByTestId("import-raw"));
   await first.getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
   await expect(page.getByRole("status").filter({ hasText: /überholter? Rohdatens(atz|ätze) entfernt/ })).toBeVisible();
   await expect(first.getByRole("button", { name: "Überholte Rohdaten entfernen" })).toHaveCount(0);
@@ -618,6 +620,7 @@ test("Doppelte Einträge zusammenlegen: suchen ändert nichts, Zusammenlegen ers
   await page.goto("/admin/data");
   const box = page.getByTestId("duplicate-cleanup");
   await expect(box.getByRole("heading", { name: "Doppelte Einträge zusammenlegen" })).toBeVisible();
+  await openFold(box);
   await box.getByTestId("duplicate-cleanup-search").click();
   const preview = box.getByTestId("duplicate-cleanup-preview");
   await expect(preview.or(box.getByTestId("duplicate-cleanup-none"))).toBeVisible({ timeout: IMPORT_TIMEOUT });
