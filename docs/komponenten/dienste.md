@@ -74,8 +74,9 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   `mcp/tools.ts` aufgerufen) die Änderungen.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
-  Zusammenführen (`mergePersons`, je Paar eine Transaktion mit
-  Advisory-Lock je Person), Massenimport (`applyGenealogyImport`, bis
+  Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
+  anlegen/ändern — beide unter derselben Sperre `lockFamilyGraph`
+  (`graph-lock.ts`), Massenimport (`applyGenealogyImport`, bis
   5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, Lock je
   Lauf), Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
   (`setPersonFamilies`), Orte (Aktualisierungen stückweise).
@@ -95,6 +96,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `tree.ts` | Baumdaten mit Platzhaltern, Fokus-Ausschnitt |
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
+| `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
 | `names.ts` | Weitere Namen einer Person |
 | `sources.ts` | Quellen und Belege |
@@ -489,7 +491,7 @@ löschen — mit allen Strukturregeln.
   (Cascade) ihre Ereignisse und Belege, deren danach verwaiste Bilder
   werden ebenfalls entfernt. Über den KI-Zugang abgelehnt (`CONFLICT`,
   `WOULD_DELETE_MEDIA`), wenn dabei ein Bild verloren ginge.
-- `wouldCreateCycle(elternId, kindId)` — prüft ebenenweise in der Datenbank,
+- `wouldCreateCycle(elternId, kindId, db)` — prüft ebenenweise in der Datenbank,
   ob der Elternteil schon Nachfahre des Kindes ist. (Nicht zu verwechseln mit
   der gleichnamigen Funktion in `lib/graph.ts`, die im Speicher arbeitet.)
 
@@ -503,6 +505,17 @@ löschen — mit allen Strukturregeln.
   umgekehrter Richtung) — jeweils `CONFLICT`.
 - Partnerschaften werden kanonisch gespeichert (kleinere ID zuerst), damit
   die Eindeutigkeitsregel der Tabelle beide Richtungen abdeckt.
+- **Gleichzeitige Aufrufe** (App und KI-Zugang): Anlegen und Ändern prüfen
+  und schreiben in einer Transaktion unter `lockFamilyGraph`
+  (`graph-lock.ts`), derselben Sperre wie beim Zusammenführen. Von zwei
+  Aufrufen, die nur einzeln zulässig sind, gelingt einer; der andere bekommt
+  die übliche Ablehnung. Es ist bewusst eine Sperre für den ganzen Graphen
+  statt einer je Person: Ein Zyklus entsteht auch aus zwei Kanten ohne
+  gemeinsame Person, und mit nur einer Sperre gibt es keine Reihenfolge, die
+  zu einem Deadlock führen könnte. In der Transaktion wird nur deren
+  Verbindung benutzt. Die Importe (`import-apply.ts`, `exchange-import.ts`)
+  schreiben Beziehungen gesammelt mit eigener Regelprüfung und nehmen diese
+  Sperre **nicht**.
 - Die verknüpften Personen sind beim Ändern fest: eine falsche Zuordnung wird
   gelöscht und neu angelegt, nicht umgebogen. Datumsregeln laufen auf dem
   zusammengeführten Stand.
@@ -522,12 +535,13 @@ Bilder).
 Wunsch); MCP: `create_relationship`, `update_relationship`,
 `delete_relationship`.
 
-**Tests:** `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
+**Tests:** `tests/relationship-race.db.test.ts` (gleichzeitige Aufrufe),
+`tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/merge.db.test.ts`,
 `tests/reference.db.test.ts`, `tests/changelog.db.test.ts`, MCP-Tests;
 `e2e/write/genealogy.spec.ts`, `e2e/write/person-lifecycle.spec.ts`.
-`wouldCreateCycle` dieses Moduls hat keinen eigenen Test
-(`tests/graph.test.ts` prüft die Variante aus `lib/graph.ts`).
+(`tests/graph.test.ts` prüft die Variante von `wouldCreateCycle` aus
+`lib/graph.ts`.)
 
 ### lib/services/events.ts
 
@@ -1234,8 +1248,8 @@ Hauptangaben in `lib/merge-rules.ts`.
   Sammel-Zusammenführen und „Importe verbinden“.
 - `lineageEdges(db, ids)` — Eltern-Kind-Kanten über den Vorfahren und unter
   den Nachfahren der Personen, eine rekursive Abfrage (für die Zyklusprüfung).
-- `lockPersons(db, ids)` — Advisory-Lock je Person (sortiert), damit zwei
-  Zusammenführungen derselben Person aufeinander warten.
+- Jedes Zusammenführen nimmt zuerst `lockFamilyGraph` (`graph-lock.ts`):
+  Zusammenführungen und Änderungen an Beziehungen warten aufeinander.
 - `entryTag`, `mergeInputSchema` — Hilfen.
 
 **Regeln und Entscheidungen (Zusammenführen-Regeln):**

@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import { prisma } from "../prisma";
 import { audit, auditActor, fieldChanges } from "../audit";
 import { canEditRelationshipBetween, canViewPerson, familyIdsOf, type Scope } from "../scope";
@@ -16,9 +18,15 @@ import {
 } from "./errors";
 import { toRelationshipDto, type RelationshipDto } from "./dto";
 import { assertNoMediaLossViaAi, mediaAttachedTo, removeOrphanedMedia } from "./media";
+import { lockFamilyGraph } from "./graph-lock";
 import { queuePlaceAutoAssign } from "./places";
 import { phraseColumns } from "./persons";
 import { fuzzyColumns, fuzzyField, type FuzzyDate } from "../dates";
+
+type Db = Prisma.TransactionClient;
+
+/** Großzügig: Der Aufruf wartet, solange ein Zusammenführen läuft (dort dieselben Grenzen). */
+const TX_OPTIONS = { timeout: 120_000, maxWait: 15_000 };
 
 /** Validierte Eingabe -> Prisma-Spalten (Anker, Genauigkeit, Zusatz). */
 function relationshipColumns<T extends { startDate?: FuzzyDate | null; endDate?: FuzzyDate | null }>(data: T) {
@@ -39,6 +47,7 @@ function relationshipColumns<T extends { startDate?: FuzzyDate | null; endDate?:
 export async function wouldCreateCycle(
   parentId: string,
   childId: string,
+  db: Db = prisma,
 ): Promise<boolean> {
   if (parentId === childId) return true;
 
@@ -46,7 +55,7 @@ export async function wouldCreateCycle(
   let frontier = [childId];
 
   while (frontier.length > 0) {
-    const edges = await prisma.relationship.findMany({
+    const edges = await db.relationship.findMany({
       where: { type: "PARENT_OF", fromPersonId: { in: frontier } },
       select: { toPersonId: true },
     });
@@ -87,10 +96,11 @@ async function assertCanEdit(
 }
 
 async function assertBiologicalParentLimit(
+  db: Db,
   childId: string,
   ignoreRelationshipId?: string,
 ): Promise<void> {
-  const count = await prisma.relationship.count({
+  const count = await db.relationship.count({
     where: {
       type: "PARENT_OF",
       subtype: "BIOLOGICAL",
@@ -110,6 +120,12 @@ async function assertBiologicalParentLimit(
  * Legt eine Beziehung an — mit allen Regeln: Art passt zum Typ, plausible
  * Daten, keine Zyklen, höchstens zwei leibliche Eltern, keine Dubletten.
  * Partnerschaften werden kanonisch (fromId < toId) gespeichert.
+ *
+ * Regelprüfung und Schreiben laufen in einer Transaktion unter
+ * `lockFamilyGraph` — sonst könnten zwei gleichzeitige Aufrufe (App und
+ * KI-Zugang) zusammen anlegen, was jeder für sich darf. In der Transaktion
+ * nur `tx` benutzen: Eine zweite Verbindung könnte fehlen, wenn viele Aufrufe
+ * auf die Sperre warten.
  */
 export async function createRelationship(
   scope: Scope,
@@ -141,60 +157,67 @@ export async function createRelationship(
     [fromPersonId, toPersonId] = [toPersonId, fromPersonId];
   }
 
-  if (type === "PARENT_OF") {
-    if (await wouldCreateCycle(fromPersonId, toPersonId)) {
-      throw conflictError("Diese Eltern-Kind-Beziehung würde einen Zyklus erzeugen.");
+  const relationship = await prisma.$transaction(async (tx) => {
+    await lockFamilyGraph(tx);
+    // Während des Wartens gelöscht oder in eine andere Person zusammengeführt?
+    const still = await tx.person.count({ where: { id: { in: [fromPersonId, toPersonId] } } });
+    if (still !== 2) throw notFoundError("Person");
+
+    if (type === "PARENT_OF") {
+      if (await wouldCreateCycle(fromPersonId, toPersonId, tx)) {
+        throw conflictError("Diese Eltern-Kind-Beziehung würde einen Zyklus erzeugen.");
+      }
+      // Eine Person kann nicht zugleich Partner und Elternteil derselben Person sein.
+      const [a, b] =
+        fromPersonId < toPersonId ? [fromPersonId, toPersonId] : [toPersonId, fromPersonId];
+      const partner = await tx.relationship.count({
+        where: { type: "PARTNER_OF", fromPersonId: a, toPersonId: b },
+      });
+      if (partner > 0) {
+        throw conflictError("Diese beiden Personen sind bereits als Partner verbunden.");
+      }
+      if (subtype === "BIOLOGICAL") await assertBiologicalParentLimit(tx, toPersonId);
+    } else {
+      const parentLink = await tx.relationship.count({
+        where: {
+          type: "PARENT_OF",
+          OR: [
+            { fromPersonId, toPersonId },
+            { fromPersonId: toPersonId, toPersonId: fromPersonId },
+          ],
+        },
+      });
+      if (parentLink > 0) {
+        throw conflictError("Eltern und Kind können nicht als Partner verbunden werden.");
+      }
     }
-    // Eine Person kann nicht zugleich Partner und Elternteil derselben Person sein.
-    const [a, b] =
-      fromPersonId < toPersonId ? [fromPersonId, toPersonId] : [toPersonId, fromPersonId];
-    const partner = await prisma.relationship.count({
-      where: { type: "PARTNER_OF", fromPersonId: a, toPersonId: b },
-    });
-    if (partner > 0) {
-      throw conflictError("Diese beiden Personen sind bereits als Partner verbunden.");
-    }
-    if (subtype === "BIOLOGICAL") await assertBiologicalParentLimit(toPersonId);
-  } else {
-    const parentLink = await prisma.relationship.count({
+
+    const existing = await tx.relationship.findFirst({
       where: {
-        type: "PARENT_OF",
+        type,
         OR: [
           { fromPersonId, toPersonId },
           { fromPersonId: toPersonId, toPersonId: fromPersonId },
         ],
       },
     });
-    if (parentLink > 0) {
-      throw conflictError("Eltern und Kind können nicht als Partner verbunden werden.");
-    }
-  }
+    if (existing) throw conflictError("Diese Beziehung existiert bereits.");
 
-  const existing = await prisma.relationship.findFirst({
-    where: {
-      type,
-      OR: [
-        { fromPersonId, toPersonId },
-        { fromPersonId: toPersonId, toPersonId: fromPersonId },
-      ],
-    },
-  });
-  if (existing) throw conflictError("Diese Beziehung existiert bereits.");
-
-  const relationship = await prisma.relationship.create({
-    data: {
-      type,
-      subtype,
-      fromPersonId,
-      toPersonId,
-      notes,
-      startPlace,
-      endPlace,
-      startDatePhrase,
-      endDatePhrase,
-      ...relationshipColumns({ startDate, endDate }),
-    },
-  });
+    return tx.relationship.create({
+      data: {
+        type,
+        subtype,
+        fromPersonId,
+        toPersonId,
+        notes,
+        startPlace,
+        endPlace,
+        startDatePhrase,
+        endDatePhrase,
+        ...relationshipColumns({ startDate, endDate }),
+      },
+    });
+  }, TX_OPTIONS);
 
   await audit({
     ...auditActor(scope),
@@ -217,44 +240,52 @@ export async function updateRelationship(
   id: string,
   patch: unknown,
 ): Promise<RelationshipDto> {
-  const existing = await prisma.relationship.findUnique({ where: { id } });
-  if (!existing) throw notFoundError("Beziehung");
+  const found = await prisma.relationship.findUnique({ where: { id } });
+  if (!found) throw notFoundError("Beziehung");
 
   await assertCanEdit(
     scope,
-    existing.fromPersonId,
-    existing.toPersonId,
+    found.fromPersonId,
+    found.toPersonId,
     "diese Beziehung zu ändern",
   );
 
   const data = parseOrThrow(relationshipPatch.safeParse(patch));
 
-  const merged = {
-    type: existing.type,
-    subtype: data.subtype ?? existing.subtype,
-    startDate: data.startDate !== undefined ? data.startDate : fuzzyField(existing, "startDate"),
-    endDate: data.endDate !== undefined ? data.endDate : fuzzyField(existing, "endDate"),
-  };
-  const issues = relationshipIssues(merged);
-  if (issues.length > 0) throw validationError(issues);
+  const { existing, columns, relationship } = await prisma.$transaction(async (tx) => {
+    await lockFamilyGraph(tx);
+    // Stand nach dem Warten: Darauf laufen die Regeln, darauf bezieht sich das Protokoll.
+    const existing = await tx.relationship.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Beziehung");
 
-  if (
-    existing.type === "PARENT_OF" &&
-    merged.subtype === "BIOLOGICAL" &&
-    existing.subtype !== "BIOLOGICAL"
-  ) {
-    await assertBiologicalParentLimit(existing.toPersonId, existing.id);
-  }
+    const merged = {
+      type: existing.type,
+      subtype: data.subtype ?? existing.subtype,
+      startDate: data.startDate !== undefined ? data.startDate : fuzzyField(existing, "startDate"),
+      endDate: data.endDate !== undefined ? data.endDate : fuzzyField(existing, "endDate"),
+    };
+    const issues = relationshipIssues(merged);
+    if (issues.length > 0) throw validationError(issues);
 
-  const { startDatePhrase: _sp, endDatePhrase: _ep, ...withoutPhrases } = data;
-  const columns = {
-    ...relationshipColumns(withoutPhrases),
-    ...phraseColumns(existing, data, ["startDate", "endDate"]),
-  };
-  const relationship = await prisma.relationship.update({
-    where: { id },
-    data: columns,
-  });
+    if (
+      existing.type === "PARENT_OF" &&
+      merged.subtype === "BIOLOGICAL" &&
+      existing.subtype !== "BIOLOGICAL"
+    ) {
+      await assertBiologicalParentLimit(tx, existing.toPersonId, existing.id);
+    }
+
+    const { startDatePhrase: _sp, endDatePhrase: _ep, ...withoutPhrases } = data;
+    const columns = {
+      ...relationshipColumns(withoutPhrases),
+      ...phraseColumns(existing, data, ["startDate", "endDate"]),
+    };
+    const relationship = await tx.relationship.update({
+      where: { id },
+      data: columns,
+    });
+    return { existing, columns, relationship };
+  }, TX_OPTIONS);
 
   const changes = fieldChanges(existing, columns);
   if (Object.keys(changes).length > 0) {
