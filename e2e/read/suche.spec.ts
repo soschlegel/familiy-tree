@@ -142,6 +142,21 @@ test.describe("als Admin", () => {
     }
   });
 
+  test("Telefon: Lebensdaten im Titel brechen nicht in sich um, „(* 1942)“ bleibt zusammen", async ({ page }) => {
+    await page.goto(q("Hochzeit", "beziehungen"));
+    const titles = page.getByTestId("search-hit").locator("a").filter({ hasText: /\(\* \d{4}\)/ });
+    await expect(titles.first()).toBeVisible();
+    for (const width of [360, 375, 390, 412]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const span of await titles.locator(".keep-together").all()) {
+        await expect(span).toHaveText(/^\(.+\)$/);
+        // Eine Zeile: nicht höher als die Zeilenhöhe.
+        const lines = await span.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+        expect(Math.round(lines), `${await span.textContent()} bei ${width} px`).toBe(1);
+      }
+    }
+  });
+
   test("Rechte: der Admin findet die Notiz der Person ohne Familie", async ({ page }) => {
     await page.goto(q("Jugendamt"));
     await expect(hitFor(page, hidden!.id).locator("mark")).toHaveText("Jugendamt");

@@ -622,7 +622,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
 - `.file-input`: Dateiauswahl (`BackupImport`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
 - `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
-- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
+- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`, Titel der Suchtreffer) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
 **Telefon-Regeln (unter 768 px)**
 
@@ -1302,7 +1302,9 @@ runde Einträge haben ein messingfarbenes Zeichen. Höchstens
 `SECTION_LIMIT` (10) Einträge sichtbar, der Rest in einem `<details>` mit
 „Weitere … anzeigen“ / „Weniger anzeigen“ — ohne eigenes Skript (CSP).
 Namenslinks sind Inline-Links; unter `md` vergrößert ein senkrechter
-Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern.
+Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern. Sie
+laden nicht vorab (`prefetch={false}`, Grund wie bei `RecordCards`); der
+„Einstieg“ und die Tage daneben laden weiter vor.
 Lange Namen brechen um (`overflow-wrap: anywhere`), bei 390 px nichts über
 dem Rand. Helles und dunkles Schema über Tailwind-Klassen.
 
@@ -1726,19 +1728,19 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - `cols-entry` 32rem (auto-fill) — mehrzeilige Listeneinträge (Dubletten-Paare).
     - `cols-section` 30rem (auto-fit) — ganze Abschnitte nebeneinander (Recherche).
     - `flow-panels` — Mehrspaltensatz (`columns: 25rem`) für Karten unterschiedlicher Höhe (Statistik, Rekorde, Startseite): so viele Spalten, wie passen, ohne Lücken, Reihenfolge spaltenweise. `flow-panels-4` (Startseite) wird per Container-Query (`flow-host`) zu einer Reihe, sobald alle vier Karten nebeneinander passen — sonst blieben Spalten leer. `flow-sections` (Personenseite, mit `FlowSections`) setzt die Spalten auf 34rem; `[data-flow-break]` lässt eine sehr lange Karte darin umbrechen (Rahmen je Teil).
-    - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
+    - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; `person-family-bar` (Zeile „Familie“) haftet dabei an ihrem unteren Rand, bis die Familie erreicht ist, `person-actions-more` macht die weiteren Knöpfe dort kleiner; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
     - `split` mit `split-main` (ab 36rem, wächst) und Randspalte `split-side` (18rem) oder `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
   - **Lesebreite** (`max-w-3xl`, bei Seiteneinleitungen auch `max-w-2xl`, Lebenslauf `max-w-[75ch]`): keine eigene Stufe, sondern innerhalb jeder Stufe für Fließtext — Einleitungen unter Seitentiteln, Hilfetexte, Erklärungen. Zeilen sollen nicht über etwa 90 Zeichen wachsen; breite Seiten nutzen den Platz für Spalten, nicht für längere Zeilen. Formulare (Filter, Einladen, „Verwaltung“ der Personenseite) werden nicht in die Breite gezogen.
   - Neue Seiten sind automatisch `standard`; eine Übersicht wird `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
 - **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen, Zeitgeschichte (je nach Rechten), für alle „App installieren“ (`/als-app`, nicht in der installierten App), „Benachrichtigungen“ und „Hilfe“. Ohne Anmeldung ist die Liste leer.
 - **Verhalten:**
-  - Aktiver Bereich: exakter Pfad oder Unterpfad, Link bekommt `aria-current="page"`. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
+  - Aktiver Bereich: der zugehörige Menüpunkt bekommt `aria-current="page"`, auch auf Unterseiten, am Computer wie im Telefon-Menü. Die Zuordnung macht `navSectionFor` ([bibliotheken.md](bibliotheken.md#libnav-sectionts)): exakter Pfad oder Unterpfad, dazu Seiten außerhalb (Verwandtschaft und Fortschritt → Recherche, Rekorde → Statistik, Ortsseite → Karte, „Orte zuordnen“ → Daten); auf Startseite und Neuigkeiten ist nichts markiert. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
   - Ab Breite `lg`: Hauptpunkte als eine Zeile; „Verwaltung“ als Knopf mit `aria-expanded`/`aria-controls`, der eine Liste aufklappt. Der Benutzername wird gekürzt (vollständig im Tooltip).
   - Unter `lg`: Knopf „Menü“ (☰/✕, unter `md` 44 px hoch) öffnet ein Ausklappmenü. Darin stehen die Verwaltungspunkte als beschriftete Gruppe (kein zweites Aufklappen), unten Name und Abmelden. Die Kopfzeile bleibt unter `md` 55 px hoch; laut Kommentar rechnet die Baumseite mit dieser Höhe. In der installierten App kommt oben der sichere Bereich dazu (`pt-[var(--safe-top)]`, sonst 0; die Baumseite zieht ihn ebenfalls ab, [pwa.md](pwa.md)).
   - Schließen über `useDismiss`: Klick daneben, Escape (Fokus zurück auf den Auslöser), Tab aus dem Menü heraus. Nach jedem Seitenwechsel schließen beide Menüs.
 - **Server oder Client:** Client (`"use client"`; braucht `usePathname`).
-- **Ruft auf:** `useInstallMode` (components/pwa/install-state.ts). Navigiert nur über `next/link`.
-- **Tests:** `e2e/read/pwa.spec.ts` (Eintrag „App installieren“, fehlt in der installierten App); `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current`, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
+- **Ruft auf:** `navSectionFor` (lib/nav-section.ts), `useInstallMode` (components/pwa/install-state.ts). Navigiert nur über `next/link`.
+- **Tests:** `e2e/read/pwa.spec.ts` (Eintrag „App installieren“, fehlt in der installierten App); `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current` auch auf Unterseiten, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
 
 ### components/pwa/PwaRegister.tsx
 
@@ -1810,10 +1812,10 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/DisclosureIcon.tsx
 
-- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
-- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile).
+- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` und für Knöpfe mit `aria-expanded` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
+- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile); in den Knöpfen „Verwaltung“ (`NavBar`) und „… aktiv“ (Schlüssel in `UserAdmin`), dort klein hinter dem Text.
 - **Props:** `className` (optional, etwa zur Ausrichtung).
-- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Ohne `<details>` dreht er sich auch als direktes Kind eines `<button aria-expanded>` (Legende im Baum, `PhoneDisclosure`). Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
+- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Ohne `<details>` dreht er sich auch als direktes Kind eines `<button aria-expanded>` (Legende im Baum, `PhoneDisclosure`, „Verwaltung“ in der Kopfzeile, Schlüssel in der Benutzerverwaltung). Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
 - **Tests:** keine gezielten; das Aufklappen prüfen die Specs der Seiten.
 

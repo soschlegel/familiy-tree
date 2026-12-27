@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import { apiFetch, jsonBody } from "./api-client";
 import { ApiTokenList, useHistoryToggle } from "./ApiTokenList";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
+import { DisclosureIcon } from "./DisclosureIcon";
 import { HelpLink } from "./HelpLink";
 import { LocalTime } from "./LocalTime";
 import { PersonPicker } from "./PersonPicker";
@@ -611,16 +612,15 @@ export function UserAdmin({
                 <dd>
                   <button
                     type="button"
-                    className="btn-link whitespace-nowrap"
+                    className="btn-link inline-flex items-center gap-0.5 whitespace-nowrap"
                     aria-expanded={open}
                     aria-controls={`ai-keys-${u.id}`}
                     data-testid="user-ai-keys-toggle"
                     onClick={() => toggleKeys(u.id)}
                   >
                     <span className="sr-only">{`Schlüssel von ${u.email}: ${u.activeTokens} aktiv`}</span>
-                    <span aria-hidden>
-                      {u.activeTokens} aktiv {open ? "▴" : "▾"}
-                    </span>
+                    <span aria-hidden>{u.activeTokens} aktiv</span>
+                    <DisclosureIcon className="h-4 w-4" />
                   </button>
                 </dd>
               </dl>

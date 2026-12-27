@@ -4,6 +4,7 @@ import {
   authFile,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
+  waitForHydration,
 } from "../support/fixtures";
 import { forbiddenNamesFor, mock } from "../support/mock";
 import type { FamilyKey } from "../../prisma/mock-data";
@@ -122,6 +123,26 @@ test.describe("Startseite als Admin", () => {
     const first = exp.today[0].persons[0];
     await items.first().getByTestId("today-person-link").first().click();
     await expect(page).toHaveURL(`/people/${first.id}`);
+  });
+
+  test("lädt die verlinkten Personenseiten nicht vorab — ein Klick wartet sonst hinter ihnen", async ({ page }) => {
+    // Dev-Server: dort lädt Next.js nie vorab, der Test wäre ohne Aussage.
+    test.skip(process.env.E2E_SERVER === "dev", "Vorabladen gibt es nur im Produktions-Build");
+    const prefetched: string[] = [];
+    let others = 0;
+    page.on("request", (r) => {
+      if (!r.headers()["next-router-prefetch"]) return;
+      const { pathname } = new URL(r.url());
+      if (pathname.startsWith("/people/")) prefetched.push(pathname);
+      else others++;
+    });
+    await page.goto(url(BUSY));
+    await waitForHydration(page, '[data-testid="today-person-link"]');
+    await page.getByTestId("soon-section").scrollIntoViewIfNeeded();
+    // Beleg, dass das Vorabladen überhaupt läuft: Kopfzeile und Einstieg.
+    await expect.poll(() => others).toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    expect(prefetched).toEqual([]);
   });
 
   test("Geburtstage ganz oben: heute hervorgehoben, nicht doppelt in der Tageskarte, Rest unter „Weitere Geburtstage“", async ({ page }) => {

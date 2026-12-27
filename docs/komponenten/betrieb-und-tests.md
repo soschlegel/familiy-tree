@@ -1376,6 +1376,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder
   im Text noch im ausgelieferten HTML, über direkte Adressen oder die API.
+- **`person-aside.spec.ts`** — linke Spalte der Personenseite: Zeile
+  „Familie“ bei 1440 × 800 ohne Scrollen sichtbar, Sprung per Tastatur zu
+  Partner und Kindern, Knöpfe nicht darunter verdeckt; auf dem Telefon nicht
+  haftend.
 - **`person-families.spec.ts`** — letzte bearbeitbare Familie lässt sich
   nicht abwählen (nichts wird gespeichert).
 - **`quality.spec.ts`** — Barrierefreiheit (axe) und Telefonbreite quer über
@@ -1605,7 +1609,7 @@ zum nächsten Setup).
   angeklickten Seite (der Browser öffnet nur sechs Verbindungen), und die
   Adresse wechselt erst, wenn alles geladen ist. So scheiterte
   `records.spec.ts` nach dem Klick auf einen Namen; die Personen-Links der
-  Rekorde haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
+  Rekorde und der Startseite haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
   Anfragen mit Kopfzeile `next-router-prefetch` nach dem Klick.
 - **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
   Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf

@@ -300,9 +300,9 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   echten Geräten und nicht mit echtem Bestand. Karte: Küsten wirken bei
   starkem Zoom eckig (vereinfachte Grenzdaten, bewusst nicht verfeinert).
   Personenseite: Spalten nicht immer gleich lang (große Karten werden
-  nicht geteilt); die Seitenleiste scrollt in sich, ohne Hinweis auf
-  weiteren Inhalt; „sehr viel Inhalt“ nur mit künstlich verlängerter Karte
-  geprüft. Auch bei Laptop-Breite ordnen sich Seiten jetzt mehrspaltig an.
+  nicht geteilt); die Seitenleiste scrollt in sich, die Zeile
+  „Familie“ haftet dabei unten; „sehr viel Inhalt“ nur mit künstlich
+  verlängerter Karte geprüft. Auch bei Laptop-Breite ordnen sich Seiten jetzt mehrspaltig an.
 - **Push ohne Einrichtung — vom Eigentümer noch nicht bestätigt:**
   unvollständige `VAPID_*` werden mit Log-Warnung ignoriert (statt Push
   aus); Kontakt gegenüber den Push-Diensten ist die öffentliche Adresse,

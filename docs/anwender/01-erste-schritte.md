@@ -34,6 +34,8 @@ Den Stammbaum kannst du auch wie eine App auf dein Handy oder deinen Rechner hol
 
 ## Was du oben im Menü findest
 
+Der Bereich, in dem du gerade bist, ist im Menü farbig hinterlegt — auch auf Seiten darunter: Auf der Seite einer Person ist es **Personen**, bei den Rekorden **Statistik**, in der Hilfe **Hilfe** unter **Verwaltung**.
+
 Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf bringt dich immer zurück zur Startseite **Heute in der Familie** ([Startseite](14-startseite.md)).
 
 - **Baum** — der Stammbaum, siehe [Stammbaum](04-stammbaum.md).

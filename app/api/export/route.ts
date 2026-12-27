@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import JSZip from "jszip";
 
 import { route } from "@/lib/api";
+import { plural } from "@/lib/plural";
 import { getObjectBuffer } from "@/lib/storage";
 import { buildExport } from "@/lib/services/exchange-export";
 import { buildGedcomExport, buildGedcomZip } from "@/lib/services/gedcom-export";
@@ -83,7 +84,7 @@ export const GET = route(null, async (ctx, req) => {
   if (missing > 0) {
     zip.file(
       "HINWEIS.txt",
-      `${missing} Bilddatei(en) konnten nicht gelesen werden und fehlen in diesem Archiv.\n` +
+      `${plural(missing, "Bilddatei konnte", "Bilddateien konnten")} nicht gelesen werden und ${missing === 1 ? "fehlt" : "fehlen"} in diesem Archiv.\n` +
         `Die zugehörigen Einträge stehen weiterhin in stammbaum.json.\n`,
     );
   }

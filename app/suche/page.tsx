@@ -20,6 +20,23 @@ const MATCH_LABEL: Record<SearchHit["match"], string> = {
 };
 
 /**
+ * Titel eines Treffers: Angaben in Klammern (Lebensdaten) brechen nicht in
+ * sich um, „(* 1942)“ also nie nach dem Stern. Die Unterstreichung des Links
+ * erreicht ein `inline-block` nicht — daher `group-hover`.
+ */
+function HitTitle({ title }: { title: string }) {
+  return title.split(/(\([^()]*\))/).map((part, i) =>
+    i % 2 === 1 ? (
+      <span key={i} className="keep-together group-hover:underline">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/**
  * Suche über die Freitexte (lib/services/search.ts, lib/search/): ein Feld,
  * Filter nach Art, je Treffer Ausschnitt mit hervorgehobener Fundstelle und
  * Link zur Person bzw. Quelle. Nur, was der Benutzer sehen darf.
@@ -157,8 +174,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {result.hits.map((h, i) => (
                   <li key={`${h.kind}-${h.href}-${i}`} className="card p-3" data-testid="search-hit">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <Link href={h.href} className="font-semibold leading-snug text-accent-800 hover:underline dark:text-accent-200">
-                        {h.title}
+                      <Link href={h.href} className="group font-semibold leading-snug text-accent-800 hover:underline dark:text-accent-200">
+                        <HitTitle title={h.title} />
                       </Link>
                       <span className="badge px-2 py-0 text-[11px]">{h.kindLabel}</span>
                     </div>
