@@ -1089,7 +1089,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`import-falscher-baum.db.test.ts`** — Dateien ohne feste Kennung in den
   falschen Baum bzw. neu nummeriert: niemand wird überschrieben, Warnung und
   Sperre, danach erkennt jede Datei ihre eigenen Personen; richtiger Baum mit
-  echten Änderungen ohne Fehlalarm; einzelner Zweifelsfall mit Vorschlag.
+  echten Änderungen ohne Fehlalarm; Zweifelsfälle: ohne Entscheidung nichts
+  importiert, dieselbe/andere/gemischt, Entscheidungen zu falschen Paaren
+  abgelehnt, Neuberechnung beim Ausführen.
 - **`import-nacharbeiten.db.test.ts`** — Abbruch nach dem Schreiben der Daten
   (vor, zwischen und nach Löschungen und Fotos): erneutes Ausführen holt nach,
   nichts doppelt, richtige Zahlen; gleichzeitig, Verlauf, inzwischen wieder
@@ -1474,7 +1476,9 @@ zum nächsten Setup).
   Personenseite.
 - **`import-falscher-baum.spec.ts`** — Vorschau mit falsch gewähltem Baum:
   Warnung mit Beispielen, Ausführen gesperrt bis zur Bestätigung (auch 409 vom
-  Server), anderer Baum hebt sie auf; 390 und 1440 px, axe.
+  Server), anderer Baum hebt sie auf; Zweifelsfälle entscheiden (Sperre,
+  Sprung, Tastatur, „Alle als andere Person“, Ausführen, lange Liste);
+  390 und 1440 px, axe.
 - **`import-nacharbeiten.spec.ts`** — unterbrochener Import im Verlauf:
   offene Löschungen, „Nacharbeiten fortsetzen“, Ergebnis; 390 und 1440 px, axe.
 - **`import-sources.spec.ts`** — Online-Stammbaum-Quellen mit Anbieter und

@@ -120,9 +120,11 @@ derselben Datei ergibt „alles unverändert“ und schreibt nichts Neues.
 laufende Nummer, die in jeder Datei bei 1 beginnt. Die App glaubt ihr nur,
 wenn Name, Geburt und Geschlecht passen (mit Nachsicht für Heirat,
 Schreibweise und einzelne Berichtigungen, die andere Angaben stützen).
-Unpassende Personen werden nie überschrieben, sondern neu angelegt: einzelne
-mit dem Vorschlag „unklar“, zu verknüpfen; ab zwei Personen und 20 % der
-geprüften (oder ab 20 Personen) gilt der Baum als vermutlich falsch.
+Unpassende Personen werden nie still überschrieben und nie still doppelt
+angelegt: Der Administrator entscheidet jede einzeln (dieselbe oder eine
+andere Person), vorher läuft der Import nicht. Ab zwei Personen und 20 % der
+geprüften (oder ab 20 Personen) gilt zusätzlich der Baum als vermutlich
+falsch und muss bestätigt werden.
 
 **In der App Geändertes** wird nie still überschrieben: Standard ist, die
 App-Version zu behalten; ersetzt wird nur, was du ausdrücklich auf

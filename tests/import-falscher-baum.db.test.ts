@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { mockDbSkipReason } from "./db-ready";
 import type { Scope } from "@/lib/scope";
-import { scopeForEmail, updatePerson } from "@/lib/services";
+import { scopeForEmail, updateEvent, updatePerson } from "@/lib/services";
 import { applyGedcomImport, checkGedcomDecisions, listGedcomPlanItems, startGedcomImport, type TreeChoice } from "@/lib/services/gedcom-import";
 
 const skipReason = await mockDbSkipReason();
@@ -100,6 +100,8 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Import: falscher Baum, neu nummerie
     const ids = persons.map((_, i) => links.find((l) => l.externalKey === `XREF:I${i + 1}`)!.personId!);
     return { tree: plan.sourceTreeId, choice: { mode: "existing", sourceTreeId: plan.sourceTreeId } as TreeChoice, ids };
   }
+  /** Alle Zweifelsfälle als „andere Person“ entschieden. */
+  const allOther = (plan: { doubtful?: Record<string, string[]> }) => plan.doubtful ?? {};
   /** Alles, was an den vorhandenen Personen hängt (ohne Verwaltungsspalten). */
   async function snapshot(ids: string[]) {
     const strip = (rows: object[]) => rows.map((r) => ({ ...r, updatedAt: undefined })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
@@ -129,9 +131,14 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Import: falscher Baum, neu nummerie
 
     await expect(applyGedcomImport(admin, plan.batchId, {})).rejects.toThrow(/passt vermutlich nicht/);
     await expect(checkGedcomDecisions(admin, plan.batchId, {})).rejects.toThrow(/passt vermutlich nicht/);
+    // Das Kästchen hebt nur die Sperre des Baums auf; die Fälle bleiben offen.
+    await expect(applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true })).rejects.toThrow(/Noch nicht entschieden/);
+    await expect(checkGedcomDecisions(admin, plan.batchId, { confirmTreeMismatch: true })).rejects.toThrow(/Noch nicht entschieden/);
+    // … und umgekehrt ersetzen die Entscheidungen das Kästchen nicht.
+    await expect(applyGedcomImport(admin, plan.batchId, { different: allOther(plan) })).rejects.toThrow(/passt vermutlich nicht/);
     expect(await snapshot(t.ids)).toEqual(before);
 
-    const r = await applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true });
+    const r = await applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true, different: allOther(plan) });
     expect(r.counts.persons).toMatchObject({ created: 4, updated: 0 });
     expect(await snapshot(t.ids)).toEqual(before);
 
@@ -150,9 +157,25 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Import: falscher Baum, neu nummerie
     const plan = await preview(gedcom([added, ...RIGHT], [{ h: 2, w: 3, c: [4, 5], marr: "1878" }], SOURCE), t.choice);
     expect(plan.counts.persons).toMatchObject({ changed: 0, edited: 0, new: 5 });
     expect(plan.treeMismatch).toMatchObject({ checked: 4, mismatched: 4, warn: true });
-    await applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true });
+    await applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true, different: allOther(plan) });
     expect((await snapshot(t.ids)).persons).toEqual(before.persons);
     expect((await snapshot(t.ids)).events).toEqual(before.events);
+  });
+
+  it("neu nummeriert: ein Zweifelsfall ist auch mit der richtigen vorhandenen Person (Vorschlag) entschieden", async () => {
+    // Eigener Nachname: „Hans Probe“ gibt es aus den anderen Tests in mehreren Bäumen.
+    const own = RIGHT.map((p) => ({ ...p, name: p.name.replace("/Probe/", "/Nachrueck/") }));
+    const t = await first(own);
+    const added: P = { name: "Georg /Nachrueck/", sex: "M", birth: "1820" };
+    const plan = await preview(gedcom([added, ...own], [{ h: 2, w: 3, c: [4, 5], marr: "1878" }], SOURCE), t.choice);
+    expect(plan.doubtfulSuggested).toBeGreaterThan(0);
+    const hans = (await listGedcomPlanItems(admin, plan.batchId, { doubtful: true })).items.find((i) => i.ref === "XREF:I2")!;
+    expect(hans.doubtful!.holders.map((h) => h.personId)).toEqual([t.ids[1]]);
+    expect(hans.suggestions?.[0].personId).toBe(t.ids[0]);
+    const { [hans.ref]: _hans, ...different } = allOther(plan);
+    const r = await applyGedcomImport(admin, plan.batchId, { confirmTreeMismatch: true, different, suggestions: { [hans.ref]: { personId: t.ids[0] } } });
+    expect(r.counts.persons).toMatchObject({ linked: 1, created: 4, updated: 0 });
+    expect((await prisma.person.findUnique({ where: { id: t.ids[1] } }))?.givenName).toBe("Maria");
   });
 
   it("Geschwister rücken nach (gleicher Nachname, ein Jahr Abstand, erster Vorname gleich): keine Zuordnung", async () => {
@@ -206,32 +229,155 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Import: falscher Baum, neu nummerie
     expect(plan.treeMismatch!.examples).toEqual([{ xref: "I3", file: "Otto Probe (*1889)", existing: "Otto Probe (*1880)" }]);
   });
 
-  it("einzelner unpassender Treffer: neu mit Vorschlag, ohne Bestätigung; auf Wunsch verknüpft statt überschrieben", async () => {
+  const BERTOLD: P = { name: "Bertold /Fremd/", sex: "M", birth: "1911", extra: ["1 OCCU Müller"] };
+  const EMMA: P = { name: "Emma /Anders/", sex: "F", birth: "1920" };
+  const REF = "XREF:I3";
+  const one = () => gedcom([HANS, MARIA, BERTOLD, LENA], FAM, SOURCE);
+  const conflict = (e: unknown) => e as { code: string; message: string; details?: { undecided?: number; linkIssues?: { ref: string; reason: string }[] } };
+  const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("nicht abgelehnt"); }, conflict);
+
+  it("ein Zweifelsfall: steht mit beiden Seiten in der Vorschau, ohne Entscheidung wird nichts importiert", async () => {
     const t = await first();
     const before = await snapshot(t.ids);
-    const file = gedcom([HANS, MARIA, { name: "Bertold /Fremd/", sex: "M", birth: "1911", extra: ["1 OCCU Müller"] }, LENA], FAM, SOURCE);
-    const plan = await preview(file, t.choice);
+    const plan = await preview(one(), t.choice);
     expect(plan.treeMismatch).toMatchObject({ checked: 4, mismatched: 1, warn: false });
     expect(plan.counts.persons).toMatchObject({ new: 1, changed: 0, unchanged: 3 });
-    const item = (await listGedcomPlanItems(admin, plan.batchId, { kind: "persons", group: "new" })).items[0];
-    expect(item.reason).toMatch(/Otto Probe/);
-    expect(item.suggestions).toHaveLength(1);
-    expect(item.suggestions![0]).toMatchObject({ personId: t.ids[2], cls: "low" });
-    expect(plan.links.persons.low).toBe(1);
+    expect(plan.doubtful).toEqual({ [REF]: [t.ids[2]] });
+    const { items, total } = await listGedcomPlanItems(admin, plan.batchId, { doubtful: true });
+    expect(total).toBe(1);
+    expect(items[0].reason).toMatch(/Otto Probe/);
+    expect(items[0].doubtful).toEqual({
+      xref: "I3",
+      file: { name: "Bertold Fremd", birthName: null, lifeSpan: "* 1911", gender: "MALE" },
+      holders: [{ personId: t.ids[2], name: "Otto Probe", birthName: null, lifeSpan: "* 1880", gender: "MALE", differs: ["name", "lifeSpan"], taken: false }],
+    });
+    // Keine doppelte Frage: Das Paar steht nicht zusätzlich in den Vorschlägen.
+    expect(items[0].suggestions ?? []).toEqual([]);
+    expect(plan.links.persons.low).toBe(0);
 
-    const r = await applyGedcomImport(admin, plan.batchId, {});
+    for (const run of [applyGedcomImport, checkGedcomDecisions]) {
+      const e = await failure(run(admin, plan.batchId, {}));
+      expect(e.code).toBe("CONFLICT");
+      expect(e.message).toMatch(/Noch nicht entschieden: „Bertold Fremd.*“/);
+      expect(e.details?.undecided).toBe(1);
+    }
+    expect(await snapshot(t.ids)).toEqual(before);
+    expect(await prisma.importLink.count({ where: { sourceTreeId: t.tree, entityType: "PERSON" } })).toBe(4);
+  });
+
+  it("„andere Person“: neu angelegt, die vorhandene unberührt und als fehlend vermerkt; danach keine Frage mehr", async () => {
+    const t = await first();
+    const before = await snapshot(t.ids);
+    const plan = await preview(one(), t.choice);
+    const r = await applyGedcomImport(admin, plan.batchId, { different: allOther(plan) });
     expect(r.counts.persons).toMatchObject({ created: 1, updated: 0 });
+    expect(r.markedMissing).toBeGreaterThan(0);
     const after = await snapshot(t.ids);
     expect(after.persons).toEqual(before.persons);
     expect(after.events).toEqual(before.events);
+    const again = await preview(one(), t.choice);
+    expect(again.doubtful).toEqual({});
+    expect(again.counts.persons).toMatchObject({ new: 0, changed: 0, edited: 0 });
 
-    // Zweiter Baum: dieselbe Lage, der Administrator verknüpft ausdrücklich.
-    const u = await first();
-    const p2 = await preview(file, u.choice);
-    const r2 = await applyGedcomImport(admin, p2.batchId, { suggestions: { "XREF:I3": { personId: u.ids[2] } } });
-    expect(r2.counts.persons).toMatchObject({ linked: 1, created: 0 });
-    const otto = (await prisma.person.findUnique({ where: { id: u.ids[2] } }))!;
-    expect(otto).toMatchObject({ givenName: "Otto", familyName: "Probe" });
+    // Jetzt stehen zwei Personen unter der Nummer; passt eine dritte zu keiner, stehen beide zur Wahl.
+    const third = await preview(gedcom([HANS, MARIA, EMMA, LENA], FAM, SOURCE), t.choice);
+    expect(third.doubtful![REF]).toHaveLength(2);
+    expect(third.doubtful![REF]).toContain(t.ids[2]);
+    // Wer nur eine der beiden gesehen hat, hat den Fall nicht entschieden.
+    const e = await failure(applyGedcomImport(admin, third.batchId, { different: { [REF]: [t.ids[2]] } }));
+    expect(e.details?.linkIssues?.[0].reason).toMatch(/steht jetzt jemand anderes/);
+  });
+
+  it("„dieselbe Person“: genau diese wird ergänzt, keine neue angelegt; danach keine Frage mehr", async () => {
+    const t = await first();
+    const before = await snapshot(t.ids);
+    const plan = await preview(one(), t.choice);
+    const r = await applyGedcomImport(admin, plan.batchId, { suggestions: { [REF]: { personId: t.ids[2] } } });
+    expect(r.counts.persons).toMatchObject({ linked: 1, created: 0, updated: 0 });
+    expect(await prisma.importLink.count({ where: { sourceTreeId: t.tree, entityType: "PERSON", personId: { notIn: t.ids } } })).toBe(0);
+    const after = await snapshot(t.ids);
+    const others = (x: object) => (x as { id: string }).id !== t.ids[2];
+    expect(after.persons.filter(others)).toEqual(before.persons.filter(others));
+    expect(await prisma.person.findUnique({ where: { id: t.ids[2] } })).toMatchObject({ givenName: "Otto", familyName: "Probe" });
+    const jobs = (x: { events: object[] }) => (x.events as { personId: string; type: string; value: string | null }[]).filter((e) => e.personId === t.ids[2] && e.type === "OCCUPATION").map((e) => e.value).sort();
+    // Name und Lebensdaten bleiben; ihr früher importiertes Ereignis folgt der Datei wie bei jeder wiedererkannten Person.
+    expect([jobs(before), jobs(after)]).toEqual([["Bauer"], ["Müller"]]);
+    expect(after.names).toHaveLength(before.names.length + 1);
+    const again = await preview(one(), t.choice);
+    expect(again.doubtful).toEqual({});
+    expect(again.counts.persons).toMatchObject({ new: 0, changed: 0 });
+  });
+
+  it("„dieselbe Person“: ein in der App geändertes Ereignis bleibt", async () => {
+    const t = await first();
+    const job = await prisma.event.findFirstOrThrow({ where: { personId: t.ids[2], type: "OCCUPATION" } });
+    await updateEvent(admin, job.id, { value: "Großbauer" });
+    const plan = await preview(one(), t.choice);
+    await applyGedcomImport(admin, plan.batchId, { suggestions: { [REF]: { personId: t.ids[2] } } });
+    expect(await prisma.event.findUnique({ where: { id: job.id } })).toMatchObject({ value: "Großbauer" });
+  });
+
+  it("gemischte Entscheidungen: jede gilt nur für ihre Person", async () => {
+    // Zwei von zwölf: unter der Schwelle der Baum-Warnung.
+    const more = Array.from({ length: 8 }, (_, i): P => ({ name: `Person${"abcdefgh"[i]} /Weitere${"abcdefgh"[i]}/`, sex: "M", birth: String(1700 + i * 10) }));
+    const t = await first([...RIGHT, ...more]);
+    const plan = await preview(gedcom([HANS, MARIA, BERTOLD, EMMA, ...more], FAM, SOURCE), t.choice);
+    expect(plan.treeMismatch).toMatchObject({ mismatched: 2, warn: false });
+    const same = { "XREF:I4": { personId: t.ids[3] } };
+    // Eine von zweien genügt nicht.
+    const e = await failure(applyGedcomImport(admin, plan.batchId, { suggestions: same }));
+    expect(e.details?.undecided).toBe(1);
+    const r = await applyGedcomImport(admin, plan.batchId, { suggestions: same, different: { [REF]: [t.ids[2]] } });
+    expect(r.counts.persons).toMatchObject({ linked: 1, created: 1 });
+    const links = await prisma.importLink.findMany({ where: { sourceTreeId: t.tree, entityType: "PERSON", externalKey: { in: [REF, "XREF:I4"] } } });
+    expect(links.filter((l) => l.externalKey === "XREF:I4").map((l) => l.personId)).toEqual([t.ids[3]]);
+    const third = links.filter((l) => l.externalKey === REF).map((l) => l.personId);
+    expect(third).toHaveLength(2);
+    expect(third).toContain(t.ids[2]);
+  });
+
+  it("der Server nimmt nur Entscheidungen zu echten Zweifelsfällen an", async () => {
+    const t = await first();
+    const before = await snapshot(t.ids);
+    const plan = await preview(one(), t.choice);
+    const bad: [object, RegExp][] = [
+      // kein Zweifelsfall: Hans ist eindeutig wiedererkannt
+      [{ different: { ...allOther(plan), "XREF:I1": [t.ids[0]] } }, /kein Zweifelsfall/],
+      [{ different: allOther(plan), suggestions: { "XREF:I1": { personId: t.ids[0] } } }, /nicht vorgeschlagen/],
+      // fremde Person statt der unter der Nummer
+      [{ different: { [REF]: [t.ids[0]] } }, /steht jetzt jemand anderes/],
+      [{ suggestions: { [REF]: { personId: t.ids[0] } } }, /nicht vorgeschlagen/],
+      [{ suggestions: { [REF]: { personId: "gibt-es-nicht" } } }, /nicht vorgeschlagen/],
+    ];
+    for (const [decisions, reason] of bad) {
+      const e = await failure(applyGedcomImport(admin, plan.batchId, decisions));
+      expect(e.code).toBe("CONFLICT");
+      expect(e.details?.linkIssues?.map((i) => i.reason).join()).toMatch(reason);
+    }
+    const both = await failure(applyGedcomImport(admin, plan.batchId, { different: allOther(plan), suggestions: { [REF]: { personId: t.ids[2] } } }));
+    expect(both.code).toBe("VALIDATION");
+    expect(await snapshot(t.ids)).toEqual(before);
+  });
+
+  it("die Zweifelsfälle werden beim Ausführen neu berechnet", async () => {
+    const t = await first();
+    // Nach der Vorschau geändert: gezeigte Person sieht anders aus als entschieden.
+    const plan = await preview(one(), t.choice);
+    await updatePerson(admin, t.ids[2], { givenName: "Ottokar" });
+    const changed = await failure(applyGedcomImport(admin, plan.batchId, { suggestions: { [REF]: { personId: t.ids[2] } } }));
+    expect(changed.details?.linkIssues?.[0].reason).toMatch(/seit der Vorschau geändert/);
+    // Inzwischen passend: „neu anlegen“ gilt nicht mehr, die Person würde sonst aktualisiert.
+    await updatePerson(admin, t.ids[2], { givenName: "Bertold", familyName: "Fremd", birthDate: "1911" });
+    const fits = await failure(applyGedcomImport(admin, plan.batchId, { different: allOther(plan) }));
+    expect(fits.details?.linkIssues?.[0].reason).toMatch(/kein Zweifelsfall/);
+    // Erst nach der Vorschau zum Zweifelsfall geworden: ohne Entscheidung kein Import.
+    const u = await first([HANS]);
+    const p2 = await preview(gedcom([HANS], []), u.choice);
+    expect(p2.doubtful).toEqual({});
+    await prisma.importRawRecord.deleteMany({ where: { personId: u.ids[0] } });
+    await updatePerson(admin, u.ids[0], { givenName: "Kunigunde", familyName: "Ganzanders", gender: "FEMALE" });
+    const late = await failure(applyGedcomImport(admin, p2.batchId, {}));
+    expect(late.details?.undecided).toBe(1);
   });
 
   it("ein vorgemerkter fehlender Eintrag wird nicht gelöscht, wenn er zugleich verknüpft wird", async () => {

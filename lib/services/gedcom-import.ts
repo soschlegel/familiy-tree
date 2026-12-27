@@ -28,13 +28,12 @@ import { conflictError, forbiddenError, notFoundError, parseOrThrow, validationE
 import { applyGenealogyImport, REJECTED_RAW_SUFFIX, resolveBulkDate, type GenealogyImportResult, type ImportAction } from "./import-apply";
 import {
   SUGGESTION_CLASS_RANK,
-  pairDifferences,
   suggestImportLinks,
   type ImportLinkSummary,
   type ImportSuggestion,
-  type ImportSuggestionsResult,
   type SuggestionClass,
 } from "./import-suggestions";
+import { assertDoubtfulDecided, describeDoubtful, doubtfulCases, doubtfulPersons, dropDoubtfulPairs, sameShown, type DoubtfulCase, type DoubtfulCases } from "./import-doubtful";
 import { existingLabel, findXrefMismatches, treeMismatchOf, type TreeMismatch, type XrefMismatch } from "./import-xref-check";
 import { createImportBatch, finishImportBatch, IMPORT_FILES_DIR, readImportBatchFile } from "./imports";
 import { loadImportDirectory } from "./origin";
@@ -72,8 +71,9 @@ import { importStep, withImportSteps } from "../gedcom-import/probe";
  * Quellen ohne Kennung: Xref + Titel, dann Titel + Autor (umnummeriert), dann
  * nur Xref. Die bloße Xref ist eine laufende Nummer: Passt die Person, auf die
  * sie zeigt, nicht (import-xref-check.ts), wird sie nicht zugeordnet — samt
- * ihren Namen, Ereignissen, Belegen und Beziehungen; passen viele nicht, führt
- * nur eine ausdrückliche Bestätigung weiter. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
+ * ihren Namen, Ereignissen, Belegen und Beziehungen; jeder solche Zweifelsfall
+ * verlangt eine Entscheidung (import-doubtful.ts), und passen viele nicht,
+ * zusätzlich eine Bestätigung des Baums. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
  * Importen) sind nur Vorschläge (import-suggestions.ts); verknüpft wird nur,
  * was der Administrator einzeln wählt — nach exakter Nachprüfung
  * (verifyImportLinks) und als Anreicherung (Aktion `enrich`).
@@ -113,6 +113,8 @@ export type PlanItem = {
   reason?: string;
   /** Nur neue Personen: mögliche vorhandene Personen (lib/services/import-suggestions.ts). */
   suggestions?: ImportSuggestion[];
+  /** Zweifelsfall: Unter der Nummer steht in der App jemand anderes — verlangt eine Entscheidung. */
+  doubtful?: DoubtfulCase;
 };
 
 export type TreeCandidate = {
@@ -127,8 +129,9 @@ export type TreeCandidate = {
 /**
  * Version 2: Vorschläge gegen alle vorhandenen Personen (Klassen wie „Importe
  * verbinden“). Version 3: Treffer über die bloße Xref werden geprüft.
+ * Version 4: Jeder Zweifelsfall daraus verlangt eine Entscheidung.
  */
-export const PLAN_VERSION = 3;
+export const PLAN_VERSION = 4;
 
 export type GedcomPlan = {
   version: number;
@@ -164,6 +167,10 @@ export type GedcomPlan = {
   otherTreeHits: number;
   /** Prüfung der Treffer über die bloße Xref (falscher Baum, neu nummeriert). Ältere Pläne ohne Angabe. */
   treeMismatch?: TreeMismatch;
+  /** Zweifelsfälle, die vor dem Ausführen zu entscheiden sind. Ältere Pläne ohne Angabe. */
+  doubtful?: DoubtfulCases;
+  /** Davon ähneln so viele einer weiteren vorhandenen Person (Vorschlag). */
+  doubtfulSuggested?: number;
 };
 
 export type GedcomPlanSummary = Omit<GedcomPlan, "items">;
@@ -647,6 +654,12 @@ export const applyDecisionsSchema = z.object({
   suggestions: z
     .record(z.object({ personId: z.string().min(1).max(100), mode: z.literal("link").optional() }))
     .default({}),
+  /**
+   * Zweifelsfälle, als „andere Person — neu anlegen“ entschieden: ref der
+   * Person der Datei → die vorhandenen Personen, die dabei gezeigt wurden.
+   * „Dieselbe Person“ steht als Verknüpfung in `suggestions`.
+   */
+  different: z.record(z.array(z.string().min(1).max(100)).min(1).max(1000)).default({}),
   family: z
     .discriminatedUnion("mode", [
       z.object({ mode: z.literal("none") }),
@@ -925,7 +938,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
       if (kind === "persons" && g === "new") newPersons.add(ref);
       const item: PlanItem = { ref, kind, group: g, label: labelOf(kind, x) };
       const mismatch = kind === "persons" && g === "new" ? match.xrefMismatches.get(ref) : undefined;
-      if (mismatch) item.reason = `Unter derselben Nummer steht in der App „${existingLabel(mismatch)}“ — passt nicht zusammen, wird nicht überschrieben`;
+      if (mismatch) item.reason = `Unter derselben Nummer steht in der App „${existingLabel(mismatch)}“ — passt nicht zusammen, bitte oben entscheiden`;
       const appId = match.ids[kind].get(ref);
       if (appId) item.appId = appId;
       const ch = dry.changes[kind][ref];
@@ -976,9 +989,19 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   importStep("Vorschläge");
   const linked = await suggestImportLinks(scope, { mapped, newRefs: newPersons, matched: match.ids.persons, sourceTreeId });
   const treeMismatch = treeMismatchOf(mapped, match.xrefChecked, match.xrefMismatches);
-  if (!treeMismatch.warn) await suggestXrefHolders(scope, mapped, match, linked, newPersons);
+  importStep("Zweifelsfälle");
+  const doubtful = doubtfulCases(match.xrefMismatches, match.ids.persons);
+  dropDoubtfulPairs(linked, doubtful);
+  const doubtfulInfo = await describeDoubtful(mapped, doubtful, match.xrefMismatches, match.ids.persons);
+  let doubtfulSuggested = 0;
   for (const item of items) {
-    if (item.kind !== "persons" || item.group !== "new") continue;
+    if (item.kind !== "persons" || item.group === "missing") continue;
+    const info = doubtfulInfo.get(item.ref);
+    if (info) {
+      item.doubtful = info;
+      if (linked.byRef.get(item.ref)?.length) doubtfulSuggested++;
+    }
+    if (item.group !== "new") continue;
     const s = linked.byRef.get(item.ref);
     if (!s?.length) continue;
     item.suggestions = s;
@@ -1030,49 +1053,9 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     links: linked.summary,
     otherTreeHits: match.otherTreeHits,
     treeMismatch,
+    doubtful,
+    doubtfulSuggested,
   };
-}
-
-/**
- * Einzelne abgelehnte Treffer: Die Person, die unter der Nummer steht, als
- * Vorschlag „unklar“ anbieten — so lässt sich eine ungewöhnliche, aber echte
- * Änderung (anderer Vorname) ausdrücklich verknüpfen. Standard bleibt „neu
- * anlegen“. Vorschau und Nachprüfung beim Ausführen rufen dasselbe auf.
- */
-async function suggestXrefHolders(scope: Scope, mapped: MappedImport, match: Match, linked: ImportSuggestionsResult, newRefs: Iterable<string>) {
-  const taken = new Set(match.ids.persons.values());
-  const open = [...newRefs].flatMap((ref) => {
-    const m = match.xrefMismatches.get(ref);
-    return m && !taken.has(m.person.id) && !linked.byRef.get(ref)?.some((s) => s.personId === m.person.id) ? [m] : [];
-  });
-  if (!open.length) return;
-  const importDir = await loadImportDirectory();
-  const families = new Map(
-    (await prisma.person.findMany({ where: { id: { in: open.map((m) => m.person.id) } }, select: { id: true, families: { select: { familyId: true } } } })).map((p) => [
-      p.id,
-      p.families.map((f) => f.familyId),
-    ]),
-  );
-  for (const m of open) {
-    const fam = families.get(m.person.id);
-    if (!fam || !canViewPerson(scope, fam) || !canEditPerson(scope, fam)) continue;
-    const list = linked.byRef.get(m.ref) ?? [];
-    if (!list.length) linked.summary.persons.low++;
-    list.push({
-      personId: m.person.id,
-      label: existingLabel(m),
-      origin: m.person.trees.map((t) => `Import ${importDir.label(scope, t)}`).join(" + "),
-      confidence: "low",
-      cls: "low",
-      score: 0,
-      sentence: `Gleiche Nummer (${m.xref}) in diesem Baum, aber Name oder Lebensdaten passen nicht.`,
-      conflicts: ["passt nicht zur Person der Datei"],
-      differences: pairDifferences(m.file, m.person),
-      viaRelative: false,
-      onlyBridge: false,
-    });
-    linked.byRef.set(m.ref, list);
-  }
 }
 
 /** Bezeichnungen fehlender Datensätze aus der App (+ Träger-Personen). */
@@ -1257,7 +1240,7 @@ export async function getGedcomPlan(scope: Scope, batchId: string): Promise<Gedc
 export async function listGedcomPlanItems(
   scope: Scope,
   batchId: string,
-  query: { kind?: PlanKind; group?: PlanGroup; offset?: number; limit?: number; q?: string; suggest?: SuggestionClass },
+  query: { kind?: PlanKind; group?: PlanGroup; offset?: number; limit?: number; q?: string; suggest?: SuggestionClass; doubtful?: boolean },
 ): Promise<{ total: number; items: PlanItem[] }> {
   assertAdmin(scope);
   await pendingBatch(batchId);
@@ -1269,6 +1252,7 @@ export async function listGedcomPlanItems(
       (!query.group || i.group === query.group) &&
       // Vorschläge: neue Personen, deren bester Vorschlag in dieser Klasse liegt.
       (!query.suggest || i.suggestions?.[0]?.cls === query.suggest) &&
+      (!query.doubtful || i.doubtful) &&
       (!q || i.label.toLowerCase().includes(q)),
   );
   const offset = Math.max(0, query.offset ?? 0);
@@ -1356,6 +1340,8 @@ async function applyGedcomImportHeld(
   importStep("Abgleich");
   const plain = await matchExisting(mapped, sourceTreeId);
   assertTreeFits(plan, mapped, plain, decisions.confirmTreeMismatch);
+  // Zweifelsfälle am heutigen Stand, nicht nach der Liste der Vorschau.
+  assertDoubtfulDecided(doubtfulCases(plain.xrefMismatches, plain.ids.persons), decisions, fileLabels(plan));
   // Jede gewählte Verknüpfung exakt nachprüfen — bei einer Abweichung wird
   // nichts importiert (auch nicht still neu angelegt), sondern gemeldet.
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, sourceTreeId);
@@ -1520,7 +1506,9 @@ const CLASS_LABEL: Record<SuggestionClass, string> = {
  * inzwischen wiedererkannt); keine vorhandene Person ist zweimal Ziel; der
  * Importierende darf das Ziel sehen und bearbeiten; ein neuer Abgleich mit
  * dem heutigen Stand findet das Paar noch, und zwar nicht schlechter
- * eingestuft als in der Vorschau. Weicht etwas ab, wird NICHTS importiert —
+ * eingestuft als in der Vorschau. Bei „dieselbe Person“ eines Zweifelsfalls
+ * steht die vorhandene Person weiter unter derselben Nummer und sieht noch
+ * aus wie gezeigt. Weicht etwas ab, wird NICHTS importiert —
  * auch nicht still neu angelegt —, sondern ein Konflikt mit allen
  * Abweichungen gemeldet (`details.linkIssues`), damit neu entschieden wird.
  * Exportiert nur für Tests (Rechteprüfung mit einem Nicht-Administrator).
@@ -1548,13 +1536,21 @@ export async function verifyImportLinks(
   for (const [, s] of entries) targetCount.set(s.personId, (targetCount.get(s.personId) ?? 0) + 1);
 
   // Neuer Abgleich mit dem heutigen Stand (dieselbe Funktion wie in der Vorschau).
+  const holders = new Map(plan.items.flatMap((i) => (i.doubtful ? [[i.ref, i.doubtful.holders] as const] : [])));
+  const holderOf = (ref: string, personId: string) => holders.get(ref)?.find((h) => h.personId === personId);
   const newRefs = [...newItems.keys()].filter((r) => !plain.ids.persons.has(r));
-  const fresh = await suggestImportLinks(scope, { mapped, newRefs, matched: plain.ids.persons, sourceTreeId, limit: Number.POSITIVE_INFINITY });
-  await suggestXrefHolders(scope, mapped, plain, fresh, newRefs);
+  // Nur für Vorschläge nötig — „dieselbe Person“ prüft sich an der Nummer.
+  const fresh = entries.some(([ref, s]) => !holderOf(ref, s.personId))
+    ? await suggestImportLinks(scope, { mapped, newRefs, matched: plain.ids.persons, sourceTreeId, limit: Number.POSITIVE_INFINITY })
+    : null;
+  const stillDoubtful = doubtfulCases(plain.xrefMismatches, plain.ids.persons);
+  const shownNow = await doubtfulPersons(entries.filter(([ref, s]) => holderOf(ref, s.personId)).map(([, s]) => s.personId));
+  const matchedIds = new Set(plain.ids.persons.values());
 
   const issues: LinkIssue[] = [];
   for (const [ref, s] of entries) {
     const item = newItems.get(ref);
+    const holder = holderOf(ref, s.personId);
     const offered = item?.suggestions?.find((x) => x.personId === s.personId);
     const target = personBy.get(s.personId);
     const visible = target ? canViewPerson(scope, target.families.map((f) => f.familyId)) : false;
@@ -1563,10 +1559,10 @@ export async function verifyImportLinks(
         ref,
         personId: s.personId,
         file: item?.label ?? ref,
-        existing: offered?.label ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
+        existing: offered?.label ?? holder?.name ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
         reason,
       });
-    if (!item || !offered) {
+    if (!holder && (!item || !offered)) {
       issue("wurde in der Vorschau nicht vorgeschlagen");
       continue;
     }
@@ -1586,8 +1582,15 @@ export async function verifyImportLinks(
       issue("keine Berechtigung, die vorhandene Person zu bearbeiten");
       continue;
     }
-    const now = fresh.byRef.get(ref)?.find((x) => x.personId === s.personId);
-    if (!now) {
+    if (holder) {
+      const now = shownNow.get(s.personId);
+      if (matchedIds.has(s.personId)) issue("die vorhandene Person gehört schon zu einer anderen Person der Datei");
+      else if (!stillDoubtful[ref]?.includes(s.personId)) issue("steht in der App nicht mehr unter dieser Nummer");
+      else if (!now || !sameShown(holder, now)) issue("die vorhandene Person wurde seit der Vorschau geändert — bitte die Datei erneut in die Vorschau laden");
+      continue;
+    }
+    const now = fresh?.byRef.get(ref)?.find((x) => x.personId === s.personId);
+    if (!now || !offered) {
       issue("passt nach den heutigen Daten nicht mehr (geändert, zusammengeführt oder ein anderer Kandidat ist hinzugekommen)");
       continue;
     }
@@ -1605,6 +1608,14 @@ export async function verifyImportLinks(
   }
 }
 
+/** Bezeichnung einer Person der Datei laut Vorschau (für Meldungen). */
+function fileLabels(plan: GedcomPlan): (ref: string) => string {
+  const labels = new Map(plan.items.filter((i) => i.kind === "persons" && i.group !== "missing").map((i) => [i.ref, i.label]));
+  return (ref) => labels.get(ref) ?? "Person der Datei";
+}
+
+const OLD_PLAN_MESSAGE =
+  "Diese Vorschau stammt aus einer älteren Version, und einige Personen der Datei passen nicht zu den vorhandenen. Bitte die Datei erneut in die Vorschau laden.";
 const TREE_MISMATCH_MESSAGE =
   "Diese Datei passt vermutlich nicht zum gewählten Baum — es wurde nichts importiert. Bitte einen anderen Baum wählen oder in der Vorschau ausdrücklich bestätigen.";
 
@@ -1615,17 +1626,16 @@ const TREE_MISMATCH_MESSAGE =
  */
 function assertTreeFits(plan: GedcomPlan, mapped: MappedImport, match: Match, confirmed: boolean) {
   if (!match.xrefMismatches.size) return;
-  if (plan.version !== PLAN_VERSION) {
-    throw conflictError("Diese Vorschau stammt aus einer älteren Version, und einige Personen der Datei passen nicht zu den vorhandenen. Bitte die Datei erneut in die Vorschau laden.");
-  }
+  if (plan.version !== PLAN_VERSION) throw conflictError(OLD_PLAN_MESSAGE);
   if (!confirmed && treeMismatchOf(mapped, match.xrefChecked, match.xrefMismatches).warn) throw conflictError(TREE_MISMATCH_MESSAGE);
 }
 
 /**
  * Vorab prüfen, ob die Entscheidungen ausführbar sind (für den Start im
- * Hintergrund: Abweichungen bei Verknüpfungen und die fehlende Bestätigung
- * eines unpassenden Baums kommen so sofort als Antwort zurück). `applyGedcomImport` prüft beim Ausführen trotzdem selbst noch
- * einmal.
+ * Hintergrund: Abweichungen bei Verknüpfungen, die fehlende Bestätigung
+ * eines unpassenden Baums und offene Zweifelsfälle kommen so sofort als
+ * Antwort zurück; die Zweifelsfälle hier nach der Vorschau). `applyGedcomImport`
+ * prüft beim Ausführen trotzdem selbst noch einmal, am heutigen Stand.
  */
 export async function checkGedcomDecisions(scope: Scope, batchId: string, decisionsInput: unknown): Promise<void> {
   assertAdmin(scope);
@@ -1633,7 +1643,9 @@ export async function checkGedcomDecisions(scope: Scope, batchId: string, decisi
   const b = await pendingBatch(batchId);
   if (b.status !== "PENDING") return;
   const plan = await loadPlan(batchId);
+  if (plan.version !== PLAN_VERSION && plan.treeMismatch?.mismatched) throw conflictError(OLD_PLAN_MESSAGE);
   if (plan.treeMismatch?.warn && !decisions.confirmTreeMismatch) throw conflictError(TREE_MISMATCH_MESSAGE);
+  assertDoubtfulDecided(plan.doubtful ?? {}, decisions, fileLabels(plan));
   if (!Object.keys(decisions.suggestions).length) return;
   const { mapped } = await parseAndMap(await batchBytes(scope, batchId, b.fileName), false); // nur Nachprüfung: Rohdaten-Inhalte unnötig
   const plain = await matchExisting(mapped, plan.sourceTreeId);

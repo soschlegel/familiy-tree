@@ -23,8 +23,8 @@ export type XrefMismatch = {
   xref: string;
   /** Person der Datei. */
   file: DupPerson;
-  /** Vorhandene Person, die unter dieser Nummer steht. */
-  person: DupPerson;
+  /** Vorhandene Personen, die unter dieser Nummer stehen (meist genau eine). */
+  persons: DupPerson[];
 };
 
 export type TreeMismatch = {
@@ -57,7 +57,7 @@ const labelOf = (p: DupPerson) => {
   const year = formatFuzzyYear(p.birth);
   return [p.givenName, p.familyName].filter(Boolean).join(" ") + (year ? ` (*${year})` : "");
 };
-export const existingLabel = (m: XrefMismatch) => labelOf(m.person);
+export const existingLabel = (m: XrefMismatch) => m.persons.map(labelOf).join("“ bzw. „");
 
 export function treeMismatchOf(mapped: MappedImport, checked: number, mismatches: Map<string, XrefMismatch>): TreeMismatch {
   const label = new Map(mapped.personMeta.map((m) => [m.ref, m.label]));
@@ -65,7 +65,7 @@ export function treeMismatchOf(mapped: MappedImport, checked: number, mismatches
     checked,
     mismatched: mismatches.size,
     warn: mismatchWarns(checked, mismatches.size),
-    examples: [...mismatches.values()].slice(0, MAX_EXAMPLES).map((m) => ({ xref: m.xref, file: label.get(m.ref) ?? labelOf(m.file), existing: labelOf(m.person) })),
+    examples: [...mismatches.values()].slice(0, MAX_EXAMPLES).map((m) => ({ xref: m.xref, file: label.get(m.ref) ?? labelOf(m.file), existing: labelOf(m.persons[0]) })),
   };
 }
 
@@ -231,8 +231,8 @@ export async function findXrefMismatches(
     const fit = h.personIds.find(fits);
     if (fit) accepted.set(h.ref, fit);
     else {
-      const person = h.personIds.map((id) => full.get(id)).find(Boolean);
-      if (person) mismatches.set(h.ref, { ref: h.ref, xref: xrefOf.get(h.ref) ?? h.ref, file, person });
+      const persons = h.personIds.flatMap((id) => full.get(id) ?? []);
+      if (persons.length) mismatches.set(h.ref, { ref: h.ref, xref: xrefOf.get(h.ref) ?? h.ref, file, persons });
     }
   }
   return { accepted, mismatches };
