@@ -6,6 +6,7 @@ import {
   expectNoHorizontalOverflow,
   waitForHydration,
   waitForTree,
+  openPhoneTools,
 } from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, fullName, mock, person, visibleFor } from "../support/mock";
@@ -333,6 +334,39 @@ test.describe("Karte: weitere Rollen", () => {
 test.describe("Karte auf dem Telefon", () => {
   test.use({ storageState: authFile("editor"), viewport: { width: 390, height: 844 }, hasTouch: true });
 
+  test("beim Öffnen ist die Karte im Bild, die Auswahl eingeklappt", async ({ page }) => {
+    for (const [url, map] of [
+      ["/map", "map-svg"],
+      ["/map?mode=lebensweg", "lifepath-svg"],
+    ] as const) {
+      await page.goto(url);
+      const box = (await page.getByTestId(map).boundingBox())!;
+      expect(box.y, `${url}: Oberkante der Karte`).toBeLessThan(844 / 2);
+      expect(Math.min(box.y + box.height, 844) - box.y, `${url}: sichtbare Höhe`).toBeGreaterThan(844 * 0.45);
+    }
+    // Die Zeile nennt Auswahl und Bezugsperson; aufgeklappt lässt sich wechseln.
+    await page.goto("/map");
+    const toggle = page.getByTestId("map-controls-toggle");
+    await expect(toggle).toHaveText(`Vorfahren · Bezugsperson: ${fullName(L.selfEditor)}`);
+    await expect(page.getByTestId("map-mode-all")).toBeHidden();
+    await openPhoneTools(page, "map-controls-toggle");
+    await expectNoHorizontalOverflow(page);
+    await expectNoA11yViolations(page);
+    await page.getByTestId("map-mode-all").tap();
+    // Nach der Wahl klappt sie wieder zu.
+    await expect(toggle).toHaveText(/^Alle sichtbaren Personen/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("Vorfahren ohne Bezugsperson: die Auswahl steht offen", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: authFile("viewer"), viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.goto("/map?mode=vorfahren");
+    await expect(page.getByTestId("map-empty")).toBeVisible();
+    await expect(page.getByTestId("reference-choose")).toBeVisible();
+    await ctx.close();
+  });
+
   test("kein waagerechtes Scrollen, Kreis antippen", async ({ page }) => {
     await page.goto("/map");
     await expect(page.getByTestId("map-circle").first()).toBeAttached();
@@ -345,6 +379,9 @@ test.describe("Karte auf dem Telefon", () => {
   test("Zeitreise: Regler und Knöpfe groß genug, Liste ohne waagerechtes Scrollen", async ({ page }) => {
     await page.goto("/map?mode=alle&jahr=1900");
     await expect(page.getByTestId("map-lived-row").first()).toBeVisible();
+    await expect(page.getByTestId("map-step-plus1")).toBeHidden();
+    await openPhoneTools(page, "map-tools-toggle");
+    await expectNoHorizontalOverflow(page);
     for (const id of ["map-year-slider", "map-step-minus10", "map-step-minus1", "map-step-plus1", "map-step-plus10", "map-play", "map-year-input"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box, id).not.toBeNull();

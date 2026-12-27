@@ -478,6 +478,10 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Karte. Für Administratoren ein Hinweis auf Ortstexte ohne Koordinaten mit
   Link nach `/admin/places`. Aufklappbare Zählregeln (auch Alter und „In
   diesem Jahr“), Quellenangabe der Geodaten, Rechenzeit.
+- **Telefon** (unter 640 px): Leiste und Umschalter (`MapControls`) sind zu
+  einer Zeile eingeklappt, die Auswahl und Bezugsperson nennt
+  (`PhoneDisclosure`; nach einer Wahl wieder zu, offen, wenn die nötige
+  Bezugsperson fehlt), der einleitende Satz entfällt.
 - **Lebensweg** (`LifePathPage` in derselben Datei): Überschrift
   „Lebensweg“, dieselbe Leiste `ReferenceBar`, Umschalter
   Person/Vaterlinie/Mutterlinie (Links, `aria-current`), `LifePathMap`;

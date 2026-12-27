@@ -217,6 +217,19 @@ export async function waitForHydration(page: Page, selector: string) {
   );
 }
 
+/**
+ * Telefonbreite: eingeklappte Bedienelemente öffnen („Mehr“ in Baum und
+ * Karte, die Zeile mit Bezugsperson und Auswahl auf der Karte).
+ */
+export async function openPhoneTools(page: Page, testId: "tree-tools-toggle" | "map-tools-toggle" | "map-controls-toggle") {
+  await waitForHydration(page, `[data-testid="${testId}"]`);
+  const toggle = page.getByTestId(testId);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect((await toggle.boundingBox())!.height, `Höhe von ${testId}`).toBeGreaterThanOrEqual(44);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 /** Browsermeldung für eine absichtlich fehlschlagende Anfrage (z.B. 404, 409). */
 export function httpError(status: number): RegExp {
   return new RegExp(`Failed to load resource: the server responded with a status of ${status}(?!\\d)`);

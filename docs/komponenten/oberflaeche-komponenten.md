@@ -29,7 +29,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `LocalTime`, `ai-access-labels`,
-  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `HelpLink` (mit `FooterHelpLink`),
+  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
   — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
@@ -131,7 +131,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Leistung:* Knotenobjekte werden zwischengespeichert, solange sich ihr Zustand nicht ändert; Kanten hängen nur davon ab, *ob* gesucht wird. Im ganzen Baum werden nur sichtbare Elemente gezeichnet, in der Fokus-Ansicht alle (damit Tab alle Karten erreicht).
 - *Tastatur/Fokus:* Karten sind Links; beim Tab-Sprung auf eine Karte setzt die Komponente das Browser-Scrollen der Fläche zurück und zentriert stattdessen die Karte. React-Flow-eigene Knoten-/Kantenfokussierung ist aus.
 - *Vollbild* (Knopf „Vollbild“ rechts oben in der Baumfläche, alle drei Ansichten; Zustand über `useTreeFullscreen`): Die Hülle um Werkzeugleiste und Fläche (`data-testid="tree-shell"`, `data-fullscreen`) wird zur festen Überlagerung über der ganzen Seite (`fixed inset-0`, `100dvh`, Innenabstand `env(safe-area-inset-*)`, Papierfarbe, auch dunkel), die Werkzeugleiste ist ausgeblendet, die Fläche verliert Rand und Mindesthöhe. Alles in der Fläche bleibt: Zoom-Knöpfe, Fokus-Verlauf, Legende (samt Linien- und Herkunfts-Legende, falls eingeschaltet — so bleiben die Farben erklärbar, ohne die Leiste einzublenden), Jahresachse, MiniMap. Beim Umschalten bleibt die Bildmitte stehen (Verschiebung um die halbe Größenänderung, gemessene Größe per `ResizeObserver`). Der Knopf ist ein Umschalter mit `aria-pressed`, beschriftet „Vollbild“ bzw. „Vollbild beenden“, auf dem Telefon ≥ 44 px hoch, ab `md` klein und unaufdringlich; der Fokus-Verlauf lässt rechts Platz dafür, die MiniMap rückt darunter (`!top-12`). Weil es derselbe Knopf an derselben Stelle ist, bleibt der Tastaturfokus beim Umschalten erhalten.
-- *Telefonbreite:* Suche volle Breite, Werkzeugleiste umsortiert (Ansicht zuerst, „Ehen zeigen“ und Tiefe teilen sich eine Zeile; „Ehen zeigen“ sichtbar nur als „Ehen“ — der zugängliche Name bleibt vollständig — und die vier Ansichtsknöpfe mit knappem Innenabstand, damit Ansicht und „Ehen“ bzw. „Alles zeigen“ bei 390 px in eine Zeile passen), Tiefe-Beschriftungen als ▲/▼, Tippziele ≥ 44 px, Übersichtskarte (MiniMap) erst ab `sm`, aufgeklappte Legende rückt über die Zoom-Knöpfe.
+- *Telefonbreite* (unter 640 px): Beim Öffnen stehen nur Ansicht und „Mehr“ (`PhoneToolsButton`, `tree-tools-toggle`) über dem Baum; Suche, Familienfilter, „Ehen zeigen“, „Linien“, „Herkunft“, „Zeitgeschichte“, Tiefe und „Alles zeigen“ klappt „Mehr“ auf (Zustand nur auf der Seite, nicht gemerkt). „Ehen zeigen“ sichtbar nur als „Ehen“ — der zugängliche Name bleibt vollständig —, Tiefe-Beschriftungen als ▲/▼, Tippziele ≥ 44 px, Übersichtskarte (MiniMap) erst ab `sm`, aufgeklappte Legende rückt über die Zoom-Knöpfe. Die Ringe behalten ihre eigene Leiste.
 - *Barrierefreiheit:* Werkzeugleiste mit `role="toolbar"`, Menü mit `menuitemradio`/`menuitemcheckbox`, `aria-busy` und Statusanzeige „Lädt …“ während Navigationen, beschriftete Übersichtskarte. Leerer Filter zeigt „Keine Person in dieser Familie.“
 - Dunkles Schema: Hintergrundraster und MiniMap-Farben folgen `prefers-color-scheme`.
 
@@ -473,7 +473,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Auswahl:* Kreis, Ortszeile oder Ortsüberschrift der Liste filtert die Seitenleiste auf die Personen dort (Überschrift = Ort, Links zur Personenseite, Alter, ggf. Kurzzeichen, Hinweis bei nur Region/Land bekannt; „nach Ort“ wird dann „nach Name“) und setzt den Fokus auf deren Überschrift; „Alle Orte zeigen“ hebt den Filter auf.
 - *Ortstabelle:* „Orte im Jahr …“, zunächst 30 Zeilen, „Alle … Orte zeigen“.
 - *Barrierefreiheit:* SVG mit `role="img"` und ausführlichem `aria-label`, Tooltips je Kreis und Land, Tabelle als gleichwertige Alternative.
-- *Breiten:* Telefon — Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); ab `2xl` stehen Legende und Ortsliste nebeneinander.
+- *Breiten:* Telefon (unter 640 px) — über der Karte nur Jahr, „Abspielen“ und Regler; Tempo, Zeitgeschichte, „Gehe zu“ und die Schritt-Knöpfe klappt „Mehr“ auf (`map-tools-toggle`, `PhoneToolsButton`). Die Karte folgt direkt darauf, dann Zählzeile, Zeitgeschichte, „In diesem Jahr“, Seitenleiste, Legende und Ortsliste (Reihenfolge per CSS `order`; im Dokument stehen die Zahlen vor der Karte). Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); ab `2xl` stehen Legende und Ortsliste nebeneinander.
 - Farben der Karte über `--map-*`, Linien über `--line-*` (hell/dunkel, unverändert).
 
 **Server oder Client:** Client.
@@ -1813,9 +1813,18 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
 - **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile).
 - **Props:** `className` (optional, etwa zur Ausrichtung).
-- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Ohne `<details>` dreht er sich auch als direktes Kind eines `<button aria-expanded>` (Legende im Baum). Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
+- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Ohne `<details>` dreht er sich auch als direktes Kind eines `<button aria-expanded>` (Legende im Baum, `PhoneDisclosure`). Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
 - **Tests:** keine gezielten; das Aufklappen prüfen die Specs der Seiten.
+
+### components/PhoneDisclosure.tsx
+
+- **Zweck:** Bedienelemente, die nur auf dem Telefon (unter 640 px) eingeklappt sind, damit Baum bzw. Karte beim Öffnen zu sehen ist; ab `sm` steht alles offen da und der Knopf fehlt.
+- **Bausteine:** `PhoneToolsButton` (Knopf mit `DisclosureIcon`, `aria-expanded`, `aria-controls`, mindestens 44 px hoch), `phoneToolsClass(open)` (Klassen des eingeklappten Teils; `contents`, damit die Anordnung der Leiste gleich bleibt), `PhoneDisclosure` (ganze Leiste mit Kurzfassung als Knopf; klappt wieder zu, wenn sich `resetKey` ändert, `defaultOpen` für den Fall, dass eine Wahl nötig ist).
+- **Wo eingesetzt:** `FamilyTree` („Mehr“), `MapExplorer` („Mehr“), `app/map/page.tsx` (Bezugsperson und Auswahl, beide Ansichten).
+- **Regeln:** Allein über CSS — kein Sprung beim Laden, am Computer keine Änderung. Der Zustand wird nicht gemerkt.
+- **Server oder Client:** Client.
+- **Tests:** `e2e/read/mobile.spec.ts`, `e2e/read/quality.spec.ts` (Lage der Baumfläche), `e2e/read/map.spec.ts` („Karte auf dem Telefon“); Helfer `openPhoneTools` in `e2e/support/fixtures.ts`.
 
 ### components/AutoSubmit.tsx
 

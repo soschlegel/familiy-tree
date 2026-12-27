@@ -17,6 +17,8 @@ Karten am Rand zeigen, dass es weitergeht: „▲ Vorfahren“ oder „▼ +3 Ki
 
 Weitere Werkzeuge: **Suche** (stellt den Treffer in die Mitte), **Ehen zeigen** (aus = nur die reine Abstammung; auf dem Handy steht dort kurz **Ehen**), der **Familienfilter** im ganzen Baum und unten links die **Legende** mit allen Linienarten (leiblich, Adoption, Stief- und Pflegekind, Ehe, geschieden, Ehestand unbekannt, nicht freigegeben). Ziehen verschiebt, Mausrad bzw. zwei Finger zoomen.
 
+**Auf dem Handy** stehen über dem Baum nur die Ansichten und der Knopf **Mehr**, damit du gleich etwas vom Baum siehst. **Mehr** klappt Suche, Familienfilter, **Ehen**, **Linien** und die übrigen Werkzeuge auf und wieder zu; ▲ und ▼ stehen dort für „Vorfahren“ und „Nachkommen“. Die Ringe zeigen ihre Werkzeuge immer.
+
 Von jeder Personenseite führt **Im Stammbaum zeigen** zurück in die Fokus-Ansicht.
 
 ### Zeitgeschichte im Zeitstrahl

@@ -73,6 +73,7 @@ import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { TimelineHistory } from "./TimelineHistory";
 import { HelpLink } from "./HelpLink";
 import { DisclosureIcon } from "./DisclosureIcon";
+import { phoneToolsClass, PhoneToolsButton } from "./PhoneDisclosure";
 
 // Außerhalb der Komponente: React Flow warnt (und rendert neu), wenn sich die
 // Objekte bei jedem Render ändern.
@@ -247,6 +248,8 @@ function TreeCanvas({
   const [showMarriages, setShowMarriages] = useState(true);
   const [familyMenuOpen, setFamilyMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+  // Telefon: nur Ansicht und „Mehr“ sichtbar, damit der Baum Platz hat.
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [showLines, setShowLines] = useState(initialLines);
   // Zeitgeschichte an der Jahresachse (nur Zeitstrahl), im Cookie gemerkt.
   const [historyOn, setHistoryOn] = useHistoryToggle(initialHistory);
@@ -1125,6 +1128,17 @@ function TreeCanvas({
       }
     >
       <div className={`flex flex-wrap items-start gap-2 ${fullscreen.on ? "hidden" : ""}`} role="toolbar" aria-label="Baumansicht">
+        <PhoneToolsButton
+          open={toolsOpen}
+          onToggle={() => setToolsOpen((o) => !o)}
+          controls="tree-tools tree-tools-view"
+          testId="tree-tools-toggle"
+        >
+          <span>
+            Mehr<span className="sr-only">: Suche und Werkzeuge</span>
+          </span>
+        </PhoneToolsButton>
+        <div id="tree-tools" className={phoneToolsClass(toolsOpen)}>
         <div className="relative w-full sm:w-64" ref={searchBoxRef}>
           <label htmlFor="tree-search" className="sr-only">
             {focusData ? "Person suchen und in den Mittelpunkt stellen" : "Person im Baum suchen"}
@@ -1298,7 +1312,7 @@ function TreeCanvas({
               ? "Ehepartner ohne gemeinsames Kind im Ausschnitt ausblenden — es bleibt die reine Abstammung"
               : "Ehen aus der Darstellung nehmen — es bleibt die reine Abstammung"
           }
-          className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+          className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
         >
           <input
             type="checkbox"
@@ -1306,8 +1320,8 @@ function TreeCanvas({
             onChange={(e) => setShowMarriages(e.target.checked)}
             className="accent-rose-500"
           />
-          {/* Telefon: nur „Ehen“ sichtbar, damit die Ansicht (vier Knöpfe) und
-              dieser Schalter in eine Zeile passen; der Name bleibt vollständig. */}
+          {/* Telefon: nur „Ehen“ sichtbar, damit mehr Schalter in eine Zeile
+              passen; der Name bleibt vollständig. */}
           <span>
             Ehen<span className="max-sm:sr-only"> zeigen</span>
           </span>
@@ -1316,7 +1330,7 @@ function TreeCanvas({
         {reference && (
           <label
             title={`Vorfahren von ${reference.name} nach den vier Großeltern einfärben (mit Kurzzeichen VV, VM, MV, MM)`}
-            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
           >
             <input
               type="checkbox"
@@ -1332,7 +1346,7 @@ function TreeCanvas({
         {canOrigin && (
           <label
             title="Zeigt an jeder Karte, aus welchen Importen die Person stammt (Buchstaben A, B, C …; H = von Hand erfasst)"
-            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
           >
             <input
               type="checkbox"
@@ -1357,14 +1371,16 @@ function TreeCanvas({
           <HistoryToggle on={historyOn} onChange={setHistoryOn} testId="tree-history-toggle" className={`${toolbarBox} px-3 py-1.5`} />
         )}
 
-        {/* Fokus-Ansicht auf dem Telefon: Ansicht zuerst, „Ehen zeigen“ und die
-            Tiefe teilen sich die nächste Zeile — sonst vier Zeilen bei 360 px. */}
-        <TreeViewSwitch active={activeView} onSwitch={switchView} className={focusData ? "max-sm:order-1" : ""} />
+        </div>
 
+        {/* Telefon: die Ansicht steht vorn, daneben „Mehr“ für alles Übrige. */}
+        <TreeViewSwitch active={activeView} onSwitch={switchView} className="max-sm:-order-1" />
+
+        <div id="tree-tools-view" className={phoneToolsClass(toolsOpen)}>
         {focusData ? (
           <>
             <div
-              className={`${toolbarBox} flex items-center gap-1 py-1 pl-2 pr-0.5 max-md:py-0 max-sm:order-3 sm:pl-3 sm:pr-1`}
+              className={`${toolbarBox} flex items-center gap-1 py-1 pl-2 pr-0.5 max-md:py-0 sm:pl-3 sm:pr-1`}
               role="group"
               aria-label="Generationen im Ausschnitt"
             >
@@ -1425,6 +1441,7 @@ function TreeCanvas({
             Alles zeigen
           </button>
         )}
+        </div>
       </div>
 
       <div

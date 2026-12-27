@@ -70,6 +70,9 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   die Gegend, in der in diesem Jahr mindestens 80 % der Personen leben,
   samt naher Orte anderer Jahre; weit entfernte Orte (etwa einzelner
   Auswanderer) zeigt „Orte“. Reiner Blick — gezählt wird unverändert.
+- **Telefon** — über der Karte stehen nur die eingeklappte Auswahl, Jahr,
+  „Abspielen“ und Regler, das Übrige hinter „Mehr“; Zahlen und Listen
+  folgen unter der Karte.
 - **Darstellung** — gemeinsamer Kartengrund für alle Karten (große Karte,
   Lebensweg, Ortsseite): Meer mit Tiefe zum Rand, heller Küstensaum und feine
   Küstenlinie, ruhige Ländergrenzen (je Zoomstufe feiner bzw. kräftiger),

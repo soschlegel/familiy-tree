@@ -6,7 +6,8 @@
  * Pfeile mit). Das `<summary>` trägt die Klasse `.disclosure`.
  *
  * Ohne `<details>` geht auch ein `<button aria-expanded>` mit dem Pfeil als
- * direktem Kind — er dreht sich dann mit `aria-expanded` (Legende im Baum).
+ * direktem Kind — er dreht sich dann mit `aria-expanded` (Legende im Baum,
+ * components/PhoneDisclosure.tsx).
  *
  * Reiner Schmuck: Den Zustand „auf/zu“ sagt der Browser selbst an.
  */

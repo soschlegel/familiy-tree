@@ -14,6 +14,8 @@ Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeits
 - Auf der Karte stehen die Namen der Länder (wenn sie hineinpassen), feine Linien der Längen- und Breitengrade und unten rechts ein ungefährer **Maßstab**.
 - Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** oben rechts. Beim Öffnen steht die Karte auf dem Jahr mit den meisten Personen und zeigt die Gegend, in der die meisten von ihnen lebten. Weit entfernte Orte — etwa von Auswanderern — können dabei außerhalb des Bildes liegen; gezählt werden sie trotzdem. **Orte** oben links zeigt alle Orte aller Jahre auf einmal, **Europa** und **Welt** den jeweiligen Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
 
+**Auf dem Handy** steht die Karte gleich oben. Darüber nennt eine Zeile die Auswahl und die Bezugsperson, zum Beispiel „Vorfahren · Bezugsperson: Anna Muster“ — tippe sie an, um beides zu ändern. Neben **Abspielen** klappt **Mehr** die übrigen Knöpfe der Zeitreise auf: Tempo, Zeitgeschichte, **Gehe zu** und die Schritte −10 bis +10. Die Zahlen und Listen folgen unter der Karte.
+
 ## Wie wird gezählt?
 
 **Wann lebt jemand?** Von seinem Geburtsjahr bis zu seinem Todesjahr (beide eingeschlossen). Fehlt die Geburt, beginnt es mit dem frühesten datierten Ereignis (Taufe, Heirat …). Fehlt der Tod, endet es mit dem Jahr der Beerdigung — und ist auch das nicht bekannt, höchstens 100 Jahre nach dem Beginn (nie über das laufende Jahr hinaus).
