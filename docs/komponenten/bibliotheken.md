@@ -521,12 +521,20 @@ Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 **Zweck:** Zeitpunkt einer Änderung in deutscher Zeit, fest auf
 `Europe/Berlin`, damit Server und Browser dasselbe zeigen.
 
-**Wichtige Funktionen:** `formatChangeTime(iso)`.
+**Wichtige Funktionen:**
+- `formatChangeTime(iso)` — Änderungsverlauf, immer deutsche Zeit.
+- `formatTimestamp(iso, {dateOnly, timeZone})` — gemeinsame Schreibweise
+  „24.12.2026, 18:05“ bzw. nur der Tag „1.2.2026“; ohne `timeZone` die des Rechners.
+- `APP_TIME_ZONE` — `Europe/Berlin`, Zeitzone der Server-Darstellung.
+
+**Regeln und Entscheidungen:** Zeitpunkte in Client-Komponenten nie direkt mit
+`toLocaleString` ausgeben: Der Server rechnet im Container in UTC, der Browser
+in seiner Zeitzone. Stattdessen `components/LocalTime.tsx`.
 
 **Benutzt von:** `app/admin/changes/page.tsx`,
-`components/ChangeEntryList.tsx`.
+`components/ChangeEntryList.tsx`, `components/LocalTime.tsx`.
 
-**Tests:** keine.
+**Tests:** `tests/change-time.test.ts`.
 
 ---
 

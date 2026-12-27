@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { HelpLink } from "@/components/HelpLink";
-import { formatDateTime } from "./ai-access-labels";
+import { LocalTime } from "./LocalTime";
 import { apiFetch, jsonBody } from "./api-client";
 import { isIos, isStandalone } from "./pwa/platform";
 
@@ -319,8 +319,8 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
                       {d.id === thisDevice && <span className="ml-2 font-normal muted">(dieses Gerät)</span>}
                     </p>
                     <p className="muted">
-                      Angemeldet {formatDateTime(d.createdAt)}
-                      {d.lastSuccessAt ? ` · zuletzt erreicht ${formatDateTime(d.lastSuccessAt)}` : ""}
+                      Angemeldet <LocalTime iso={d.createdAt} />
+                      {d.lastSuccessAt && <> · zuletzt erreicht <LocalTime iso={d.lastSuccessAt} /></>}
                       {d.failureCount > 0 ? ` · ${d.failureCount}× nicht erreicht` : ""}
                     </p>
                   </div>

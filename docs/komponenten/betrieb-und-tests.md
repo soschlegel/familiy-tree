@@ -769,6 +769,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleicher Text.
 - **`build-info.test.ts`** — Build-Angabe der Fußzeile, Rückfall „Build
   lokal“, ohne Anmeldung kein Commit.
+- **`change-time.test.ts`** — Zeitpunkte je Zeitzone, nur der Tag, Änderungsverlauf
+  in deutscher Zeit.
 - **`changelog.test.ts`** — Feldänderungen und Paket-Titel des Changelogs.
 - **`mock-port.test.ts`** — Port der Mock-Umgebung: Shell vor `.env` vor
   3100, leerer Wert, ungültiger Wert.
@@ -1363,6 +1365,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Betrachter sieht kleinere Zahlen (fremde Familie in der Adresse gibt
   nichts frei), ohne Familie nur Hinweis, 390 px hell/dunkel ohne
   Querscrollen, axe.
+- **`timestamps.spec.ts`** — letzte Anmeldung in der Benutzerverwaltung in zwei
+  fremden Zeitzonen, ohne Hydration-Fehler.
 - **`today.spec.ts`** — Startseite „Heute in der Familie“, unabhängig vom
   echten Datum (Tag per `?datum=`, Erwartung mit `lib/today.ts` über den
   Mock-Datensatz): Karte „Geburtstage“ zuerst (Reihenfolge der Karten,

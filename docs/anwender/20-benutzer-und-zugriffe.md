@@ -13,7 +13,7 @@ Beides findest du im Menü unter **Verwaltung**: Auf der Seite **Benutzer** steh
 5. Wenn du weißt, wer die Person im Stammbaum ist, such sie unter **Person im Stammbaum** heraus. Dann zeigen Baum und Personenseiten ihr gleich den Verwandtschaftsgrad.
 6. Tippe auf **Einladen**.
 
-Beim Einladen geht keine E-Mail hinaus — sag der Person Bescheid, dass sie sich jetzt anmelden kann (siehe [Anmelden](01-erste-schritte.md#anmelden)). Bis zur ersten Anmeldung steht bei ihr „eingeladen“.
+Beim Einladen geht keine E-Mail hinaus — sag der Person Bescheid, dass sie sich jetzt anmelden kann (siehe [Anmelden](01-erste-schritte.md#anmelden)). Bis zur ersten Anmeldung steht bei ihr „eingeladen“. Danach siehst du unter **Anmeldung**, wann sie sich zuletzt angemeldet hat — in der Uhrzeit deines eigenen Geräts.
 
 > **Gut zu wissen:** Ohne Familie sieht ein neuer Benutzer nach der Anmeldung noch niemanden. Das ist Absicht — eine vergessene Einstellung gibt nichts frei.
 

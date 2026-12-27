@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { HelpLink } from "./HelpLink";
+import { LocalTime } from "./LocalTime";
 import type { SearchIndexInfo } from "@/lib/services/search";
 
 const PHASE_LABEL = { abgleich: "Texte werden abgeglichen", einbetten: "Bedeutung wird berechnet", fertig: "Abschluss" } as const;
@@ -74,7 +75,7 @@ export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
         <div>
           <dt className="inline muted">Letzter Abgleich: </dt>
           <dd className="inline">
-            {info.indexer.lastRunAt ? new Date(info.indexer.lastRunAt).toLocaleString("de-DE") : "seit dem Start noch keiner"}
+            {info.indexer.lastRunAt ? <LocalTime iso={info.indexer.lastRunAt} /> : "seit dem Start noch keiner"}
             {last
               ? ` (${last.changed} geändert, ${last.removed} entfernt, ${last.embedded} berechnet, ${(last.ms / 1000).toFixed(1)} s${last.deferred ? ", wegen eines Imports unterbrochen" : ""})`
               : ""}

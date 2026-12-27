@@ -6,8 +6,6 @@ import {
   AI_ACCESS_LABEL,
   canDeleteToken,
   effectiveLevel,
-  formatDateTime,
-  formatDay,
   HISTORY_PARAM,
   isHistoryToken,
   TOKEN_LEVEL_LABEL,
@@ -16,6 +14,7 @@ import {
   type AiAccessLevel,
   type TokenRow,
 } from "./ai-access-labels";
+import { LocalTime } from "./LocalTime";
 
 /**
  * Schalter „Verlauf anzeigen“ mit Zustand in der Adresse (`?verlauf=1`),
@@ -174,21 +173,21 @@ function TokenItem({
         <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-xs muted sm:flex sm:flex-wrap sm:gap-x-4">
           <div className="contents sm:flex sm:gap-1">
             <dt>angelegt</dt>
-            <dd>{formatDay(t.createdAt)}</dd>
+            <dd><LocalTime iso={t.createdAt} dateOnly /></dd>
           </div>
           <div className="contents sm:flex sm:gap-1">
             <dt>zuletzt benutzt</dt>
-            <dd>{formatDateTime(t.lastUsedAt)}</dd>
+            <dd>{t.lastUsedAt ? <LocalTime iso={t.lastUsedAt} /> : "nie"}</dd>
           </div>
           {t.revokedAt ? (
             <div className="contents sm:flex sm:gap-1">
               <dt>widerrufen</dt>
-              <dd>{formatDay(t.revokedAt)}</dd>
+              <dd><LocalTime iso={t.revokedAt} dateOnly /></dd>
             </div>
           ) : (
             <div className="contents sm:flex sm:gap-1">
               <dt>{t.status === "EXPIRED" ? "abgelaufen" : "läuft ab"}</dt>
-              <dd>{t.expiresAt ? formatDay(t.expiresAt) : "nie"}</dd>
+              <dd>{t.expiresAt ? <LocalTime iso={t.expiresAt} dateOnly /> : "nie"}</dd>
             </div>
           )}
         </dl>
