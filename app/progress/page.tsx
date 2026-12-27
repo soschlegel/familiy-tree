@@ -258,8 +258,8 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
             />
           </section>
 
-          {/* Fließend (app/globals.css): beide Auswertungen und die Vorschläge
-              nebeneinander, so viele, wie Platz haben. */}
+          {/* Fließend (app/globals.css): die beiden Auswertungen nebeneinander,
+              die lange Liste der Vorschläge darunter in eigenen Spalten. */}
           <div className="cols-panel items-start gap-6">
               <StatsCard
                 id="progress-generations"
@@ -326,49 +326,49 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               </StatsCard>
-
-            <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
-              <div>
-                <h2 id="progress-suggestions-h" className="section-title">
-                  Hier lohnt sich die Suche
-                </h2>
-                <p className="text-xs muted">
-                  Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
-                  ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
-                  bekannt sind.
-                </p>
-              </div>
-              {shown.length === 0 ? (
-                <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
-              ) : (
-                <>
-                  <ol className="space-y-1">
-                    {shown.map((s) => (
-                      <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
-                    ))}
-                  </ol>
-                  {more.length > 0 && (
-                    <details data-testid="progress-more">
-                      <summary className="disclosure btn-link inline-flex min-h-11 gap-1">
-                        <DisclosureIcon />
-                        Weitere {formatCount(more.length)} anzeigen
-                      </summary>
-                      <ol className="space-y-1" start={shown.length + 1}>
-                        {more.map((s) => (
-                          <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
-                        ))}
-                      </ol>
-                    </details>
-                  )}
-                  {r.suggestionsTotal > r.suggestions.length && (
-                    <p className="text-xs muted">
-                      … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
           </div>
+
+          <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
+            <div>
+              <h2 id="progress-suggestions-h" className="section-title">
+                Hier lohnt sich die Suche
+              </h2>
+              <p className="text-xs muted">
+                Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
+                ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
+                bekannt sind.
+              </p>
+            </div>
+            {shown.length === 0 ? (
+              <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
+            ) : (
+              <>
+                <ol className="flow-list">
+                  {shown.map((s) => (
+                    <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                  ))}
+                </ol>
+                {more.length > 0 && (
+                  <details data-testid="progress-more">
+                    <summary className="disclosure btn-link inline-flex min-h-11 gap-1">
+                      <DisclosureIcon />
+                      Weitere {formatCount(more.length)} anzeigen
+                    </summary>
+                    <ol className="flow-list" start={shown.length + 1}>
+                      {more.map((s) => (
+                        <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                      ))}
+                    </ol>
+                  </details>
+                )}
+                {r.suggestionsTotal > r.suggestions.length && (
+                  <p className="text-xs muted">
+                    … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
 
           <details className="card p-3 text-sm" data-testid="progress-rules">
             <summary className="disclosure min-h-11 font-medium">

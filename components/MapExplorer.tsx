@@ -862,8 +862,8 @@ export function MapExplorer({
         </aside>
       </div>
 
-      {/* Legende und Ortsliste: auf sehr breiten Seiten nebeneinander */}
-      <div className="grid items-start gap-3 max-sm:order-3 2xl:grid-cols-2">
+      {/* Legende und Ortsliste untereinander: die Liste ist meist viel länger */}
+      <div className="grid gap-3 max-sm:order-3">
       <div className="card space-y-2 p-3 text-sm" data-testid="map-legend">
         <p className="font-medium">Legende</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -898,7 +898,8 @@ export function MapExplorer({
         {snap.groups.length === 0 ? (
           <p className="text-sm muted">Keine Person mit bekanntem Ort in diesem Jahr.</p>
         ) : (
-          <div className="mt-2 overflow-x-auto">
+          <>
+          <div className="flow-list mt-2 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs muted">
@@ -940,12 +941,13 @@ export function MapExplorer({
                 ))}
               </tbody>
             </table>
-            {snap.groups.length > rows.length && (
-              <button type="button" className="btn-link mt-2" onClick={() => setShowAllRows(true)}>
-                Alle {snap.groups.length} Orte zeigen
-              </button>
-            )}
           </div>
+          {snap.groups.length > rows.length && (
+            <button type="button" className="btn-link mt-2" onClick={() => setShowAllRows(true)}>
+              Alle {snap.groups.length} Orte zeigen
+            </button>
+          )}
+          </>
         )}
       </section>
       </div>

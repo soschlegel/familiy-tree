@@ -673,9 +673,9 @@ Die Personenseite.
 - **Fließende Aufteilung** (Seitenbreite `breit`): die drei Hinweiskarten
   (Importe verbinden, Fortschritt, Verwandtschaft) im Raster `cols-hint`;
   Kennzahlen (`cols-metric`) mit „Personen je Familie“ als Randspalte
-  (`split-side-wide`, nur bei mehr als einer Familie); Datenlücken und
-  Dubletten als zwei Abschnitte nebeneinander (`cols-section`), sobald
-  beide 30rem haben; die Aufklappkarten der Datenlücken und Widersprüche
+  (`split-side-wide`, nur bei mehr als einer Familie); Datenlücken,
+  Dubletten und Widersprüche untereinander über die volle Breite (sie sind
+  zu verschieden lang für zwei Spalten); die Aufklappkarten der Datenlücken und Widersprüche
   im Raster `cols-card` (ab 20rem, eine einzelne Karte bleibt schmal), die
   Dubletten-Paare in `cols-entry` (in `DuplicateList`).
 
@@ -787,9 +787,10 @@ Die Personenseite.
   (`aria-hidden`, Breite als `style`-Attribut, CSP-konform), jede Zahl als
   Text; bei 390 px eine Spalte ohne waagerechtes Scrollen, Tiefen-Knöpfe und
   Vorschläge mit 44 px Tippfläche. Seitenbreite `breit`: Kennzahlen in
-  `cols-metric`; „Vollständigkeit je Generation“, „Die vier
-  Großeltern-Linien“ und „Hier lohnt sich die Suche“ im Raster
-  `cols-panel` (ab 25rem) — so viele nebeneinander, wie Platz haben.
+  `cols-metric`; „Vollständigkeit je Generation“ und „Die vier
+  Großeltern-Linien“ nebeneinander im Raster `cols-panel` (ab 25rem);
+  darunter „Hier lohnt sich die Suche“ über die volle Breite, die Vorschläge
+  darin in Spalten (`flow-list`).
 
 ### `/kinship` — `app/kinship/page.tsx`
 

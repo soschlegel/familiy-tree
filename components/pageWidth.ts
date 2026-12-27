@@ -21,7 +21,7 @@
  * Auf `breit`-Seiten ergibt sich die Spaltenzahl aus dem Platz: fließende
  * Raster und Aufteilungen aus app/globals.css (`cols-person`, `cols-source`,
  * `cols-metric`, `cols-hint`, `cols-card`, `cols-panel`, `cols-entry`,
- * `cols-section`, `cols-user`, `cols-field`, `flow-panels`, `split`) — je Inhaltsart eine benannte
+ * `cols-user`, `cols-field`, `flow-panels`, `flow-list`, `split`) — je Inhaltsart eine benannte
  * Mindestbreite statt fester Spaltenzahlen je Breakpoint.
  *
  * Fließtext bleibt innerhalb jeder Stufe auf Lesebreite (`max-w-3xl`, bei

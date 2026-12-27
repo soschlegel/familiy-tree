@@ -509,11 +509,6 @@ h3 {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
   }
-  /* Ganze Abschnitte nebeneinander (Recherche: Lücken und Dubletten). */
-  .cols-section {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-  }
   /* Benutzerkarte in der Verwaltung (Benutzer, Familien und Zugriffe) — Platz
      für zwei Auswahlfelder nebeneinander. auto-fit: meist wenige Benutzer,
      die die Zeile füllen sollen, statt rechts eine leere Spalte zu lassen. */
@@ -556,6 +551,22 @@ h3 {
     break-inside: auto;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+
+  /*
+   * Lange Liste oder Tabelle über die volle Breite: bricht in sich in Spalten
+   * um (ab 24rem), statt als hohe Spalte neben kurzen Karten zu stehen oder
+   * Text und Zahl über das ganze Fenster auseinanderzuziehen. Vorschläge des
+   * Forschungs-Fortschritts, Ortsliste der Karte.
+   */
+  .flow-list {
+    columns: 24rem;
+    column-gap: 2rem;
+  }
+  .flow-list li,
+  .flow-list tr,
+  .flow-list thead {
+    break-inside: avoid;
   }
 
   /*
