@@ -55,11 +55,14 @@ import {
   lifeSpan,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type CardSide,
   type LayoutNode,
+  type LineRoute,
   type TreeData,
   type TreePerson,
 } from "@/lib/tree-layout";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { JUNCTION_SIZE } from "@/lib/tree-lines";
 import { densestView } from "@/lib/tree-viewport";
 import {
   FOCUS_DEPTH,
@@ -99,7 +102,7 @@ const CONNECTOR = 56;
 const AXIS_WIDTH = 56;
 
 /** Anschluss an der richtigen Kartenhälfte, sonst am Kasten selbst. */
-const handleFor = (base: string, side?: "left" | "right" | "center") =>
+const handleFor = (base: string, side?: CardSide) =>
   side === "left" || side === "right" ? `${base}-${side}` : base;
 
 const unitWidth = (n: { partner: unknown }) => (n.partner ? NODE_WIDTH * 2 + CONNECTOR : NODE_WIDTH);
@@ -165,16 +168,31 @@ function personPositions(nodes: LayoutNode[]) {
   return m;
 }
 
+function shiftRoutes(routes: Record<string, LineRoute> | undefined, dx: number, dy: number) {
+  return (
+    routes &&
+    Object.fromEntries(
+      Object.entries(routes).map(([id, r]) => [id, { ...r, waypoints: r.waypoints?.map((w) => ({ ...w, x: w.x + dx, y: w.y + dy })) }]),
+    )
+  );
+}
+
 function shiftLayout(layout: Layout, dx: number, dy: number): Layout {
   if (dx === 0 && dy === 0) return { ...layout, anchored: true };
   return {
     ...layout,
     anchored: true,
     nodes: layout.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })),
-    junctions: layout.junctions.map((j) => ({ ...j, x: j.x + dx, y: j.y + dy })),
+    junctions: layout.junctions.map((j) => ({
+      ...j,
+      x: j.x + dx,
+      y: j.y + dy,
+      parentRoutes: shiftRoutes(j.parentRoutes, dx, dy),
+      childRoutes: shiftRoutes(j.childRoutes, dx, dy),
+    })),
     edges: layout.edges.map((e) =>
       e.waypoints?.length
-        ? { ...e, waypoints: e.waypoints.map((w) => ({ x: w.x + dx, y: w.y + dy })) }
+        ? { ...e, waypoints: e.waypoints.map((w) => ({ ...w, x: w.x + dx, y: w.y + dy })) }
         : e,
     ),
   };
@@ -468,7 +486,7 @@ function TreeCanvas({
     lastPersonPos.current = personPositions(display.nodes);
     const nodePos = new Map<string, { x: number; y: number }>();
     for (const n of display.nodes) nodePos.set(n.person.id, { x: n.x, y: n.y });
-    for (const j of display.junctions) nodePos.set(j.id, { x: j.x, y: j.y });
+    for (const j of display.junctions) nodePos.set(j.id, { x: j.x - JUNCTION_SIZE / 2, y: j.y });
     lastNodePos.current = nodePos;
   }, [display]);
 
@@ -589,10 +607,10 @@ function TreeCanvas({
             id: e.id,
             source: e.sourceId,
             target: e.targetId,
-            sourceHandle: "marriage-source",
-            targetHandle: "marriage-target",
+            sourceHandle: handleFor("marriage-source", e.sourceSide),
+            targetHandle: handleFor("marriage-target", e.targetSide),
             type: "marriage",
-            data: { ...e.marriage, dimmed: dimAll },
+            data: { ...e.marriage, drop: e.drop, dimmed: dimAll },
           }
         : {
             id: e.id,
@@ -603,6 +621,7 @@ function TreeCanvas({
             type: "parent",
             data: {
               variant: "parent",
+              drop: e.drop,
               lane: e.lane ?? 0,
               waypoints: e.waypoints,
               dimmed: dimAll,
@@ -624,11 +643,12 @@ function TreeCanvas({
           id: `${j.id}:in:${parent}`,
           source: parent,
           target: j.id,
-          sourceHandle: "children-source",
+          sourceHandle: handleFor("children-source", j.parentSides?.[parent]),
           type: "parent",
           data: {
             variant: "parent",
             lane: 0,
+            ...j.parentRoutes?.[parent],
             dimmed: dimAll,
             subtype: lineSubtype(members(parent), allChildren, subtypeByPair),
             line: lineOf(members(parent), allChildren),
@@ -640,11 +660,12 @@ function TreeCanvas({
           id: `${j.id}:out:${child}`,
           source: j.id,
           target: child,
-          targetHandle: "parents-target",
+          targetHandle: handleFor("parents-target", j.childSides?.[child]),
           type: "parent",
           data: {
             variant: "parent",
             lane: 0,
+            ...j.childRoutes?.[child],
             dimmed: dimAll,
             subtype: lineSubtype(allParents, members(child), subtypeByPair),
             line: lineOf(allParents, members(child)),
@@ -771,7 +792,7 @@ function TreeCanvas({
       cached(`${j.id}|${searching ? 1 : 0}`, () => ({
         id: j.id,
         type: "junction",
-        position: place(j.id, j.x, j.y),
+        position: place(j.id, j.x - JUNCTION_SIZE / 2, j.y),
         data: { dimmed: searching },
         draggable: false,
         selectable: false,

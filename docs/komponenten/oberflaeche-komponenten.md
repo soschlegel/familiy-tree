@@ -69,7 +69,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 **Layout (lib/)**
 
 - `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `displayName`, `lifeSpan`, `formatDate`.
-- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Spuren) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
+- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Linienführung mit `lib/tree-lines.ts`) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
 - `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `parseDepth`, Typ `TreeView`.
 - `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen, Typ `ReferenceSummary` und `oneOffPerson` (einmalige Ansicht per `?person=`).
 - `lib/partner-labels.ts` — Symbole, Bezeichnungen und Linienbild je Partnerschaftsart (verheiratet, unverheiratet, geschieden, Ehestand unbekannt).
@@ -322,11 +322,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte nur indirekt; Layout in `tests/layout.test.ts`.
+**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte über `tests/tree-lines.test.ts`; Layout in `tests/layout.test.ts`.
 
 ### components/MarriageEdge.tsx
 
-**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet.
+**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet. Auf einer Doppelkarte beginnt sie unter der Person, die diese Ehe eingeht; ihre Höhe (`drop`) stimmt `assignDrops` mit den Abstammungslinien ab.
 
 **Wo eingesetzt:** Kantentyp `marriage` in `FamilyTree` (Generationen und Fokus; im Zeitstrahl durch Ereignis-Kanten ersetzt).
 
@@ -338,7 +338,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** kein Test prüft diese Kante oder ihren Marker gezielt (unklar, ob indirekt über Screenshots/axe abgedeckt).
+**Tests:** Ansatzpunkt in `tests/tree-lines.test.ts`; der Marker ist nicht gezielt getestet.
 
 ### components/ParentEdge.tsx
 
@@ -346,15 +346,15 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Wo eingesetzt:** Kantentyp `parent` in `FamilyTree`.
 
-**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Spur, Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
+**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Höhe des waagerechten Stücks (`drop`; im Zeitstrahl Spur), Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
 
-**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Mehrere Elternpaare werden über Spuren in der Höhe versetzt (bei engem Abstand zusammengerückt). Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
+**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Die Ecken rechnet `parentLinePoints` (`lib/tree-lines.ts`); die Höhe verschiedener Elternpaare ist so gewählt, dass sich möglichst wenige Linien kreuzen (`assignDrops`), im Zeitstrahl nach festen Spuren versetzt. Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** nichts.
 
-**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Wegpunkte/Spuren über `tests/layout.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
+**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Linienführung in `tests/tree-lines.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
 
 ### components/ReferenceLines.tsx
 
