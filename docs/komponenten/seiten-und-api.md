@@ -521,7 +521,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Beispielen als Links und Verweis auf `/people`. Mit Anfrage: Zahl
   (`search-count`), ggf. Hinweis, dass die Suche nach Bedeutung nicht lief
   bzw. noch vorbereitet wird (`search-semantic-note`), Treffer (`search-hit`)
-  mit Titel-Link (Person bzw. Quelle), Art, Ausschnitt mit `<mark>`,
+  mit Titel-Link (Person bzw. Quelle; Lebensdaten in Klammern brechen nicht
+  in sich um, `.keep-together`), Art, Ausschnitt mit `<mark>`,
   „enthält deine Wörter“/„ähnliche Bedeutung“/„Wörter und Bedeutung“, bei
   Belegen Link zur Quelle. Ohne Treffer Tipps, Link „überall suchen“ (bei
   Filter) und „… unter Personen suchen“ (`/people?q=`); unter den Treffern

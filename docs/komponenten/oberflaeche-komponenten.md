@@ -621,7 +621,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
 - `.file-input`: Dateiauswahl (`DataTransfer`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
 - `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
-- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
+- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`, Titel der Suchtreffer) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
 **Telefon-Regeln (unter 768 px)**
 
