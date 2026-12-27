@@ -51,6 +51,39 @@ test.describe("als Admin", () => {
     await expect(nav(page).getByRole("link", { name: "Daten" })).not.toHaveAttribute("aria-current", /.*/);
   });
 
+  /** Seiten, deren Adresse unter keinem Menüpunkt liegt (lib/nav-section.ts). */
+  const SUBPAGES = [
+    { url: "/kinship", item: "Recherche" },
+    { url: "/progress", item: "Recherche" },
+    { url: "/research/duplicates", item: "Recherche" },
+    { url: "/records", item: "Statistik" },
+    { url: "/admin/places", item: "Daten" },
+    { url: "/sources/mock-s-01", item: "Quellen" },
+  ];
+
+  test("Unterseiten markieren genau den zugehörigen Menüpunkt; Hilfe im Untermenü", async ({ page }) => {
+    for (const { url, item } of SUBPAGES) {
+      await page.goto(url);
+      await expect(nav(page).locator("[aria-current]"), url).toHaveText([item]);
+      await expect(nav(page).locator("[aria-current]"), url).toHaveAttribute("aria-current", "page");
+    }
+    await page.goto("/hilfe/personen");
+    await expect(nav(page).getByRole("button", { name: "Verwaltung" })).toHaveAttribute("data-active", "true");
+    await openAdminMenu(page);
+    await expect(nav(page).locator("[aria-current]")).toHaveText(["Hilfe"]);
+    // Startseite und Neuigkeiten gehören zu keinem Menüpunkt.
+    await page.goto("/neuigkeiten");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(nav(page).locator("[aria-current]")).toHaveCount(0);
+  });
+
+  test("Ortsseite markiert „Karte“", async ({ page }) => {
+    await page.goto("/people/mock-p-001");
+    await page.getByTestId("place-link").first().click();
+    await expect(page).toHaveURL(/\/places\//);
+    await expect(nav(page).locator("[aria-current]")).toHaveText(["Karte"]);
+  });
+
   test("Untermenü „Verwaltung“: Escape schließt und gibt den Fokus zurück, Link navigiert", async ({ page }) => {
     await page.goto("/people");
     const toggle = nav(page).getByRole("button", { name: "Verwaltung" });
@@ -97,6 +130,18 @@ test.describe("als Admin", () => {
 
   test.describe("Telefon (390 px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
+
+    test("Unterseiten sind auch im Menü des Telefons markiert", async ({ page }) => {
+      for (const [url, item] of [["/kinship", "Recherche"], ["/records", "Statistik"], ["/people/mock-p-001", "Personen"], ["/hilfe/personen", "Hilfe"]]) {
+        await page.goto(url);
+        const menu = page.locator("#mobile-menu");
+        await expect(async () => {
+          if (!(await menu.isVisible())) await page.getByRole("button", { name: "Menü" }).click();
+          await expect(menu).toBeVisible({ timeout: 1_000 });
+        }).toPass();
+        await expect(menu.locator("[aria-current=page]"), url).toHaveText([item]);
+      }
+    });
 
     test("Menü klappt auf, navigiert und schließt", async ({ page }) => {
       await page.goto("/people");

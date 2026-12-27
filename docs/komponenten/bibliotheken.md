@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -3383,6 +3383,20 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 (`push.ts`, `subscriptions.ts`), Stand für Seite und API (`status.ts`).
 
 ## Sonstiges
+
+### lib/nav-section.ts
+**Zweck:** `navSectionFor(pathname, hrefs)` — welcher Menüpunkt der
+Kopfzeile gehört zu einer Seite? Zuerst der Menüpunkt, unter dessen Adresse
+sie liegt (der längste passende), sonst die feste Zuordnung `HOME_OF`:
+`/kinship` und `/progress` → Recherche, `/records` → Statistik, `/places/…` →
+Karte, `/admin/places` → Daten. Sie folgt dem Weg, auf dem man die Seite
+erreicht. Ohne Zuordnung oder wenn der Benutzer den Menüpunkt nicht hat:
+`null`, nichts ist markiert.
+
+Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
+
+**Benutzt von:** `components/NavBar.tsx`. **Tests:**
+`tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
 
 ### lib/plural.ts
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl

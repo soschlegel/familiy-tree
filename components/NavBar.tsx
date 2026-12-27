@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { navSectionFor } from "@/lib/nav-section";
 import { RINGS_PRINT_PATH } from "@/lib/rings-print-path";
 import { NAV_WIDTH_CLASS, PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
 import { useInstallMode } from "./pwa/install-state";
@@ -15,10 +16,6 @@ import { useDismiss } from "./useDismiss";
  * App läuft („App installieren“, components/pwa/install-state.ts).
  */
 export type NavItem = { href: string; label: string; group?: "admin"; hideWhenInstalled?: boolean };
-
-function isActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 /**
  * Kopfzeile. Auf breiten Bildschirmen eine Zeile, auf schmalen ein
@@ -50,10 +47,13 @@ export function NavBar({
   const installed = useInstallMode() === "installed";
   const shown = installed ? items.filter((i) => !i.hideWhenInstalled) : items;
 
+  // Zugehöriger Menüpunkt der Seite, auch auf Unterseiten (lib/nav-section.ts).
+  const section = navSectionFor(pathname, shown.map((i) => i.href));
+
   // Untermenü „Verwaltung“ (ab lg): Familien, Benutzer, Änderungen, KI-Zugang …
   const mainItems = shown.filter((i) => !i.group);
   const adminItems = shown.filter((i) => i.group === "admin");
-  const adminActive = adminItems.some((i) => isActive(pathname, i.href));
+  const adminActive = adminItems.some((i) => i.href === section);
   const [adminOpen, setAdminOpen] = useState(false);
   const adminRef = useRef<HTMLUListElement>(null);
   const adminToggleRef = useRef<HTMLButtonElement>(null);
@@ -92,7 +92,7 @@ export function NavBar({
 
         <ul className="hidden items-center gap-1 lg:flex">
           {mainItems.map((item) => {
-            const active = isActive(pathname, item.href);
+            const active = item.href === section;
             return (
               <li key={item.href}>
                 <Link
@@ -129,7 +129,7 @@ export function NavBar({
                   className="absolute left-0 top-full z-40 mt-1.5 flex min-w-44 flex-col gap-1 rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg dark:border-stone-800 dark:bg-stone-900"
                 >
                   {adminItems.map((item) => {
-                    const active = isActive(pathname, item.href);
+                    const active = item.href === section;
                     return (
                       <li key={item.href}>
                         <Link
@@ -178,7 +178,7 @@ export function NavBar({
         >
           <ul className="flex flex-col gap-1">
             {mainItems.map((item) => {
-              const active = isActive(pathname, item.href);
+              const active = item.href === section;
               return (
                 <li key={item.href}>
                   <Link
@@ -201,7 +201,7 @@ export function NavBar({
               </p>
               <ul className="mt-1 flex flex-col gap-1" aria-labelledby="mobile-admin-h">
                 {adminItems.map((item) => {
-                  const active = isActive(pathname, item.href);
+                  const active = item.href === section;
                   return (
                     <li key={item.href}>
                       <Link
