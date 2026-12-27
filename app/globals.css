@@ -389,6 +389,41 @@ input[type="radio"] {
   }
 
   /*
+   * Textlinks — was sich anklicken lässt, ist Akzentgrün:
+   *   .link        Verweis im Fließtext (auch Namen in Sätzen): unterstrichen,
+   *                in der Schriftgröße des Satzes.
+   *   .link-title  Name oder Titel, der allein in einer Zeile, Liste oder
+   *                Tabelle steht: halbfett, Strich erst beim Zeigen.
+   *   .btn-link    Aktion oder Weg zu einer anderen Seite (oben).
+   * Auf dem Telefon bekommen alle eine hohe Tippfläche, ohne den Satz
+   * auseinanderzuziehen (Innen- und gleich großer negativer Außenabstand).
+   */
+  .link {
+    @apply rounded text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current disabled:cursor-not-allowed disabled:opacity-50 dark:text-accent-300 dark:decoration-accent-700 dark:hover:decoration-current max-md:-my-3 max-md:py-3;
+  }
+  .link-title {
+    @apply rounded font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-300 max-md:-my-3 max-md:py-3;
+  }
+  /* In farbigen Hinweisen in deren Schriftfarbe (Kontrast). */
+  :is(.alert-error, .alert-warning, .alert-success) :is(.link, .link-title) {
+    color: inherit;
+    text-decoration-color: currentColor;
+  }
+
+  /*
+   * Kreis mit „?“ (components/HelpLink.tsx): überall gleich groß — 18 px am
+   * Computer, 24 px auf dem Telefon. Allein stehend (.help-dot) ist die
+   * Tippfläche auf dem Telefon 44 px; der negative Außenabstand hält die Zeile
+   * niedrig und den Kreis nah am Text.
+   */
+  .help-circle {
+    @apply inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none ring-1 ring-inset ring-current max-md:h-6 max-md:w-6 max-md:text-xs;
+  }
+  .help-dot {
+    @apply inline-flex shrink-0 items-center justify-center rounded-full align-middle text-accent-700 hover:bg-accent-50 dark:text-accent-300 dark:hover:bg-accent-900/40 max-md:-mx-1.5 max-md:-my-2.5 max-md:h-11 max-md:w-11;
+  }
+
+  /*
    * Auswählen — eine Form je Art, „ausgewählt“ überall gefülltes Akzentgrün:
    *   .segmented mit .segment  eines von wenigen, die zusammengehören
    *                            (Ansicht, Ausschnitt, Einteilung).

@@ -65,8 +65,8 @@ export function DuplicateEntriesCleanup() {
       testId="duplicate-cleanup"
     >
       <p className="text-sm muted">
-        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.{" "}
-        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" className="align-middle" />
+        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.{"\u00a0"}
+        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" />
       </p>
       <button type="button" className="btn-secondary btn-sm" onClick={search} disabled={busy !== null} data-testid="duplicate-cleanup-search">
         {busy === "search" ? "Suche läuft …" : "Doppelte Einträge suchen"}

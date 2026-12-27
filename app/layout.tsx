@@ -174,7 +174,7 @@ export default async function RootLayout({
           </span>
           {/* Neuigkeiten nur für Angemeldete, wie die genaue Build-Angabe. */}
           {user && (
-            <Link href="/neuigkeiten" className="underline underline-offset-2 hover:text-stone-900 dark:hover:text-stone-100" data-testid="footer-news">
+            <Link href="/neuigkeiten" className="link max-md:py-0" data-testid="footer-news">
               Neuigkeiten
             </Link>
           )}

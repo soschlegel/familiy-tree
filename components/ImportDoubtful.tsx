@@ -247,7 +247,7 @@ function DoubtfulRow({
                 {d.holders.map((h) => (
                   <td key={h.personId} className="py-1 pr-2 break-words">
                     {r.key === "name" ? (
-                      <a className="btn-link" href={`/people/${h.personId}`} target="_blank" rel="noreferrer">
+                      <a className="link-title" href={`/people/${h.personId}`} target="_blank" rel="noreferrer">
                         {h.name}
                       </a>
                     ) : (
@@ -282,7 +282,7 @@ function DoubtfulRow({
                 <input type="radio" className="mt-0.5" name={name} checked={current === s.personId} disabled={disabled || used} onChange={() => decide(i.ref, { personId: s.personId })} />
                 <span className="min-w-0 break-words">
                   Eine andere vorhandene Person — verknüpfen:{" "}
-                  <a className="btn-link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
+                  <a className="link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
                     {s.label}
                   </a>{" "}
                   <span className={CLASS_INFO[s.cls].badge}>{CLASS_INFO[s.cls].label}</span>

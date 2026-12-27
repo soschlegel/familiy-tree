@@ -334,7 +334,7 @@ function SuggestionRow({
               <span className="min-w-0 break-words">
                 <span>
                   Mit vorhandener Person verknüpfen:{" "}
-                  <a className="btn-link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
+                  <a className="link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
                     {s.label}
                   </a>
                 </span>{" "}

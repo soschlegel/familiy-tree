@@ -52,7 +52,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
     <div className="space-y-5">
       <div>
         <p className="eyebrow">
-          <Link href="/research" className="hover:underline">
+          <Link href="/research" className="underline-offset-2 hover:underline">
             Recherche
           </Link>
         </p>

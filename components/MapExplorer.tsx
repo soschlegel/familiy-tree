@@ -615,13 +615,13 @@ export function MapExplorer({
             {" — "}
             <span data-testid="map-count-placed">{placed}</span> an {snap.groups.length}{" "}
             {snap.groups.length === 1 ? "Ort" : "Orten"} der Karte,{" "}
-            <button type="button" className="btn-link" onClick={() => select({ kind: "noPlace" })} data-testid="map-count-noplace">
+            <button type="button" className="link" onClick={() => select({ kind: "noPlace" })} data-testid="map-count-noplace">
               {snap.noPlace} ohne bekannten Ort
             </button>
             {snap.unmapped > 0 && (
               <>
                 ,{" "}
-                <button type="button" className="btn-link" onClick={() => select({ kind: "unmapped" })} data-testid="map-count-unmapped">
+                <button type="button" className="link" onClick={() => select({ kind: "unmapped" })} data-testid="map-count-unmapped">
                   {snap.unmapped} mit Ort, der nicht auf der Karte ist
                 </button>
               </>
@@ -779,9 +779,12 @@ export function MapExplorer({
 
         {/* Personen am gewählten Ort */}
         <aside className="card min-w-0 space-y-2 p-3 max-sm:order-2" aria-labelledby={`${ids}-panel`} data-testid="map-panel">
-          <h2 id={`${ids}-panel`} ref={panelHeadingRef} tabIndex={-1} className="font-serif text-lg font-semibold focus:outline-none">
-            {panelTitle ?? `Wer lebte ${listYear}?`}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id={`${ids}-panel`} ref={panelHeadingRef} tabIndex={-1} className="font-serif text-lg font-semibold focus:outline-none">
+              {panelTitle ?? `Wer lebte ${listYear}?`}
+            </h2>
+            <HelpLink to="zeitreise" compact label="Wie funktioniert die Zeitreise?" />
+          </div>
           <p className="text-sm" data-testid="map-panel-count">
             <span className="font-medium">{panelRows.length}</span>{" "}
             {selection
@@ -822,7 +825,7 @@ export function MapExplorer({
                   {g.label && (
                     <p className="sticky top-0 mt-1 flex items-baseline justify-between gap-2 bg-surface py-0.5 text-xs font-semibold" data-testid="map-lived-group">
                       {g.place !== null && g.place >= 0 ? (
-                        <button type="button" className="btn-link min-w-0 text-left" onClick={() => select({ kind: "place", place: g.place! })}>
+                        <button type="button" className="link-title min-w-0 text-left font-semibold" onClick={() => select({ kind: "place", place: g.place! })}>
                           {g.label}
                         </button>
                       ) : (
@@ -856,8 +859,7 @@ export function MapExplorer({
           )}
           <p className="text-xs muted">
             Alter = Jahr minus Geburtsjahr (ersatzweise Taufe), „etwa“ bei ungenauen Daten. Wer im Jahr lebte und wo, zählt
-            wie die Karte.{" "}
-            <HelpLink to="zeitreise" compact label="Wie funktioniert die Zeitreise?" className="ml-1 align-middle" />
+            wie die Karte.
           </p>
         </aside>
       </div>
@@ -920,7 +922,7 @@ export function MapExplorer({
                 {rows.map((g) => (
                   <tr key={g.place} className="border-t border-stone-200 dark:border-stone-800" data-testid="map-place-row">
                     <td className="py-1 pr-2">
-                      <button type="button" className="btn-link text-left text-sm" onClick={() => select({ kind: "place", place: g.place })}>
+                      <button type="button" className="link-title text-left" onClick={() => select({ kind: "place", place: g.place })}>
                         {payload.places[g.place].label}
                       </button>
                     </td>
@@ -1044,7 +1046,7 @@ function HistoryYearLine({ year, events, foreign }: { year: number; events: Hist
         ) : (
           <HistoryYearItems events={events} />
         )}
-        <HelpLink to="zeitgeschichteKarte" compact label="Was zeigt die Zeitgeschichte?" className="ml-1 self-center" />
+        <HelpLink to="zeitgeschichteKarte" compact label="Was zeigt die Zeitgeschichte?" className="self-center" />
       </p>
       {foreign.length > 0 && (
         <details data-testid="map-history-foreign">
@@ -1076,7 +1078,7 @@ function LivedRow({
   return (
     <li className="flex items-start justify-between gap-2" data-testid="map-lived-row">
       <span className="min-w-0">
-        <Link href={`/people/${p.id}`} className="font-medium text-accent-700 hover:underline dark:text-accent-300">
+        <Link href={`/people/${p.id}`} className="link-title">
           {p.n}
         </Link>
         <span className="block text-xs muted">
@@ -1103,7 +1105,7 @@ function YearEventsLine({ year, events, persons }: { year: number; events: YearE
   const marriages = [...events.marriages].sort((a, b) => byName(a[0], b[0]));
   const total = births.length + deaths.length + marriages.length;
   const link = (i: number) => (
-    <Link href={`/people/${persons[i].id}`} className="text-accent-700 hover:underline dark:text-accent-300">
+    <Link href={`/people/${persons[i].id}`} className="link-title">
       {persons[i].n}
     </Link>
   );

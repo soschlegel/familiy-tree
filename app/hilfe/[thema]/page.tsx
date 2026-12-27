@@ -56,7 +56,7 @@ export default async function HelpTopicPage({ params }: { params: Promise<{ them
             <ul className="space-y-1.5">
               {sections.map((s) => (
                 <li key={s.id}>
-                  <a href={`#${s.id}`} className="muted hover:text-stone-900 hover:underline dark:hover:text-stone-100">
+                  <a href={`#${s.id}`} className="btn-link text-sm font-normal">
                     {s.text}
                   </a>
                 </li>

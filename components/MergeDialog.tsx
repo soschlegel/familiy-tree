@@ -133,7 +133,7 @@ export function MergeDialog({ personId, personName }: { personId: string; person
               {more > 0 && (
                 <p className="mt-2 text-xs muted">
                   {more === 1 ? "und 1 weitere" : `und ${more} weitere`} — alle unter{" "}
-                  <Link href="/research/duplicates" className="underline underline-offset-2">
+                  <Link href="/research/duplicates" className="link">
                     Mögliche Dubletten
                   </Link>
                   .

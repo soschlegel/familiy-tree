@@ -299,7 +299,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                             <span className="font-medium">{l.label}</span>
                             <span className="block text-xs muted" data-testid="progress-line-grandparent">
                               {l.grandparent?.kind === "person" ? (
-                                <Link href={`/people/${l.grandparent.id}`} className="hover:underline">
+                                <Link href={`/people/${l.grandparent.id}`} className="link-title">
                                   {l.grandparent.name}
                                 </Link>
                               ) : l.grandparent?.kind === "restricted" ? (

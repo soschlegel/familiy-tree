@@ -73,7 +73,7 @@ export function PersonBiography({
                 <Link
                   key={j}
                   href={`/people/${seg.personId}`}
-                  className="text-accent-800 underline decoration-accent-300 underline-offset-2 hover:decoration-accent-600 dark:text-accent-200 dark:decoration-accent-700 dark:hover:decoration-accent-400"
+                  className="link"
                   data-testid="biography-person-link"
                 >
                   {seg.text}
@@ -173,11 +173,10 @@ function LifetimeHistoryLine({ history }: { history: LifetimeHistory }) {
           )}
         </details>
       )}
-      <p className="flex flex-wrap items-center gap-x-2 text-xs muted">
-        <span>
-          Allgemeine Zeitgeschichte {history.from}–{history.living ? "heute" : history.to}, keine Angabe über die Person
-          {history.regional ? " — Ereignisse aus der Gegend der erfassten Orte zuerst." : "."}
-        </span>
+      <p className="text-xs muted">
+        Allgemeine Zeitgeschichte {history.from}–{history.living ? "heute" : history.to}, keine Angabe über die Person
+        {history.regional ? " — Ereignisse aus der Gegend der erfassten Orte zuerst." : "."}
+        {"\u00a0"}
         <HelpLink to="zeitgeschichteLebenslauf" compact label="Was zeigt die Zeitgeschichte im Lebenslauf?" />
       </p>
     </aside>

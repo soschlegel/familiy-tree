@@ -43,7 +43,7 @@ function PersonName({ person }: { person: PersonRef }) {
     );
   }
   return (
-    <Link href={`/people/${person.id}`} className="font-medium hover:underline">
+    <Link href={`/people/${person.id}`} className="link-title">
       {name(person)}
     </Link>
   );
@@ -182,7 +182,7 @@ export default async function SourcePage({
           <Row label="Datum">{date || "—"}</Row>
           <Row label="Internet">
             {s.url ? (
-              <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-accent-700 underline-offset-2 hover:underline dark:text-accent-300">
+              <a href={s.url} target="_blank" rel="noopener noreferrer" className="link">
                 {s.url.replace(/^https?:\/\//, "").slice(0, 60)}
               </a>
             ) : (

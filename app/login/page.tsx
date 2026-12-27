@@ -107,7 +107,7 @@ export default async function LoginPage({
             </p>
             {hasEmailLink && (
               <p>
-                <a href="#link-email" className="font-semibold underline">
+                <a href="#link-email" className="link">
                   Neuen Link anfordern
                 </a>
               </p>

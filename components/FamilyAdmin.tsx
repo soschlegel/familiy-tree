@@ -124,7 +124,7 @@ export function FamilyAdmin({
         <p className="alert-warning max-w-3xl">
           {count(unassignedPersons, "Person ist", "Personen sind")} keiner Familie zugeordnet und damit nur für
           Administratoren sichtbar. Die Zuordnung erfolgt auf der jeweiligen Personenseite —{" "}
-          <a href="/research" className="underline">
+          <a href="/research" className="link">
             Liste unter Recherche → Ohne Familie
           </a>
           .
@@ -194,7 +194,7 @@ export function FamilyAdmin({
             <p className="max-w-2xl text-sm muted">
               Je Benutzer und Familie: kein Zugriff, lesen oder bearbeiten. Jede Änderung gilt sofort.
               Administratoren sehen und ändern grundsätzlich alles. Neue Benutzer lädst du unter{" "}
-              <Link href="/admin/users" className="underline underline-offset-2">
+              <Link href="/admin/users" className="link">
                 Benutzer
               </Link>{" "}
               ein — dort lassen sich die Familien gleich mit festlegen.

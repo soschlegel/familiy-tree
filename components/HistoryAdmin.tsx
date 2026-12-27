@@ -138,7 +138,7 @@ export function HistoryAdmin({ state }: { state: HistoryAdminState }) {
               />
               Nur unbestätigte
             </label>
-            <HelpLink to="zeitgeschichteKi" compact label="Wie prüfe ich Einträge der KI?" className="self-center" />
+            <HelpLink to="zeitgeschichteKi" compact label="Wie prüfe ich Einträge der KI?" />
             {shownUnconfirmed.length > 0 && (
               <button
                 type="button"
@@ -323,7 +323,7 @@ function CustomCard({ event: c, busy, send, catalog }: { event: HistoryAdminCust
                     href={safeHttpUrl(c.aiSourceUrl) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="text-accent-700 underline-offset-2 hover:underline dark:text-accent-300"
+                    className="link"
                   >
                     {c.aiSourceUrl}
                   </a>

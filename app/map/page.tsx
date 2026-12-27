@@ -179,7 +179,7 @@ export default async function MapPage({
       {view.mode === "ancestors" && !view.person ? (
         <p className="card p-4 text-sm" data-testid="map-empty">
           Für „Vorfahren“ fehlt eine Bezugsperson. Wähle oben mit „Person wählen …“ eine oder zeige{" "}
-          <Link href="/map?mode=alle" className="btn-link">
+          <Link href="/map?mode=alle" className="link">
             alle sichtbaren Personen
           </Link>
           .
@@ -199,10 +199,10 @@ export default async function MapPage({
         <p className="text-sm" data-testid="map-admin-hint">
           {p.unmappedTexts} {p.unmappedTexts === 1 ? "Ortsangabe hat" : "Ortsangaben haben"} in dieser Auswahl noch keine
           Koordinaten —{" "}
-          <Link href="/admin/places" className="btn-link">
+          <Link href="/admin/places" className="link">
             Orte zuordnen
-          </Link>{" "}
-          <HelpLink to="orteZuordnen" compact label="Wie funktioniert das Zuordnen der Orte?" className="ml-1 align-middle" />
+          </Link>{"\u00a0"}
+          <HelpLink to="orteZuordnen" compact label="Wie funktioniert das Zuordnen der Orte?" />
         </p>
       )}
 

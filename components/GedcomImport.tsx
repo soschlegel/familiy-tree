@@ -811,7 +811,7 @@ function Preview(props: {
           {props.openCases > 0 && (
             <p>
               Gesperrt: {props.openCases === 1 ? "Bei einer Person ist" : `Bei ${props.openCases} Personen ist`} noch nicht entschieden, ob es dieselbe oder eine andere ist.{" "}
-              <button type="button" className="btn-link max-md:min-h-11" disabled={props.disabled} onClick={() => setJump((n) => n + 1)}>
+              <button type="button" className="link" disabled={props.disabled} onClick={() => setJump((n) => n + 1)}>
                 Zur nächsten offenen Entscheidung
               </button>
             </p>
@@ -999,7 +999,7 @@ function GroupList(props: {
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="min-w-0 break-words">
                     {i.appId && i.kind === "persons" ? (
-                      <a className="btn-link" href={`/people/${i.appId}`} target="_blank" rel="noreferrer">
+                      <a className="link-title" href={`/people/${i.appId}`} target="_blank" rel="noreferrer">
                         {i.label}
                       </a>
                     ) : (

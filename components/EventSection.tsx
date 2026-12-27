@@ -453,7 +453,7 @@ function EventItem({
             {e.citations.map((c) => (
               <li key={c.id}>
                 <span className="muted">Quelle:</span>{" "}
-                <Link href={`/sources/${c.sourceId}`} className="font-medium hover:underline">
+                <Link href={`/sources/${c.sourceId}`} className="link-title">
                   {c.sourceTitle}
                 </Link>
                 {c.detail && <span className="muted"> · {c.detail}</span>}

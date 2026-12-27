@@ -28,7 +28,7 @@ export default async function MergePage({ searchParams }: { searchParams: Promis
         <MergeView key={`${keep}:${other}`} keepId={keep} otherId={other} />
       ) : (
         <p className="alert-info">
-          Bitte zwei Personen wählen — über <Link href="/research/duplicates" className="underline">Mögliche Dubletten</Link> oder
+          Bitte zwei Personen wählen — über <Link href="/research/duplicates" className="link">Mögliche Dubletten</Link> oder
           auf einer Personenseite mit dem Knopf „Zusammenführen …“.
         </p>
       )}

@@ -224,7 +224,7 @@ export default async function ResearchPage() {
                 <ul className="space-y-2">
                   {stats.families.map((f) => (
                     <li key={f.id} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-sm">
-                      <Link href={`/people?family=${f.id}`} className="truncate hover:underline">
+                      <Link href={`/people?family=${f.id}`} className="link-title truncate">
                         {f.name}
                       </Link>
                       <span className="h-2.5 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800" aria-hidden>
@@ -322,7 +322,7 @@ export default async function ResearchPage() {
                   <span className="tabular-nums">{duplicates.counts.high}</span> sicher ·{" "}
                   <span className="tabular-nums">{duplicates.counts.medium}</span> wahrscheinlich ·{" "}
                   <span className="tabular-nums">{duplicates.counts.low}</span> unklar ·{" "}
-                  <Link href="/research/duplicates" className="font-medium underline" data-testid="research-duplicates-all">
+                  <Link href="/research/duplicates" className="link" data-testid="research-duplicates-all">
                     alle {duplicates.total} prüfen
                   </Link>
                 </p>
@@ -358,7 +358,7 @@ export default async function ResearchPage() {
                         {items.map((i, n) => (
                           <li key={n} className="rounded-md px-2 py-1 text-sm">
                             {i.persons[0] ? (
-                              <Link href={`/people/${i.persons[0].id}`} className="font-medium hover:underline">
+                              <Link href={`/people/${i.persons[0].id}`} className="link-title">
                                 {fullName(i.persons[0])}
                               </Link>
                             ) : null}

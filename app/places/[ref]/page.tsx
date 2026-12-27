@@ -156,7 +156,7 @@ export default async function PlacePage({
             {place.entries.map((e, i) => (
               <li key={`${e.person.id}-${e.kind}-${e.label}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-2">
                 <span>
-                  <Link href={`/people/${e.person.id}`} className="btn-link">
+                  <Link href={`/people/${e.person.id}`} className="link-title">
                     {e.person.name}
                   </Link>
                   {e.person.lifespan && (

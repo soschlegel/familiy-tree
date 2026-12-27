@@ -127,11 +127,11 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span className={CLASS_BADGE[d.confidence]}>{CONFIDENCE_LABEL[d.confidence]}</span>
                 <span>
-                  <Link href={`/people/${d.a.id}`} className="font-medium hover:underline">
+                  <Link href={`/people/${d.a.id}`} className="link-title">
                     <WithLife p={d.a} />
                   </Link>{" "}
                   ↔{" "}
-                  <Link href={`/people/${d.b.id}`} className="font-medium hover:underline">
+                  <Link href={`/people/${d.b.id}`} className="link-title">
                     <WithLife p={d.b} />
                   </Link>
                 </span>

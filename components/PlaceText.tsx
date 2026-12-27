@@ -33,7 +33,7 @@ export function PlaceText({ text, links }: { text: string | null | undefined; li
   if (!link) return <>{text}</>;
   return (
     <>
-      <Link href={`/places/${link.ref}`} className="btn-link" title={`Eingegeben: ${text}`} data-testid="place-link">
+      <Link href={`/places/${link.ref}`} className="link" title={`Eingegeben: ${text}`} data-testid="place-link">
         {link.label}
       </Link>
       {!textCoveredByLabel(text, link.label) && (
