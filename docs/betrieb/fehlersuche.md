@@ -39,13 +39,22 @@ lesen:
 
 - **„Initialize containers“** — GitHub konnte das Postgres-Image nicht laden
   oder die Datenbank nicht starten. Meist vorübergehend: *Re-run failed jobs*.
+- **„Migrationen prüfen …“** — die Migrationen lassen sich nicht auf eine
+  leere Datenbank anwenden (`migrate deploy` nennt Migration und SQL-Fehler),
+  oder ihr Ergebnis weicht vom Schema ab: Dann listet `migrate diff` die
+  Unterschiede, und meist fehlt die Migration zu einer Schema-Änderung —
+  mit `npm run db:migrate` nachreichen. Veröffentlichte Migrationen dabei
+  nicht ändern. Lokal nachstellen:
+  [tests.md](../entwicklung/tests.md#migrationen-prüfen).
 - **„Mock-Datenbank anlegen und befüllen“** — Schema oder Mock-Daten passen
   nicht zusammen. Lokal mit `npm run mock:setup` nachstellen.
-- **„Tests (übersprungene gelten als Fehler)“** — ein Test ist rot, oder am
+- **„Tests (übersprungene gelten als Fehler, ohne Zeitgrenzen)“** — ein Test ist rot, oder am
   Ende steht `[tests] FEHLER: … übersprungen` mit den Dateien; dann war die
   Mock-Datenbank für sie nicht bereit. Lokal nachstellen:
-  [tests.md](../entwicklung/tests.md#tests). Reißt nur eine Zeitgrenze,
-  einmal *Re-run failed jobs*.
+  [tests.md](../entwicklung/tests.md#tests). Zeitgrenzen einzelner Tests
+  zählen hier nicht ([Zeittests](../entwicklung/tests.md#zeittests)). Meldet
+  ein Test trotzdem „Test timed out“ (30 s, Schutz vor Hängern), einmal
+  *Re-run failed jobs*.
 
 Behoben wird es mit einem weiteren Merge nach `main`. Liegt der Fehler am
 Prüfschritt selbst und das Update eilt, den Commit zurücknehmen, der den

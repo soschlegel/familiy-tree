@@ -18,6 +18,8 @@ import {
   type RecordRelationship,
 } from "@/lib/records";
 
+import { expectTiming } from "./timing";
+
 const NOW = new Date(Date.UTC(2026, 10, 27));
 
 /** Datum: "1850-03-12" (Tag), "1850-03" (Monat), "1850" (Jahr), optional mit Zusatz. */
@@ -449,6 +451,6 @@ describe("Leistung", () => {
       expect(result.persons).toBe(12_000);
       expect(result.cards.mostDescendants.places.length).toBeGreaterThan(0);
     }
-    expect(largeMs / smallMs, `${largeMs.toFixed(0)} ms gegen ${smallMs.toFixed(0)} ms bei einem Achtel`).toBeLessThan(30);
+    expectTiming(`${largeMs.toFixed(0)} ms gegen ${smallMs.toFixed(0)} ms bei einem Achtel`, largeMs / smallMs, 30, "fach");
   });
 });

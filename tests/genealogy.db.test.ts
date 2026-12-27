@@ -47,6 +47,7 @@ import {
   updateRelationship,
 } from "@/lib/services";
 import { mockData } from "./helpers";
+import { expectTiming } from "./timing";
 
 const skipReason = await mockDbSkipReason({ check: async () => (await prisma.event.count()) > 0, missing: "ohne Ereignisse" });
 if (skipReason) console.warn(`\n[tests] Genealogie-Tests übersprungen: ${skipReason}\n`);
@@ -475,7 +476,7 @@ describe.skipIf(Boolean(skipReason))("Genealogie-Erweiterung (Mock-Datenbank)", 
       createdPersons.push(...Object.values(r.ids.persons));
       expect(r.counts.persons.created).toBe(n);
       expect(r.counts.events.created).toBe(n);
-      expect(ms).toBeLessThan(15_000);
+      expectTiming("Massenimport", ms, 15_000);
       console.log(`[tests] Massenimport ${n} Personen + ${n} Ereignisse + 50 Beziehungen: ${ms} ms`);
     });
   });

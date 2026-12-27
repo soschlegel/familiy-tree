@@ -29,8 +29,63 @@ Rest läuft trotzdem.
 die Datenbanktests: Der Prüf-Job startet ein eigenes Postgres, füllt es mit
 `npm run mock:setup` und setzt `TEST_FORBID_SKIP=1`. Damit scheitert der Lauf,
 sobald ein Test übersprungen wird; am Ende steht, welche Dateien es waren.
-Lokal nachstellen: `TEST_FORBID_SKIP=1 npm test` (PowerShell:
-`$env:TEST_FORBID_SKIP='1'; npm test`).
+Mit `TEST_SKIP_TIMING=1` entfallen dort außerdem die Zeitgrenzen (siehe
+unten). Lokal nachstellen: `TEST_FORBID_SKIP=1 TEST_SKIP_TIMING=1 npm test`
+(PowerShell: `$env:TEST_FORBID_SKIP='1'; $env:TEST_SKIP_TIMING='1'; npm test`).
+
+### Zeittests
+
+Manche Tests erwarten auch eine Höchstdauer. Lokal und in `paket-pruefen`
+gilt sie; im Image-Bau (`TEST_SKIP_TIMING=1`) nicht, damit ein langsamer
+GitHub-Rechner kein Release aufhält. Es entfällt nur die Zeitgrenze: Der Test
+läuft, seine übrigen Prüfungen gelten, und der Lauf nennt am Ende jeden
+dieser Tests mit Messwert und Grenze. Neue Zeitgrenzen immer über
+`expectTiming` (`tests/timing.ts`) prüfen, nie mit `expect(ms)…`, und hier
+eintragen:
+
+| Datei | Test | Grenze | Prüft weiterhin |
+|---|---|---|---|
+| `duplicates.test.ts` | bleibt schnell bei einigen tausend Personen | 3 s | nur, dass der Abgleich durchläuft |
+| `gedcom-html.test.ts` | endlos maskierte Eingabe | 1 s | Ergebnis nicht leer |
+| `gedcom-html.test.ts` | viele Link-Anfänge ohne „>“ | 1 s | Text bleibt unverändert |
+| `gedcom-html.test.ts` | viele Link- und Listen-Anfänge ohne Abschluss | je 1 s | nur, dass es durchläuft |
+| `gedcom-html.test.ts` | viele Tag-Anfänge ohne „>“ | 1,5 s | wird nicht als HTML erkannt |
+| `gedcom-performance.test.ts` | Generierte Datei mit 3000 Personen | 2 ms je Person, Lesen und Schreiben | verlustfrei, ohne Warnungen |
+| `genealogy.db.test.ts` | Leistung: 500 Personen | 15 s | Anzahl angelegter Personen und Ereignisse |
+| `import-linking.test.ts` | Laufzeit: 2×3000 und 5×1500 Einträge | je 20 s | kein falsches „sicher“ |
+| `import-suggestions.test.ts` | Laufzeit: 2 000 neue gegen gut 12 000 | 15 s | Größe des Bestands |
+| `kinship-chain.test.ts` | 12 000 Personen: Ergebnis deutlich unter einer Sekunde | je 1 s | Verbindung stimmt mit der Blutsverwandtschaft überein |
+| `map.test.ts` | 12 000 Personen: Aufbau und alle Jahre zügig | Aufbau 2 s, je Jahr 50 bzw. 100 ms | Lebende und Listen nicht leer |
+| `places-ai.db.test.ts` | Vorschlag: historischer Name … | 0,5 s | alle Vorschläge |
+| `places-ai.db.test.ts` | nach dem Speichern: neue Texte AUTO … | 2 s | Zuordnung und Änderungspaket |
+| `records.test.ts` | 12 000 Personen mit rund 40 000 Beziehungen | höchstens 30-mal so lang wie ein Achtel der Daten | Personenzahl, Rekorde vorhanden |
+| `reference.test.ts` | rund 10 000 Personen in einem Durchgang | 5 s | über 1000 Verwandte gefunden |
+| `search.test.ts` | lange Eingabe mit vielen Anführungszeichen | 0,5 s | erkannte Wortfolge |
+
+Nicht ausgenommen ist die allgemeine Zeitgrenze von Vitest (30 s je Test,
+einzelne mehr): Sie fängt Hänger ab.
+
+### Migrationen prüfen
+
+Die Mock-Datenbank entsteht per `db push` direkt aus dem Schema; eine
+fehlende oder fehlerhafte Migration fällt dort nicht auf. Der Image-Bau
+wendet deshalb vor den Tests alle Migrationen auf eine leere Datenbank an und
+vergleicht das Ergebnis mit `prisma/schema.prisma`. Lokal nachstellen
+(Git Bash; `migrate deploy` legt die Datenbank an, der Name darf noch nicht
+vergeben sein):
+
+```bash
+export DATABASE_URL=postgresql://familytree:familytree@localhost:5432/familytree_migrationen
+npx prisma migrate deploy
+npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+unset DATABASE_URL
+docker compose -f docker-compose.dev.yml exec db dropdb -U familytree familytree_migrationen
+```
+
+Exit 0 und „No difference detected.“ = gleich, Exit 2 = Abweichung (wird
+aufgelistet). Ob eine neue Migration rein ergänzend ist, prüft das nicht —
+dafür `docker/schema-diff-check.mjs`
+([Migrationsregeln](../komponenten/datenmodell.md#migrationsregeln)).
 
 **End-to-End-Tests** (Playwright, Ordner `e2e/`) bedienen die App im Browser
 (Chromium) gegen die Mock-Umgebung — standardmäßig gegen einen

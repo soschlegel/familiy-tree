@@ -14,6 +14,8 @@ import { minSimilarity, personLabel } from "@/lib/search/search";
 import { autoIndexEnabled } from "@/lib/search/schedule";
 import { buildDocument } from "@/lib/search/documents";
 
+import { expectTiming } from "./timing";
+
 describe("Vergleichsform (fold)", () => {
   it("schreibt Umlaute und ß aus, entfernt Akzente, klein", () => {
     expect(fold("Müller")).toBe("mueller");
@@ -102,7 +104,7 @@ describe("Wortfolgen in Anführungszeichen (parseQuery)", () => {
     const q = `${'"a '.repeat(5000)}"`;
     const t = Date.now();
     const p = parseQuery(q);
-    expect(Date.now() - t).toBeLessThan(500);
+    expectTiming("parseQuery", Date.now() - t, 500);
     expect(p.phrases).toEqual(["a"]);
   });
 });

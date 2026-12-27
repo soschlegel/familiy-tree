@@ -912,7 +912,8 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
     Entfernt Kommentare (auch bei CRLF) und prüft jede Anweisung bzw. jede
     Teilaktion eines `ALTER TABLE` gegen eine Positivliste.
   - `prisma migrate diff` zwischen Migrationen und Schema: muss ohne
-    Abweichung sein (AGENTS.md, Abschnitt 3).
+    Abweichung sein (AGENTS.md, Abschnitt 3). Prüft auch der Image-Bau;
+    Befehle: [tests.md](../entwicklung/tests.md#migrationen-prüfen).
 - **Veröffentlichte Migrationen nie nachträglich ändern** (AGENTS.md,
   Abschnitt 3).
 - **Im Betrieb** wendet der App-Container beim Start `prisma migrate deploy`

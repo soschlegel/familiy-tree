@@ -6,6 +6,7 @@ import { bloodRelationsFrom, edgeLine, oneOffPerson, relationsFromReference, typ
 import { kinshipInGraph } from "@/lib/services/kinship";
 import type { GraphPerson, LoadedGraph } from "@/lib/services/graph-data";
 import { mockData, mockEdges } from "./helpers";
+import { expectTiming } from "./timing";
 
 /**
  * Bezugsperson: Verwandtschaft aller Personen in einem Durchgang
@@ -349,6 +350,6 @@ describe("Leistung", () => {
     const ms = performance.now() - start;
     console.log(`[reference] ${persons.length} Personen, ${edges.length} Kanten: ${r.relatives.size} benannt/erreicht in ${ms.toFixed(0)} ms`);
     expect(r.relatives.size).toBeGreaterThan(1000);
-    expect(ms).toBeLessThan(5000);
+    expectTiming("ein Durchgang", ms, 5000);
   });
 });

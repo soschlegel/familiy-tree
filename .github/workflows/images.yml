@@ -76,12 +76,24 @@ jobs:
       - run: npx prisma generate
       - run: npm run typecheck
       - run: npm run lint
+      # mock:setup baut das Schema per `db push`; dass auch die Migrationen
+      # genau dorthin führen, zeigt nur dieser Schritt. Eigene, leere
+      # Datenbank: `migrate deploy` legt sie an.
+      - name: Migrationen prüfen (leere Datenbank, Abgleich mit dem Schema)
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+        env:
+          DATABASE_URL: postgresql://familytree:familytree@localhost:5432/familytree_migrationen
       - name: Mock-Datenbank anlegen und befüllen
         run: npm run mock:setup
-      - name: Tests (übersprungene gelten als Fehler)
+      # Zeitgrenzen hängen vom Rechner ab und sollen kein Release aufhalten;
+      # der Lauf nennt am Ende, welche nicht geprüft wurden (tests/timing.ts).
+      - name: Tests (übersprungene gelten als Fehler, ohne Zeitgrenzen)
         run: npm test
         env:
           TEST_FORBID_SKIP: "1"
+          TEST_SKIP_TIMING: "1"
 
   images:
     name: App-Image

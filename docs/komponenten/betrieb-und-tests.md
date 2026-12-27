@@ -431,13 +431,22 @@ Workflow „Images“, ausgelöst durch Push auf `main`, Tags `v*` oder von Hand
 Läufe auf demselben Ref brechen ältere ab.
 
 1. **`checks`** — `npm ci`, `prisma generate`, Typecheck, Lint,
-   `npm run mock:setup`, Vitest samt Datenbanktests. Die Datenbank ist ein
+   Migrationsprüfung, `npm run mock:setup`, Vitest samt Datenbanktests. Die Datenbank ist ein
    Dienst des Jobs (`postgres:17-alpine` wie im Stack), leer bei jedem Lauf
    und danach weg; ihre Zugangsdaten sind die festen Entwicklungswerte aus
    `docker-compose.dev.yml`. `TEST_FORBID_SKIP=1` lässt den Lauf scheitern,
-   sobald ein Test übersprungen wird (Abschnitt 8). Das Schema entsteht wie
-   lokal per `db push`, nicht aus den Migrationen — die prüft der Workflow
-   nicht. Playwright läuft hier **nicht**.
+   sobald ein Test übersprungen wird; `TEST_SKIP_TIMING=1` nimmt die
+   Zeitgrenzen aus (beides Abschnitt 8). Playwright läuft hier **nicht**.
+   **Migrationsprüfung:** Die Mock-Datenbank entsteht per `db push`, sagt also
+   nichts über die Migrationen. Deshalb wendet ein eigener Schritt sie vorher
+   mit `prisma migrate deploy` auf die leere Datenbank
+   `familytree_migrationen` an und vergleicht diese per `prisma migrate diff
+   --exit-code` mit `schema.prisma`; Fehler wie Abweichung brechen den Job ab.
+   Verglichen wird die echte Datenbank, nicht der Migrationsordner — das
+   braucht keine Schattendatenbank. Grenzen: Die Datenbank ist leer
+   (Migrationen, die erst an vorhandenen Daten scheitern, fallen nicht auf),
+   und ob eine Migration rein ergänzend ist, prüft weiter nur
+   `docker/schema-diff-check.mjs` von Hand.
 2. **`images`** — baut das Ziel `runner` für linux/amd64 mit Build-Datum
    (deutsche Zeit) und Kurz-Commit als Build-Argumente und legt es in der
    GitHub Container Registry ab. Tags: `latest` (Standardbranch),
@@ -726,6 +735,7 @@ selbst gelesen, nicht im eigenen Code.
 | `CI` | Playwright: 2 Worker, `forbidOnly` |
 | `MERGE_SCREENS` | Ordner für Bildschirmfotos in `e2e/write/merge.spec.ts`, `merge-comfort.spec.ts` und `connect.spec.ts` |
 | `TEST_FORBID_SKIP` | `1` = Vitest scheitert, sobald ein Test übersprungen wird (`tests/no-skip-reporter.ts`); gesetzt im Workflow „Images“, lokal nicht |
+| `TEST_SKIP_TIMING` | `1` = Zeitgrenzen in Tests entfallen, der Lauf nennt sie am Ende (`tests/timing.ts`, `tests/timing-reporter.ts`); gesetzt im Workflow „Images“, lokal nicht |
 | `GEDCOM_PERF` / `GEDCOM_PERF_N` | große GEDCOM-Leistungsmessung in `tests/gedcom-performance.test.ts` |
 
 ---
@@ -755,6 +765,17 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Tests und setzt den Exit-Code auf 1. Er zählt am Ergebnis statt in
   `db-ready.ts`, damit auch Dateien mit eigener Datenbankprüfung und jedes
   künftige `it.skip` auffallen. Test: `no-skip-reporter.test.ts`.
+- **`timing.ts`** — `expectTiming(Bezeichnung, Wert, Grenze)`: die eine Stelle
+  für Erwartungen, die von der Rechnerleistung abhängen. Ohne Schalter eine
+  gewöhnliche Erwartung; mit `TEST_SKIP_TIMING=1` vermerkt sie Messwert und
+  Grenze nur am Test, der sonst normal weiterläuft. Weil nichts übersprungen
+  wird, braucht `no-skip-reporter.ts` keine Ausnahme und meldet jedes
+  `it.skip` weiterhin. Liste der Zeittests:
+  [tests.md](../entwicklung/tests.md#zeittests). Test: `timing.test.ts`.
+- **`timing-reporter.ts`** — Vitest-Reporter, den `vitest.config.ts` nur mit
+  `TEST_SKIP_TIMING=1` einhängt: nennt am Ende die ausgenommenen Zeittests mit
+  Messwert, Grenze und Hinweis auf Überschreitungen; ändert den Exit-Code
+  nicht.
 - **`helpers.ts`** — liefert die Mock-Daten (einmal erzeugt) sowie daraus die
   Baumdaten in der Form der Baumansicht (Admin-Sicht) und die Kanten für die
   Graph-Algorithmen.

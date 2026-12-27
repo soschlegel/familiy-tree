@@ -9,7 +9,7 @@ erreichbar sein; für den zweiten Fall gelten zusätzlich die Hinweise in
 ```
 git push (main)
    └─ GitHub Actions (.github/workflows/images.yml)
-        ├─ prüft: Typen, Lint, Tests (mit eigener Wegwerf-Datenbank)
+        ├─ prüft: Typen, Lint, Migrationen, Tests (mit eigener Wegwerf-Datenbank)
         ├─ baut EIN Image und lädt es nach ghcr.io (öffentliches Paket):
         │    ghcr.io/soschlegel/familiy-tree   (App samt Migrationen)
         └─ setzt Branch "deploy" auf diesen Commit
