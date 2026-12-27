@@ -125,7 +125,7 @@ Weitere Regeln:
 
 Orte stehen im Stammbaum als **Text**, so wie du sie eingibst („Hamburg“, „Kleinbach, Kreis Musterstadt“). Für die Karte braucht jeder Ortstext Koordinaten. Die kommen aus einem **mitgelieferten Ortsverzeichnis** (GeoNames) — die App fragt dafür keinen Dienst im Internet, und die Ortsnamen verlassen den Server nie.
 
-Neue Ortstexte ordnet die App nach dem Speichern von selbst zu; beim Eingeben kannst du den Ort auch auswählen, und Administratoren (auch mit Hilfe des KI-Assistenten) prüfen und ergänzen den Rest — siehe [Orte zuordnen](06-orte-zuordnen.md). Ein Ortstext, der (noch) keine Koordinaten hat, zählt als **„mit Ort, der nicht auf der Karte ist“**: Die Person ist dann an einem Ort, den die Karte nicht zeichnen kann, und steht nicht mehr am früheren Ort. Administratoren sehen unter der Karte, wie viele Ortsangaben noch fehlen.
+Neue Ortstexte ordnet die App nach dem Speichern von selbst zu; beim Eingeben kannst du den Ort auch auswählen, und Administratoren (auch mit Hilfe des KI-Assistenten) prüfen und ergänzen den Rest — siehe [Orte zuordnen](06-orte-zuordnen.md). Ein Ortstext, der (noch) keine Koordinaten hat, zählt als **„mit Ort, der nicht auf der Karte ist“**: Die Person ist dann an einem Ort, den die Karte nicht zeichnen kann, und steht nicht mehr am früheren Ort. Administratoren sehen unter der Karte, wie viele Ortsangaben noch fehlen. Ganz unten steht für sie außerdem, wie lange das Berechnen der Karte gedauert hat („berechnet in … ms“).
 
 Orte, die nur als Region oder Land bekannt sind („Westfalen“, „Polen“), stehen in deren Mitte; die Personenliste des Kreises vermerkt das.
 

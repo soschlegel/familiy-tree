@@ -477,8 +477,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Bezugsperson). Ohne Bezugsperson im Modus Vorfahren ein Hinweis statt
   Karte. Für Administratoren ein Hinweis auf Ortstexte ohne Koordinaten mit
   Link nach `/admin/places`. Aufklappbare Zählregeln (auch Alter und „In
-  diesem Jahr“), Quellenangabe der Geodaten (die Rechenzeit steht dort nur
-  als Attribut `data-compute-ms`, für Entwickler).
+  diesem Jahr“), Quellenangabe der Geodaten (`MapAttribution`, auch beim
+  Lebensweg; „berechnet in … ms“ steht dort nur für Administratoren).
 - **Telefon** (unter 640 px): Leiste und Umschalter (`MapControls`) sind zu
   einer Zeile eingeklappt, die Auswahl und Bezugsperson nennt
   (`PhoneDisclosure`; nach einer Wahl wieder zu, offen, wenn die nötige

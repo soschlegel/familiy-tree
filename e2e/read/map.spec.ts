@@ -36,9 +36,6 @@ test.describe("Karte als Bearbeiter", () => {
     await expect(page.getByTestId("map-circle").first()).toBeAttached();
     await expect(page.getByTestId("map-borders-note")).toHaveText("heutige Grenzen");
     await expect(page.getByTestId("map-attribution")).toContainText("GeoNames");
-    // Rechenzeit nur als Attribut für Entwickler, nicht im Text.
-    await expect(page.getByTestId("map-attribution")).not.toContainText("berechnet");
-    await expect(page.getByTestId("map-attribution")).toHaveAttribute("data-compute-ms", /^\d+$/);
     // Legende: Linien mit Kurzzeichen, gesperrte Großeltern „nicht erfasst“.
     const legend = page.getByTestId("map-legend");
     await expect(legend.locator('[data-line="FF"]')).toContainText("VV");
@@ -300,6 +297,19 @@ test.describe("Karte: Startausschnitt", () => {
 });
 
 test.describe("Karte: weitere Rollen", () => {
+  for (const role of ["admin", "editor", "viewer"] as const) {
+    test(`Rechenzeit in der Fußzeile als ${role}: ${role === "admin" ? "sichtbar" : "nicht vorhanden"}`, async ({ loginAs }) => {
+      const { page } = await loginAs(role);
+      for (const url of ["/map?mode=alle", `/map?person=${L.founders.A}&mode=lebensweg`]) {
+        await page.goto(url);
+        const foot = page.getByTestId("map-attribution");
+        await expect(foot).toContainText("GeoNames");
+        if (role === "admin") await expect(foot).toContainText(/ · berechnet in \d+ ms$/);
+        else await expect(foot).not.toContainText("berechnet");
+      }
+    });
+  }
+
   test("Betrachter ohne eigene Person: alle sichtbaren, ohne Linien", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: authFile("viewer") });
     const page = await ctx.newPage();

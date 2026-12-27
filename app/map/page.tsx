@@ -98,6 +98,17 @@ function MapControls({
   );
 }
 
+/** Fußzeile beider Ansichten: Quellenangabe der Geodaten; wie lange der Server gerechnet hat, sehen nur Administratoren. */
+function MapAttribution({ ms, showMs }: { ms: number; showMs: boolean }) {
+  return (
+    <p className="text-xs muted" data-testid="map-attribution">
+      Ländergrenzen (heutige Grenzen): Natural Earth, gemeinfrei. Ortsverzeichnis: GeoNames (geonames.org), Lizenz CC BY
+      4.0. Die Karte lädt nichts von fremden Servern.
+      {showMs && <span data-testid="map-compute-ms"> · berechnet in {ms} ms</span>}
+    </p>
+  );
+}
+
 /**
  * Karte „Wurzeln nach Jahr“ (docs/fachlich/karte-und-orte.md).
  * Adresse: /map?person=<id>&mode=vorfahren|alle|lebensweg&jahr=<JJJJ>&art=…
@@ -235,10 +246,7 @@ export default async function MapPage({
         </p>
       </details>
 
-      <p className="text-xs muted" data-testid="map-attribution" data-compute-ms={view.ms}>
-        Ländergrenzen (heutige Grenzen): Natural Earth, gemeinfrei. Ortsverzeichnis: GeoNames (geonames.org), Lizenz CC BY
-        4.0. Die Karte lädt nichts von fremden Servern.
-      </p>
+      <MapAttribution ms={view.ms} showMs={scope.isAdmin} />
     </div>
   );
 }
@@ -345,10 +353,7 @@ async function LifePathPage({
         </p>
       </details>
 
-      <p className="text-xs muted" data-testid="map-attribution" data-compute-ms={view.ms}>
-        Ländergrenzen (heutige Grenzen): Natural Earth, gemeinfrei. Ortsverzeichnis: GeoNames (geonames.org), Lizenz CC BY
-        4.0. Die Karte lädt nichts von fremden Servern.
-      </p>
+      <MapAttribution ms={view.ms} showMs={scope.isAdmin} />
     </div>
   );
 }

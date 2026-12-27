@@ -1335,7 +1335,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
   Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
   Person …“ wechselt die Bezugsperson auch für den Baum, altes Lesezeichen
-  `?person=` als einmalige Ansicht.
+  `?person=` als einmalige Ansicht; Rechenzeit in der Fußzeile nur für
+  Administratoren.
 - **`mcp-http.spec.ts`** — `/api/mcp` nur über HTTP mit den festen
   Testschlüsseln (401/403/200, Werkzeuglisten, Sitzungs-Cookie meldet nicht
   an).
