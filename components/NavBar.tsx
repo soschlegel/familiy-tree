@@ -246,7 +246,8 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
 /**
  * Inhaltsbereich. Die Breite hängt von der Seite ab (components/pageWidth.ts):
  * Baum und Karte nutzen die volle Breite, Übersichten die Fensterbreite mit
- * mitwachsendem Rand, alle anderen Seiten bleiben bei 72rem.
+ * mitwachsendem Rand, Formulare stehen mittig auf 48rem, alle anderen Seiten
+ * bleiben bei 72rem.
  */
 export function MainContainer({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

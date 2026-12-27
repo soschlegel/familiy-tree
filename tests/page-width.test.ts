@@ -29,19 +29,34 @@ describe("Breitenstufen der Seiten", () => {
     }
   });
 
-  it("Formulare, Hilfe und Textseiten bleiben bei 72rem", () => {
+  it("reine Formular- und kurze Textseiten stehen mittig auf 48rem", () => {
     for (const p of [
       "/people/new",
-      "/people/merge",
       "/people/abc/edit",
       "/sources/new",
       "/sources/xyz/edit",
+      "/admin/settings",
+      "/benachrichtigungen",
+      "/als-app",
+      "/neuigkeiten",
+    ]) {
+      expect(pageWidthFor(p)).toBe("schmal");
+    }
+    expect(PAGE_WIDTH_CLASS.schmal).toContain("max-w-[50rem]");
+    // Die Formulare selbst begrenzen ihre Breite nicht noch einmal — sonst kleben sie wieder links.
+    for (const f of ["PersonForm", "SourceForm"]) {
+      const src = readFileSync(path.join(__dirname, "..", "components", `${f}.tsx`), "utf8");
+      expect(src).not.toMatch(/className="card[^"]*max-w-/);
+    }
+  });
+
+  it("Hilfe, Suche, Listen zum Bearbeiten und Vergleiche bleiben bei 72rem", () => {
+    for (const p of [
+      "/people/merge",
       "/hilfe",
       "/hilfe/personen",
-      "/neuigkeiten",
       "/suche",
       "/admin/data",
-      "/admin/settings",
       "/admin/changes",
       "/admin/places",
       "/research/connect",

@@ -229,7 +229,8 @@ Dienst über den `Scope`.
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
 - Ohne Anmeldung keine Navigation.
 - **Seitenbreite:** Kopfzeile und Inhalt haben dieselbe Breite, gewählt je
-  Pfad in `components/pageWidth.ts` (Stufen `standard`, `breit`, `voll`;
+  Pfad in `components/pageWidth.ts` (Stufen `schmal`, `standard`,
+  `breit`, `voll`;
   Beschreibung bei `NavBar` in
   [oberflaeche-komponenten.md](oberflaeche-komponenten.md#componentsnavbartsx)).
   Die Fußzeile ist zentriert und folgt jeder Breite.

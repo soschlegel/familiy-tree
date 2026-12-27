@@ -31,7 +31,8 @@ export default async function HelpTopicPage({ params }: { params: Promise<{ them
   const sections = doc.blocks.flatMap((b) => (b.type === "heading" && b.level === 2 ? [{ id: b.id, text: b.text }] : []));
 
   return (
-    <article className="space-y-5" aria-labelledby="help-title">
+    // Mittig auf Lesebreite; mit Inhaltsverzeichnis (ab 2xl) so breit wie beide Spalten.
+    <article className="mx-auto max-w-3xl space-y-5 2xl:max-w-[66rem]" aria-labelledby="help-title">
       <nav aria-label="Brotkrumen" className="text-sm">
         <Link href="/hilfe" className="btn-link text-sm">
           ← Alle Hilfethemen

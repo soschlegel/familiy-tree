@@ -138,7 +138,7 @@ export function SourceForm({
     <form
       onSubmit={submit}
       noValidate
-      className="card max-w-2xl space-y-5 p-5 sm:p-6"
+      className="card space-y-5 p-5 sm:p-6"
       aria-label={isEdit ? "Quelle bearbeiten" : "Quelle anlegen"}
     >
       {error && (

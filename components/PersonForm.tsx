@@ -268,7 +268,7 @@ export function PersonForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate className="card max-w-2xl space-y-5 p-5 sm:p-6" aria-label={isEdit ? "Person bearbeiten" : "Person anlegen"}>
+    <form onSubmit={submit} noValidate className="card space-y-5 p-5 sm:p-6" aria-label={isEdit ? "Person bearbeiten" : "Person anlegen"}>
       {error && (
         <p role="alert" className="alert-error">
           {error}
