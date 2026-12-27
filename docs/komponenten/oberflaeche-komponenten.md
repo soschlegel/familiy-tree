@@ -652,7 +652,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - Ausschließlich über `prefers-color-scheme: dark` (kein Umschalter): dunkle Werte für `--paper`, `--surface`, alle `--line-*` (hellere Töne, dunkle Schrift darauf), `--map-*`, `--path-*`, `--chart-*` und `--rings-*`; Fließtext hell. Die `accent`- und `brass`-Skalen haben keine dunklen Werte; Komponenten wählen im Dunklen über `dark:`-Klassen andere Stufen.
 - `color-scheme: light dark` auf `:root`, damit Browser-Bedienelemente mitziehen.
 
-**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite). Das dunkle Schema ist nicht gezielt getestet (unklar, ob axe im dunklen Modus läuft).
+**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite, dazu alle Hauptseiten im dunklen Schema).
 
 ## Personen, Ereignisse, Quellen und Medien
 
