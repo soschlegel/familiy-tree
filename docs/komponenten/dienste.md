@@ -3246,7 +3246,8 @@ Belege nur auf ausdrückliches Ankreuzen.
 - `applyDuplicateCleanup(scope, {sources, events, citations})` — nur die
   angekreuzten Arten, in dieser Reihenfolge, jede unmittelbar vorher neu
   berechnet (Stand der Daten, nicht der Vorschau); Ergebnis: entfernte
-  Einträge je Art. Ohne Auswahl geschieht nichts.
+  Einträge je Art, dazu `skipped` je Art (Zahl der ausgelassenen Gruppen, bis
+  zu 10 Bezeichnungen). Ohne Auswahl geschieht nichts.
 
 **Regeln und Entscheidungen:**
 - Nie automatisch, nie beim Start, keine Migration.
@@ -3273,8 +3274,16 @@ Belege nur auf ausdrückliches Ankreuzen.
   Fingerabdruck und gelten weiter als geändert.
 - Vorfilter in SQL (Fensterfunktion über die groben Merkmale), Abfragen in
   Stücken zu 2 000, Schleifen mit `pace()`, Schreiben in Transaktionen zu
-  höchstens 100 Gruppen mit Advisory-Lock; eine inzwischen geänderte Gruppe
-  (Eintrag fehlt) wird ausgelassen.
+  höchstens 100 Gruppen mit Advisory-Lock.
+- **Nachprüfung beim Schreiben:** In der Transaktion werden die Einträge
+  gesperrt (`FOR UPDATE`, nach Kennung sortiert; bei Quellen auch ihre
+  Belege), neu gelesen und mit denselben Regeln verglichen. Eine Gruppe wird
+  nur zusammengelegt, wenn alle Einträge noch da und gleich sind und derselbe
+  bleiben würde. Sonst bleibt die **ganze** Gruppe unangetastet und steht in
+  `skipped` — auch wenn ein Teil noch gleich wäre (erneutes Suchen findet
+  ihn). Was zwischen Vorschau und Ausführen geändert wurde, fehlt dagegen
+  schon in der neuen Berechnung: Es bleibt ebenfalls, wird aber nicht eigens
+  genannt.
 
 **Rechte/Datenschutz:** Nur Administratoren (`FORBIDDEN`). Beispiele nennen
 Personennamen — nur für Administratoren sichtbar.

@@ -24,8 +24,10 @@ import { parseExportRequest } from "@/lib/services/export-selection";
 import { isPersonSelection, personSelectionParams } from "@/lib/export-selection";
 import { DEFAULT_LINEAGE_OPTIONS } from "@/lib/export-lineage";
 import { placeKey } from "@/lib/places/normalize";
+import { EVENT_TYPE_LABEL } from "@/lib/events";
 import { importFingerprint } from "@/lib/import-fingerprint";
 import { applyDuplicateCleanup, previewDuplicateCleanup } from "@/lib/services/import-cleanup";
+import { whileBlocked } from "./advisory-lock";
 import { newTreeIds, randomSurname, type TreeIds } from "./merge-fixtures";
 
 const skipReason = await mockDbSkipReason();
@@ -366,6 +368,111 @@ describe.skipIf(Boolean(skipReason))("Zweiter Import an vorhandenen Personen (Te
     const entries = await prisma.auditLog.findMany({ where: { action: "MERGE", entityType: { in: ["Event", "Source", "Citation"] }, createdAt: { gte: startedAt } } });
     expect(entries.some((e) => e.entityType === "Event" && e.entityId === s.burials[0].id)).toBe(true);
     await prisma.mediaAsset.delete({ where: { id: media.id } });
+  });
+
+  /** Lauf der Bereinigung anhalten, wenn sie gerechnet hat und schreiben will; `change` ändert den Bestand dazwischen. */
+  async function cleanupWithChange(selection: Parameters<typeof applyDuplicateCleanup>[1], change: () => Promise<unknown>) {
+    const r = await whileBlocked(
+      (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('import-cleanup'))`,
+      () => applyDuplicateCleanup(admin, selection),
+      change,
+    );
+    if (r.status === "rejected") throw r.reason;
+    return r.value;
+  }
+
+  /** Person mit zwei gleichen Ereignissen, Quellen bzw. Belegen (von Hand, ohne Herkunft). */
+  async function pairs(sn: string) {
+    const tree = `PAAR-${sn}`;
+    trees.push(tree);
+    const person = await prisma.person.create({ data: { givenName: "Tilda", familyName: sn } });
+    await prisma.importLink.create({ data: { entityType: "PERSON", personId: person.id, sourceTreeId: tree, importHash: "x" } });
+    const event = (type: "BURIAL" | "BAPTISM" | "CONFIRMATION") => prisma.event.create({ data: { personId: person.id, type, place: "Probstadt", notes: `Text ${type}` } });
+    const source = async (title: string) => {
+      const s = await prisma.source.create({ data: { title: `${title} ${sn}`, notes: "Abschrift" } });
+      await prisma.importLink.create({ data: { entityType: "SOURCE", sourceId: s.id, sourceTreeId: tree, importHash: "x" } });
+      return s;
+    };
+    const cite = (sourceId: string, detail: string) => prisma.citation.create({ data: { sourceId, personId: person.id, fact: "BIRTH", detail } });
+    return { person, event, source, cite };
+  }
+
+  it("Bereinigung: nach der Vorschau geänderter Eintrag bleibt, die übrigen Gruppen laufen", async () => {
+    const sn = randomSurname();
+    const p = await pairs(sn);
+    const [b1, b2] = [await p.event("BURIAL"), await p.event("BURIAL")];
+    const [t1, t2] = [await p.event("BAPTISM"), await p.event("BAPTISM")];
+    await previewDuplicateCleanup(admin);
+    await prisma.event.update({ where: { id: b2.id }, data: { notes: "Von Hand ergänzt" } });
+    await applyDuplicateCleanup(admin, { events: true });
+    expect(await prisma.event.findUnique({ where: { id: b2.id } })).toMatchObject({ notes: "Von Hand ergänzt" });
+    expect(await prisma.event.count({ where: { id: b1.id } })).toBe(1);
+    expect(await prisma.event.count({ where: { id: { in: [t1.id, t2.id] } } })).toBe(1);
+  });
+
+  it("Bereinigung: zwischen Berechnung und Schreiben geänderte Ereignisse werden ausgelassen und genannt", async () => {
+    const sn = randomSurname();
+    const p = await pairs(sn);
+    const b1 = await p.event("BURIAL");
+    const [b2, b3] = [await p.event("BURIAL"), await p.event("BURIAL")];
+    const [t1, t2] = [await p.event("BAPTISM"), await p.event("BAPTISM")];
+    const [c1, c2] = [await p.event("CONFIRMATION"), await p.event("CONFIRMATION")];
+    const r = await cleanupWithChange({ events: true }, async () => {
+      await prisma.event.update({ where: { id: b3.id }, data: { notes: "Von Hand ergänzt" } });
+      await prisma.event.delete({ where: { id: c2.id } });
+    });
+    // Die ganze Gruppe bleibt, auch das noch gleiche Paar darin.
+    expect(await prisma.event.count({ where: { id: { in: [b1.id, b2.id, b3.id] } } })).toBe(3);
+    expect(await prisma.event.findUnique({ where: { id: b3.id } })).toMatchObject({ notes: "Von Hand ergänzt" });
+    expect(await prisma.event.count({ where: { id: c1.id } })).toBe(1);
+    expect(await prisma.event.count({ where: { id: { in: [t1.id, t2.id] } } })).toBe(1);
+    expect(r.events).toBeGreaterThanOrEqual(1);
+    expect(r.skipped.events.groups).toBe(2);
+    expect(r.skipped.events.examples.sort()).toEqual([`Beerdigung — Tilda ${sn}`, `${EVENT_TYPE_LABEL.CONFIRMATION} — Tilda ${sn}`].sort());
+    // Keine Zusammenführung im Verlauf für die ausgelassene Gruppe.
+    expect(await prisma.auditLog.count({ where: { action: "MERGE", entityType: "Event", entityId: { in: [b1.id, b2.id, b3.id] } } })).toBe(0);
+    // Erneut suchen und zusammenlegen erledigt das übrige gleiche Paar.
+    const again = await applyDuplicateCleanup(admin, { events: true });
+    expect(again.skipped.events).toEqual({ groups: 0, examples: [] });
+    expect(await prisma.event.count({ where: { id: { in: [b1.id, b2.id] } } })).toBe(1);
+  });
+
+  it("Bereinigung: inzwischen von Hand geändert, aber noch gleich — der wegfallende Eintrag wäre jetzt der bleibende, also ausgelassen", async () => {
+    const sn = randomSurname();
+    const p = await pairs(sn);
+    const [b1, b2] = [await p.event("BURIAL"), await p.event("BURIAL")];
+    for (const b of [b1, b2]) {
+      await prisma.importLink.create({ data: { entityType: "EVENT", eventId: b.id, sourceTreeId: `PAAR-${sn}`, importHash: importFingerprint("EVENT", b) } });
+    }
+    const r = await cleanupWithChange({ events: true }, () => prisma.event.update({ where: { id: b2.id }, data: { sortOrder: 7 } }));
+    expect(r.skipped.events.groups).toBe(1);
+    expect(await prisma.event.findUnique({ where: { id: b2.id } })).toMatchObject({ sortOrder: 7 });
+  });
+
+  it("Bereinigung: geänderte Quellen und Belege werden ausgelassen und genannt", async () => {
+    const sn = randomSurname();
+    const p = await pairs(sn);
+    const [a1, a2] = [await p.source("Kirchenbuch"), await p.source("Kirchenbuch")];
+    const [d1, d2] = [await p.source("Adressbuch"), await p.source("Adressbuch")];
+    const [g1, g2] = [await p.source("Grabstein"), await p.source("Grabstein")];
+    for (const s of [a1, a2, d1, d2, g1]) await p.cite(s.id, "S. 1");
+    const lastShared = await p.cite(g2.id, "S. 1");
+    const r = await cleanupWithChange({ sources: true }, async () => {
+      await prisma.source.update({ where: { id: a2.id }, data: { notes: "Neue Abschrift" } });
+      // Ohne gemeinsamen Bezug gilt gleicher Titel nicht mehr als dieselbe Quelle.
+      await prisma.citation.delete({ where: { id: lastShared.id } });
+    });
+    expect(await prisma.source.findUnique({ where: { id: a2.id } })).toMatchObject({ notes: "Neue Abschrift" });
+    expect(await prisma.source.count({ where: { id: { in: [a1.id, a2.id, g1.id, g2.id] } } })).toBe(4);
+    expect(await prisma.source.count({ where: { id: { in: [d1.id, d2.id] } } })).toBe(1);
+    expect(r.skipped.sources.groups).toBe(2);
+    expect(r.skipped.sources.examples.sort()).toEqual([`Grabstein ${sn}`, `Kirchenbuch ${sn}`]);
+
+    const [z1, z2] = [await p.cite(a1.id, "S. 9"), await p.cite(a1.id, "S. 9")];
+    const rc = await cleanupWithChange({ citations: true }, () => prisma.citation.update({ where: { id: z2.id }, data: { text: "Wortlaut" } }));
+    expect(await prisma.citation.findUnique({ where: { id: z2.id } })).toMatchObject({ text: "Wortlaut" });
+    expect(await prisma.citation.count({ where: { id: z1.id } })).toBe(1);
+    expect(rc.skipped.citations).toEqual({ groups: 1, examples: [`Beleg „Kirchenbuch ${sn}“ — Tilda ${sn}`] });
   });
 
   it("Bereinigung: erneuter Import derselben Datei zeigt umgehängte Belege nicht als „in der App geändert“", async () => {
