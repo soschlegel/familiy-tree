@@ -35,7 +35,6 @@ function graphPerson(id: string, gender: Sex): GraphPerson {
     birthDateToPrecision: "DAY",
     deathDateTo: null,
     deathDateToPrecision: "DAY",
-    hasNotes: false,
     familyIds: [],
     primaryMediaId: null,
     visible: true,

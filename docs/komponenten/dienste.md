@@ -286,8 +286,12 @@ und einfacher korrekt zu halten. Die Grenze dieses Ansatzes beschreibt das
 
 **Rechte/Datenschutz:** Die Struktur (wer mit wem verbunden ist) bleibt
 vollständig; die Angaben einer Person dürfen das Ergebnis nur verlassen, wenn
-`visible` gesetzt ist — dafür sorgen die aufrufenden Dienste. Notizen werden
-nur als „hat Notizen“ (`hasNotes`) geladen.
+`visible` gesetzt ist — dafür sorgen die aufrufenden Dienste.
+
+**Keine Notizen:** Der Graph trägt keine Notiztexte und liest sie auch nicht;
+wer sie braucht (Personenseite, Export, MCP, Suche), lädt sie selbst. Gemessen
+mit 12 000 erzeugten Personen und 6 Mio. Zeichen Notizen: rund 1,3 s statt
+1,4 s, und die Texte belegen keinen Speicher mehr.
 
 **Protokoll:** —
 
@@ -332,7 +336,8 @@ der Benutzer sie kennt.
 **Benutzt von:** `app/tree/page.tsx`, `app/api/tree/route.ts`
 (`lib/focus-tree.ts` nennt `loadTree` als Grundlage).
 
-**Tests:** `tests/focus.db.test.ts`, `tests/focus.test.ts`,
+**Tests:** `tests/graph-data.db.test.ts` (Angaben, Reihenfolge, Sichtbarkeit,
+keine Notiztexte), `tests/focus.db.test.ts`, `tests/focus.test.ts`,
 `tests/services.db.test.ts`, `tests/import-linking.db.test.ts`;
 `e2e/read/tree-focus.spec.ts`, `e2e/read/tree-whole.spec.ts`,
 `e2e/read/permissions.spec.ts`.
@@ -2103,7 +2108,7 @@ Prisma-Bedingung für die Personen (gemeinsam mit `lib/services/records.ts`).
   auf den Mock-Daten (195 Personen) 13 ms, Stufe „Region“ 20 ms (ohne das
   einmalige Laden des Ortsverzeichnisses); die reine Rechnung braucht für
   12 000 Personen und 18 000 Beziehungen rund 50 ms. `loadGraph` wird bewusst
-  nicht benutzt: es lädt Notizen und Bilder mit.
+  nicht benutzt: es lädt alle Lebensdaten und Bilder mit.
 - **Ort:** Geburtsort, sonst Ort der frühesten Taufe (`BAPTISM`,
   `CHRISTENING`, keine Zweitangabe) — wie „Wurzeln“.
 - **Verstorben ohne Datum:** Häkchen „verstorben“, Sterbeort, Wortlaut oder

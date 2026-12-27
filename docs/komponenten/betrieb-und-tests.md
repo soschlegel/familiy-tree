@@ -1009,6 +1009,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Tiefe 3…7, Obergrenze, unsichtbare Mitte, Startperson (nur lesend).
 - **`focus.db.test.ts`** — Fokus-Ausschnitt mit Sichtbarkeit und Rückfall auf
   die Startperson (nur lesend).
+- **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
+  Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
+  lesend).
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.

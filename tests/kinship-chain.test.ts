@@ -40,7 +40,6 @@ function person(id: string, gender: Sex, visible = true): GraphPerson {
     birthDateToPrecision: "DAY",
     deathDateTo: null,
     deathDateToPrecision: "DAY",
-    hasNotes: false,
     familyIds: [],
     primaryMediaId: null,
     visible,
