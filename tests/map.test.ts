@@ -29,6 +29,8 @@ import { eventsInYear as historyInYear, mergeHistory, partitionByArea } from "@/
 import { areaOfKey, bestMatch } from "@/lib/history/areas";
 import type { LineKey } from "@/lib/reference";
 
+import { expectTiming } from "./timing";
+
 const d = (s: string, precision = "YEAR", qualifier = "EXACT", to?: string): FuzzyDate =>
   toFuzzyDate(new Date(`${s.length === 4 ? `${s}-01-01` : s}T00:00:00Z`), precision, qualifier, to ? new Date(`${to}-01-01T00:00:00Z`) : null, "YEAR")!;
 
@@ -475,11 +477,11 @@ describe("Leistung", () => {
     console.log(
       `[karte] ${N} Personen: Aufbau ${tBuild.toFixed(0)} ms, je Jahr ${tYear.toFixed(2)} ms Karte + ${tList.toFixed(2)} ms Liste + ${tHistory.toFixed(2)} ms Zeitgeschichte (${years} Jahre), Daten ${(size / 1e6).toFixed(2)} MB JSON (davon Hochzeiten ${(marSize / 1e3).toFixed(0)} KB, Gebiete der ${r.places.length} Orte ${(areaSize / 1e3).toFixed(1)} KB)`,
     );
-    expect(tHistory).toBeLessThan(50);
+    expectTiming("Zeitgeschichte je Jahr", tHistory, 50);
     expect(total).toBeGreaterThan(0);
     expect(listed).toBeGreaterThan(0);
-    expect(tBuild).toBeLessThan(2000);
-    expect(tYear).toBeLessThan(50);
-    expect(tList).toBeLessThan(100);
+    expectTiming("Aufbau", tBuild, 2000);
+    expectTiming("Karte je Jahr", tYear, 50);
+    expectTiming("Liste je Jahr", tList, 100);
   });
 });

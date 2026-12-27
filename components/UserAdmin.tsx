@@ -8,6 +8,7 @@ import { apiFetch, jsonBody } from "./api-client";
 import { ApiTokenList, useHistoryToggle } from "./ApiTokenList";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { HelpLink } from "./HelpLink";
+import { LocalTime } from "./LocalTime";
 import { PersonPicker } from "./PersonPicker";
 import { pickerName, type PickerPerson } from "@/lib/picker";
 import { UserIdentity } from "./UserIdentity";
@@ -603,7 +604,7 @@ export function UserAdmin({
 
                 <dt className="text-xs muted">Anmeldung</dt>
                 <dd data-testid="user-last-login">
-                  {u.lastLoginAt ? `zuletzt ${new Date(u.lastLoginAt).toLocaleString("de-DE")}` : "nie"}
+                  {u.lastLoginAt ? <>zuletzt <LocalTime iso={u.lastLoginAt} /></> : "nie"}
                 </dd>
 
                 <dt className="text-xs muted">Schlüssel</dt>

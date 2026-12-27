@@ -772,6 +772,8 @@ model Source {
   searchChunks SearchChunk[]
 
   @@index([title])
+  // Bild → Quelle (Rechte, Aufräumen, SetNull beim Löschen eines Bildes).
+  @@index([mediaId])
 }
 
 enum CitationFact {

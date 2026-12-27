@@ -444,7 +444,8 @@ Feld), `createdById`, `createdAt`, `updatedAt`.
 `SourceMedia` Cascade mit der Quelle. Hauptscan bzw. Ersteller gelöscht →
 `mediaId` bzw. `createdById` `NULL`.
 
-**Index:** `title` (Suche/Sortierung).
+**Indizes:** `title` (Suche/Sortierung); `mediaId` (Bild → Quelle: Rechte am
+Bild, Aufräumen, `SetNull` beim Löschen eines Bildes).
 
 ### `Citation`
 **Bedeutung:** Beleg — eine Quelle stützt eine Angabe zu **genau einer**
@@ -890,6 +891,7 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
 | `20261202000200_push_benachrichtigungen` | Tabellen `PushSubscription` (Geräte für Web-Push, eindeutige Adresse) und `NotificationLog` (Versandprotokoll, eindeutig je Benutzer/Art/Person/Stichtag), je Index und Fremdschlüssel auf `User` (Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 | `20261202000300_verstorben` | Spalte `Person.deceased` (`BOOLEAN NOT NULL DEFAULT false`, Häkchen „verstorben“ ohne Sterbedaten) — nur `ADD COLUMN` mit Standardwert, keine Datennachführung. |
 | `20261226000100_bild_upload_adressen` | Tabelle `MediaUploadTicket` (einmalige Upload-Adressen für Bilder) mit eindeutigem `tokenHash`, drei Indizes und zwei Fremdschlüsseln (Benutzer und Schlüssel, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
+| `20261227000100_quelle_bild_index` | Index auf `Source.mediaId` (Hauptscan) — nur `CREATE INDEX`, keine Daten. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 
@@ -912,7 +914,8 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
     Entfernt Kommentare (auch bei CRLF) und prüft jede Anweisung bzw. jede
     Teilaktion eines `ALTER TABLE` gegen eine Positivliste.
   - `prisma migrate diff` zwischen Migrationen und Schema: muss ohne
-    Abweichung sein (AGENTS.md, Abschnitt 3).
+    Abweichung sein (AGENTS.md, Abschnitt 3). Prüft auch der Image-Bau;
+    Befehle: [tests.md](../entwicklung/tests.md#migrationen-prüfen).
 - **Veröffentlichte Migrationen nie nachträglich ändern** (AGENTS.md,
   Abschnitt 3).
 - **Im Betrieb** wendet der App-Container beim Start `prisma migrate deploy`

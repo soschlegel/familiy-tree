@@ -10,6 +10,7 @@ Die Ausgabe der Migrationen steht im Log von **`app`**, vor dem Serverstart
 | Deploy bricht ab mit „… fehlt“ | Pflichtvariable nicht gesetzt (Meldung nennt sie) |
 | „pull access denied“ / „denied“ / „unauthorized“ für `ghcr.io/…` | Paket noch privat ([Erste Installation](nas-portainer.md#erste-installation), Schritt 2) oder der Workflow ist noch nie gelaufen; bei bewusst privatem Paket Token falsch oder abgelaufen ([docs/dev-history.md](../dev-history.md#privates-image-mit-registry-zugang-bis-19112026)) |
 | Portainer findet `refs/heads/deploy` nicht | Workflow auf `main` noch nie erfolgreich durchgelaufen |
+| Merge nach `main` kommt nicht an, die App zeigt weiter die alte Build-Angabe | Workflow „Images“ gescheitert → [Der Workflow „Images“ ist rot](#der-workflow-images-ist-rot) |
 | `app` „restarting“, Log `[start] FEHLER: Eine Migration ist fehlgeschlagen …` | → [Fehlgeschlagene Migration](#fehlgeschlagene-migration) |
 | `app` „restarting“, Log `[start] FEHLER: Die Datenbank enthält bereits Tabellen, aber keine Migrationshistorie` | Datenbank stammt aus einer `db push`-Installation → Baselining, siehe [Schema und Migrationen](migrationen.md) |
 | `app` „restarting“, Log `[start] FEHLER: Datenbank nach 60s nicht erreichbar` | `db` läuft nicht, oder die Zugangsdaten passen nicht zur Datenbank (`POSTGRES_PASSWORD` nach der Ersteinrichtung geändert — Postgres übernimmt es nur beim allerersten Start) |
@@ -28,6 +29,37 @@ Die Ausgabe der Migrationen steht im Log von **`app`**, vor dem Serverstart
 | Seite „Benachrichtigungen“: „Mitteilungen gehen auf diesem Server gerade nicht“ | Datenbank nicht erreichbar oder `AUTH_SECRET` fehlt; Log von `app`: `[push] VAPID-Einstellung nicht verfügbar (…)` bzw. `[push] Ohne AUTH_SECRET …`. Einzurichten ist sonst nichts — das Schlüsselpaar erzeugt die App selbst ([benachrichtigungen.md](../komponenten/benachrichtigungen.md#einrichtung-vapid)) |
 | Seite „Benachrichtigungen“: „… abgeschaltet“ | `PUSH_NOTIFICATIONS=off` im Stack — entfernen und Stack aktualisieren |
 | Alle Geräte müssen die Benachrichtigungen neu einschalten, Log `[push] VAPID-Schlüssel gewechselt …` | Schlüsselpaar gewechselt: `VAPID_*` im Stack gesetzt, geändert oder entfernt, oder `AUTH_SECRET` geändert. Gewollt? Sonst die alten Werte wiederherstellen — Abos sind dann trotzdem neu anzulegen |
+
+## Der Workflow „Images“ ist rot
+
+Scheitert der Prüf-Job, entsteht kein Image, und `deploy` bleibt auf dem
+letzten guten Stand: Die laufende App ist nicht betroffen, das Update fehlt
+nur. In GitHub unter *Actions → Images* den Lauf öffnen und den roten Schritt
+lesen:
+
+- **„Initialize containers“** — GitHub konnte das Postgres-Image nicht laden
+  oder die Datenbank nicht starten. Meist vorübergehend: *Re-run failed jobs*.
+- **„Migrationen prüfen …“** — die Migrationen lassen sich nicht auf eine
+  leere Datenbank anwenden (`migrate deploy` nennt Migration und SQL-Fehler),
+  oder ihr Ergebnis weicht vom Schema ab: Dann listet `migrate diff` die
+  Unterschiede, und meist fehlt die Migration zu einer Schema-Änderung —
+  mit `npm run db:migrate` nachreichen. Veröffentlichte Migrationen dabei
+  nicht ändern. Lokal nachstellen:
+  [tests.md](../entwicklung/tests.md#migrationen-prüfen).
+- **„Mock-Datenbank anlegen und befüllen“** — Schema oder Mock-Daten passen
+  nicht zusammen. Lokal mit `npm run mock:setup` nachstellen.
+- **„Tests (übersprungene gelten als Fehler, ohne Zeitgrenzen)“** — ein Test ist rot, oder am
+  Ende steht `[tests] FEHLER: … übersprungen` mit den Dateien; dann war die
+  Mock-Datenbank für sie nicht bereit. Lokal nachstellen:
+  [tests.md](../entwicklung/tests.md#tests). Zeitgrenzen einzelner Tests
+  zählen hier nicht ([Zeittests](../entwicklung/tests.md#zeittests)). Meldet
+  ein Test trotzdem „Test timed out“ (30 s, Schutz vor Hängern), einmal
+  *Re-run failed jobs*.
+
+Behoben wird es mit einem weiteren Merge nach `main`. Liegt der Fehler am
+Prüfschritt selbst und das Update eilt, den Commit zurücknehmen, der den
+Schritt eingeführt hat — die Tests dann vorher lokal ohne übersprungene
+laufen lassen.
 
 ## Content-Security-Policy
 

@@ -173,7 +173,11 @@ export type MergeSnapshot = {
   keep: PersonBundle;
   other: PersonBundle;
   relationships: RelBundle[];
-  /** Alle Eltern-Kind-Kanten (für Zyklen); vom Massen-Zusammenführen geteilt. */
+  /**
+   * Eltern-Kind-Kanten für die Zyklusprüfung: mindestens alle über den
+   * Vorfahren und unter den Nachfahren der beiden (`lineageEdges`). Die
+   * Sammel-Vorschauen geben den ganzen Bestand mit, einmal geladen.
+   */
   parentEdges: { from: string; to: string }[];
   /** „Kein Duplikat“ unter den beiden und ihren Eltern (Schlüssel `pairKey`). */
   dismissed: Set<string>;
@@ -196,6 +200,34 @@ async function placeRefsOfEvents(db: Db | typeof prisma, events: EventBundle[]):
   return texts.length ? placeRefsFor(texts, { exportForms: true, db }) : () => null;
 }
 
+/**
+ * Eltern-Kind-Kanten oberhalb (Vorfahren) und unterhalb (Nachfahren) der
+ * Personen, in einer Abfrage. Mehr braucht die Zyklusprüfung nicht; der ganze
+ * Bestand je Paar kostete beim Sammel-Zusammenführen die meiste Zeit. Immer
+ * frisch gelesen, nie über mehrere Paare gemerkt: Jedes Zusammenführen und
+ * jede gleichzeitige Bearbeitung ändert die Kanten. `UNION` (ohne ALL) endet
+ * auch bei einem schon vorhandenen Zyklus.
+ */
+export async function lineageEdges(db: Db | typeof prisma, ids: string[]): Promise<{ from: string; to: string }[]> {
+  return db.$queryRaw<{ from: string; to: string }[]>`
+    WITH RECURSIVE up AS (
+      SELECT "fromPersonId", "toPersonId" FROM "Relationship"
+       WHERE "type" = 'PARENT_OF' AND "toPersonId" = ANY(${ids}::text[])
+      UNION
+      SELECT r."fromPersonId", r."toPersonId"
+        FROM up JOIN "Relationship" r ON r."toPersonId" = up."fromPersonId" AND r."type" = 'PARENT_OF'
+    ), down AS (
+      SELECT "fromPersonId", "toPersonId" FROM "Relationship"
+       WHERE "type" = 'PARENT_OF' AND "fromPersonId" = ANY(${ids}::text[])
+      UNION
+      SELECT r."fromPersonId", r."toPersonId"
+        FROM down JOIN "Relationship" r ON r."fromPersonId" = down."toPersonId" AND r."type" = 'PARENT_OF'
+    )
+    SELECT "fromPersonId" AS "from", "toPersonId" AS "to" FROM up
+    UNION
+    SELECT "fromPersonId", "toPersonId" FROM down`;
+}
+
 export async function loadMergeSnapshot(
   db: Db | typeof prisma,
   keepId: string,
@@ -205,12 +237,7 @@ export async function loadMergeSnapshot(
   const [keep, other] = await Promise.all([loadPersonBundle(db, keepId), loadPersonBundle(db, mergeId)]);
   if (!keep || !other) return null;
   const relationships = await loadRelationships(db, [keepId, mergeId]);
-  const edges =
-    parentEdges ??
-    (await db.relationship.findMany({ where: { type: "PARENT_OF" }, select: { fromPersonId: true, toPersonId: true } })).map((r) => ({
-      from: r.fromPersonId,
-      to: r.toPersonId,
-    }));
+  const edges = parentEdges ?? (await lineageEdges(db, [keepId, mergeId]));
   const people = [...new Set([keepId, mergeId, ...relationships.filter((r) => r.type === "PARENT_OF").map((r) => r.fromPersonId)])];
   const dismissed = new Set(
     (await db.duplicateDismissal.findMany({ where: { personAId: { in: people }, personBId: { in: people } }, select: { personAId: true, personBId: true } })).map((d) =>
@@ -1277,7 +1304,7 @@ export async function lockPersons(db: Db, ids: string[]) {
  * Gibt es `mergeId` nicht mehr, aber ein Zusammenführen genau dieses Paars im
  * Audit, kommt dessen Ergebnis zurück (`alreadyMerged`).
  */
-export async function mergePersons(scope: Scope, inputRaw: unknown, options: { tx?: Db; now?: Date; parentEdges?: { from: string; to: string }[] } = {}): Promise<MergeResult> {
+export async function mergePersons(scope: Scope, inputRaw: unknown, options: { tx?: Db; now?: Date } = {}): Promise<MergeResult> {
   const input = parseOrThrow(mergeInputSchema.safeParse(inputRaw));
   if (input.keepId === input.mergeId) throw validationError([{ path: "mergeId", message: "Eine Person lässt sich nicht mit sich selbst zusammenführen" }]);
   const parentsFirst = input.parentsFirst ?? [];
@@ -1293,7 +1320,7 @@ export async function mergePersons(scope: Scope, inputRaw: unknown, options: { t
       }
     }
     await assertMergeRights(db, scope, input.keepId, input.mergeId);
-    let snap = await loadMergeSnapshot(db, input.keepId, input.mergeId, options.parentEdges);
+    let snap = await loadMergeSnapshot(db, input.keepId, input.mergeId);
     if (!snap) throw notFoundError("Person");
     let plan = planMerge(scope, snap, input);
     if (input.expectedToken && input.expectedToken !== plan.token) {
@@ -1318,7 +1345,7 @@ export async function mergePersons(scope: Scope, inputRaw: unknown, options: { t
         const kept = await db.person.findUnique({ where: { id: r.keepId }, select: { givenName: true, familyName: true } });
         parentMerges.push({ keepId: r.keepId, mergedId: r.mergedId, name: kept ? personName(kept) : "" });
       }
-      // Die Eltern-Kind-Kanten haben sich geändert: neu laden statt der mitgegebenen.
+      // Die Eltern-Kind-Kanten haben sich geändert: neu laden.
       snap = await loadMergeSnapshot(db, input.keepId, input.mergeId);
       if (!snap) throw notFoundError("Person");
       plan = planMerge(scope, snap, input);

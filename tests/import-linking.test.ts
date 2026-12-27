@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { reasonTexts } from "@/lib/duplicates";
 import { linkImports, type LinkPair, type LinkPerson } from "@/lib/import-linking";
 import { generate } from "./fixtures/linking-generator";
+import { expectTiming } from "./timing";
 
 function evaluate(pairs: LinkPair[], people: LinkPerson[], truthOf: Map<string, string>) {
   const groupOf = new Map(people.map((p) => [p.id, p.group]));
@@ -77,7 +78,7 @@ describe("Importe verbinden — Genauigkeit", () => {
           `wahrscheinlich ${e.classes.medium.found} (Precision ${(e.classes.medium.precision * 100).toFixed(1)} %)`,
       );
       expect(e.wrongSure).toEqual([]);
-      expect(ms).toBeLessThan(20000);
+      expectTiming(`${imports} Importe`, ms, 20_000);
     }
   });
 

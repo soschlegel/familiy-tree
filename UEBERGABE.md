@@ -13,7 +13,23 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-27.1** vorbereitet (Person bearbeiten erkennt
+- Release **2026-12-27.2** vorbereitet (Zeitpunkte in der Zeit des Geräts,
+  auch im Änderungsverlauf — `components/LocalTime.tsx`,
+  `lib/change-time.ts`; Zusammenführen liest je Paar nur die Linien der
+  beiden — `lineageEdges` in `lib/services/merge.ts`; Graph ohne
+  Notiztexte; Index `Source.mediaId`, Migration
+  `20261227000100_quelle_bild_index`, rein ergänzend. **Image-Bau geändert:**
+  Der Job `checks` in `.github/workflows/images.yml` hat eine
+  Wegwerf-Datenbank, prüft die Migrationen auf einer leeren Datenbank
+  gegen das Schema und lässt übersprungene Tests scheitern
+  (`TEST_FORBID_SKIP`, `tests/no-skip-reporter.ts`); Zeitgrenzen sind dort
+  ausgenommen (`TEST_SKIP_TIMING`, `tests/timing.ts`). Der geänderte
+  Workflow läuft mit diesem Release zum ersten Mal — scheitert er, entsteht
+  kein Image; Hilfe in `docs/betrieb/fehlersuche.md`. Prüfstand: Typecheck,
+  Lint, Vitest 1822 bestanden und 0 übersprungen, `npm run test:e2e` 556
+  bestanden, 1 übersprungen; nur an Mock-Daten, nicht im Container mit
+  UTC geprüft).
+- Davor: Release **2026-12-27.1** über Pull Request #11 ausgerollt (Person bearbeiten erkennt
   gleichzeitige Änderungen je Feld — `lib/person-form.ts`,
   `lib/services/person-form.ts`, `updatePerson` mit `base`; JSON/ZIP-Import
   als Dienst in einer Transaktion, leert nie, Auffangwerte zählen als leer,

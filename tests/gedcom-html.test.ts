@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 
 import { htmlToText, looksLikeHtml } from "@/lib/gedcom/html";
 
+import { expectTiming } from "./timing";
+
 function timed<T>(fn: () => T): { value: T; ms: number } {
   const start = performance.now();
   const value = fn();
@@ -44,20 +46,20 @@ describe("htmlToText", () => {
     const deep = `&${"amp;".repeat(50)}lt;br&gt;`;
     const { value, ms } = timed(() => htmlToText(`${deep}x`.repeat(5000)));
     expect(value.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(1000);
+    expectTiming("maskierte Eingabe", ms, 1000);
   });
 
   it("viele Link-Anfänge ohne „>“: linear statt kubisch", () => {
     const evil = '<a href="x" '.repeat(1500);
     const { value, ms } = timed(() => htmlToText(evil));
     expect(value).toBe(evil.trim());
-    expect(ms).toBeLessThan(1000);
+    expectTiming("Link-Anfänge", ms, 1000);
   });
 
   it("viele Link- und Listen-Anfänge ohne Abschluss: linear", () => {
-    expect(timed(() => htmlToText('<a href="x">y'.repeat(30_000))).ms).toBeLessThan(1000);
-    expect(timed(() => htmlToText("<li ".repeat(30_000))).ms).toBeLessThan(1000);
-    expect(timed(() => htmlToText("<script>".repeat(20_000) + "Text")).ms).toBeLessThan(1000);
+    expectTiming("Links", timed(() => htmlToText('<a href="x">y'.repeat(30_000))).ms, 1000);
+    expectTiming("Listen", timed(() => htmlToText("<li ".repeat(30_000))).ms, 1000);
+    expectTiming("Skripte", timed(() => htmlToText("<script>".repeat(20_000) + "Text")).ms, 1000);
   });
 });
 
@@ -73,6 +75,6 @@ describe("looksLikeHtml", () => {
     const evil = "<p ".repeat(50_000) + "x";
     const { value, ms } = timed(() => looksLikeHtml(evil));
     expect(value).toBe(false);
-    expect(ms).toBeLessThan(1500);
+    expectTiming("Tag-Anfänge", ms, 1500);
   });
 });

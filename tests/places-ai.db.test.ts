@@ -33,6 +33,7 @@ import * as mcpRoute from "@/app/api/mcp/route";
 import { resetMcpRateLimit } from "@/mcp/http";
 import { mockDbSkipReason } from "./db-ready";
 import { mockData } from "./helpers";
+import { expectTiming } from "./timing";
 
 // Anmeldung der Web-API für den Routen-Test: wer gerade „angemeldet“ ist.
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string } } }));
@@ -129,7 +130,7 @@ describe.skipIf(Boolean(skipReason))("Orte: Vorschlag, Automatik nach dem Speich
     expect((await placeHint(editor, "Qxzvwy Nirgendwo")).status).toBe("none");
     expect((await placeHint(editor, "B")).status).toBe("none");
     console.info(`[places-ai] Vorschlag: erster Aufruf ${first.toFixed(0)} ms (Verzeichnis laden), danach ${warm.toFixed(1)} ms`);
-    expect(warm).toBeLessThan(500);
+    expectTiming("zweiter Vorschlag", warm, 500);
   });
 
   it("Vorschlag: Rechte — Bearbeiter und Admin ja, Betrachter und ohne Familie nein", async () => {
@@ -178,7 +179,7 @@ describe.skipIf(Boolean(skipReason))("Orte: Vorschlag, Automatik nach dem Speich
     const p = await createPerson(editor, { givenName: "Ortstest", familyName: "Vitest-Orte", birthPlace: T.birth, deathPlace: T.manual, familyIds: [FAMILY] });
     createdPersons.push(p.id);
     // Das Speichern wartet nicht auf die Zuordnung.
-    expect(Date.now() - started).toBeLessThan(2000);
+    expectTiming("Speichern", Date.now() - started, 2000);
     await updatePerson(editor, p.id, { deathPlace: T.ai });
     await createEvent(editor, { personId: p.id, type: "RESIDENCE", date: "1890", place: T.event });
     const partner = await createPerson(admin, { givenName: "Partner", familyName: "Vitest-Orte", familyIds: [FAMILY] });

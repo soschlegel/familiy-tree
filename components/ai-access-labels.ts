@@ -56,14 +56,6 @@ export function effectiveLevel(token: ApiTokenLevelName, user: AiAccessLevel): A
   return RANK[token] <= RANK[user] ? token : user;
 }
 
-export function formatDay(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString("de-DE") : "—";
-}
-
-export function formatDateTime(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }) : "nie";
-}
-
 /** Adressparameter für den eingeblendeten Verlauf (`?verlauf=1`). */
 export const HISTORY_PARAM = "verlauf";
 

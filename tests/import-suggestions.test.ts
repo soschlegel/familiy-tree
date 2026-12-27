@@ -12,6 +12,7 @@ import { linkImports, type LinkPerson } from "@/lib/import-linking";
 import { pairDifferences, suggestionClass } from "@/lib/services/import-suggestions";
 import { toFuzzyDate } from "@/lib/dates";
 import { generate } from "./fixtures/linking-generator";
+import { expectTiming } from "./timing";
 
 function scenario(families: number, imports: number, seed: number, coverage: number, fileLimit?: number) {
   const g = generate({ families, generations: 6, imports, seed, coverage });
@@ -82,7 +83,7 @@ describe("Vorschläge beim Import — Genauigkeit", () => {
     const ms = Math.round(performance.now() - t0);
     console.log(`[Importvorschlag] ${existing.length} vorhandene, ${file.length} neue: ${ms} ms, ${r.pairs.length} Paare`);
     expect(existing.length).toBeGreaterThan(12000);
-    expect(ms).toBeLessThan(15000);
+    expectTiming("Abgleich", ms, 15_000);
   }, 60_000);
 });
 
