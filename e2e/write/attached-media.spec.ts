@@ -1,4 +1,5 @@
-import { test, expect, authFile, acceptDialogs, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, deletePerson, deleteSource, tinyPng, uniq, type CreatedPerson } from "../support/api";
 
 /**
@@ -113,7 +114,6 @@ test("Vorhandenes Bild an einen Beleg verknüpfen — dann nur noch dort", async
 });
 
 test("Bild am Beleg eines Ereignisses: nur in der Ereigniszeile, dort auch zu entfernen", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
   const cite = citationMedia(page, eventCitation);
   await cite.getByText("Bild hinzufügen").click();
@@ -127,6 +127,7 @@ test("Bild am Beleg eines Ereignisses: nur in der Ereigniszeile, dort auch zu en
   await expect(page.getByTestId("document-image")).toHaveCount(3);
 
   await row.getByRole("button", { name: /von Beleg: .* entfernen/ }).click();
+  await acceptConfirm(page, "Entfernen", "Hängt es sonst nirgends, wird es gelöscht.");
   await expect(row.getByText("Bild entfernt und gelöscht (es hing sonst nirgends).")).toBeVisible();
   await expect(row.getByTestId("inherited-image")).toHaveCount(0);
   await expect(page.getByTestId("citation-images-at-event")).toHaveCount(0);
@@ -158,12 +159,12 @@ test("Telefonbreite: keine Querscrollleiste, Tippziele mindestens 44 px, barrier
 });
 
 test("Entfernen: hängt das Bild sonst nirgends, wird es gelöscht", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
   const row = eventRow(page);
   const img = row.getByRole("img", { name: "Bild zu Taufe 1850" });
   const mediaId = (await img.getAttribute("src"))!.match(/\/api\/media\/([^?]+)/)![1];
   await row.getByRole("button", { name: /von Taufe 1850 entfernen/ }).click();
+  await acceptConfirm(page, "Entfernen", "Bild hier entfernen?");
   await expect(row.getByText("Bild entfernt und gelöscht (es hing sonst nirgends).")).toBeVisible();
   await expect(row.getByRole("img", { name: "Bild zu Taufe 1850" })).toHaveCount(0);
   const api = await apiAs("editor");
