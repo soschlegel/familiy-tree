@@ -83,8 +83,16 @@ export function DuplicateEntriesCleanup() {
               const { groups, examples } = skipped[kind];
               return (
                 <li key={kind} className="break-words">
-                  {label}: {plural(groups, "Gruppe", "Gruppen")} ({examples.join("; ")}
-                  {groups > examples.length ? " …" : ""})
+                  <details>
+                    <summary className="cursor-pointer">
+                      {label}: {plural(groups, "Gruppe", "Gruppen")}
+                    </summary>
+                    <ul className="mt-1 max-h-64 list-disc overflow-y-auto pl-5">
+                      {examples.map((text, i) => (
+                        <li key={i}>{text}</li>
+                      ))}
+                    </ul>
+                  </details>
                 </li>
               );
             })}

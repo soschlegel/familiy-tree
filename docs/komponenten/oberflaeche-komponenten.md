@@ -2025,7 +2025,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Props:** keine.
 - **Verhalten:**
   - „Doppelte Einträge suchen“ lädt die Vorschau: je Art Zahl der doppelten Einträge und Gruppen, bis zu 10 Beispiele („Bezeichnung (n×)“). Ohne Fund: „Keine doppelten Einträge gefunden.“
-  - Je Art ein Kästchen, nichts vorausgewählt; Arten ohne Fund gesperrt. „Zusammenlegen“ erst mit mindestens einem Häkchen, mit Rückfrage. Danach Meldung „Zusammengelegt: …“ und die Vorschau verschwindet (neu suchen zeigt den neuen Stand). Hat sich ein Eintrag während des Zusammenlegens geändert, nennt ein zweiter Kasten die ausgelassenen Gruppen je Art mit bis zu 10 Bezeichnungen (`skipped` des Dienstes).
+  - Je Art ein Kästchen, nichts vorausgewählt; Arten ohne Fund gesperrt. „Zusammenlegen“ erst mit mindestens einem Häkchen, mit Rückfrage. Danach Meldung „Zusammengelegt: …“ und die Vorschau verschwindet (neu suchen zeigt den neuen Stand). Hat sich ein Eintrag während des Zusammenlegens geändert, nennt ein zweiter Kasten die ausgelassenen Gruppen je Art, jede mit Bezeichnung in einer aufklappbaren Liste (`skipped` des Dienstes).
   - Kontexthilfe „?“ → `/hilfe/import-und-export#doppelte-eintraege-zusammenlegen` (`doppelteEintraege`).
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `POST /api/import/duplicates`.

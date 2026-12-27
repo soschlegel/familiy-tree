@@ -3246,8 +3246,8 @@ Belege nur auf ausdrückliches Ankreuzen.
 - `applyDuplicateCleanup(scope, {sources, events, citations})` — nur die
   angekreuzten Arten, in dieser Reihenfolge, jede unmittelbar vorher neu
   berechnet (Stand der Daten, nicht der Vorschau); Ergebnis: entfernte
-  Einträge je Art, dazu `skipped` je Art (Zahl der ausgelassenen Gruppen, bis
-  zu 10 Bezeichnungen). Ohne Auswahl geschieht nichts.
+  Einträge je Art, dazu `skipped` je Art (Zahl der ausgelassenen Gruppen und
+  die Bezeichnung jeder davon). Ohne Auswahl geschieht nichts.
 
 **Regeln und Entscheidungen:**
 - Nie automatisch, nie beim Start, keine Migration.

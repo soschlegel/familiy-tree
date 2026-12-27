@@ -65,7 +65,7 @@ export type CleanupPreview = Record<
 > & { computedAt: string };
 /** Entfernte Einträge je Art; `skipped`: Gruppen, die sich vor dem Schreiben noch geändert haben. */
 export type CleanupResult = Record<CleanupKind, number> & {
-  skipped: Record<CleanupKind, { groups: number; /** Bis zu 10 Bezeichnungen. */ examples: string[] }>;
+  skipped: Record<CleanupKind, { groups: number; /** Bezeichnung jeder ausgelassenen Gruppe. */ examples: string[] }>;
 };
 
 const GROUPS_PER_TX = 100;
@@ -283,22 +283,22 @@ async function ownerLabels(owners: { personId: string | null; relationshipId: st
 }
 
 /** „Beerdigung — Person“ für die ersten Gruppen. */
-async function eventExamples(groups: Group[], rows: Map<string, EventRow>): Promise<string[]> {
-  const shown = groups.slice(0, EXAMPLES).map((g) => rows.get(g.keep)!);
+async function eventExamples(groups: Group[], rows: Map<string, EventRow>, limit = EXAMPLES): Promise<string[]> {
+  const shown = groups.slice(0, limit).map((g) => rows.get(g.keep)!);
   const owner = await ownerLabels(shown);
   return shown.map((e) => `${eventTitle({ type: e.type as EventTypeName, label: e.label })} — ${owner(e)}`);
 }
 
 /** „Beleg „Quelle“ — Person“ für die ersten Gruppen. */
-async function citationExamples(groups: Group[], rows: Map<string, CitationRow>): Promise<string[]> {
-  const shown = groups.slice(0, EXAMPLES).map((g) => rows.get(g.keep)!);
+async function citationExamples(groups: Group[], rows: Map<string, CitationRow>, limit = EXAMPLES): Promise<string[]> {
+  const shown = groups.slice(0, limit).map((g) => rows.get(g.keep)!);
   const owner = await ownerLabels(shown);
   const sources = await prisma.source.findMany({ where: { id: { in: shown.map((c) => c.sourceId) } }, select: { id: true, title: true } });
   const titles = new Map(sources.map((s) => [s.id, s.title]));
   return shown.map((c) => `Beleg „${titles.get(c.sourceId) ?? "?"}“ — ${owner(c)}`);
 }
 
-const sourceExamples = (groups: Group[], labels: Map<string, string>) => groups.slice(0, EXAMPLES).map((g) => labels.get(g.keep) ?? "?");
+const sourceExamples = (groups: Group[], labels: Map<string, string>, limit = EXAMPLES) => groups.slice(0, limit).map((g) => labels.get(g.keep) ?? "?");
 
 /** Vorschau: Zahl der Gruppen und der wegfallenden Einträge je Art, mit Beispielen. Schreibt nichts. Nur Administratoren. */
 export async function previewDuplicateCleanup(scope: Scope): Promise<CleanupPreview> {
@@ -487,7 +487,7 @@ export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSele
     const { groups, labels } = await sourceGroups();
     const r = await runGroups(scope, groups, "Source", recheckSources, mergeSource, (g) => ({ title: labels.get(g.keep) ?? null }));
     result.sources = r.removed;
-    result.skipped.sources = { groups: r.skipped.length, examples: sourceExamples(r.skipped, labels) };
+    result.skipped.sources = { groups: r.skipped.length, examples: sourceExamples(r.skipped, labels, Infinity) };
   }
   if (selection.events) {
     const { groups, rows } = await eventGroups();
@@ -497,7 +497,7 @@ export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSele
       return { type: e.type, title: eventTitle({ type: e.type as EventTypeName, label: e.label }), personId: e.personId, relationshipId: e.relationshipId };
     });
     result.events = r.removed;
-    result.skipped.events = { groups: r.skipped.length, examples: await eventExamples(r.skipped, rows) };
+    result.skipped.events = { groups: r.skipped.length, examples: await eventExamples(r.skipped, rows, Infinity) };
   }
   if (selection.citations) {
     const { groups, rows } = await citationGroups(new Map(), new Map());
@@ -506,7 +506,7 @@ export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSele
       return { sourceId: c.sourceId, personId: c.personId, relationshipId: c.relationshipId, eventId: c.eventId };
     });
     result.citations = r.removed;
-    result.skipped.citations = { groups: r.skipped.length, examples: await citationExamples(r.skipped, rows) };
+    result.skipped.citations = { groups: r.skipped.length, examples: await citationExamples(r.skipped, rows, Infinity) };
   }
   return result;
 }
