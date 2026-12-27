@@ -317,13 +317,32 @@ h3 {
   font-optical-sizing: auto;
 }
 
-/* Telefon: Kästchen und Auswahlpunkte etwas größer (Standard sind 13 px). */
+/* Kästchen, Auswahlpunkte und Regler: überall Akzentgrün statt der Farbe des
+   Browsers und überall gleich groß (16 px, auf dem Telefon 20 px). Den Haken
+   färbt der Browser passend zur Helligkeit des Grüns. */
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: rgb(var(--accent-700));
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
 @media (max-width: 767.98px) {
   input[type="checkbox"],
   input[type="radio"] {
     width: 1.25rem;
     height: 1.25rem;
-    flex-shrink: 0;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: rgb(var(--accent-300));
   }
 }
 
@@ -367,6 +386,77 @@ h3 {
   }
   .btn-link-danger {
     @apply btn-link text-red-700 dark:text-red-400;
+  }
+
+  /*
+   * Textlinks — was sich anklicken lässt, ist Akzentgrün:
+   *   .link        Verweis im Fließtext (auch Namen in Sätzen): unterstrichen,
+   *                in der Schriftgröße des Satzes.
+   *   .link-title  Name oder Titel, der allein in einer Zeile, Liste oder
+   *                Tabelle steht: halbfett, Strich erst beim Zeigen.
+   *   .btn-link    Aktion oder Weg zu einer anderen Seite (oben).
+   * Auf dem Telefon bekommen alle eine hohe Tippfläche, ohne den Satz
+   * auseinanderzuziehen (Innen- und gleich großer negativer Außenabstand).
+   */
+  .link {
+    @apply rounded text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current disabled:cursor-not-allowed disabled:opacity-50 dark:text-accent-300 dark:decoration-accent-700 dark:hover:decoration-current max-md:-my-3 max-md:py-3;
+  }
+  .link-title {
+    @apply rounded font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-300 max-md:-my-3 max-md:py-3;
+  }
+  /* In farbigen Hinweisen in deren Schriftfarbe (Kontrast). */
+  :is(.alert-error, .alert-warning, .alert-success) :is(.link, .link-title) {
+    color: inherit;
+    text-decoration-color: currentColor;
+  }
+
+  /*
+   * Kreis mit „?“ (components/HelpLink.tsx): überall gleich groß — 18 px am
+   * Computer, 24 px auf dem Telefon. Allein stehend (.help-dot) ist die
+   * Tippfläche auf dem Telefon 44 px; der negative Außenabstand hält die Zeile
+   * niedrig und den Kreis nah am Text.
+   */
+  .help-circle {
+    @apply inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none ring-1 ring-inset ring-current max-md:h-6 max-md:w-6 max-md:text-xs;
+  }
+  .help-dot {
+    @apply inline-flex shrink-0 items-center justify-center rounded-full align-middle text-accent-700 hover:bg-accent-50 dark:text-accent-300 dark:hover:bg-accent-900/40 max-md:-mx-1.5 max-md:-my-2.5 max-md:h-11 max-md:w-11;
+  }
+
+  /*
+   * Auswählen — eine Form je Art, „ausgewählt“ überall gefülltes Akzentgrün:
+   *   .segmented mit .segment  eines von wenigen, die zusammengehören
+   *                            (Ansicht, Ausschnitt, Einteilung).
+   *   .chip                    Filter und Mehrfachauswahl, darf umbrechen.
+   *   Kästchen                 etwas an- oder ausschalten.
+   * Den Zustand liest das CSS aus aria-pressed, aria-current bzw.
+   * aria-selected (oder einem angekreuzten Feld darin) — keine eigenen Klassen.
+   */
+  .segmented {
+    @apply inline-flex max-w-full flex-wrap overflow-hidden rounded-lg border border-stone-300 bg-surface text-sm dark:border-stone-700;
+  }
+  .segment {
+    @apply inline-flex cursor-pointer items-center justify-center gap-1 px-2.5 py-1.5 transition hover:bg-stone-100 motion-reduce:transition-none dark:hover:bg-stone-800 max-md:min-h-11 sm:px-3;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-surface px-3 py-1 text-sm text-stone-700 transition hover:bg-stone-100 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800 max-md:min-h-11 max-md:px-4;
+  }
+  :is(.segment, .chip):is([aria-pressed="true"], [aria-current], [aria-selected="true"], :has(> input:checked)) {
+    @apply border-accent-700 bg-accent-700 text-white hover:bg-accent-800 dark:border-accent-300 dark:bg-accent-300 dark:text-stone-950 dark:hover:bg-accent-200;
+  }
+  /* Fokusrahmen innen: die Leiste schneidet außen ab. */
+  .segment:focus-visible,
+  .segment:has(> input:focus-visible) {
+    outline: 2px solid rgb(var(--brass-500));
+    outline-offset: -3px;
+  }
+  .segment:is([aria-pressed="true"], [aria-current], :has(> input:checked)):is(:focus-visible, :has(> input:focus-visible)) {
+    outline-color: rgb(var(--brass-300));
+  }
+  @media (prefers-color-scheme: dark) {
+    .segment:is([aria-pressed="true"], [aria-current], :has(> input:checked)):is(:focus-visible, :has(> input:focus-visible)) {
+      outline-color: rgb(var(--brass-700));
+    }
   }
 
   .field {
@@ -509,11 +599,6 @@ h3 {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
   }
-  /* Ganze Abschnitte nebeneinander (Recherche: Lücken und Dubletten). */
-  .cols-section {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-  }
   /* Benutzerkarte in der Verwaltung (Benutzer, Familien und Zugriffe) — Platz
      für zwei Auswahlfelder nebeneinander. auto-fit: meist wenige Benutzer,
      die die Zeile füllen sollen, statt rechts eine leere Spalte zu lassen. */
@@ -556,6 +641,22 @@ h3 {
     break-inside: auto;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+
+  /*
+   * Lange Liste oder Tabelle über die volle Breite: bricht in sich in Spalten
+   * um (ab 24rem), statt als hohe Spalte neben kurzen Karten zu stehen oder
+   * Text und Zahl über das ganze Fenster auseinanderzuziehen. Vorschläge des
+   * Forschungs-Fortschritts, Ortsliste der Karte.
+   */
+  .flow-list {
+    columns: 24rem;
+    column-gap: 2rem;
+  }
+  .flow-list li,
+  .flow-list tr,
+  .flow-list thead {
+    break-inside: avoid;
   }
 
   /*

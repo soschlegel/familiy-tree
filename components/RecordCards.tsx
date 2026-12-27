@@ -23,7 +23,7 @@ function PersonLink({ id, name, lifespan }: { id: string; name: string; lifespan
       prefetch={false}
       data-testid="records-person"
       title={lifespan || undefined}
-      className="font-medium text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current max-md:py-3 dark:text-accent-300 dark:decoration-accent-700"
+      className="link"
     >
       {name}
     </Link>

@@ -91,7 +91,6 @@ export function ApiTokenList({
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-accent-700 dark:accent-accent-300"
               checked={showHistory}
               onChange={(e) => onShowHistoryChange(e.target.checked)}
               aria-controls={showHistory ? `${toggleId}-history` : undefined}

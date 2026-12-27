@@ -28,7 +28,7 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
           {total === 1 ? "1 mögliche Dublette" : `${total} mögliche Dubletten`}
         </span>
         {/* In der Farbe des Hinweises statt der Akzentfarbe (Kontrast). */}
-        <Link href={HELP_LINKS.dublettenKlassen} className="text-xs underline underline-offset-2" data-testid="help-link">
+        <Link href={HELP_LINKS.dublettenKlassen} className="link text-xs" data-testid="help-link">
           Was bedeuten „sicher“ und „wahrscheinlich“?
         </Link>
       </p>
@@ -46,7 +46,7 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
                 {d.review.stale && " (veraltet)"}
               </span>
             )}
-            <Link href={`/people/merge?keep=${personId}&other=${d.person.id}`} className="font-medium underline underline-offset-2" data-testid="duplicate-banner-compare">
+            <Link href={`/people/merge?keep=${personId}&other=${d.person.id}`} className="link font-medium" data-testid="duplicate-banner-compare">
               Vergleichen<span className="sr-only"> mit {fullName(d.person)}</span>
             </Link>
           </li>
@@ -55,7 +55,7 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
       {more > 0 && (
         <p className="mt-1">
           {more === 1 ? "und 1 weitere" : `und ${more} weitere`} — alle unter{" "}
-          <Link href="/research/duplicates" className="font-medium underline underline-offset-2">
+          <Link href="/research/duplicates" className="link font-medium">
             Mögliche Dubletten
           </Link>
           .

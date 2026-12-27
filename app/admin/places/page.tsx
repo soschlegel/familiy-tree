@@ -41,7 +41,7 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
         <p className="eyebrow">Verwaltung</p>
         <h1 className="page-title">Orte zuordnen</h1>
         <p className="mt-1 max-w-3xl text-sm muted">
-          Für die <Link href="/map" className="btn-link">Karte</Link> braucht jeder Ortstext Koordinaten. Vorschläge kommen
+          Für die <Link href="/map" className="link">Karte</Link> braucht jeder Ortstext Koordinaten. Vorschläge kommen
           aus dem mitgelieferten Ortsverzeichnis (GeoNames, CC BY 4.0) — ohne Dienst im Netz, die Ortsnamen verlassen den
           Server nicht. Neue Ortstexte werden nach dem Speichern und nach Importen automatisch zugeordnet; der Knopf
           „Automatisch zuordnen“ ordnet den Altbestand neu zu. Von Hand Bestätigtes und Zuordnungen des KI-Assistenten
@@ -63,10 +63,9 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
               <Link
                 key={f}
                 href={href({ status: f, page: "1" })}
-                className="badge"
+                className="chip"
                 aria-current={status === f ? "true" : undefined}
                 data-testid={`places-filter-${f}`}
-                style={status === f ? { boxShadow: "inset 0 0 0 1.5px rgb(var(--accent-600))" } : undefined}
               >
                 {f === "all" ? "alle" : PLACE_STATUS_LABEL[f]} {n}
               </Link>

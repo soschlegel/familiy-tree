@@ -419,7 +419,7 @@ export function AncestorRings({
         <div
           role="group"
           aria-label="Richtung"
-          className="flex overflow-hidden rounded-lg border border-stone-300 bg-surface text-sm max-sm:order-2 dark:border-stone-700"
+          className="segmented max-sm:order-2"
         >
           {DIRECTIONS.map((c) => (
             <button
@@ -429,11 +429,7 @@ export function AncestorRings({
               aria-pressed={direction === c.value}
               data-testid={`rings-direction-${c.value}`}
               onClick={() => switchDirection(c.value)}
-              className={`px-2.5 py-1.5 transition max-md:min-h-11 sm:px-3 ${
-                direction === c.value
-                  ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-                  : "hover:bg-stone-100 dark:hover:bg-stone-800"
-              }`}
+              className="segment"
             >
               {c.label}
             </button>
@@ -461,7 +457,7 @@ export function AncestorRings({
         <div
           role="group"
           aria-label="Färbung"
-          className="flex overflow-hidden rounded-lg border border-stone-300 bg-surface text-sm max-sm:order-2 dark:border-stone-700"
+          className="segmented max-sm:order-2"
         >
           {COLORINGS.map((c) => (
             <button
@@ -471,11 +467,7 @@ export function AncestorRings({
               aria-pressed={coloring === c.value}
               data-testid={`rings-coloring-${c.value}`}
               onClick={() => switchColoring(c.value)}
-              className={`px-2.5 py-1.5 transition max-md:min-h-11 sm:px-3 ${
-                coloring === c.value
-                  ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-                  : "hover:bg-stone-100 dark:hover:bg-stone-800"
-              }`}
+              className="segment"
             >
               {/* Telefon: kurz „Linie“/„Wurzeln“, damit Richtung, Färbung und „?“ in eine Zeile passen. */}
               <span className="max-sm:sr-only">nach </span>

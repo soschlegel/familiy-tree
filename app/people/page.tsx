@@ -208,7 +208,6 @@ export default async function PeoplePage({
             value="1"
             defaultChecked={onlyFavorites}
             data-testid="people-only-favorites"
-            className="h-4 w-4 accent-accent-700"
           />
           <label htmlFor="people-favorites" className="inline-flex items-center gap-1 text-sm">
             <StarIcon filled className="h-4 w-4 text-brass-600 dark:text-brass-300" />

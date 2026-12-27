@@ -30,13 +30,13 @@ export function JunctionNode({ data }: NodeProps<{ dimmed: boolean }>) {
       <Handle
         type="target"
         position={Position.Top}
-        className="!h-1 !w-1 !border-0 !bg-stone-300 !opacity-0"
+        className="!top-0 !h-1 !w-1 !border-0 !bg-stone-300 !opacity-0"
       />
       <div className="h-2 w-2 rounded-full bg-stone-400 dark:bg-stone-500" />
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!h-1 !w-1 !border-0 !bg-stone-300 !opacity-0"
+        className="!bottom-0 !h-1 !w-1 !border-0 !bg-stone-300 !opacity-0"
       />
     </div>
   );

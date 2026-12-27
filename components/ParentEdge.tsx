@@ -3,7 +3,8 @@
 import type { EdgeProps } from "reactflow";
 
 import type { LineKey } from "@/lib/reference";
-import { NODE_HEIGHT } from "@/lib/tree-layout";
+import type { Waypoint } from "@/lib/tree-layout";
+import { parentLinePoints } from "@/lib/tree-lines";
 
 export type ParentSubtype = "BIOLOGICAL" | "ADOPTIVE" | "STEP" | "FOSTER";
 
@@ -22,10 +23,12 @@ export type ParentEdgeData = {
   /** "parent" = Abstammung, "event" = Anbindung an ein Hochzeitsereignis. */
   variant?: "parent" | "event";
   subtype?: ParentSubtype;
-  /** Spur für das waagerechte Stück; trennt die Linien mehrerer Eltern. */
+  /** Höhe des waagerechten Stücks (Fokus, Generationen; assignDrops in lib/tree-lines.ts). */
+  drop?: number;
+  /** Zeitstrahl: feste Spur für das waagerechte Stück statt `drop`. */
   lane?: number;
   /** Korridor durch übersprungene Ebenen (Linien über mehrere Generationen). */
-  waypoints?: { x: number; y: number }[];
+  waypoints?: Waypoint[];
   dimmed?: boolean;
   /**
    * Ahnenlinie (Schalter „Linien“): Farbe der Linie statt grau. Das
@@ -68,12 +71,6 @@ function orthogonalPath(points: [number, number][], radius: number): string {
   return d;
 }
 
-/** Abstand des waagerechten Stücks unterhalb des Elternknotens. */
-const BUS_DROP = 34;
-/** Höhenversatz je Spur, damit sich Linien verschiedener Eltern nicht decken. */
-const LANE_STEP = 20;
-/** Anzahl der Spuren (siehe laneOf in lib/layout-generations.ts). */
-const LANES = 4;
 const RADIUS = 10;
 
 /**
@@ -100,39 +97,7 @@ export function ParentEdge({
   const isEvent = data?.variant === "event";
 
   const waypoints = data?.waypoints ?? [];
-
-  // Platz bis zur nächsten Kartenreihe: bei Korridoren bis zur Reihe des
-  // ersten Platzhalters, sonst bis zum Ziel. Die Spuren teilen sich diesen
-  // Platz — bei engem Reihenabstand rücken sie zusammen, statt am unteren
-  // Rand aufeinanderzufallen.
-  const gap = waypoints.length > 0 ? waypoints[0].y - NODE_HEIGHT / 2 - sourceY : targetY - sourceY;
-  const step = Math.max(6, Math.min(LANE_STEP, (gap - 20 - BUS_DROP) / (LANES - 1)));
-  const drop = BUS_DROP + Math.min(data?.lane ?? 0, LANES - 1) * step;
-  const busY = sourceY + Math.min(drop, Math.max(gap - 20, 12));
-
-  const corners: [number, number][] = [
-    [sourceX, sourceY],
-    [sourceX, busY],
-  ];
-
-  if (waypoints.length > 0) {
-    // Über die reservierten Korridore führen, statt quer durch die Ebenen
-    // dazwischen. Je Korridor: waagerecht heran, dann senkrecht hindurch.
-    let y = busY;
-    for (const w of waypoints) {
-      corners.push([w.x, y]);
-      corners.push([w.x, w.y]);
-      y = w.y;
-    }
-    // Kurz oberhalb des Ziels einschwenken.
-    const approach = Math.max(y + 20, targetY - 30);
-    corners.push([waypoints[waypoints.length - 1].x, approach]);
-    corners.push([targetX, approach]);
-  } else {
-    corners.push([targetX, busY]);
-  }
-
-  corners.push([targetX, targetY]);
+  const corners = parentLinePoints([sourceX, sourceY], [targetX, targetY], { drop: data?.drop, lane: data?.lane, waypoints });
 
   const path =
     Math.abs(targetX - sourceX) < 1 && waypoints.length === 0

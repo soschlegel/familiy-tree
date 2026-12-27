@@ -421,7 +421,7 @@ export function RelationshipEditor({
                 {r.otherRestricted ? (
                   <span className="italic text-stone-500 dark:text-stone-400">{r.otherName}</span>
                 ) : (
-                  <Link href={`/people/${r.otherId}`} className="font-medium hover:underline">
+                  <Link href={`/people/${r.otherId}`} className="link-title">
                     {r.otherName}
                   </Link>
                 )}

@@ -2,13 +2,17 @@ import {
   indexTree,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type CardSide,
   type LayoutEdge,
   type LayoutNode,
+  type LineRoute,
   type MarriageEvent,
   type ParentJunction,
   type TreeData,
   type TreePerson,
+  type Waypoint,
 } from "./tree-layout";
+import { assignDrops, HANDLE_OFFSET, JUNCTION_SIZE, marriageAnchorX, type LineNet } from "./tree-lines";
 
 /**
  * Generationen-Layout.
@@ -31,9 +35,9 @@ import {
 const H_GAP = 40;
 /**
  * Abstand zwischen zwei Kartenreihen. Er trägt: die Sammelschienen der
- * Abstammungslinien (34px unter der Karte, bis zu vier Spuren — siehe
- * ParentEdge), die unter der Reihe geführten Ehe-Kanten samt Marker (54px)
- * und die Treffpunkte auf halber Höhe. 112 reicht dafür mit Luft; vorher 130
+ * Abstammungslinien, die unter der Reihe geführten Ehe-Kanten samt Marker und
+ * die Treffpunkte — auf so vielen Höhen, wie sich überlappende Linien brauchen
+ * (assignDrops in lib/tree-lines.ts). 112 reicht dafür mit Luft; vorher 130
  * plus 26px ungenutzte Knotenhöhe.
  */
 const V_GAP = 112;
@@ -707,6 +711,89 @@ function compactColumns(units: Unit[]): void {
   }
 }
 
+const pairKey = (source: Unit, target: Unit) => `${source.id}->${target.id}`;
+
+/** Eltern-Kind-Beziehungen zwischen zwei Kästen, gebündelt zu einer Linie. */
+type Pair = {
+  source: Unit;
+  target: Unit;
+  from: Set<string>;
+  to: Set<string>;
+  via: Unit[];
+};
+
+/**
+ * Auf welcher Karte des Kastens sitzen die beteiligten Personen? Bei einer
+ * Doppelkarte muss die Linie an der richtigen Hälfte ansetzen — die Mitte
+ * ist dort das Ehe-Verbindungsstück. Sind beide Partner beteiligt (ein Paar
+ * als Eltern desselben Kindes), ist die Mitte dagegen genau richtig.
+ */
+function sideIn(unit: Unit, people: Iterable<string>): CardSide {
+  if (!unit.partner || !unit.person) return "center";
+  let self = false;
+  let other = false;
+  for (const id of people) {
+    if (id === unit.person.id) self = true;
+    if (id === unit.partner.id) other = true;
+  }
+  if (self && other) return "center";
+  return other ? "right" : "left";
+}
+
+/** Waagerechte Stelle, an der eine Linie an dieser Seite des Kastens ansetzt. */
+const sideX = (u: Unit, side: CardSide) =>
+  side === "left"
+    ? u.x + NODE_WIDTH / 2
+    : side === "right"
+      ? u.x + unitWidth(u) - NODE_WIDTH / 2
+      : u.x + unitWidth(u) / 2;
+
+/**
+ * Wer steht auf der Doppelkarte links, wer rechts? Bisher entschied das
+ * Alphabet — hatten beide Partner Eltern im Bild, kreuzten sich deren Linien
+ * in der Hälfte der Fälle unmittelbar über der Karte. Jetzt steht jeder auf
+ * der Seite, auf der seine eigenen Eltern (und Kinder aus anderen
+ * Verbindungen) stehen; sonst dort, wo eine weitere Partnerschaft hinführt.
+ * Ohne Unterschied bleibt die bisherige Ordnung.
+ */
+function orientCouples(units: Unit[], pairs: Iterable<Pair>, data: TreeData, unitOf: (personId: string) => Unit | undefined): void {
+  type Links = { up: number[]; down: number[] };
+  const links = new Map<string, Links>();
+  const add = (id: string, dir: keyof Links, x: number) => {
+    const l = links.get(id) ?? { up: [], down: [] };
+    l[dir].push(x);
+    links.set(id, l);
+  };
+  for (const p of pairs) {
+    const above = p.via[p.via.length - 1] ?? p.source;
+    const below = p.via[0] ?? p.target;
+    if (p.target.partner && p.to.size === 1) add([...p.to][0], "up", above.x + unitWidth(above) / 2);
+    if (p.source.partner && p.from.size === 1) add([...p.from][0], "down", below.x + unitWidth(below) / 2);
+  }
+  /** Zug zur Seite durch Partner auf anderen Karten: > 0 nach rechts. */
+  const pull = new Map<string, number>();
+  for (const r of data.relationships) {
+    if (r.type !== "PARTNER_OF") continue;
+    const a = unitOf(r.fromPersonId);
+    const b = unitOf(r.toPersonId);
+    if (!a || !b || a === b) continue;
+    const dir = Math.sign(b.x - a.x);
+    pull.set(r.fromPersonId, (pull.get(r.fromPersonId) ?? 0) + dir);
+    pull.set(r.toPersonId, (pull.get(r.toPersonId) ?? 0) - dir);
+  }
+  for (const u of units) {
+    if (!u.person || !u.partner) continue;
+    const left = links.get(u.person.id);
+    const right = links.get(u.partner.id);
+    let balance = 0;
+    for (const dir of ["up", "down"] as const) {
+      for (const a of left?.[dir] ?? []) for (const b of right?.[dir] ?? []) balance += Math.sign(a - b);
+    }
+    if (balance === 0) balance = (pull.get(u.person.id) ?? 0) - (pull.get(u.partner.id) ?? 0);
+    if (balance > 0) [u.person, u.partner] = [u.partner, u.person];
+  }
+}
+
 export type GenerationsOptions = {
   mergeCouples?: boolean;
   /**
@@ -747,13 +834,6 @@ export function layoutGenerations(
    * Personen bekannt sind, lässt sich bestimmen, an welcher Kartenhälfte die
    * Linie ansetzen muss.
    */
-  type Pair = {
-    source: Unit;
-    target: Unit;
-    from: Set<string>;
-    to: Set<string>;
-    via: Unit[];
-  };
   const pairs = new Map<string, Pair>();
 
   for (const r of data.relationships) {
@@ -762,7 +842,7 @@ export function layoutGenerations(
     const target = unitById.get(anchorOf.get(r.toPersonId) ?? "");
     if (!source || !target || source.id === target.id) continue;
 
-    const key = `${source.id}->${target.id}`;
+    const key = pairKey(source, target);
     let pair = pairs.get(key);
     if (!pair) {
       pair = { source, target, from: new Set(), to: new Set(), via: [] };
@@ -819,7 +899,22 @@ export function layoutGenerations(
 
   placeHorizontally(byGeneration, units, segments);
 
-  // Spuren so vergeben, dass in derselben Generation benachbarte Eltern nie
+  // Seiten der Partner erst jetzt festlegen: dafür müssen die Eltern stehen.
+  // Ein Kasten heißt wie seine linke Person, danach also neu verankern.
+  orientCouples(realUnits, pairs.values(), data, (id) => unitById.get(anchorOf.get(id) ?? ""));
+  unitById.clear();
+  for (const u of realUnits) {
+    u.id = u.person!.id;
+    unitById.set(u.id, u);
+    anchorOf.set(u.person!.id, u.id);
+    if (u.partner) anchorOf.set(u.partner.id, u.id);
+  }
+
+  const bundled = [...pairs.values()];
+  pairs.clear();
+  for (const pair of bundled) pairs.set(pairKey(pair.source, pair.target), pair);
+
+  // Spuren (nur noch für den Zeitstrahl, siehe layoutTimeline) so vergeben, dass in derselben Generation benachbarte Eltern nie
   // dieselbe erwischen. Vier reichen: mehr Spuren als nebeneinanderliegende
   // Elternteile bringt nichts, und der Zwischenraum ist begrenzt.
   const laneOf = new Map<string, number>();
@@ -836,6 +931,10 @@ export function layoutGenerations(
         : [r.toPersonId, r.fromPersonId];
     marriageByPair.set(`${a}|${b}`, r);
   }
+
+  // Doppelkarten, von deren Mitte (dem Ehe-Verbindungsstück) Kinder ausgehen.
+  const centered = new Set<Unit>();
+  for (const pair of pairs.values()) if (sideIn(pair.source, pair.from) === "center") centered.add(pair.source);
 
   // Platzhalter sind reine Layout-Hilfen und werden nicht gezeichnet.
   const nodes: LayoutNode[] = realUnits.map((u) => {
@@ -870,28 +969,12 @@ export function layoutGenerations(
       y: u.generation * pitch,
       marriage,
       hasDescendants:
-        (idx.childrenOf.get(person.id)?.length ?? 0) > 0 ||
-        (u.partner ? (idx.childrenOf.get(u.partner.id)?.length ?? 0) > 0 : false),
+        u.partner ? centered.has(u) : (idx.childrenOf.get(person.id)?.length ?? 0) > 0,
     };
   });
 
   const edges: LayoutEdge[] = [];
   const seen = new Set<string>();
-
-  /**
-   * Auf welcher Karte des Kastens sitzen die beteiligten Personen? Bei einer
-   * Doppelkarte muss die Linie an der richtigen Hälfte ansetzen — die Mitte
-   * ist dort das Ehe-Verbindungsstück. Sind beide Partner beteiligt (ein Paar
-   * als Eltern desselben Kindes), ist die Mitte dagegen genau richtig.
-   */
-  const sideIn = (unit: Unit, people: Set<string>) => {
-    if (!unit.partner || !unit.person) return "center" as const;
-    const self = people.has(unit.person.id);
-    const other = people.has(unit.partner.id);
-    if (self && other) return "center" as const;
-    if (other) return "right" as const;
-    return "left" as const;
-  };
 
   for (const pair of pairs.values()) {
     edges.push({
@@ -928,6 +1011,9 @@ export function layoutGenerations(
         sourceId: a,
         targetId: b,
         kind: "partner",
+        // Die Linie beginnt unter der Person, die die Ehe eingeht — nicht unter ihrem anderen Partner.
+        sourceSide: sideIn(unitById.get(a)!, a === source ? [r.fromPersonId] : [r.toPersonId]),
+        targetSide: sideIn(unitById.get(b)!, a === source ? [r.toPersonId] : [r.fromPersonId]),
         marriage: {
           relationshipId: r.id,
           personId: r.fromPersonId,
@@ -957,11 +1043,119 @@ export function layoutGenerations(
     }
   }
 
-  return {
-    nodes,
-    edges: edges.filter((e) => !superseded.has(e.id)),
-    junctions,
+  const drawn = edges.filter((e) => !superseded.has(e.id));
+  routeLines({ edges: drawn, junctions, pairs, unitById, pitch });
+  return { nodes, edges: drawn, junctions };
+}
+
+/**
+ * Höhe aller waagerechten Stücke festlegen — je Zwischenraum gemeinsam für
+ * Abstammungslinien, Treffpunkte und Ehe-Linien (assignDrops), damit sie sich
+ * möglichst nicht kreuzen und nie aufeinanderliegen. Trägt die Höhen in
+ * Kanten und Treffpunkte ein.
+ */
+function routeLines({
+  edges,
+  junctions,
+  pairs,
+  unitById,
+  pitch,
+}: {
+  edges: LayoutEdge[];
+  junctions: ParentJunction[];
+  pairs: Map<string, Pair>;
+  unitById: Map<string, Unit>;
+  pitch: number;
+}): void {
+  const gaps = new Map<number, Map<string, LineNet>>();
+  const apply: ((dropOf: (gap: number, key: string) => number) => void)[] = [];
+  const netOf = (gap: number, key: string): LineNet => {
+    const nets = gaps.get(gap) ?? new Map<string, LineNet>();
+    gaps.set(gap, nets);
+    const net = nets.get(key) ?? { key, up: [], down: [] };
+    nets.set(key, net);
+    return net;
   };
+  const corridor = (v: Unit): Waypoint => ({ x: v.x + DUMMY_WIDTH / 2, y: v.generation * pitch + NODE_HEIGHT / 2 });
+  const cx = (v: Unit) => v.x + DUMMY_WIDTH / 2;
+
+  /**
+   * Linie von (x, Reihe) durch Korridore bis zum Ziel. `key` ist das Netz des
+   * ersten Stücks, `hub` das des Treffpunkts, falls sie dort beginnt oder endet.
+   */
+  const route = (key: string, x: number, row: number, via: Unit[], endX: number, hub?: { key: string; at: "start" | "end" }): LineRoute => {
+    const result: LineRoute = { waypoints: via.map(corridor) };
+    const stops = [...via.map(cx), endX];
+    let fromX = x;
+    stops.forEach((toX, i) => {
+      const last = i === stops.length - 1;
+      const atEnd = last && hub?.at === "end";
+      const netKey = atEnd ? hub.key : i === 0 ? key : via[i - 1].id;
+      const gap = row + i;
+      const net = netOf(gap, netKey);
+      if (!(i === 0 && hub?.at === "start")) net.up.push(fromX);
+      if (!atEnd) net.down.push(toX);
+      apply.push((dropOf) => {
+        const drop = dropOf(gap, netKey);
+        if (i === 0) result.drop = drop;
+        else result.waypoints![i - 1].drop = drop;
+      });
+      fromX = toX;
+    });
+    return result;
+  };
+
+  for (const e of edges) {
+    const source = unitById.get(e.sourceId)!;
+    const target = unitById.get(e.targetId)!;
+    if (e.kind === "partner") {
+      // Verläuft unter der tiefer stehenden der beiden Karten.
+      const gap = Math.max(source.generation, target.generation);
+      const key = e.id;
+      const a = marriageAnchorX(source.x, unitWidth(source), "source", e.sourceSide);
+      const b = marriageAnchorX(target.x, unitWidth(target), "target", e.targetSide);
+      Object.assign(netOf(gap, key), { up: [a, b], marriage: true });
+      apply.push((dropOf) => (e.drop = dropOf(gap, key)));
+      continue;
+    }
+    // Widersprüchliche Daten (Kind auf oder über der Ebene der Eltern): Linie wie bisher.
+    if (target.generation <= source.generation) continue;
+    const via = pairs.get(e.id.slice("parent:".length))?.via ?? [];
+    const side = e.sourceSide ?? "center";
+    const result = route(`${source.id}:${side}`, sideX(source, side), source.generation, via, sideX(target, e.targetSide ?? "center"));
+    // Erst übernehmen, wenn die Höhen feststehen.
+    apply.push(() => Object.assign(e, result));
+  }
+
+  for (const j of junctions) {
+    const parents = j.parentUnitIds.map((id) => unitById.get(id)!);
+    const children = j.childUnitIds.map((id) => unitById.get(id)!);
+    const row = Math.max(...parents.map((u) => u.generation));
+    if (Math.min(...children.map((u) => u.generation)) <= row) continue;
+    const viaOf = (p: Unit, c: Unit) => pairs.get(pairKey(p, c))?.via ?? [];
+    // Alles trifft sich auf EINER Höhe unter der tieferen Elternreihe.
+    netOf(row, j.id).mid = j.x;
+    j.parentRoutes = {};
+    j.childRoutes = {};
+    for (const p of parents) {
+      const via = viaOf(p, children[0]).filter((v) => v.generation <= row);
+      j.parentRoutes[p.id] = route(`${j.id}<${p.id}`, sideX(p, j.parentSides?.[p.id] ?? "center"), p.generation, via, j.x, { key: j.id, at: "end" });
+    }
+    const lowest = parents.find((u) => u.generation === row)!;
+    for (const c of children) {
+      const via = viaOf(lowest, c);
+      j.childRoutes[c.id] = route(j.id, j.x, row, via, sideX(c, j.childSides?.[c.id] ?? "center"), { key: j.id, at: "start" });
+    }
+    apply.push((dropOf) => {
+      const drop = dropOf(row, j.id);
+      j.y = row * pitch + NODE_HEIGHT + HANDLE_OFFSET + drop - JUNCTION_SIZE / 2;
+      // Die Linien zu den Kindern beginnen unter dem Punkt, laufen aber auf seiner Höhe.
+      for (const r of Object.values(j.childRoutes!)) r.drop = -JUNCTION_SIZE / 2;
+    });
+  }
+
+  const drops = new Map([...gaps].map(([gap, nets]) => [gap, assignDrops([...nets.values()], pitch - NODE_HEIGHT)]));
+  for (const run of apply) run((gap, key) => drops.get(gap)!.get(key)!);
 }
 
 /**
@@ -977,7 +1171,6 @@ function buildJunctions(
   pitch: number,
 ): ParentJunction[] {
   const unitById = new Map(units.map((u) => [u.id, u]));
-  const unitX = (u: Unit) => u.x + unitWidth(u) / 2;
 
   // Kinder nach ihrem Elternpaar gruppieren.
   const parentsOf = new Map<string, string[]>();
@@ -1019,19 +1212,27 @@ function buildJunctions(
 
     if (parentUnits.length < 2 || childUnits.length === 0) continue;
 
+    const sides = (list: Unit[], people: string[]) =>
+      Object.fromEntries(list.map((u) => [u.id, sideIn(u, people)]));
+    const parentSides = sides(parentUnits, group.parents);
+    const childSides = sides(childUnits, group.children);
+
     const lowestParent = Math.max(...parentUnits.map((u) => u.generation));
     const highestChild = Math.min(...childUnits.map((u) => u.generation));
 
     junctions.push({
       id: `junction:${key}`,
-      x:
-        parentUnits.reduce((sum, u) => sum + unitX(u), 0) / parentUnits.length,
+      // Über der Mitte der Kinder: die Elternlinien laufen dort zusammen und
+      // gehen ohne Umweg nach unten weiter.
+      x: childUnits.reduce((sum, u) => sum + sideX(u, childSides[u.id]), 0) / childUnits.length,
       // Mittig zwischen der unteren Elternebene und der oberen Kindebene.
       y:
         (lowestParent * pitch + NODE_HEIGHT + highestChild * pitch) /
         2,
       parentUnitIds: parentUnits.map((u) => u.id),
       childUnitIds: childUnits.map((u) => u.id),
+      parentSides,
+      childSides,
     });
   }
 
@@ -1451,7 +1652,9 @@ export function layoutTimeline(data: TreeData) {
     nodeX.set(n.person.id, n.x + NODE_WIDTH / 2);
   }
 
-  const edges = base.edges.map((e) => {
+  // Die Höhen der waagerechten Stücke (`drop`) gelten nur für gleichmäßige
+  // Kartenreihen; hier staffeln feste Spuren (`lane`) die Linien.
+  const edges = base.edges.map(({ drop: _drop, ...e }) => {
     if (!e.waypoints?.length) return e;
 
     const sy = nodeY.get(e.sourceId);
@@ -1474,7 +1677,7 @@ export function layoutTimeline(data: TreeData) {
   // Treffpunkte auf die Zeitachse umrechnen: mittig zwischen dem unteren
   // Elternteil und dem oberen Kind, in echten Zeitkoordinaten.
   const junctions = base.junctions
-    .map((j) => {
+    .map(({ parentRoutes: _in, childRoutes: _out, ...j }) => {
       const parentY = j.parentUnitIds
         .map((id) => nodeY.get(id))
         .filter((y): y is number => y !== undefined);

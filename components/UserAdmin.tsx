@@ -589,7 +589,7 @@ export function UserAdmin({
                 <dt className="text-xs muted">Person</dt>
                 <dd className="min-w-0" data-testid="user-person">
                   {u.person ? (
-                    <Link href={`/people/${u.person.id}`} className="underline underline-offset-2">
+                    <Link href={`/people/${u.person.id}`} className="link-title">
                       {pickerName(u.person)}
                     </Link>
                   ) : (
@@ -797,7 +797,7 @@ export function UserAdmin({
         ihn sonst nicht. Die Familienrechte gelten zusätzlich: „lesen und schreiben“ erlaubt nie
         mehr, als der Benutzer in der App selbst darf. Herabsetzen wirkt sofort auf alle vorhandenen
         Schlüssel. Eigene Schlüssel verwaltet jeder unter{" "}
-        <Link href="/ai-access" className="underline">
+        <Link href="/ai-access" className="link">
           KI-Zugang
         </Link>
         .

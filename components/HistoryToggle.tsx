@@ -45,7 +45,6 @@ export function HistoryToggle({
         checked={on}
         onChange={(e) => onChange(e.target.checked)}
         data-testid={testId}
-        className="accent-amber-700 dark:accent-amber-400"
       />
       Zeitgeschichte
     </label>

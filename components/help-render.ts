@@ -40,7 +40,7 @@ function inline(nodes: Inline[]): ReactNode[] {
       case "code":
         return h("code", { key: i, className: "rounded bg-stone-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-stone-800" }, n.text);
       case "link": {
-        const className = "font-medium text-accent-700 underline underline-offset-2 hover:text-accent-800 dark:text-accent-300 dark:hover:text-accent-200";
+        const className = "link";
         if (n.href.kind === "external") {
           return h("a", { key: i, href: n.href.url, target: "_blank", rel: "noopener noreferrer", className }, ...inline(n.children));
         }

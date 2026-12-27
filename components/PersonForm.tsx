@@ -268,7 +268,7 @@ export function PersonForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate className="card max-w-2xl space-y-5 p-5 sm:p-6" aria-label={isEdit ? "Person bearbeiten" : "Person anlegen"}>
+    <form onSubmit={submit} noValidate className="card space-y-5 p-5 sm:p-6" aria-label={isEdit ? "Person bearbeiten" : "Person anlegen"}>
       {error && (
         <p role="alert" className="alert-error">
           {error}
@@ -390,11 +390,7 @@ export function PersonForm({
                       active ? prev.filter((id) => id !== f.id) : [...prev, f.id],
                     )
                   }
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition max-md:min-h-11 max-md:px-4 ${
-                    active
-                      ? "border-accent-700 bg-accent-700 text-white dark:border-accent-300 dark:bg-accent-300 dark:text-stone-950"
-                      : "border-stone-300 bg-surface text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
-                  }`}
+                  className="chip"
                 >
                   <span aria-hidden>{active ? "✓" : "+"}</span>
                   {f.name}

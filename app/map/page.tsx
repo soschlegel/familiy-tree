@@ -39,15 +39,14 @@ function ModeSwitch({ personParam, current }: { personParam: string; current: Ma
     { mode: "lifepath", href: `/map?${personParam}mode=lebensweg`, label: MODE_LABEL.lifepath, testId: "map-mode-lifepath" },
   ] as const;
   return (
-    <div role="group" aria-label="Auswahl" className="flex flex-wrap gap-1 sm:ml-auto">
+    <div role="group" aria-label="Auswahl" className="segmented sm:ml-auto">
       {items.map((i) => (
         <Link
           key={i.mode}
           href={i.href}
-          className="btn-secondary"
+          className="segment"
           aria-current={current === i.mode ? "true" : undefined}
           data-testid={i.testId}
-          style={current === i.mode ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
         >
           {i.label}
         </Link>
@@ -180,7 +179,7 @@ export default async function MapPage({
       {view.mode === "ancestors" && !view.person ? (
         <p className="card p-4 text-sm" data-testid="map-empty">
           Für „Vorfahren“ fehlt eine Bezugsperson. Wähle oben mit „Person wählen …“ eine oder zeige{" "}
-          <Link href="/map?mode=alle" className="btn-link">
+          <Link href="/map?mode=alle" className="link">
             alle sichtbaren Personen
           </Link>
           .
@@ -200,10 +199,10 @@ export default async function MapPage({
         <p className="text-sm" data-testid="map-admin-hint">
           {p.unmappedTexts} {p.unmappedTexts === 1 ? "Ortsangabe hat" : "Ortsangaben haben"} in dieser Auswahl noch keine
           Koordinaten —{" "}
-          <Link href="/admin/places" className="btn-link">
+          <Link href="/admin/places" className="link">
             Orte zuordnen
-          </Link>{" "}
-          <HelpLink to="orteZuordnen" compact label="Wie funktioniert das Zuordnen der Orte?" className="ml-1 align-middle" />
+          </Link>{"\u00a0"}
+          <HelpLink to="orteZuordnen" compact label="Wie funktioniert das Zuordnen der Orte?" />
         </p>
       )}
 
@@ -300,15 +299,14 @@ async function LifePathPage({
         needsPerson={!view.person}
       />
 
-      <div role="group" aria-label="Art des Wegs" className="flex flex-wrap gap-1" data-testid="lifepath-kinds">
+      <div role="group" aria-label="Art des Wegs" className="segmented" data-testid="lifepath-kinds">
         {kinds.map((k) => (
           <Link
             key={k.kind}
             href={`/map?${personParam}mode=lebensweg&art=${ART_OF[k.kind]}`}
-            className="btn-secondary"
+            className="segment"
             aria-current={kind === k.kind ? "true" : undefined}
             data-testid={`lifepath-kind-${ART_OF[k.kind]}`}
-            style={kind === k.kind ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
           >
             {k.label}
           </Link>

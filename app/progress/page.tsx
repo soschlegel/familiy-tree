@@ -191,7 +191,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           <span className="muted" id="progress-depth-label">
             Generationen:
           </span>
-          <div role="group" aria-labelledby="progress-depth-label" className="flex flex-wrap gap-1" data-testid="progress-depth">
+          <div role="group" aria-labelledby="progress-depth-label" className="segmented" data-testid="progress-depth">
             {depths.map((d) => (
               <Link
                 key={d}
@@ -200,11 +200,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                 aria-current={d === n ? "true" : undefined}
                 aria-label={plural(d, "Generation", "Generationen")}
                 data-testid={`progress-depth-${d}`}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border text-sm tabular-nums transition sm:min-h-9 sm:min-w-9 ${
-                  d === n
-                    ? "border-accent-700 bg-accent-700 text-white dark:border-accent-300 dark:bg-accent-300 dark:text-stone-950"
-                    : "border-stone-300 bg-surface hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800"
-                }`}
+                className="segment min-w-11 px-0 tabular-nums sm:min-w-9 sm:px-0"
               >
                 {d}
               </Link>
@@ -258,8 +254,8 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
             />
           </section>
 
-          {/* Fließend (app/globals.css): beide Auswertungen und die Vorschläge
-              nebeneinander, so viele, wie Platz haben. */}
+          {/* Fließend (app/globals.css): die beiden Auswertungen nebeneinander,
+              die lange Liste der Vorschläge darunter in eigenen Spalten. */}
           <div className="cols-panel items-start gap-6">
               <StatsCard
                 id="progress-generations"
@@ -303,7 +299,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                             <span className="font-medium">{l.label}</span>
                             <span className="block text-xs muted" data-testid="progress-line-grandparent">
                               {l.grandparent?.kind === "person" ? (
-                                <Link href={`/people/${l.grandparent.id}`} className="hover:underline">
+                                <Link href={`/people/${l.grandparent.id}`} className="link-title">
                                   {l.grandparent.name}
                                 </Link>
                               ) : l.grandparent?.kind === "restricted" ? (
@@ -326,49 +322,49 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   ))}
                 </ul>
               </StatsCard>
-
-            <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
-              <div>
-                <h2 id="progress-suggestions-h" className="section-title">
-                  Hier lohnt sich die Suche
-                </h2>
-                <p className="text-xs muted">
-                  Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
-                  ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
-                  bekannt sind.
-                </p>
-              </div>
-              {shown.length === 0 ? (
-                <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
-              ) : (
-                <>
-                  <ol className="space-y-1">
-                    {shown.map((s) => (
-                      <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
-                    ))}
-                  </ol>
-                  {more.length > 0 && (
-                    <details data-testid="progress-more">
-                      <summary className="disclosure btn-link inline-flex min-h-11 gap-1">
-                        <DisclosureIcon />
-                        Weitere {formatCount(more.length)} anzeigen
-                      </summary>
-                      <ol className="space-y-1" start={shown.length + 1}>
-                        {more.map((s) => (
-                          <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
-                        ))}
-                      </ol>
-                    </details>
-                  )}
-                  {r.suggestionsTotal > r.suggestions.length && (
-                    <p className="text-xs muted">
-                      … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
           </div>
+
+          <section aria-labelledby="progress-suggestions-h" className="card space-y-3 p-5" data-testid="progress-suggestions">
+            <div>
+              <h2 id="progress-suggestions-h" className="section-title">
+                Hier lohnt sich die Suche
+              </h2>
+              <p className="text-xs muted">
+                Nähere Generationen zuerst; in einer Generation zuerst fehlende Eltern (sie schneiden eine ganze Linie
+                ab), dann fehlende Daten, dann Belege — und jeweils zuerst dort, wo Geburtsjahr und Geburtsort schon
+                bekannt sind.
+              </p>
+            </div>
+            {shown.length === 0 ? (
+              <EmptyHint>Keine offenen Punkte bis zur {n}. Generation — vorbildlich.</EmptyHint>
+            ) : (
+              <>
+                <ol className="flow-list">
+                  {shown.map((s) => (
+                    <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                  ))}
+                </ol>
+                {more.length > 0 && (
+                  <details data-testid="progress-more">
+                    <summary className="disclosure btn-link inline-flex min-h-11 gap-1">
+                      <DisclosureIcon />
+                      Weitere {formatCount(more.length)} anzeigen
+                    </summary>
+                    <ol className="flow-list" start={shown.length + 1}>
+                      {more.map((s) => (
+                        <SuggestionItem key={`${s.kind}:${s.personId}`} s={s} />
+                      ))}
+                    </ol>
+                  </details>
+                )}
+                {r.suggestionsTotal > r.suggestions.length && (
+                  <p className="text-xs muted">
+                    … und {formatCount(r.suggestionsTotal - r.suggestions.length)} weitere, entferntere Punkte.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
 
           <details className="card p-3 text-sm" data-testid="progress-rules">
             <summary className="disclosure min-h-11 font-medium">

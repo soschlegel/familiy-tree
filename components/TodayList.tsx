@@ -46,7 +46,7 @@ export function AnniversarySentence({ item, isRealToday }: { item: Anniversary; 
             data-testid="today-person-link"
             // Inline-Link: der Innenabstand vergrößert unter md nur die
             // Tippfläche (44 px), nicht die Zeilenhöhe.
-            className="font-medium text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current max-md:py-3 dark:text-accent-300 dark:decoration-accent-700"
+            className="link"
           >
             {part.name}
           </Link>

@@ -24,7 +24,7 @@ Test-Briefkasten).
 | Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
@@ -1591,8 +1591,9 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 **Zweck:** Gemeinsame Typen und Formatierung der Baumansichten.
 
 **Wichtige Funktionen/Typen:** `TreePerson`, `TreeRelationship`,
-`TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Spur der Elternlinie,
-Ansatzpunkt an Doppelkarten, Korridorpunkte), `MarriageInfo`,
+`TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Höhe des waagerechten Stücks
+`drop` bzw. im Zeitstrahl die Spur `lane`, Ansatzpunkt an Doppelkarten
+`CardSide`, Korridorpunkte `Waypoint`), `LineRoute`, `MarriageInfo`,
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
@@ -1643,7 +1644,11 @@ ein Jahr zu früh.
   Ebene, Kind mindestens eine Ebene unter jedem Elternteil. Leere Ebenen
   werden entfernt. Zyklen werden abgefangen.
 - **Doppelkarten:** Ehepaare werden zu einem Kasten zusammengefasst, auch
-  wenn beide eigene Eltern haben (nicht im Zeitstrahl).
+  wenn beide eigene Eltern haben (nicht im Zeitstrahl). Wer links und wer
+  rechts steht, entscheidet sich nach dem Platzieren (`orientCouples`): jeder
+  auf der Seite seiner Eltern bzw. Kinder aus anderen Verbindungen, sonst
+  dort, wo eine weitere Partnerschaft hinführt; ohne Unterschied nach dem
+  Alphabet. Der Kasten heißt danach nach seiner linken Person.
 - **Platzhalter** belegen in übersprungenen Ebenen einen schmalen Korridor
   für Linien über mehr als eine Generation.
 - **Reihenfolge:** Baryzentrum-Verfahren, abwechselnd abwärts und aufwärts,
@@ -1652,14 +1657,51 @@ ein Jahr zu früh.
   auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
   zusammengezogen.
 - **Treffpunkte** für Elternpaare auf getrennten Karten (eine Gabelung
-  statt vier Linien).
+  statt vier Linien): über der Mitte der Kinder, auf der Höhe des
+  waagerechten Stücks. Elternlinien und Ehe-Linien beginnen an der Hälfte
+  der Doppelkarte, auf der die beteiligte Person steht.
+- **Linienführung** (`routeLines`): sammelt je Zwischenraum alle Linien als
+  Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
+  Der Zeitstrahl lässt diese Höhen weg und staffelt nach festen Spuren.
+- **Grenze:** Kreuzungen, die aus der Reihenfolge der Kästen folgen, bleiben —
+  vor allem im ganzen Baum, wenn weit entfernte Zweige untereinander
+  heiraten. Das ginge nur mit einem anderen Verfahren für die Reihenfolge.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
   der Generationenansicht; Personen ohne Geburtsdatum in einem eigenen Band
   darunter; Hochzeiten als eigene Knoten an ihrem Datum.
 
 **Benutzt von:** `components/FamilyTree.tsx`, `lib/focus-tree.ts`.
 
-**Tests:** `tests/layout.test.ts`.
+**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`.
+
+### lib/tree-lines.ts
+**Zweck:** Linienführung im Stammbaum, damit sich möglichst wenige Linien
+kreuzen und keine durch eine Karte läuft.
+
+**Wichtige Funktionen/Typen:** `assignDrops(nets, gap)`,
+`parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
+`ParentEdge`), `marriageAnchorX`, `layoutLines(layout)` (alle Linien als
+Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
+`COUPLE_CONNECTOR`, `MARRIAGE_DROP`.
+
+**Regeln:**
+- Ein *Netz* ist alles, was in einem Zwischenraum zusammengehört (Eltern mit
+  ihren Kindern, ein Treffpunkt, eine Ehe-Linie). Welches waagerechte Stück
+  über dem anderen läuft, entscheidet die kleinste Zahl von Kreuzungen;
+  sich überlappende Stücke liegen nie auf gleicher Höhe.
+- Zwei Senkrechte verschiedener Eltern, die sich zu einer Linie fortsetzen
+  würden, zählen mehr als eine Kreuzung: Sie täuschten eine falsche
+  Abstammung vor.
+- Korridore durch übersprungene Ebenen wechseln die Spalte nur im
+  Zwischenraum, nie auf Höhe der Karten.
+
+**Benutzt von:** `layout-generations`, `ParentEdge`, `MarriageEdge`,
+`PersonNode`, `FamilyTree`.
+
+**Tests:** `tests/tree-lines.test.ts` (keine Linie durch eine Karte, keine
+aufeinanderliegenden Stücke — ganzer Baum und jede Fokusperson der
+Mock-Daten; Obergrenze der Kreuzungen in der Fokus-Ansicht; Seiten der
+Doppelkarten; Ansatz der Ehe-Linie).
 
 ### lib/focus-tree.ts
 **Zweck:** Fokus-Ansicht — eine Person in der Mitte, darüber N

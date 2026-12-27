@@ -76,7 +76,7 @@ export function ReferenceBar({
             onClick={() => choose(shown.id)}
             disabled={pending}
             data-testid="reference-oneoff-adopt"
-            className="rounded-full px-2 py-1 font-medium underline underline-offset-2 hover:bg-white/60 max-md:min-h-11 dark:hover:bg-stone-900/40"
+            className="link px-2 py-1 font-medium max-md:my-0 max-md:min-h-11 max-md:py-1"
           >
             als Bezugsperson übernehmen
           </button>
@@ -88,7 +88,7 @@ export function ReferenceBar({
                 onClick={() => go(addressWithout(["person"]))}
                 disabled={pending}
                 data-testid="reference-oneoff-back"
-                className="rounded-full px-2 py-1 font-medium underline underline-offset-2 hover:bg-white/60 max-md:min-h-11 dark:hover:bg-stone-900/40"
+                className="link px-2 py-1 font-medium max-md:my-0 max-md:min-h-11 max-md:py-1"
               >
                 zurück zur Bezugsperson
               </button>

@@ -189,7 +189,7 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
               {parents.map((p, i) => (
                 <span key={p.keepId}>
                   {i > 0 && " und "}
-                  <Link href={`/people/${p.keepId}`} className="underline">
+                  <Link href={`/people/${p.keepId}`} className="link">
                     {p.name}
                   </Link>
                 </span>
@@ -267,7 +267,7 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
                   </span>
                 )}
                 {(b.suggestions ?? []).map((sg) => (
-                  <Link key={`${sg.a}-${sg.b}`} href={`/people/merge?keep=${sg.a}&other=${sg.b}`} className="mt-1 block underline" data-testid="merge-parent-link">
+                  <Link key={`${sg.a}-${sg.b}`} href={`/people/merge?keep=${sg.a}&other=${sg.b}`} className="link mt-1 block" data-testid="merge-parent-link">
                     {sg.label}
                   </Link>
                 ))}
@@ -410,7 +410,7 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
                 Bleibt <strong>{p.preview.keep.name}</strong>
                 {p.preview.keep.born && ` (*${p.preview.keep.born})`}, darin geht auf: <strong>{p.preview.other.name}</strong>
                 {p.preview.other.born && ` (*${p.preview.other.born})`}.{" "}
-                <Link href={`/people/merge?keep=${p.a}&other=${p.b}`} className="underline">
+                <Link href={`/people/merge?keep=${p.a}&other=${p.b}`} className="link">
                   Einzeln vergleichen
                 </Link>
               </p>
@@ -478,7 +478,7 @@ function PersonCard({ label, side, testId }: { label: string; side: MergePreview
     <div className="card p-4" data-testid={testId}>
       <p className="eyebrow">{label}</p>
       <p className="mt-1 font-serif text-lg font-semibold">
-        <Link href={`/people/${side.id}`} className="hover:underline">
+        <Link href={`/people/${side.id}`} className="link-title font-semibold">
           {side.name}
         </Link>
       </p>

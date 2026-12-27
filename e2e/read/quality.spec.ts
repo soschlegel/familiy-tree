@@ -50,6 +50,19 @@ async function settle(page: import("@playwright/test").Page, url: string) {
   else await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
 }
 
+/** Seiten mit Leisten, Chips und Textlinks, die oben nicht vorkommen. */
+const DARK_PAGES = [...PAGES, "/map", "/suche?q=taufe", "/research/duplicates", "/admin/places", "/admin/settings", "/als-app", "/neuigkeiten"];
+
+test.describe("Barrierefreiheit im dunklen Schema (Desktop)", () => {
+  test.use({ colorScheme: "dark" });
+  for (const url of DARK_PAGES) {
+    test(`axe dunkel: ${url}`, async ({ page }) => {
+      await settle(page, url);
+      await expectNoA11yViolations(page);
+    });
+  }
+});
+
 test.describe("Barrierefreiheit (Desktop)", () => {
   for (const url of PAGES) {
     test(`axe: ${url}`, async ({ page }) => {

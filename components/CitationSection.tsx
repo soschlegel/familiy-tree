@@ -362,7 +362,7 @@ export function CitationSection({
                 {g.rows.map((row) => (
                   <li key={row.id} className="text-sm" data-testid="citation-row">
                     <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                      <Link href={`/sources/${row.source.id}`} className="font-medium hover:underline">
+                      <Link href={`/sources/${row.source.id}`} className="link-title">
                         {row.source.title}
                       </Link>
                       <span className="badge px-2 py-0 text-[11px]">{SOURCE_KIND_LABEL[row.source.kind]}</span>
@@ -409,7 +409,7 @@ export function CitationSection({
                       )}
                     </div>
                     {row.eventId && (row.imagesAtEvent ?? 0) > 0 && (
-                      <a href={`#ereignis-${row.eventId}`} className="mt-1 block text-xs muted hover:underline" data-testid="citation-images-at-event">
+                      <a href={`#ereignis-${row.eventId}`} className="btn-link mt-1 inline-block" data-testid="citation-images-at-event">
                         {row.imagesAtEvent === 1 ? "1 Bild" : `${row.imagesAtEvent} Bilder`} beim Ereignis
                       </a>
                     )}

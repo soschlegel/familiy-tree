@@ -69,7 +69,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 **Layout (lib/)**
 
 - `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `displayName`, `lifeSpan`, `formatDate`.
-- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Spuren) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
+- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Linienführung mit `lib/tree-lines.ts`) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
 - `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `parseDepth`, Typ `TreeView`.
 - `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen, Typ `ReferenceSummary` und `oneOffPerson` (einmalige Ansicht per `?person=`).
 - `lib/partner-labels.ts` — Symbole, Bezeichnungen und Linienbild je Partnerschaftsart (verheiratet, unverheiratet, geschieden, Ehestand unbekannt).
@@ -322,11 +322,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte nur indirekt; Layout in `tests/layout.test.ts`.
+**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte über `tests/tree-lines.test.ts`; Layout in `tests/layout.test.ts`.
 
 ### components/MarriageEdge.tsx
 
-**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet.
+**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet. Auf einer Doppelkarte beginnt sie unter der Person, die diese Ehe eingeht; ihre Höhe (`drop`) stimmt `assignDrops` mit den Abstammungslinien ab.
 
 **Wo eingesetzt:** Kantentyp `marriage` in `FamilyTree` (Generationen und Fokus; im Zeitstrahl durch Ereignis-Kanten ersetzt).
 
@@ -338,7 +338,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** kein Test prüft diese Kante oder ihren Marker gezielt (unklar, ob indirekt über Screenshots/axe abgedeckt).
+**Tests:** Ansatzpunkt in `tests/tree-lines.test.ts`; der Marker ist nicht gezielt getestet.
 
 ### components/ParentEdge.tsx
 
@@ -346,15 +346,15 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Wo eingesetzt:** Kantentyp `parent` in `FamilyTree`.
 
-**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Spur, Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
+**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Höhe des waagerechten Stücks (`drop`; im Zeitstrahl Spur), Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
 
-**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Mehrere Elternpaare werden über Spuren in der Höhe versetzt (bei engem Abstand zusammengerückt). Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
+**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Die Ecken rechnet `parentLinePoints` (`lib/tree-lines.ts`); die Höhe verschiedener Elternpaare ist so gewählt, dass sich möglichst wenige Linien kreuzen (`assignDrops`), im Zeitstrahl nach festen Spuren versetzt. Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** nichts.
 
-**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Wegpunkte/Spuren über `tests/layout.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
+**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Linienführung in `tests/tree-lines.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
 
 ### components/ReferenceLines.tsx
 
@@ -471,9 +471,9 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl über alle Jahre mit mindestens etwa 13° Länge Umgebung), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
 - *Startausschnitt:* die Hauptregion der Personen des Startjahres (`startBox` in `lib/map/start-view.ts`: mindestens 80 % der Personen, dazu alle nahen Orte auch anderer Jahre; weg fällt nur weit Entferntes). Dann ist keiner der drei Knöpfe gedrückt; zeigt er ohnehin alle Orte, gilt stattdessen „Orte“. Er ändert nur den Blick — Zahlen, Listen und Filter bleiben. Beim Jahreswechsel und Abspielen bleibt er stehen; bei neuer Auswahl (Vorfahren/alle, andere Bezugsperson) richtet er sich neu aus, solange niemand selbst verschoben oder gezoomt hat. Das Startjahr ist `defaultYear` (die meisten Personen an einem Ort der Karte) bzw. `?jahr=`.
 - *Auswahl:* Kreis, Ortszeile oder Ortsüberschrift der Liste filtert die Seitenleiste auf die Personen dort (Überschrift = Ort, Links zur Personenseite, Alter, ggf. Kurzzeichen, Hinweis bei nur Region/Land bekannt; „nach Ort“ wird dann „nach Name“) und setzt den Fokus auf deren Überschrift; „Alle Orte zeigen“ hebt den Filter auf.
-- *Ortstabelle:* „Orte im Jahr …“, zunächst 30 Zeilen, „Alle … Orte zeigen“.
+- *Ortstabelle:* „Orte im Jahr …“ unter der Legende über die volle Breite, bei genug Platz in mehreren Spalten (`flow-list`), zunächst 30 Zeilen, „Alle … Orte zeigen“.
 - *Barrierefreiheit:* SVG mit `role="img"` und ausführlichem `aria-label`, Tooltips je Kreis und Land, Tabelle als gleichwertige Alternative.
-- *Breiten:* Telefon (unter 640 px) — über der Karte nur Jahr, „Abspielen“ und Regler; Tempo, Zeitgeschichte, „Gehe zu“ und die Schritt-Knöpfe klappt „Mehr“ auf (`map-tools-toggle`, `PhoneToolsButton`). Die Karte folgt direkt darauf, dann Zählzeile, Zeitgeschichte, „In diesem Jahr“, Seitenleiste, Legende und Ortsliste (Reihenfolge per CSS `order`; im Dokument stehen die Zahlen vor der Karte). Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); ab `2xl` stehen Legende und Ortsliste nebeneinander.
+- *Breiten:* Telefon (unter 640 px) — über der Karte nur Jahr, „Abspielen“ und Regler; Tempo, Zeitgeschichte, „Gehe zu“ und die Schritt-Knöpfe klappt „Mehr“ auf (`map-tools-toggle`, `PhoneToolsButton`). Die Karte folgt direkt darauf, dann Zählzeile, Zeitgeschichte, „In diesem Jahr“, Seitenleiste, Legende und Ortsliste (Reihenfolge per CSS `order`; im Dokument stehen die Zahlen vor der Karte). Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); darunter Legende und Ortsliste untereinander über die volle Breite.
 - Farben der Karte über `--map-*`, Linien über `--line-*` (hell/dunkel, unverändert).
 
 **Server oder Client:** Client.
@@ -618,6 +618,10 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 **Knopf- und Feldklassen (`@layer components`)**
 
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
+- **Auswählen — Regel:** eine Form je Art von Bedienelement, und „ausgewählt“ ist überall gefülltes Akzentgrün (hell `accent-700` mit weißer, dunkel `accent-300` mit dunkler Schrift). `.segmented` mit `.segment`: eines von wenigen, die zusammengehören, als verbundene Leiste (Baumansicht, Richtung und Färbung der Ringe, Druckansicht, Vorfahren/Alle/Lebensweg, Art des Wegs, „Orte/Europa/Welt“ über `MapToolButton`, „nach Land/Region“, Generationen im Fortschritt, Art der Auswahl im GEDCOM-Export). `.chip`: Filter und Mehrfachauswahl, rund, darf umbrechen (Klassen der Dubletten, KI-Prüfung, Status der Orte, Klassen in „Importe verbinden“, Arten in der Import-Vorschau, Familien einer Person). Kontrollkästchen: etwas an- oder ausschalten. Den Zustand liest das CSS aus `aria-pressed`, `aria-current`, `aria-selected` bzw. einem angekreuzten Feld darin — keine eigenen Klassen je Stelle. Fokusrahmen im Segment innen, weil die Leiste außen abschneidet.
+- Kontrollkästchen, Auswahlpunkte und Regler tragen überall `accent-color` in Akzentgrün und dieselbe Größe (1rem, Telefon 1,25rem); keine `accent-*`-Klassen an einzelnen Feldern. Nicht umgestellt: der Favoriten-Stern (Messing, eigenes Zeichen), gewählte Zeilen in Listen (heller Grund mit grünem Ring) und die Seitenzahlen (Knöpfe). Test: `tests/gestaltung.test.ts`.
+- **Textlinks — Regel:** Was sich anklicken lässt, ist Akzentgrün. `.link`: Verweis im Fließtext, auch Namen und Orte in Sätzen — unterstrichen, in der Schriftgröße des Satzes. `.link-title`: Name oder Titel, der allein in Zeile, Liste oder Tabelle steht — halbfett, Strich erst beim Zeigen. `.btn-link`: Aktion oder Weg zu einer anderen Seite. In farbigen Hinweisen (`.alert-*`) nehmen `.link` und `.link-title` deren Schriftfarbe an. Ganze Karten als Link (Personenliste, Verwandte, Einstieg) bleiben wie sie sind. Ausnahmen: der Oberbegriff über dem Titel (`.eyebrow`) und die abweichende Angabe (Messing).
+- **Hilfe-Kreis — Regel:** steht immer in derselben Zeile hinter dem, was er erklärt (Überschrift, Beschriftung, Satz; im Satz mit geschütztem Leerzeichen davor, damit er nie allein umbricht), und ist überall gleich groß: `.help-circle` 18 px, auf dem Telefon 24 px; allein stehend (`.help-dot`) mit 44 px Tippfläche, deren Überstand ein negativer Außenabstand ausgleicht. Nie eigene Größen oder Abstände je Stelle.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
 - `.file-input`: Dateiauswahl (`BackupImport`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
@@ -628,7 +632,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 
 - `.btn` und `.field` mindestens 44 px hoch; `.field` 16 px Schrift (verhindert Zoom beim Antippen auf iOS).
 - `.btn-link` mit größerer Schrift und 44 px Tippfläche, die per negativem Außenabstand das Layout nicht verändert; `.btn-sm` etwas größer.
-- Kontrollkästchen und Auswahlpunkte 1,25 rem.
+- Kontrollkästchen und Auswahlpunkte 1,25 rem (sonst 1 rem); `.segment` und `.chip` mindestens 44 px hoch.
 - React-Flow-Zoomknöpfe 44 × 44 px nebeneinander am unteren Rand statt übereinander.
 
 **React Flow**
@@ -648,7 +652,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - Ausschließlich über `prefers-color-scheme: dark` (kein Umschalter): dunkle Werte für `--paper`, `--surface`, alle `--line-*` (hellere Töne, dunkle Schrift darauf), `--map-*`, `--path-*`, `--chart-*` und `--rings-*`; Fließtext hell. Die `accent`- und `brass`-Skalen haben keine dunklen Werte; Komponenten wählen im Dunklen über `dark:`-Klassen andere Stufen.
 - `color-scheme: light dark` auf `:root`, damit Browser-Bedienelemente mitziehen.
 
-**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite). Das dunkle Schema ist nicht gezielt getestet (unklar, ob axe im dunklen Modus läuft).
+**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite, dazu alle Hauptseiten im dunklen Schema).
 
 ## Personen, Ereignisse, Quellen und Medien
 
@@ -1720,7 +1724,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `BrandMark`: stilisiertes Stammbaum-Zeichen als SVG, Größe über `className`, für Screenreader ausgeblendet.
   - `MainContainer`: `<main id="inhalt">` (Ziel des Sprunglinks im Layout); Breite nach der Breitenstufe der Seite (siehe unten); auf der Druckansicht `/tree/print` (`RINGS_PRINT_PATH` aus `lib/rings-print-path.ts`) ohne Innenabstand. Dort zeigt `NavBar` gar nichts (das Blatt kommt ohne Kopfzeile aus); die Fußzeile des Layouts blendet `app/globals.css` über `body:has([data-print-page])` aus, im Druck alles außer `<main>`.
 - **Breitenstufen** (`components/pageWidth.ts`, `pageWidthFor(pathname)`, Klassen in `PAGE_WIDTH_CLASS`): `MainContainer` nimmt die Stufe der Seite. Die Kopfzeile (`<nav>`) steht dagegen auf jeder Seite an derselben Kante (`NAV_WIDTH_CLASS` = ganze Breite mit dem mitwachsenden Rand von `breit`) — früher folgte sie der Stufe und sprang beim Seitenwechsel zwischen links und zentriert. Auf `standard`-Seiten stehen Logo und Seitentitel dadurch auf sehr breiten Bildschirmen nicht mehr auf einer Kante; das ist gewollt.
-  - `standard` — höchstens `max-w-6xl` (1152 px), Innenabstand 1rem. Formulare (`/people/new`, `…/edit`, `/sources/new`, `/people/merge`), Hilfe, Neuigkeiten, Suche (rangierte Treffer mit Textauszügen liest man von oben nach unten), Verwandtschaft, Ortsseite, Daten, Einstellungen, Zeitgeschichte, KI-Zugang, Benachrichtigungen, Familien, „Importe verbinden“, dazu die chronologische Liste der Änderungen (aufklappbare Änderungssätze) und die Tabelle „Orte zuordnen“ (breiter würden dort nur die Zeilen länger) — alles, was nicht ausdrücklich `breit` ist.
+  - `schmal` — höchstens 48rem (768 px) Inhalt, mittig (`max-w-[50rem]` samt Rand). **Regel:** Besteht eine Seite aus einem einzigen Formular oder einem kurzen Text, steht sie mittig auf Lesebreite; Überschrift, Einleitung und Formular teilen sich dieselben Kanten, und das Formular bekommt keine eigene Höchstbreite (sonst klebt es links in einer breiteren Fläche). Person und Quelle anlegen bzw. bearbeiten, Einstellungen, Benachrichtigungen, App installieren, Neuigkeiten. Hilfethemen folgen derselben Regel von sich aus (`max-w-3xl`, ab `2xl` mit Inhaltsverzeichnis `max-w-[66rem]`).
+  - `standard` — höchstens `max-w-6xl` (1152 px), Innenabstand 1rem. Zusammenführen (`/people/merge`), Hilfe, Suche (rangierte Treffer mit Textauszügen liest man von oben nach unten), Verwandtschaft, Ortsseite, Daten, Zeitgeschichte, KI-Zugang, „Importe verbinden“, dazu die chronologische Liste der Änderungen (aufklappbare Änderungssätze) und die Tabelle „Orte zuordnen“ (breiter würden dort nur die Zeilen länger) — alles, was nicht ausdrücklich `breit` ist.
   - `breit` — ganze Fensterbreite **ohne Obergrenze**; der Seitenrand wächst mit (`px-[clamp(1rem,3vw,4rem)]`: 1rem auf dem Telefon, 3 % der Breite, höchstens 4rem). Übersichten mit Rastern, Listen und Diagrammen: Startseite, Personenliste und Personenseite, Quellenliste und Quellenseite, Recherche, Mögliche Dubletten, Statistik, Rekorde, Forschungs-Fortschritt, Benutzer (Inhalt dort höchstens 90rem). Einzelheiten je Seite in [seiten-und-api.md](seiten-und-api.md).
   - `voll` — ganze Fensterbreite: `/tree` (samt Unterseiten) und `/map`; die Kopfzeile geht dort ebenfalls über die volle Breite.
   - **Fließende Spalten** (`app/globals.css`, Abschnitt nach `.eyebrow`): Auf `breit`-Seiten ergibt sich die Spaltenzahl aus dem Platz, nicht aus Breakpoints. Je Inhaltsart eine benannte Mindestbreite; Raster `repeat(auto-fill|auto-fit, minmax(min(100%, X), 1fr))`, eine Spalte ist also höchstens knapp doppelt so breit wie X, auf dem Telefon eine Spalte. `auto-fill` für Listen wechselnder Länge (eine einzelne Karte bleibt schmal), `auto-fit` für wenige feste Blöcke (füllen die Zeile). Abstände setzt die Seite mit `gap-*`.
@@ -1731,12 +1736,12 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - `cols-card` 20rem (auto-fill) — Aufklappkarten in wechselnder Zahl (Datenlücken, Widersprüche).
     - `cols-panel` 25rem (auto-fit) — wenige feste Auswertungskarten (Forschungs-Fortschritt).
     - `cols-entry` 32rem (auto-fill) — mehrzeilige Listeneinträge (Dubletten-Paare).
-    - `cols-section` 30rem (auto-fit) — ganze Abschnitte nebeneinander (Recherche).
     - `flow-panels` — Mehrspaltensatz (`columns: 25rem`) für Karten unterschiedlicher Höhe (Statistik, Rekorde, Startseite): so viele Spalten, wie passen, ohne Lücken, Reihenfolge spaltenweise. `flow-panels-4` (Startseite) wird per Container-Query (`flow-host`) zu einer Reihe, sobald alle vier Karten nebeneinander passen — sonst blieben Spalten leer. `flow-sections` (Personenseite, mit `FlowSections`) setzt die Spalten auf 34rem; `[data-flow-break]` lässt eine sehr lange Karte darin umbrechen (Rahmen je Teil).
+    - `flow-list` — **Regel: Nebeneinander steht nur, was ähnlich lang ist; eine lange Liste bekommt die volle Breite und bricht in sich in Spalten um** (`columns: 24rem`, Einträge und Tabellenzeilen ungeteilt; der Tabellenkopf wiederholt sich je Spalte, wo der Browser das kann). Vorschläge des Forschungs-Fortschritts, „Orte im Jahr …“ der Karte. Auf der Recherche stehen Datenlücken, Dubletten und Widersprüche aus demselben Grund untereinander, jeder Abschnitt mit eigenem Raster.
     - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; `person-family-bar` (Zeile „Familie“) haftet dabei an ihrem unteren Rand, bis die Familie erreicht ist, `person-actions-more` macht die weiteren Knöpfe dort kleiner; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
     - `split` mit `split-main` (ab 36rem, wächst) und Randspalte `split-side` (18rem) oder `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
   - **Lesebreite** (`max-w-3xl`, bei Seiteneinleitungen auch `max-w-2xl`, Lebenslauf `max-w-[75ch]`): keine eigene Stufe, sondern innerhalb jeder Stufe für Fließtext — Einleitungen unter Seitentiteln, Hilfetexte, Erklärungen. Zeilen sollen nicht über etwa 90 Zeichen wachsen; breite Seiten nutzen den Platz für Spalten, nicht für längere Zeilen. Formulare (Filter, Einladen, „Verwaltung“ der Personenseite) werden nicht in die Breite gezogen.
-  - Neue Seiten sind automatisch `standard`; eine Übersicht wird `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
+  - Neue Seiten sind automatisch `standard`; eine reine Formularseite wird `schmal`, eine Übersicht `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
 - **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen, Zeitgeschichte (je nach Rechten), für alle „App installieren“ (`/als-app`, nicht in der installierten App), „Benachrichtigungen“ und „Hilfe“. Ohne Anmeldung ist die Liste leer.
 - **Verhalten:**
   - Aktiver Bereich: der zugehörige Menüpunkt bekommt `aria-current="page"`, auch auf Unterseiten, am Computer wie im Telefon-Menü. Die Zuordnung macht `navSectionFor` ([bibliotheken.md](bibliotheken.md#libnav-sectionts)): exakter Pfad oder Unterpfad, dazu Seiten außerhalb (Verwandtschaft und Fortschritt → Recherche, Rekorde → Statistik, Ortsseite → Karte, „Orte zuordnen“ → Daten); auf Startseite und Neuigkeiten ist nichts markiert. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
@@ -1903,7 +1908,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 - **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
 - **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
-- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`, `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
+- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; Größe, Tippziel und Stelle siehe „Hilfe-Kreis — Regel“ im Gestaltungssystem), `className` (nur für die Reihenfolge in Werkzeugleisten), `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
 - **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.
 - **Tests:** `e2e/read/help.spec.ts` (Karte, KI-Zugang, Personenseite, Dubletten, Daten, Fußzeile, Menü), Ziele in `tests/help.test.ts`.

@@ -82,8 +82,8 @@ export function HistoryAreaPicker({
       <legend className="field-label">Geltungsbereich</legend>
       <p className="max-w-3xl text-xs muted">
         Wo gilt das Ereignis? Bei Personen, die zur Zeit des Ereignisses dort lebten, steht es vorn; bei anderen weiter
-        hinten. Gebiete nach heutigen Grenzen — eine bewusste Vereinfachung.{" "}
-        <HelpLink to="zeitgeschichteGebiete" compact label="Wie funktioniert der Geltungsbereich?" className="align-middle" />
+        hinten. Gebiete nach heutigen Grenzen — eine bewusste Vereinfachung.{"\u00a0"}
+        <HelpLink to="zeitgeschichteGebiete" compact label="Wie funktioniert der Geltungsbereich?" />
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-1">
         <label className="flex cursor-pointer items-center gap-2 text-sm max-md:min-h-11">
