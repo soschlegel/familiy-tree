@@ -26,7 +26,6 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
   Uhrzeit um ein bis zwei Stunden abweichen.
 - Mehrere Dubletten auf einmal zusammenführen und „Importe verbinden“ laufen
   in großen Stammbäumen deutlich schneller.
-- Baum und Karte laden etwas weniger Daten.
 
 ## 2026-12-27.1 — Gleichzeitiges Bearbeiten, sichereres Einspielen von Sicherungen
 
