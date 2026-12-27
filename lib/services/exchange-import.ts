@@ -120,16 +120,21 @@ export async function readExchangeUpload(buffer: Buffer): Promise<ExchangeUpload
 // ---------------------------------------------------------------------------
 
 /** Spalten einer Art; `defaults` gelten nur für neue Einträge. */
-type Spec = { fields: string[]; dates: FuzzyKey[]; defaults?: Row };
+/**
+ * `fallback`: Auffangwerte („unbekannt“, „Sonstige“) — an einem vorhandenen
+ * Eintrag sagen sie nichts und überschreiben keine genauere Angabe.
+ */
+type Spec = { fields: string[]; dates: FuzzyKey[]; defaults?: Row; fallback?: Row };
 
 const SPEC = {
   person: {
     fields: ["givenName", "familyName", "birthName", "nickname", "namePrefix", "nameSuffix", "gender", "birthPlace", "deathPlace", "deathCause", "notes"],
     dates: ["birthDate", "deathDate"],
     defaults: { gender: "UNKNOWN" },
+    fallback: { gender: "UNKNOWN" },
   },
-  relationship: { fields: ["subtype", "startPlace", "endPlace", "notes"], dates: ["startDate", "endDate"], defaults: { subtype: "BIOLOGICAL" } },
-  source: { fields: ["title", "kind", "kindLabel", "provider", "author", "repository", "callNumber", "notes"], dates: ["date"], defaults: { kind: "OTHER" } },
+  relationship: { fields: ["subtype", "startPlace", "endPlace", "notes"], dates: ["startDate", "endDate"], defaults: { subtype: "BIOLOGICAL" }, fallback: { subtype: "PARTNER_UNKNOWN" } },
+  source: { fields: ["title", "kind", "kindLabel", "provider", "author", "repository", "callNumber", "notes"], dates: ["date"], defaults: { kind: "OTHER" }, fallback: { kind: "OTHER" } },
   event: {
     fields: ["type", "label", "isAlternative", "place", "address", "value", "cause", "age", "agency", "notes", "sortOrder"],
     dates: ["date"],
@@ -139,8 +144,9 @@ const SPEC = {
     fields: ["type", "givenName", "familyName", "prefix", "suffix", "nickname", "label", "notes", "sortOrder"],
     dates: [],
     defaults: { type: "OTHER", sortOrder: 0 },
+    fallback: { type: "OTHER" },
   },
-  citation: { fields: ["fact", "detail", "confidence", "text"], dates: [], defaults: { fact: "OTHER" } },
+  citation: { fields: ["fact", "detail", "confidence", "text"], dates: [], defaults: { fact: "OTHER" }, fallback: { fact: "OTHER" } },
 } satisfies Record<string, Spec>;
 
 const FIELD_LABEL: Record<string, string> = {
@@ -153,8 +159,8 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
-/** Keine Angabe? Geschlecht „unbekannt“ zählt als leer (wie lib/merge-rules.ts); `false` und `0` nicht. */
-const blankField = (f: string, v: unknown) => blank(v) || (f === "gender" && v === "UNKNOWN");
+/** Keine Angabe? Auffangwerte der Art zählen als leer (Geschlecht wie in lib/merge-rules.ts); `false` und `0` nicht. */
+const blankField = (spec: Spec, f: string, v: unknown) => blank(v) || (spec.fallback !== undefined && f in spec.fallback && spec.fallback[f] === v);
 
 /**
  * Spaltenwerte aus einem Datensatz der Datei. Neuer Eintrag: alle Spalten,
@@ -165,7 +171,7 @@ function columns(spec: Spec, r: Row, existing: Row | null): Row {
   const out: Row = {};
   for (const f of spec.fields) {
     if (!existing) out[f] = r[f] !== undefined ? r[f] : (spec.defaults?.[f] ?? null);
-    else if (!blankField(f, r[f])) out[f] = r[f];
+    else if (!blankField(spec, f, r[f])) out[f] = r[f];
   }
   for (const d of spec.dates) Object.assign(out, existing ? dateUpdate(d, r, existing) : exchangeDateColumns(d, r));
   return out;
@@ -259,7 +265,7 @@ function fillEmpty(spec: Spec, existing: Row, records: Row[]): { patch: Row; fil
   const filled: string[] = [];
   const kept: string[] = [];
   const isDate = (f: string) => (spec.dates as string[]).includes(f);
-  const empty = (r: Row, f: string) => (isDate(f) ? !r[f] && blank(r[`${f}Phrase`]) : blankField(f, r[f]));
+  const empty = (r: Row, f: string) => (isDate(f) ? !r[f] && blank(r[`${f}Phrase`]) : blankField(spec, f, r[f]));
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : v);
   const equal = (a: Row, b: Row, f: string) =>
     isDate(f)
@@ -743,7 +749,9 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     const existing = rawRecords.get(r.id);
     const row: Row = { recordType: r.recordType, personId: refs.personId, relationshipId: refs.relationshipId, sourceId: refs.sourceId };
     for (const f of ["xref", "reason"] as const) if (!existing || !blank(r[f])) row[f] = r[f] ?? null;
-    if (r.superseded !== undefined || !existing) row.supersededAt = r.superseded ? (existing?.supersededAt ?? now) : null;
+    // „Überholt“ setzt ein Import, nimmt es aber nie zurück (wie „verstorben“).
+    if (!existing) row.supersededAt = r.superseded ? now : null;
+    else if (r.superseded && !existing.supersededAt) row.supersededAt = now;
     if (!existing || !(blank(r.content) || sameValue(existing.content, r.content))) {
       row.content = r.content ?? null;
       row.sizeBytes = Buffer.byteLength(JSON.stringify(row.content), "utf8");

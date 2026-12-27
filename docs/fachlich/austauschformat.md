@@ -28,12 +28,15 @@ weitere Namen, Quellen, Belege, Bildzuordnungen, Fremdkennungen, Rohdaten).
 - **Ein Import leert nie eine Angabe.** Ein ausdrücklich leerer Wert (`null`,
   leerer Text) wirkt wie ein fehlender. Grund: Eigene Exporte schreiben leere
   Felder immer aus; eine alte Sicherung nähme sonst still zurück, was erst
-  danach erfasst wurde. Geschlecht „unbekannt“ zählt als leer; auch ein
+  danach erfasst wurde. Auffangwerte zählen als leer und überschreiben
+  keine genauere Angabe: Geschlecht „unbekannt“, „Ehestand unbekannt“ und
+  „Sonstige“ bei Quellenart, Namensart und Beleg-Angabe. Auch ein
   Verweis auf ein Bild, das es nicht gibt, und eine unbrauchbare
   Internetadresse lassen den vorhandenen Wert stehen. Geleert wird von Hand.
 - **Ein anderer, nicht leerer Wert ersetzt den vorhandenen.** `false` und `0`
-  (Zweitangabe, Reihenfolge, Porträt, überholte Rohdaten) sind Werte, keine
-  leeren Angaben.
+  (Zweitangabe, Reihenfolge, Porträt) sind Werte, keine leeren Angaben.
+- **„Überholt“ an Rohdaten wird gesetzt, aber nie zurückgenommen** — wie
+  „verstorben“.
 - **„Verstorben“ (`deceased`) wird nie zurückgenommen**, auch nicht durch ein
   ausdrückliches `false`.
 - **Datum:** Ohne Datum in der Datei bleibt das vorhandene ganz stehen, samt

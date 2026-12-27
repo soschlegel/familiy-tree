@@ -3554,6 +3554,10 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
   geschrieben wird nur Geändertes. Nur ein anderes Datum löst Bereichsende
   und ausdrücklich leeren Wortlaut des alten mit ab. Neue Felder gehören in
   `SPEC`, dann gilt die Regel von selbst.
+- Auffangwerte (`fallback` in `SPEC`: Geschlecht „unbekannt“, „Ehestand
+  unbekannt“, „Sonstige“ bei Quellenart, Namensart, Beleg-Angabe) zählen an
+  vorhandenen Einträgen als leer (`blankField`). „Überholt“ an Rohdaten wird
+  gesetzt, aber nie zurückgenommen.
 - Zusammengeführte Personen über `resolvePersonRedirects`: Nennt die Datei
   irgendwo eine alte Kennung, ist die bleibende Person ein „survivor“ und
   bekommt nur Leeres gefüllt (`fillEmpty`). Dasselbe gilt für Beziehungen, die
@@ -3588,7 +3592,7 @@ Transaktion.
 **Benutzt von:** `app/api/import/route.ts`.
 
 **Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
-Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
+Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
 abgelehnte Dateien, Rechte),
 `e2e/write/import.spec.ts`.
 

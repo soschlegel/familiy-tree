@@ -241,6 +241,34 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
     expect(await prisma.event.findUnique({ where: { id: e.id } })).toMatchObject({ isAlternative: false, sortOrder: 0 });
   });
 
+  it("Auffangwerte („unbekannt“, „Sonstige“) überschreiben keine genauere Angabe; „überholt“ wird nie zurückgenommen", async () => {
+    const f = await richFamily();
+    const before = await state(f);
+    await run({
+      version: 6,
+      persons: [{ id: f.a.id, givenName: "Anna", gender: "UNKNOWN" }],
+      relationships: [{ id: f.r.id, type: "PARTNER_OF", subtype: "PARTNER_UNKNOWN", fromPersonId: f.r.fromPersonId, toPersonId: f.r.toPersonId }],
+      sources: [{ id: f.s.id, title: "Kirchenbuch", kind: "OTHER" }],
+      personNames: [{ id: f.pn.id, personId: f.a.id, type: "OTHER" }],
+      citations: [{ id: f.c.id, sourceId: f.s.id, personId: f.a.id, fact: "OTHER" }],
+      rawRecords: [{ id: f.raw.id, personId: f.a.id, recordType: "INDI", superseded: false }],
+    });
+    expect(await state(f)).toEqual(before);
+
+    // Umgekehrt füllt eine genauere Angabe den Auffangwert, und „überholt“ wird gesetzt.
+    await prisma.relationship.update({ where: { id: f.r.id }, data: { subtype: "PARTNER_UNKNOWN" } });
+    await prisma.importRawRecord.update({ where: { id: f.raw.id }, data: { supersededAt: null } });
+    await run({
+      version: 6,
+      persons: [],
+      relationships: [{ id: f.r.id, type: "PARTNER_OF", subtype: "MARRIED", fromPersonId: f.r.fromPersonId, toPersonId: f.r.toPersonId }],
+      rawRecords: [{ id: f.raw.id, personId: f.a.id, recordType: "INDI", superseded: true }],
+    });
+    const after = await state(f);
+    expect(after.r!.subtype).toBe("MARRIED");
+    expect(after.raw!.supersededAt).not.toBeNull();
+  });
+
   it("geänderte Angaben kommen bei jeder Art an; anderes am Eintrag bleibt", async () => {
     const f = await richFamily();
     const before = await state(f);
@@ -268,7 +296,7 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
     expect(now.pn).toEqual({ ...before.pn, type: "ALIAS", notes: "neu" });
     expect(now.c).toEqual({ ...before.c, fact: "DEATH", confidence: "LOW", url: "https://example.test/neu" });
     expect(now.x).toEqual({ ...before.x, value: "2", personId: f.b.id });
-    expect(now.raw).toEqual({ ...before.raw, recordType: "FAM", content: { c: 3 }, sizeBytes: 7, supersededAt: null });
+    expect(now.raw).toEqual({ ...before.raw, recordType: "FAM", content: { c: 3 }, sizeBytes: 7 });
   });
 
   it("neuer Eintrag ohne diese Felder: Vorgaben wie bisher", async () => {
