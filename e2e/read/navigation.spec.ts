@@ -90,6 +90,8 @@ test.describe("als Admin", () => {
     await expect(toggle).not.toHaveAttribute("data-active", /.*/);
     await openAdminMenu(page);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // Gemeinsamer Aufklapp-Pfeil: offen um 90° gedreht (nach unten).
+    await expect(toggle.locator(".disclosure-icon")).toHaveCSS("transform", /^matrix\((0|6\.\S+), 1, -1, /);
     await page.keyboard.press("Escape");
     await expect(page.locator("#admin-menu")).toBeHidden();
     await expect(toggle).toBeFocused();

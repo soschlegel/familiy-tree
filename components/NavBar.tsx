@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { navSectionFor } from "@/lib/nav-section";
 import { RINGS_PRINT_PATH } from "@/lib/rings-print-path";
+import { DisclosureIcon } from "./DisclosureIcon";
 import { NAV_WIDTH_CLASS, PAGE_WIDTH_CLASS, pageWidthFor } from "./pageWidth";
 import { useInstallMode } from "./pwa/install-state";
 import { useDismiss } from "./useDismiss";
@@ -117,9 +118,7 @@ export function NavBar({
                 onClick={() => setAdminOpen((o) => !o)}
               >
                 Verwaltung
-                <span aria-hidden className="text-[0.65rem]">
-                  {adminOpen ? "▴" : "▾"}
-                </span>
+                <DisclosureIcon className="-mr-1 h-3.5 w-3.5 text-current" />
               </button>
               {adminOpen && (
                 <ul

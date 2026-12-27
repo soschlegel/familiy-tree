@@ -394,7 +394,8 @@ h3 {
 
   /* Zeile zum Aufklappen (<summary>) mit eigenem Pfeil statt der Marke des
      Browsers (components/DisclosureIcon.tsx). Der Pfeil dreht sich nur mit
-     dem <details>, zu dem seine Zeile gehört. */
+     dem <details>, zu dem seine Zeile gehört, bzw. mit dem Knopf, in dem er
+     steht (aria-expanded). */
   .disclosure {
     @apply flex cursor-pointer list-none items-center gap-2;
   }
@@ -404,7 +405,8 @@ h3 {
   .disclosure-icon {
     @apply h-5 w-5 shrink-0 text-accent-700 transition-transform motion-reduce:transition-none dark:text-accent-300;
   }
-  details[open] > summary .disclosure-icon {
+  details[open] > summary .disclosure-icon,
+  button[aria-expanded="true"] > .disclosure-icon {
     transform: rotate(90deg);
   }
 
