@@ -13,6 +13,17 @@ Unter **Weitere Angaben** stehen Rufname/Spitzname, Namenszusätze (vorn z.B. �
 
 Ändern kannst du später alles mit **Bearbeiten** auf der Personenseite.
 
+### Wenn jemand anderes gleichzeitig etwas ändert
+
+Manchmal arbeiten zwei an derselben Person, oder die KI trägt etwas ein, während du das Formular offen hast. Dabei geht nichts still verloren:
+
+- Beim Speichern wird nur übernommen, **was du selbst geändert hast**. Hat jemand inzwischen den Geburtsort ergänzt und du nur eine Notiz geschrieben, bleibt beides.
+- Habt ihr **dasselbe Feld** geändert, speichert die App noch nichts und meldet oben im Formular **Inzwischen von jemand anderem geändert**. Zu jedem dieser Felder steht dort der heutige Wert und deine Eingabe. Wähle **Heutigen Wert übernehmen** oder **Meine Eingabe behalten** und klick noch einmal auf **Änderungen speichern**.
+
+Deine übrigen Eingaben bleiben dabei im Formular stehen. Ein Datum gilt mit Zusätzen wie „um“ als ein Feld.
+
+Bei Notizen gilt der ganze Text als ein Feld. Möchtest du beide Fassungen behalten, wähle **Meine Eingabe behalten** und kopiere dir aus dem heutigen Wert dazu, was noch fehlt.
+
 ## Die Personenseite im Überblick
 
 Am Computer steht links eine schmale Spalte mit Bild, Name, Lebensdaten (geboren, gestorben, Geschlecht), den Knöpfen **Bearbeiten**, **Favorit**, **Im Stammbaum zeigen** und — wenn es passt — **Lebensweg auf der Karte** und **Zusammenführen …**. Darunter steht die **Familie**: Eltern, Geschwister, Partner und Kinder. Diese Spalte bleibt beim Scrollen stehen; ist sie länger als das Fenster, scrollst du in ihr, um die ganze Familie zu sehen.

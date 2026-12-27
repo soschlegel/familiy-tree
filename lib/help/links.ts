@@ -18,6 +18,7 @@ export const HELP_LINKS = {
   bezugspersonWaehlen: "/hilfe/stammbaum#bezugsperson-waehlen",
   herkunft: "/hilfe/stammbaum#herkunft",
   herkunftPerson: "/hilfe/personen#herkunft",
+  gleichzeitigGeaendert: "/hilfe/personen#wenn-jemand-anderes-gleichzeitig-etwas-aendert",
   lebenslauf: "/hilfe/personen#lebenslauf",
   dubletten: "/hilfe/dubletten",
   dublettenKlassen: "/hilfe/dubletten#was-bedeuten-sicher-wahrscheinlich-und-unklar",

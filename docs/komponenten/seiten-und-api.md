@@ -617,12 +617,12 @@ Die Personenseite.
 - **Rechte:** sichtbar, sonst 404 (alte Kennung einer aufgegangenen Person
   mit sichtbarer bleibender Person: 308 auf deren Bearbeiten-Seite); nicht bearbeitbar → zurück zur
   Personenseite.
-- **Daten:** die Person direkt aus der Datenbank samt Familien; Geburts-
-  und Sterbedatum als Eingabetext in gespeicherter Genauigkeit
-  (`toDateInput`, `dateFieldFrom`; ein Wortlaut ohne Datum steht als Text
-  im Feld).
-- **Anzeige:** `PersonForm` mit allen Feldern; Speichern über
-  `PATCH /api/persons/[id]`.
+- **Daten:** die Person direkt aus der Datenbank samt Familien, für das
+  Formular aufbereitet mit `personFormState` (Datum als Eingabetext in
+  gespeicherter Genauigkeit, ein Wortlaut ohne Datum als Text im Feld; dazu
+  je Feld eine Stand-Kennung).
+- **Anzeige:** `PersonForm` mit allen Feldern; Speichern der geänderten
+  Felder über `PATCH /api/persons/[id]`.
 
 ### `/people/merge` — `app/people/merge/page.tsx`
 
@@ -1120,7 +1120,10 @@ Fehlercodes aus den Grundregeln.
   Familien; ohne Angabe landet die Person bei Nicht-Admins in einer
   bearbeitbaren Familie (Regeln im Dienst). 201.
 - **`GET /api/persons/[id]`**: `getPersonDetail`; unsichtbar → 404.
-- **`PATCH /api/persons/[id]`**: `updatePerson` (Teil-Update).
+- **`PATCH /api/persons/[id]`**: `updatePerson` (Teil-Update). Optional
+  `base` (Stand-Kennung je Feld aus dem Formular): Ist ein geändertes Feld
+  inzwischen anders gespeichert, 409 mit `conflicts` und `current`, ohne zu
+  speichern.
 - **`DELETE /api/persons/[id]`**: `deletePerson`; Suchparameter
   `force=true` — ohne ihn wird eine Person mit Beziehungen nicht gelöscht
   (Fehler mit Zahl der Beziehungen). Erfordert Bearbeitungsrecht.

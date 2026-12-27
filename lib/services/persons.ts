@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import type { Person, Prisma } from "@prisma/client";
+import { z } from "zod";
 
 import { prisma } from "../prisma";
 import { audit, auditActor, fieldChanges } from "../audit";
@@ -35,8 +36,11 @@ import {
   notFoundError,
   conflictError,
   parseOrThrow,
+  ServiceError,
   validationError,
 } from "./errors";
+import { columnsOfPersonField, personFieldKey, personFieldStamp, personFormState } from "./person-form";
+import { PERSON_FIELD_LABEL, PERSON_FIELDS, personFieldText, type PersonFieldConflict } from "../person-form";
 import { listPersonCitations, type PersonCitation } from "./sources";
 import { removeOrphanedMedia } from "./media";
 import { queuePlaceAutoAssign } from "./places";
@@ -758,59 +762,132 @@ export async function createPerson(
   return toPersonSummary(scope, person, { familyIds, primaryMediaId: null });
 }
 
-/** Teil-Update einer Person. Fehlende Felder bleiben unverändert. */
+/** Kennungen je Feld aus personFormState; unbekannte Schlüssel stören nicht. */
+const personBase = z.record(z.string().max(64), { invalid_type_error: "Ungültige Stand-Kennung" }).optional();
+
+/**
+ * Felder der Änderung, die seit dem Stand `base` anders gespeichert wurden.
+ * Kein Konflikt, wenn heute schon dasselbe drinsteht.
+ */
+function staleFields(
+  existing: Person,
+  data: Record<string, unknown>,
+  columns: Record<string, unknown>,
+  base: Record<string, string>,
+): PersonFieldConflict[] {
+  const current = personFormState(existing).values;
+  const after = { ...existing, ...columns };
+  const out: PersonFieldConflict[] = [];
+  for (const field of PERSON_FIELDS) {
+    if (!columnsOfPersonField(field).some((c) => data[c] !== undefined)) continue;
+    const entry = { field, label: PERSON_FIELD_LABEL[field], current: personFieldText(current, field, true) };
+    if (field === "deceased") {
+      // „nicht verstorben“, aber inzwischen steht eine Sterbeangabe da, die
+      // der Benutzer nicht kennt: Das Häkchen ginge sonst still verloren.
+      if (data.deceased === false && hasDeathDetails(after) && !hasDeathDetails(data)) out.push({ ...entry, fixed: true });
+      else if (base.deceased && base.deceased !== personFieldStamp(existing, field) && data.deceased !== isRecordedDeceased(existing)) out.push(entry);
+      continue;
+    }
+    if (!base[field] || base[field] === personFieldStamp(existing, field)) continue;
+    if (personFieldKey(after, field) !== personFieldKey(existing, field)) out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * Teil-Update einer Person. Fehlende Felder bleiben unverändert.
+ *
+ * `options.base` (optional, das Bearbeitungsformular schickt es mit): Stand,
+ * auf dem die Änderung beruht, als Kennung je Feld (person-form.ts). Wurde
+ * ein Feld, das diese Änderung betrifft, inzwischen anders gespeichert:
+ * CONFLICT mit den Feldern und dem heutigen Stand, gespeichert wird nichts.
+ * Ohne `base` (KI-Zugang, einzelne Felder) gilt der letzte Schreibvorgang.
+ *
+ * Lesen, Prüfen und Schreiben laufen in einer Transaktion mit gesperrter
+ * Zeile — zwei gleichzeitige Änderungen laufen nacheinander.
+ */
 export async function updatePerson(
   scope: Scope,
   id: string,
   patch: unknown,
+  options: { base?: unknown } = {},
 ): Promise<PersonSummary> {
-  const existing = await prisma.person.findUnique({
-    where: { id },
-    include: { families: { select: { familyId: true } } },
-  });
-  if (!existing) throw notFoundError("Person");
+  const changes = await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Person" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+      const found = await tx.person.findUnique({
+        where: { id },
+        include: { families: { select: { familyId: true } } },
+      });
+      if (!found) throw notFoundError("Person");
+      const { families, ...existing } = found;
 
-  const familyIds = existing.families.map((f) => f.familyId);
-  if (!canViewPerson(scope, familyIds)) throw notFoundError("Person");
-  if (!canEditPerson(scope, familyIds)) throw forbiddenError("diese Person zu ändern");
+      const familyIds = families.map((f) => f.familyId);
+      if (!canViewPerson(scope, familyIds)) throw notFoundError("Person");
+      if (!canEditPerson(scope, familyIds)) throw forbiddenError("diese Person zu ändern");
 
-  const data = parseOrThrow(personPatch.safeParse(patch));
+      const data = parseOrThrow(personPatch.safeParse(patch));
+      const base = parseOrThrow(personBase.safeParse(options.base ?? undefined));
 
-  // Datumsregeln über den zusammengeführten Stand prüfen — sonst ließe sich
-  // ein Sterbedatum vor dem Geburtsdatum in zwei Schritten eintragen.
-  const merged = {
-    birthDate: data.birthDate !== undefined ? data.birthDate : fuzzyField(existing, "birthDate"),
-    deathDate: data.deathDate !== undefined ? data.deathDate : fuzzyField(existing, "deathDate"),
-  };
-  const issues = personDateIssues(merged);
-  if (issues.length > 0) throw validationError(issues);
+      const { birthDatePhrase: _bp, deathDatePhrase: _dp, ...withoutPhrases } = data;
+      const columns: Record<string, unknown> = {
+        ...personColumns(withoutPhrases),
+        ...phraseColumns(existing, data, ["birthDate", "deathDate"]),
+      };
 
-  const { birthDatePhrase: _bp, deathDatePhrase: _dp, ...withoutPhrases } = data;
-  const columns: Record<string, unknown> = {
-    ...personColumns(withoutPhrases),
-    ...phraseColumns(existing, data, ["birthDate", "deathDate"]),
-  };
-  // Häkchen „verstorben“ (lib/life-status.ts), wenn die Änderung es oder
-  // eine Sterbeangabe betrifft:
-  // - Bleibt eine Sterbeangabe, ist die Person ohnehin verstorben — der
-  //   gespeicherte Wert bleibt, wie er ist (ein „nein“ wird nicht
-  //   übernommen, so ist kein widersprüchlicher Stand speicherbar; kein
-  //   Umschreiben von Bestandsdaten bei jedem Speichern).
-  // - Ohne Sterbeangabe zählt das Häkchen; ohne ausdrückliche Angabe bleibt,
-  //   wer bisher als verstorben galt, verstorben (Entfernen eines Datums
-  //   macht niemanden lebendig).
-  const deathKeys = ["deceased", "deathDate", "deathDatePhrase", "deathPlace", "deathCause"] as const;
-  if (deathKeys.some((k) => columns[k] !== undefined)) {
-    const after = { ...existing, ...columns };
-    if (hasDeathDetails(after)) {
-      delete columns.deceased;
-    } else {
-      columns.deceased = data.deceased !== undefined ? data.deceased : isRecordedDeceased(existing);
-    }
-  }
-  await prisma.person.update({ where: { id }, data: columns as Prisma.PersonUncheckedUpdateInput });
+      if (base) {
+        const conflicts = staleFields(existing, data, columns, base);
+        if (conflicts.length > 0) {
+          throw new ServiceError(
+            "CONFLICT",
+            `Inzwischen von jemand anderem geändert: ${conflicts.map((c) => c.label).join(", ")}. Gespeichert wurde nichts.`,
+            {
+              issues: conflicts.map((c) => ({ path: [c.field], message: "Inzwischen von jemand anderem geändert." })),
+              details: { conflicts, current: personFormState(existing) },
+            },
+          );
+        }
+      }
 
-  const changes = fieldChanges(existing, columns);
+      // Datumsregeln über den zusammengeführten Stand prüfen — sonst ließe sich
+      // ein Sterbedatum vor dem Geburtsdatum in zwei Schritten eintragen.
+      const issues = personDateIssues({
+        birthDate: data.birthDate !== undefined ? data.birthDate : fuzzyField(existing, "birthDate"),
+        deathDate: data.deathDate !== undefined ? data.deathDate : fuzzyField(existing, "deathDate"),
+      });
+      if (issues.length > 0) {
+        const err = validationError(issues);
+        if (!base) throw err;
+        // Das andere Datum kann inzwischen neu sein: Der heutige Stand geht
+        // mit, damit das Formular zeigt, wogegen die Eingabe verstößt.
+        throw new ServiceError(err.code, err.message, { issues: err.issues, details: { current: personFormState(existing) } });
+      }
+
+      // Häkchen „verstorben“ (lib/life-status.ts), wenn die Änderung es oder
+      // eine Sterbeangabe betrifft:
+      // - Bleibt eine Sterbeangabe, ist die Person ohnehin verstorben — der
+      //   gespeicherte Wert bleibt, wie er ist (ein „nein“ wird nicht
+      //   übernommen, so ist kein widersprüchlicher Stand speicherbar; kein
+      //   Umschreiben von Bestandsdaten bei jedem Speichern).
+      // - Ohne Sterbeangabe zählt das Häkchen; ohne ausdrückliche Angabe bleibt,
+      //   wer bisher als verstorben galt, verstorben (Entfernen eines Datums
+      //   macht niemanden lebendig).
+      const deathKeys = ["deceased", "deathDate", "deathDatePhrase", "deathPlace", "deathCause"] as const;
+      if (deathKeys.some((k) => columns[k] !== undefined)) {
+        const after = { ...existing, ...columns };
+        if (hasDeathDetails(after)) {
+          delete columns.deceased;
+        } else {
+          columns.deceased = data.deceased !== undefined ? data.deceased : isRecordedDeceased(existing);
+        }
+      }
+      await tx.person.update({ where: { id }, data: columns as Prisma.PersonUncheckedUpdateInput });
+      return fieldChanges(existing, columns);
+    },
+    // Ein laufender Import kann die Zeile länger sperren — warten statt abbrechen.
+    { timeout: 60_000, maxWait: 15_000 },
+  );
+
   if (Object.keys(changes).length > 0) {
     await audit({
       ...auditActor(scope),

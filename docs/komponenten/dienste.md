@@ -364,7 +364,8 @@ einschließlich Familienzuordnung.
   braucht (Bereiche, Wortlaut, `deceased` auch aus Sterbeort oder
   Todesursache; diese beiden selbst werden nicht ausgeliefert).
 - `createPerson(scope, input)` — legt eine Person an.
-- `updatePerson(scope, id, patch)` — Teil-Update.
+- `updatePerson(scope, id, patch, {base})` — Teil-Update; `base` (optional)
+  ist der Stand, auf dem die Änderung beruht.
 - `deletePerson(scope, id, {force})` — löscht eine Person.
 - `setPersonFamilies(scope, id, familyIds)` — setzt die
   Familienzugehörigkeit.
@@ -380,6 +381,18 @@ einschließlich Familienzuordnung.
 - **Ändern:** Die Datumsregeln (`personDateIssues`, z.B. Tod nicht vor Geburt)
   werden auf dem zusammengeführten Stand geprüft — sonst ließe sich ein
   Sterbedatum vor dem Geburtsdatum in zwei Schritten eintragen.
+- **Gleichzeitige Änderungen:** Lesen, Prüfen und Schreiben laufen in einer
+  Transaktion mit gesperrter Personenzeile. Mit `base` (Kennung je Feld aus
+  `personFormState`, `lib/services/person-form.ts`) vergleicht der Dienst die
+  Felder der Änderung mit dem heutigen Stand: Ist eines inzwischen anders
+  gespeichert und die Eingabe nicht ohnehin dasselbe, `CONFLICT` mit
+  `conflicts` (Feld, Beschriftung, heutiger Wert; `fixed`, wenn „nicht
+  verstorben“ wegen einer neuen Sterbeangabe nicht mehr geht), `current`
+  (heutiger Stand in Formularform samt Kennungen) und `issues` am Feld —
+  gespeichert wird dann nichts. Andere, nicht betroffene Änderungen stören
+  nicht. Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld.
+  Datumsfehler tragen mit `base` ebenfalls `current`. Ohne `base` (MCP,
+  Aufrufer mit einzelnen Feldern) gilt wie bisher die letzte Änderung.
 - **Häkchen „verstorben“ (`deceased`):** gespeichert wird es nur, wo es
   etwas aussagt — ohne Sterbedaten. Beim Anlegen nur `true`, wenn keine
   Sterbeangabe dabei ist (sonst gilt die Person ohnehin als verstorben). Beim
@@ -424,12 +437,31 @@ verlassenen sehen die Änderung).
 `imports.ts` (Löschen); MCP: `search_persons`, `get_person`, `create_person`,
 `update_person`, `set_person_families`, `link_media` (Detail zur Ausgabe).
 
-**Tests:** `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
+**Tests:** `tests/person-form.db.test.ts` (gleichzeitige Änderungen),
+`tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/research.db.test.ts`, `tests/sources.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/changelog.db.test.ts`,
 `tests/ai-access.db.test.ts`, MCP-Tests (`tests/mcp.db.test.ts`,
 `tests/mcp-http.db.test.ts`); `e2e/write/person-lifecycle.spec.ts`,
 `e2e/read/people-list.spec.ts`, `e2e/read/person-families.spec.ts`.
+
+### lib/services/person-form.ts
+
+**Zweck:** Stand einer Person für das Bearbeitungsformular: Werte in
+Formularform und je Feld eine Kennung, an der `updatePerson` erkennt, welche
+Felder sich seit dem Laden geändert haben (`updatedAt` sagt nur, dass sich
+etwas geändert hat). Nicht über `lib/services/index.ts` ausgeführt.
+
+**Wichtige Funktionen:** `personFormState(person)` (Werte und Kennungen),
+`personFieldStamp`/`personFieldKey` (Kennung bzw. Vergleichswert eines
+Felds; „verstorben“ als wirksamer Wert), `columnsOfPersonField` (ein Datum
+sind sechs Spalten).
+
+**Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
+
+**Benutzt von:** `persons.ts`, `app/people/[id]/edit/page.tsx`.
+
+**Tests:** `tests/person-form.db.test.ts`.
 
 ### lib/services/relationships.ts
 
