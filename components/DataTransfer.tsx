@@ -17,6 +17,8 @@ type Plan = {
   // Austauschformat 3: Lebensereignisse und weitere Namen (ältere Server liefern sie nicht).
   events?: { create: number; update: number };
   personNames?: { create: number; update: number };
+  /** Personen der Datei, die inzwischen in einer anderen aufgegangen sind. */
+  merged?: { into: { id: string; name: string }; from: { id: string; name: string | null }[]; filled: string[]; kept: string[] }[];
   warnings: string[];
 };
 
@@ -44,7 +46,7 @@ export function DataTransfer({
 
   async function send(apply: boolean) {
     if (!file || busy) return;
-    if (apply && !confirm("Import jetzt ausführen? Bestehende Einträge mit gleicher ID werden überschrieben.")) return;
+    if (apply && !confirm("Import jetzt ausführen? Bestehende Einträge mit gleicher ID bekommen die Angaben aus der Datei; was dort fehlt oder leer ist, bleibt.")) return;
     setBusy(true);
     setError(null);
 
@@ -85,8 +87,10 @@ export function DataTransfer({
       (plan.events?.create ?? 0) +
       (plan.events?.update ?? 0) +
       (plan.personNames?.create ?? 0) +
-      (plan.personNames?.update ?? 0)
+      (plan.personNames?.update ?? 0) +
+      (plan.merged?.length ?? 0)
     : 0;
+  const mergedPersons = plan?.merged?.reduce((n, m) => n + m.from.length, 0) ?? 0;
 
   return (
     <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
@@ -123,7 +127,8 @@ export function DataTransfer({
           <>
             <p className="mt-1 text-sm muted">
               JSON oder ZIP aus einem Export. Bestehende Einträge werden anhand
-              ihrer ID erkannt und aktualisiert, unbekannte ergänzt.{" "}
+              ihrer ID erkannt und aktualisiert, unbekannte ergänzt. Was in der
+              Datei fehlt oder leer ist, bleibt unverändert.{" "}
               <strong className="font-medium">Nichts wird gelöscht.</strong>
             </p>
 
@@ -214,6 +219,25 @@ export function DataTransfer({
                 </li>
               )}
             </ul>
+
+            {mergedPersons > 0 && (
+              <div className="mt-2" data-testid="import-merged">
+                <p>
+                  {mergedPersons === 1
+                    ? "1 Person der Datei ist inzwischen zusammengeführt und wird nicht neu angelegt:"
+                    : `${mergedPersons} Personen der Datei sind inzwischen zusammengeführt und werden nicht neu angelegt:`}
+                </p>
+                <ul className="mt-1 max-h-64 space-y-0.5 overflow-y-auto break-words">
+                  {plan.merged!.map((m) => (
+                    <li key={m.into.id}>
+                      {m.from.map((f) => (f.name ? `„${f.name}“` : f.id)).join(", ")} → „{m.into.name}“
+                      {m.filled.length > 0 && ` · ergänzt: ${m.filled.join(", ")}`}
+                      {m.kept.length > 0 && ` · weicht ab, bleibt wie vorhanden: ${m.kept.join(", ")}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {plan.warnings.length > 0 && (
               <ul className="mt-2 space-y-0.5 text-brass-700 dark:text-brass-300">

@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -513,7 +513,7 @@ Stunden), `CHANGE_SET_TITLE_MAX` (200).
   geändert ist. Der Titel steht dann fest.
 
 **Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools.ts`, Dienste für
-Import, Zusammenführen, Importe verbinden, Orte; `app/api/import/route.ts`.
+Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
 
@@ -601,9 +601,51 @@ vorhandenen Wortlaut bei gleichem Datum; unlesbar mit Häkchen → nur
 Wortlaut).
 
 **Benutzt von:** `components/DateInput.tsx`, Bearbeitungsseiten für
-Personen und Quellen.
+Personen und Quellen, `person-form`.
 
 **Tests:** keine eigenen.
+
+### lib/person-form.ts
+**Zweck:** Regeln des Personenformulars für Browser, Dienst und Tests: was
+hat der Benutzer geändert, was geht an die API, wie kommen Eingaben auf einen
+neueren Stand.
+
+**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
+und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
+`changedPersonFields` (geänderte Felder), `personPayload` (API-Felder, leere
+Texte als `null`), `rebasePersonForm` (Eigenes bleibt, der Rest wird der
+heutige Stand), `copyPersonField`, `personFieldText` (Anzeigeform),
+`deathRecordedIn`, `deceasedIn`.
+
+**Regeln:** Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein
+Feld. Andere Schreibweise desselben Datums, Rand-Leerzeichen und Zeilenenden
+sind keine Änderung. „Verstorben“ zählt nur, wenn keine Sterbeangabe im
+Formular steht.
+
+**Benutzt von:** `components/PersonForm.tsx`, `lib/services/person-form.ts`,
+`lib/services/persons.ts`.
+
+**Tests:** `tests/person-form.test.ts`.
+
+### lib/picker.ts
+**Zweck:** Regeln der Auswahlfelder für Person und Quelle, gemeinsam für
+Dienst und Browser.
+
+**Wichtige Funktionen/Typen:** `PICKER_LIMIT` (20), `PickerResult`
+(`items`, `more`), `PickerPerson`, `pickerName`, `searchWords` (Suchtext →
+höchstens 8 Wörter, auch für `searchPersons` und `listSources`), `dateTerm`,
+`pickerTerms`, `foundByName`.
+
+**Regeln:** Ein Suchwort kann auch ein Geburtsdatum sein: „1850“ (Jahr),
+„185“ (1850–1859, beim Tippen), „03.1850“, „12.03.1850“. Zusätze wie „um“
+zählen direkt vor einem Datum nicht mit. `foundByName` nennt den Geburts-,
+Ruf- oder weiteren Namen, wenn der angezeigte Name die Suche nicht erklärt.
+
+**Benutzt von:** `lib/services/persons.ts`, `lib/services/sources.ts`,
+`components/SearchPicker.tsx`, `PersonPicker`, `RelationshipEditor`,
+`MergeDialog`, `UserAdmin`.
+
+**Tests:** `tests/picker.test.ts`, `tests/picker.db.test.ts`.
 
 ### lib/events.ts
 **Zweck:** Lebensereignisse und Namensvarianten — Arten, deutsche
@@ -859,7 +901,7 @@ Host- und Textmuster), `findUrls`, `detectProvider`, `plainText`,
   ändern; nur Arten `OTHER`/`WEBSITE` werden umgedeutet.
 
 **Benutzt von:** `gedcom-import/mapping`, `validation`, Dienste für Quellen
-und Import, `app/api/import/route.ts`, `components/CitationLink.tsx`.
+und Import (`exchange-import`), `components/CitationLink.tsx`.
 
 **Tests:** `tests/source-classify.test.ts`.
 
@@ -2100,7 +2142,8 @@ Datei, damit beide Richtungen nicht auseinanderlaufen.
 Medien, Personen, Beziehungen, Quellen, Belege, Ereignisse, Namen,
 Fremdkennungen, Rohdaten und die ganze Datei (`exchangeSchema`), Typen
 `Exchange…`, `exchangeDateColumns` (Datumsspalten aus der Datei; ältere
-Dateien = tagesgenau, genau, ohne Ende), `exportDateFields` (Gegenstück),
+Dateien = tagesgenau, genau, ohne Ende; mit dem vorhandenen Eintrag als
+drittem Argument bleibt, was die Datei nicht nennt), `exportDateFields` (Gegenstück),
 `mediaFileName` (eindeutiger Dateiname im ZIP, Endung immer `.webp`, bei
 Kollision mit ID-Endung).
 
@@ -2109,14 +2152,18 @@ Wortlaut, Namensteile, Ereignisse, Namen, Fremdkennungen, Rohdaten; 4
 Bilder an Quellen, Ereignissen und Belegen; 5 Ortszuordnungen (`places`:
 je Ortstext Herkunft, Koordinaten, Bezeichnung, Verzeichniskennung; der
 Freitext an Personen, Beziehungen und Ereignissen bleibt); 6 Häkchen
-„verstorben“ an Personen (`deceased`, fehlt = nicht angehakt). Neue Felder sind optional —
-ältere Dateien bleiben importierbar. Importläufe und Herkunftsangaben
+„verstorben“ an Personen (`deceased`, wird nie zurückgenommen). Neue Felder sind optional —
+ältere Dateien bleiben importierbar. Fehlend oder leer heißt beim Einspielen
+„unverändert“ (ein Import leert nie, Regel in `exchange-import.ts`): Die
+Schemata setzen bei Fachfeldern deshalb **keine** Vorgaben (`.optional()`,
+nicht `.default(…)`) — sonst sähe der Import eine Vorgabe wie eine Angabe
+der Datei. Vorgaben für neue Einträge stehen in `exchange-import.ts`. Importläufe und Herkunftsangaben
 (`ImportLink`) gehören zur Instanz und werden nicht exportiert.
 
-**Benutzt von:** `app/api/import/route.ts`,
+**Benutzt von:** `lib/services/exchange-import.ts`,
 `lib/services/exchange-export.ts`.
 
-**Tests:** `tests/genealogy.test.ts`.
+**Tests:** `tests/genealogy.test.ts`, `tests/json-import.db.test.ts`.
 
 ### lib/export-selection.ts
 **Zweck:** Auswahl für den GEDCOM-Export — „Nach Familien“ und „Ab einer
@@ -2557,7 +2604,7 @@ anhand einer Angabe), `IMAGE_MIME_FORMAT`, `processAndStoreImage`,
 Entfernen der Metadaten angewendet; das Entfernen der übrigen EXIF-Daten
 (u.a. GPS) ist beabsichtigt.
 
-**Benutzt von:** `app/api/import/route.ts`, Dienste `gedcom-photos`,
+**Benutzt von:** Dienste `exchange-import`, `gedcom-photos`,
 `media-links`; `prisma/seed-mock.ts` (dynamischer Import).
 
 **Tests:** keine direkten.

@@ -137,6 +137,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
 | `exchange-export.ts` | Export (JSON/ZIP) des sichtbaren Bestands |
+| `exchange-import.ts` | Austauschformat (JSON/ZIP) einspielen: Auswertung, Vorschau, Ausführung in einer Transaktion |
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
@@ -163,7 +164,7 @@ Grundsätze der Schicht (reine async-Funktionen, Scope, kein `next/*`,
 `loadGraph` und die Graph-Typen.
 
 **Regeln und Entscheidungen:** Nicht über den Sammel-Export erreichbar sind
-`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `gedcom-export`,
+`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `exchange-import`, `gedcom-export`,
 `gedcom-import`, `gedcom-photos`, `import-jobs`, `import-linking`,
 `import-suggestions`, `import-cleanup`, `place-identity` und `media`;
 sie werden mit ihrem Pfad importiert (z.B. `@/lib/services/map`). Warum
@@ -359,12 +360,19 @@ einschließlich Familienzuordnung.
   (`listPersonCitations`), Ereignissen der Person und ihrer Beziehungen samt
   Bildern, weiteren Namen und `canEdit`. `null`, wenn es sie nicht gibt oder
   sie unsichtbar ist.
-- `listPickablePersons(scope, {excludeId})` — sichtbare Personen als
-  Auswahlliste (Suchfeld beim Zuordnen), mit allem, was die Lebensspanne
-  braucht (Bereiche, Wortlaut, `deceased` auch aus Sterbeort oder
-  Todesursache; diese beiden selbst werden nicht ausgeliefert).
+- `searchPickablePersons(scope, {q, excludeId})` — Suche der Personenauswahl
+  (`PersonPicker`): Namen genau wie `searchPersons` (gemeinsamer Baustein),
+  dazu das Geburtsdatum als Suchwort („Anna Becker 1850“; Regeln in
+  `lib/picker.ts`), nur so genau, wie es erfasst ist, und dessen Wortlaut.
+  Höchstens 20 Treffer nach Name, dazu `more` — nur Sichtbares zählt, eine
+  Gesamtzahl gibt es nicht. Jede Zeile hat alles für die Lebensspanne
+  (`deceased` auch aus Sterbeort oder Todesursache; diese beiden selbst
+  werden nicht ausgeliefert) und gegebenenfalls `foundBy`.
+- `pickablePersonsByIds(scope, ids)` — bestimmte sichtbare Personen in
+  derselben Form (schon Zugeordnetes in der Benutzerverwaltung).
 - `createPerson(scope, input)` — legt eine Person an.
-- `updatePerson(scope, id, patch)` — Teil-Update.
+- `updatePerson(scope, id, patch, {base})` — Teil-Update; `base` (optional)
+  ist der Stand, auf dem die Änderung beruht.
 - `deletePerson(scope, id, {force})` — löscht eine Person.
 - `setPersonFamilies(scope, id, familyIds)` — setzt die
   Familienzugehörigkeit.
@@ -380,6 +388,18 @@ einschließlich Familienzuordnung.
 - **Ändern:** Die Datumsregeln (`personDateIssues`, z.B. Tod nicht vor Geburt)
   werden auf dem zusammengeführten Stand geprüft — sonst ließe sich ein
   Sterbedatum vor dem Geburtsdatum in zwei Schritten eintragen.
+- **Gleichzeitige Änderungen:** Lesen, Prüfen und Schreiben laufen in einer
+  Transaktion mit gesperrter Personenzeile. Mit `base` (Kennung je Feld aus
+  `personFormState`, `lib/services/person-form.ts`) vergleicht der Dienst die
+  Felder der Änderung mit dem heutigen Stand: Ist eines inzwischen anders
+  gespeichert und die Eingabe nicht ohnehin dasselbe, `CONFLICT` mit
+  `conflicts` (Feld, Beschriftung, heutiger Wert; `fixed`, wenn „nicht
+  verstorben“ wegen einer neuen Sterbeangabe nicht mehr geht), `current`
+  (heutiger Stand in Formularform samt Kennungen) und `issues` am Feld —
+  gespeichert wird dann nichts. Andere, nicht betroffene Änderungen stören
+  nicht. Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld.
+  Datumsfehler tragen mit `base` ebenfalls `current`. Ohne `base` (MCP,
+  Aufrufer mit einzelnen Feldern) gilt wie bisher die letzte Änderung.
 - **Häkchen „verstorben“ (`deceased`):** gespeichert wird es nur, wo es
   etwas aussagt — ohne Sterbedaten. Beim Anlegen nur `true`, wenn keine
   Sterbeangabe dabei ist (sonst gilt die Person ohnehin als verstorben). Beim
@@ -420,16 +440,35 @@ verlassenen sehen die Änderung).
 **Benutzt von:** `app/api/persons/route.ts`, `app/api/persons/[id]/route.ts`,
 `app/api/persons/[id]/families/route.ts`, `app/people/page.tsx`,
 `app/people/[id]/page.tsx`, `app/admin/users/page.tsx`
-(`listPickablePersons`); `events.ts` (Typen), `gedcom-import.ts` und
+(`pickablePersonsByIds`), `app/api/persons/pick/route.ts`; `events.ts` (Typen), `gedcom-import.ts` und
 `imports.ts` (Löschen); MCP: `search_persons`, `get_person`, `create_person`,
 `update_person`, `set_person_families`, `link_media` (Detail zur Ausgabe).
 
-**Tests:** `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
+**Tests:** `tests/person-form.db.test.ts` (gleichzeitige Änderungen),
+`tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/research.db.test.ts`, `tests/sources.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/changelog.db.test.ts`,
 `tests/ai-access.db.test.ts`, MCP-Tests (`tests/mcp.db.test.ts`,
 `tests/mcp-http.db.test.ts`); `e2e/write/person-lifecycle.spec.ts`,
 `e2e/read/people-list.spec.ts`, `e2e/read/person-families.spec.ts`.
+
+### lib/services/person-form.ts
+
+**Zweck:** Stand einer Person für das Bearbeitungsformular: Werte in
+Formularform und je Feld eine Kennung, an der `updatePerson` erkennt, welche
+Felder sich seit dem Laden geändert haben (`updatedAt` sagt nur, dass sich
+etwas geändert hat). Nicht über `lib/services/index.ts` ausgeführt.
+
+**Wichtige Funktionen:** `personFormState(person)` (Werte und Kennungen),
+`personFieldStamp`/`personFieldKey` (Kennung bzw. Vergleichswert eines
+Felds; „verstorben“ als wirksamer Wert), `columnsOfPersonField` (ein Datum
+sind sechs Spalten).
+
+**Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
+
+**Benutzt von:** `persons.ts`, `app/people/[id]/edit/page.tsx`.
+
+**Tests:** `tests/person-form.db.test.ts`.
 
 ### lib/services/relationships.ts
 
@@ -596,8 +635,11 @@ MCP: `list_families`.
 - `listSources(scope, {q, kind, limit, offset})` — sichtbare Quellen nach
   Titel, mit Zahl der *sichtbaren* Belege; jedes Wort muss in Titel,
   Verfasser, Archiv oder Signatur vorkommen.
-- `listSourceOptions(scope)` — Kurzliste (höchstens 1000) für die Auswahl
-  beim Belegen.
+- `searchSourceOptions(scope, q)` — Suche der Quellenauswahl beim Belegen
+  (`SourcePicker`): Felder, Rechte und Reihenfolge wie `listSources`,
+  höchstens 20 Treffer und `more`. Früher eine feste Liste der ersten 1000 —
+  Quellen dahinter waren nicht wählbar.
+- `hasSources(scope)` — sieht der Benutzer überhaupt eine Quelle?
 - `getSource(scope, id)` — Quelle mit sichtbaren Belegen (Bezug, Bilder),
   Bildern der Quelle (Hauptscan zuerst), Zahl der verborgenen Belege,
   `canEdit`, `canDelete`; `null` bei unsichtbarer Quelle.
@@ -1439,7 +1481,8 @@ sonst, dass es eine verborgene Person gibt.
 **Benutzt von:** `merge.ts`; `changes.ts` (Vorgänger im Personenverlauf);
 `app/people/[id]/page.tsx`,
 `app/people/[id]/edit/page.tsx`, `app/tree/page.tsx`,
-`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`.
+`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`;
+`exchange-import.ts` (alte Kennungen einer Sicherung).
 
 **Tests:** `tests/person-redirect.db.test.ts` (Anlegen, Kette, Sichtbarkeit,
 gelöschtes Ziel, Rückfüllung gegen einzelne, gesammelte, verkettete und
@@ -1700,7 +1743,7 @@ Schlüssel-ID. Im Changelog heißt die Herkunft `AI` „KI-Vorschlag“.
 
 **Benutzt von:** `app/admin/places/page.tsx`, `app/api/places/route.ts`,
 `app/api/places/search/route.ts`, `app/api/places/auto/route.ts`,
-`app/api/places/suggest/route.ts`, `app/api/import/route.ts`; Dienste
+`app/api/places/suggest/route.ts`; Dienste `exchange-import`,
 `persons`, `relationships`, `events`, `gedcom-import` (Anstoß nach dem
 Speichern); `mcp/tools.ts` (`suggest_place`, `list_places`, `assign_place`);
 Typen in `components/PlaceAdmin.tsx`, `components/PlaceHint.tsx`.
@@ -1777,7 +1820,7 @@ Originaltext zurück (`originalPlaceText`). Das Austauschformat behält den
 Freitext und nimmt die Zuordnungen der exportierten Texte zusätzlich mit
 (`places`, Version 5; Begründungen nur, wenn ein Admin exportiert); beim
 Einspielen werden nur Texte ohne vorhandene Zuordnung übernommen
-(`app/api/import/route.ts`, protokolliert als „Place“).
+(`exchange-import.ts`, protokolliert als „Place“).
 
 **Benutzt von:** `lib/services/gedcom-export.ts`,
 `lib/services/exchange-export.ts`.
@@ -2935,7 +2978,7 @@ Zweitangaben/Namen; der Changelog zeigt „Beim Import mit einer Person aus
 der Datei verknüpft“.
 
 **Benutzt von:** `gedcom-import.ts`; `lib/gedcom-import/mapping.ts` (Typbezug).
-Der Austausch-Import (`app/api/import/route.ts`, „Daten einspielen“) benutzt
+Der Austausch-Import (`exchange-import.ts`, „Daten einspielen“) benutzt
 diesen Dienst **nicht**, sondern schreibt selbst.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/genealogy.test.ts`
@@ -3495,6 +3538,72 @@ Familienauswahl verengt nur zusätzlich.
 
 **Tests:** `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
+
+### lib/services/exchange-import.ts
+
+**Zweck:** Austauschformat (JSON/ZIP, `lib/exchange.ts`) einspielen —
+Sicherung und Umzug. Fachliche Regeln:
+[austauschformat.md](../fachlich/austauschformat.md#regeln-beim-einspielen).
+
+**Wichtige Funktionen:**
+- `readExchangeUpload(buffer)` — JSON oder ZIP lesen und gegen das Schema prüfen.
+- `previewExchangeImport(scope, upload)` — Plan (`ExchangeImportPlan`: je Art
+  neu/wiedererkannt, `merged`, `warnings`), schreibt nichts.
+- `applyExchangeImport(scope, upload, dateiname)` — führt aus, liefert
+  denselben Plan (dazu Hinweise auf unlesbare Bilder).
+
+**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie vergleicht
+die Datei mit dem Bestand (`Table` je Art: Bestand, neue Zeilen, Änderungen)
+und liefert die Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln
+gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+
+**Regeln und Entscheidungen:**
+- Nie leeren: Fehlendes und ausdrücklich Leeres lassen Vorhandenes stehen,
+  `deceased` nie zurück (`columns`, für Daten `dateUpdate`, `urlColumn`);
+  geschrieben wird nur Geändertes. Nur ein anderes Datum löst Bereichsende
+  und ausdrücklich leeren Wortlaut des alten mit ab. Neue Felder gehören in
+  `SPEC`, dann gilt die Regel von selbst.
+- Auffangwerte (`fallback` in `SPEC`: Geschlecht „unbekannt“, „Ehestand
+  unbekannt“, „Sonstige“ bei Quellenart, Namensart, Beleg-Angabe) zählen an
+  vorhandenen Einträgen als leer (`blankField`). „Überholt“ an Rohdaten wird
+  gesetzt, aber nie zurückgenommen.
+- Zusammengeführte Personen über `resolvePersonRedirects`: Nennt die Datei
+  irgendwo eine alte Kennung, ist die bleibende Person ein „survivor“ und
+  bekommt nur Leeres gefüllt (`fillEmpty`). Dasselbe gilt für Beziehungen, die
+  durch das Zusammenführen eine geworden sind, und (ganz ohne Änderung) für
+  zusammengefallene Namensvarianten. Andere vorhandene Untereinträge der
+  bleibenden Person werden wie üblich aktualisiert.
+- Fehlende Untereinträge eines zusammengeführten Trägers werden erst mit
+  dessen Einträgen verglichen — nach denselben Regeln wie beim
+  Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
+- Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
+  abgelegten Dateien wieder entfernt.
+- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM). Ändert sich
+  der Bestand zwischen Auswertung und Schreiben so, dass ein Schritt nicht
+  mehr passt, bricht der Import ab (`CONFLICT`, nichts geändert).
+- Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
+  `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
+  das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
+  12 000 Personen und rund 109 000 weiteren Einträgen (20 MB JSON, ohne
+  Bilder): neu 34–42 s, alles geändert 21 s, unverändert 5–6 s, Vorschau 3–23 s,
+  Prozess bis rund 940 MB. Auf einem NAS ist es ungemessen langsamer.
+- Der Suchindex wartet während des Imports (`withSearchHold`, `markImportInTx`).
+
+**Rechte/Datenschutz:** nur Administratoren (Route `data:import` und Dienst).
+Der Plan enthält Namen zusammengeführter Personen; ins Protokoll kommen nur
+deren Kennungen.
+
+**Protokoll:** Paket „Daten eingespielt („Datei“)“ (Art IMPORT) mit einem
+Eintrag `CREATE ImportBatch` (`exchange`, Plan, alle Personen der Datei nach
+Umleitung) und je neuer Ortszuordnung einem `CREATE Place` — in derselben
+Transaktion.
+
+**Benutzt von:** `app/api/import/route.ts`.
+
+**Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
+Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
+abgelehnte Dateien, Rechte),
+`e2e/write/import.spec.ts`.
 
 ### lib/services/gedcom-export.ts
 

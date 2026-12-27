@@ -25,7 +25,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
 - [Personen, Ereignisse, Quellen und Medien](#personen-ereignisse-quellen-und-medien)
   — `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
-  `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `PersonPicker`, `AttachedMedia`, `MediaGallery`,
+  `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `SearchPicker`, `PersonPicker`, `SourcePicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
@@ -681,11 +681,12 @@ auch die Familienzuordnung).
 **Wo eingesetzt:** `app/people/new/page.tsx` (mit `families`),
 `app/people/[id]/edit/page.tsx` (mit `initial`, ohne `families`).
 
-**Props/Daten:** `initial` – vorhandene Werte inkl. `id` (dann Bearbeiten-Modus);
-Datumsfelder kommen als Eingabetext in gespeicherter Genauigkeit, dazu je
-Datum ein Flag „als Wortlaut“ und ein gespeicherter Wortlaut neben dem Datum
-(nur Anzeige). `families` – Familien, denen der Benutzer eine neue Person
-zuordnen darf. Exportiert den Typ `PersonFormValues`.
+**Props/Daten:** `personId` und `initial` (dann Bearbeiten-Modus) – `initial`
+ist der gespeicherte Stand aus `personFormState`: Werte in Formularform
+(Datumsfelder als Eingabetext in gespeicherter Genauigkeit, dazu je Datum ein
+Flag „als Wortlaut“ und ein gespeicherter Wortlaut neben dem Datum, nur
+Anzeige) und je Feld eine Stand-Kennung. `families` – Familien, denen der
+Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
 
 **Verhalten:**
 - Gruppen „Name“ (Vorname Pflicht, Nachname, Geburtsname, Geschlecht),
@@ -699,12 +700,31 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
   angehakt und gesperrt (die Person gilt ohnehin als verstorben); werden
   diese Felder wieder geleert, ist es abwählbar. Gesendet wird `deceased`;
   der Server speichert es nur ohne Sterbeangabe (`updatePerson`).
+- **Beim Bearbeiten geht nur Geändertes an die API** (`changedPersonFields`,
+  `personPayload`), zusammen mit den Stand-Kennungen (`base`). Ein Datum samt
+  Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld. Ohne Änderung wird
+  nichts gesendet, das Formular führt direkt zur Person zurück.
+- **Konflikt (409 mit `conflicts` und `current`):** Der Kasten „Inzwischen von
+  jemand anderem geändert“ (`person-conflict`) nennt die Felder mit heutigem
+  Wert und eigener Eingabe; der Text darin ist `role="alert"` und bekommt den
+  Fokus. Eigene Eingaben bleiben, unberührte Felder zeigen den heutigen Stand
+  (`rebasePersonForm`) und werden genannt. Je Feld (`conflict-<feld>`) ist
+  „Heutigen Wert übernehmen“ oder „Meine Eingabe behalten“ zu wählen — nichts
+  ist vorausgewählt, ohne Entscheidung wird nicht gespeichert; Weitertippen
+  im Feld zählt als „Meine Eingabe behalten“. Gespeichert wird gegen den neuen
+  Stand, eine weitere Änderung dazwischen führt also wieder zur Rückfrage.
+  Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
+  gibt es nichts zu wählen, nur einen Hinweis. Verstößt eine Eingabe gegen ein
+  inzwischen ergänztes Datum (400 mit `current`), wird der heutige Stand
+  ebenso übernommen.
 - Vorabprüfung im Browser mit denselben Regeln wie der Server: Vorname
   gesetzt, Datumstext lesbar (oder bewusst Wortlaut), Datumslogik über
   `personDateIssues` (z. B. Tod vor Geburt). Fehler stehen am Feld
   (`aria-invalid`, `aria-describedby`), dazu eine Gesamtmeldung.
 - Leere Textfelder werden als `null` gesendet, damit Bearbeiten wirklich
   leert; Datumsfelder baut `datePayload`.
+- Kontexthilfe „Wie funktioniert das?“ im Konfliktkasten öffnet einen neuen
+  Tab (`HelpLink` mit `newTab`), damit die Eingaben stehen bleiben.
 - Nur beim Anlegen: Familien als Umschaltknöpfe (`aria-pressed`), die erste
   ist vorausgewählt; ohne Auswahl Warnung „nur für Administratoren sichtbar“.
 - Nach Erfolg Weiterleitung auf `/people/<id>`; `saving` bleibt bis dahin
@@ -715,7 +735,9 @@ zuordnen darf. Exportiert den Typ `PersonFormValues`.
 
 **Ruft auf:** `POST /api/persons` (mit `familyIds`), `PATCH /api/persons/<id>`.
 
-**Tests:** `e2e/write/deceased.spec.ts` (Häkchen „verstorben“), `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
+**Tests:** `tests/person-form.test.ts`, `tests/person-form.db.test.ts`,
+`e2e/write/person-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/deceased.spec.ts` (Häkchen „verstorben“), `e2e/write/person-lifecycle.spec.ts` („anlegen: Prüfungen stehen auf
 Deutsch am Feld“, „bearbeiten“), `e2e/write/dates.spec.ts` (Datumshinweise,
 Rundreise durch das Bearbeitungsformular), `e2e/write/genealogy.spec.ts`
 (Rufname, Zusätze, Todesursache über `person-more`),
@@ -846,8 +868,9 @@ Quelle anlegen.
 geprüfter Internetadresse, Verlässlichkeit, Quelle mit Titel und Art, Bezug
 auf Beziehung oder Ereignis samt Beschriftung, Bearbeitungsrecht, eigenen
 Bildern und Bildern der Quelle); `targets` (wählbare Ziele: „person“,
-Beziehungs-IDs, `event:<id>`, jeweils mit erlaubten Angaben); `sources`
-(wählbare vorhandene Quellen); `canEdit`; `canCreateSource`;
+Beziehungs-IDs, `event:<id>`, jeweils mit erlaubten Angaben); `hasSources`
+(gibt es schon sichtbare Quellen? Sonst beginnt das Formular mit „Neue
+Quelle“); `canEdit`; `canCreateSource`;
 `mediaCandidates`. Exportiert `CitationRow`, `CitationTargetOption`.
 
 **Verhalten:**
@@ -868,8 +891,9 @@ Beziehungs-IDs, `event:<id>`, jeweils mit erlaubten Angaben); `sources`
 - Inline-Editor (`CitationEditor`, intern): Angabe (bei Ereignis-Belegen nur
   „Ereignis“), Fundstelle, Verlässlichkeit.
 - Hinzufügen: Auswahl „Was wird belegt?“ (Optgroups je Ziel, Ereignisse unter
-  „Lebensereignisse“), Quelle (oder „+ Neue Quelle anlegen…“, nur mit
-  `canCreateSource`; dann Titel und Art), Fundstelle, Verlässlichkeit. Bei
+  „Lebensereignisse“), Quelle (`SourcePicker`; oder „+ Neue Quelle anlegen…“,
+  nur mit `canCreateSource`: dann Titel — vorbelegt mit dem Suchtext — und
+  Art, zurück mit „vorhandene wählen“), Fundstelle, Verlässlichkeit. Bei
   neuer Quelle wird zuerst die Quelle angelegt, dann der Beleg; scheitert der
   Beleg, bleibt die neue Quelle ausgewählt und die Meldung sagt das.
 - Hash `#beleg-<Ziel>` (aus `RelationshipEditor` bzw. `EventSection`) öffnet
@@ -995,7 +1019,7 @@ Ansicht der Verwandten als Karten steht davon getrennt auf der Seite.
 **Props/Daten:** `personId`; `relations` (Rolle der anderen Seite, Untertyp,
 Start-/Enddatum mit Genauigkeit, Zusatz, Bereichsende und Wortlaut, Orte,
 andere Person mit Name, Flag „nicht freigegeben“, Zahl der Belege);
-`people` (Auswahl für den `PersonPicker`); `canEdit`;
+`canEdit`;
 `newPersonFamilies` (die für den Benutzer bearbeitbaren Familien der
 Ausgangsperson — dorthin kommt eine im Wähler neu angelegte Person).
 Exportiert `RelationRow`.
@@ -1018,8 +1042,7 @@ Exportiert `RelationRow`.
   Formular zurück), Person per `PersonPicker` (inkl. Neuanlage; neue Personen
   kommen in die Familien der Ausgangsperson — der Anlege-Eintrag nennt sie,
   bei einer familienlosen Ausgangsperson steht dort „ohne Familie – danach nur
-  für Administratoren sichtbar“ — und werden lokal in die Auswahl
-  übernommen), Untertyp, Daten und Orte. Vorher bekamen Administratoren hier
+  für Administratoren sichtbar“), Untertyp, Daten und Orte. Vorher bekamen Administratoren hier
   Personen ganz ohne Familie, die danach nur Administratoren sahen. Die
   Richtung wird aufgelöst: `PARENT_OF` zeigt immer vom Elternteil zum Kind.
   Erfolgsmeldung nennt die Person.
@@ -1311,50 +1334,96 @@ Personen-Hilfe (Abschnitt „Herkunft“).
 lesbaren Personen und für Betrachter), `e2e/write/origin.spec.ts` (zwei
 Importe, „zusammengeführt am … aus 2 Einträgen“, Chips an Einträgen).
 
+### components/SearchPicker.tsx
+
+**Zweck:** Gemeinsamer Unterbau der Auswahlfelder `PersonPicker` und
+`SourcePicker`: Suchfeld mit Trefferliste, gesucht wird auf dem Server. Die
+Seiten laden dafür keine Listen vorab.
+
+**Props/Daten:** `searchUrl` (Adresse zu einem Suchtext; Antwort
+`{ items, more }`), `value` (gewählter Eintrag als Objekt — er bringt seine
+Anzeige selbst mit, die Liste ist dafür nicht nötig), `onPick`, `onClear`,
+Darstellung von Auswahl und Zeile, `emptyText`, `action` (zusätzliche letzte
+Zeile, z. B. „Neu anlegen“), `labelledBy`, `invalid`.
+
+**Verhalten:**
+- Beim Öffnen die ersten Treffer, beim Tippen 200 ms nach dem letzten
+  Tastendruck. Jede Eingabe bricht die vorige Anfrage ab.
+- **Treffer gelten nur für den Text, zu dem sie gehören:** Solange die Antwort
+  aussteht, steht „Suche …“ da, und weder Enter noch Klick wählen etwas oder
+  legen etwas an. So wählt schnelles Tippen mit Enter nie den Treffer der
+  vorigen Eingabe und legt niemanden doppelt an.
+- Ohne Treffer der `emptyText`, bei `more` „Es gibt weitere Treffer — bitte
+  genauer suchen.“ (`picker-more`), bei einem Fehler dessen Meldung (dann auch
+  kein Anlege-Eintrag).
+- Tastatur: Pfeile bewegen die Markierung (und öffnen die geschlossene
+  Liste), Enter wählt, Escape schließt; auch Klick daneben und Tab
+  (`useDismiss`). Die Maus markiert nur bei echter Bewegung — eine Liste, die
+  unter der ruhenden Maus erscheint, ändert die Markierung nicht.
+- Gewählt: Anzeige mit „ändern“; danach steht der Fokus wieder im Suchfeld.
+- Barrierefreiheit: `combobox` mit `aria-activedescendant`, `listbox` und
+  `option`; Suche, Trefferzahl und „nichts gefunden“ in einem `status`.
+
+**Server oder Client:** Client.
+
+**Tests:** `e2e/read/picker.spec.ts` (Tastatur, späte Antworten, Fehler,
+Hinweis auf weitere Treffer, Axe, Seitenbreiten).
+
 ### components/PersonPicker.tsx
 
 **Zweck:** Suchfeld zur Personenauswahl statt Drop-Down (bei vielen Personen
 und gleichnamigen Verwandten), optional mit Neuanlage aus dem Suchtext.
+Bedienung und Suche: `SearchPicker`.
 
 **Wo eingesetzt:** nicht direkt in `app/`; in `RelationshipEditor`
 (Personenseite, mit Neuanlage), `MergeDialog` (Personenseite, Dubletten
 zusammenführen) und `UserAdmin` (`app/admin/users`, Person einem Benutzer
 zuordnen).
 
-**Props/Daten:** `people` (Name und Lebensdaten in allen Teilen), `value`
-(gewählte ID), `onChange`, optional `onCreated` (schaltet Neuanlage frei),
-`createFamilyIds` (Familien der neuen Person; ohne Angabe entscheidet
-`createPerson`: Bearbeiter → erste bearbeitbare Familie, Administratoren →
-keine), `createNote` (Hinweis im Anlege-Eintrag, Testkennung
-`picker-create-note`), `placeholder`, `labelledBy` (ID der sichtbaren
-Beschriftung). Exportiert `PickerPerson`.
+**Props/Daten:** `value` (gewählte Person, `PickerPerson` aus
+`lib/picker.ts`, oder `null`), `onChange`, `excludeId` (Ausgangsperson nicht
+anbieten), `allowCreate` (schaltet Neuanlage frei), `createFamilyIds`
+(Familien der neuen Person; ohne Angabe entscheidet `createPerson`:
+Bearbeiter → erste bearbeitbare Familie, Administratoren → keine),
+`createNote` (Hinweis im Anlege-Eintrag, Testkennung `picker-create-note`),
+`placeholder`, `labelledBy` (ID der sichtbaren Beschriftung).
 
 **Verhalten:**
-- Gewählt: Anzeige von Name und Lebensdaten mit Knopf „ändern“ (hebt die
-  Auswahl auf).
-- Suche: alle Wörter müssen in „Name + Geburtsdatum“ vorkommen; höchstens 8
-  Treffer, jede Zeile mit Geburtsdatum bzw. Lebensspanne. Ohne Eingabe die
-  ersten 8.
+- Gewählt: Name und Lebensdaten. Jede Trefferzeile mit Geburtsdatum bzw.
+  Lebensspanne; passt der angezeigte Name nicht zum Suchtext, steht darunter,
+  über welchen die Person gefunden wurde („geb. Vogt“, „auch Meier“).
 - Neuanlage ab 2 Zeichen: „Neu anlegen: <Text>“ – erstes Wort Vorname, Rest
-  Nachname; die neue Person wird gemeldet und gleich gewählt.
-- Tastatur: Pfeil hoch/runter bewegt die Markierung, Enter wählt bzw. legt an,
-  Escape schließt. Schließen auch bei Klick daneben und Tab aus dem Feld
-  (`useDismiss`). Trefferknöpfe haben `tabIndex=-1`.
-- Barrierefreiheit: Eingabe mit `role="combobox"`, `aria-expanded`,
-  `aria-controls`, `aria-autocomplete="list"`; die Trefferliste hat jedoch
-  keine `listbox`/`option`-Rollen und kein `aria-activedescendant` – die
-  Markierung ist für Screenreader nicht wahrnehmbar.
-- Telefon: volle Breite, Treffer mit größerem Tippabstand.
+  Nachname; die neue Person ist gleich gewählt.
 
 **Server oder Client:** Client.
 
-**Ruft auf:** `POST /api/persons` (nur bei Neuanlage, nur Vor- und Nachname,
-ohne `familyIds`).
+**Ruft auf:** `GET /api/persons/pick`; `POST /api/persons` (nur bei Neuanlage).
 
-**Tests:** `e2e/write/person-lifecycle.spec.ts` (Auswahl über die Combobox
-„Person“, „Neu anlegen: …“), `e2e/write/reference.spec.ts` (Zuordnung in
-der Benutzerverwaltung), `e2e/write/merge.spec.ts` (Suche im Picker von
-`MergeDialog` über den Platzhalter). Kein Unit-Test.
+**Tests:** `e2e/read/picker.spec.ts`, `e2e/write/person-lifecycle.spec.ts`
+(Auswahl und „Neu anlegen: …“), `e2e/write/reference.spec.ts` und
+`e2e/write/admin.spec.ts` (Benutzerverwaltung), `e2e/write/merge.spec.ts`
+(`MergeDialog`, Suche mit Jahr). Suche: `tests/picker.db.test.ts`,
+`tests/picker.test.ts`.
+
+### components/SourcePicker.tsx
+
+**Zweck:** Quellenauswahl beim Belegen — Suche nach Titel, Verfasser, Archiv
+oder Signatur, damit auch in einem großen Bestand jede sichtbare Quelle
+wählbar ist. Bedienung und Suche: `SearchPicker`.
+
+**Wo eingesetzt:** `CitationSection`.
+
+**Props/Daten:** `value` (`PickedSource`: Titel, Art; aus der Suche auch
+Verfasser, Archiv, Signatur) oder `null`, `onChange`, `onNew` (optional:
+letzte Zeile „+ Neue Quelle anlegen…“, bekommt den Suchtext), `labelledBy`,
+`invalid`.
+
+**Server oder Client:** Client.
+
+**Ruft auf:** `GET /api/sources/pick`.
+
+**Tests:** `e2e/read/picker.spec.ts`, `e2e/write/sources.spec.ts`,
+`e2e/write/genealogy.spec.ts`; Suche: `tests/picker.db.test.ts`.
 
 ### components/AttachedMedia.tsx
 
@@ -1777,7 +1846,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/useDismiss.ts
 
 - **Zweck:** Gemeinsames Schließverhalten für Menüs und Aufklapplisten.
-- **Wo eingesetzt:** `NavBar`, dazu `FamilyTree`, `ReferenceChooser` und `PersonPicker` (andere Bereiche).
+- **Wo eingesetzt:** `NavBar`, dazu `FamilyTree`, `ReferenceChooser` und `SearchPicker` (andere Bereiche).
 - **Export:** `useDismiss(open, close, inside, trigger?)`.
   - `inside`: Refs aller Elemente, die als „innen“ gelten (Menü und Auslöser).
   - `trigger`: optional; erhält bei Escape den Fokus zurück.
@@ -1806,8 +1875,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/HelpLink.tsx
 
 - **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
-- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`); `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
-- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`.
+- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
+- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`, `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
 - **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.
 - **Tests:** `e2e/read/help.spec.ts` (Karte, KI-Zugang, Personenseite, Dubletten, Daten, Fußzeile, Menü), Ziele in `tests/help.test.ts`.
@@ -1908,8 +1977,9 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Export steht allen offen: Links „ZIP mit Bildern“ und „Nur JSON“, darunter der GEDCOM-Dialog.
   - Import nur mit Recht, sonst steht dort ein Hinweis.
-  - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
+  - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Text und Rückfrage sagen, dass Fehlendes und Leeres in der Datei nichts ändert. Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
   - Das Ergebnis zeigt Personen, Beziehungen, Bilder sowie, wenn der Server sie liefert, Lebensereignisse, weitere Namen, Quellen und Belege. Dazu kommen bis zu 8 Warnungen.
+  - Sind Personen der Datei inzwischen zusammengeführt, listet ein eigener Block (`data-testid="import-merged"`, scrollt ab 16 rem) alle auf: alter → bleibender Eintrag, was ergänzt wird und was abweicht und bleibt.
   - Status und Fehler haben die Rollen `status` bzw. `alert`. Auf dem Telefon stehen die Kästen untereinander, ab `md` nebeneinander.
 - **Server oder Client:** Client.
 - **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei); die Export-Links auf `/api/export`.
@@ -2055,7 +2125,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 - **Zweck:** Knopf „Zusammenführen …“ im Kopf der Personenseite mit Dialog: zuerst die möglichen Dubletten dieser Person, darunter die freie Personensuche.
 - **Wo eingesetzt:** `app/people/[id]/page.tsx`, neben „Im Stammbaum zeigen“; nur für Bearbeiter.
-- **Props:** `personId` (bleibt), `personName`, `people` (Auswahlliste für `PersonPicker`).
+- **Props:** `personId` (bleibt), `personName`.
 - **Verhalten:**
   - Echtes `<dialog>` (`showModal`): Fokus bleibt im Dialog, Escape und ein Klick auf den Hintergrund schließen, danach kehrt der Fokus zum Knopf zurück.
   - Die Kandidaten werden erst beim Öffnen geladen: Name, Lebensdaten, Herkunft, Klasse (alle drei, auch „unklar“), Begründungssatz, die KI-Einschätzung des Paars, falls vorhanden („KI-Einschätzung: …“, mit „(veraltet)“ — nur das Urteil, es ändert weder Klasse noch Reihenfolge), Widersprüche und „Vergleichen“. Eingetragene Vorfahren und Nachkommen sind nie darunter (Regel des Dienstes); ohne Kandidaten steht das dort.
@@ -2063,7 +2133,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Der Dialog führt selbst nichts zusammen: Jede Wahl öffnet `/people/merge?keep=<diese>&other=…`; dort lassen sich die Seiten tauschen.
   - Der Dialog steht oben statt mittig und schneidet nicht ab, damit die Vorschlagsliste der Suche über seinen Rand hinaus aufklappen kann.
 - **Server oder Client:** Client.
-- **Ruft auf:** `GET /api/persons/[id]/duplicates`.
+- **Ruft auf:** `GET /api/persons/[id]/duplicates`; die freie Suche über `PersonPicker`.
 - **Tests:** `e2e/write/merge-comfort.spec.ts` (Kandidaten, Suche, Escape, ohne Kandidaten), `e2e/write/merge.spec.ts` (`merge-open`, `merge-compare`; Betrachter ohne Knopf), KI-Einschätzung im Dialog in `e2e/write/duplicate-review.spec.ts`.
 
 ### components/FollowUpDuplicates.tsx
@@ -2118,9 +2188,9 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Benutzerverwaltung: einladen (in einem Schritt mit Familienrechten und Person), Rolle und Status ändern, sperren, löschen, E-Mail korrigieren, Bezugsperson zuordnen, KI-Zugang vergeben und Schlüssel anderer Benutzer einsehen bzw. widerrufen.
 - **Wo eingesetzt:** `app/admin/users/page.tsx`. Laut Navigation im Layout nur mit Recht `user:manage` erreichbar.
 - **Props:**
-  - `users`: je Benutzer E-Mail, Name, Rolle, Status, letzte Anmeldung, KI-Recht, Zahl aktiver Schlüssel, Familienrechte (`families`: Name und Rolle), `neverSignedIn`, `lastAdmin` und eigene Person.
+  - `users`: je Benutzer E-Mail, Name, Rolle, Status, letzte Anmeldung, KI-Recht, Zahl aktiver Schlüssel, Familienrechte (`families`: Name und Rolle), `neverSignedIn`, `lastAdmin` und eigene Person (`PickerPerson` mit Lebensdaten, für die Anzeige im Auswahlfeld).
   - `currentUserId`.
-  - `people` (Auswahl für den `PersonPicker`), `families` (alle Familien, für das Einladen), `canManageFamilies`.
+  - `families` (alle Familien, für das Einladen), `canManageFamilies`.
 - **Darstellung:** je Benutzer eine Karte (`data-testid="user-row"`, `data-email`) im fließenden Raster `cols-user` (Spalten ab 24rem, `auto-fit`: wenige Karten füllen die Zeile) — keine Tabelle, auch auf dem Telefon kein seitliches Verschieben. Kopf: `UserIdentity` (Anzeigename, E-Mail darunter, „(du)“) und Status-Abzeichen. Darunter Rolle und KI-Zugang als beschriftete Auswahlfelder (`cols-field`), dann eine Liste „Familien“ (Kurzübersicht mit Link „ändern“ nach `/admin/families#zugriff-<id>`; Administratoren „alle“), „Person“, „Anmeldung“, „Schlüssel“. Aufgeklappte Formulare (Person, E-Mail) und die Schlüsselliste stehen in der Karte; mit offener Schlüsselliste spannt die Karte die ganze Zeile (`col-span-full`), damit die Tabelle Platz hat.
 - **Verhalten:**
   - **Einladen:** Knopf „Benutzer einladen“ klappt ein Formular auf: E-Mail, Anzeigename (freiwillig), Rolle, je Familie „kein Zugriff“/„lesen“/„bearbeiten“ (nur mit `canManageFamilies`; bei Rolle Administrator ausgeblendet, es wird dann nichts mitgeschickt) und optional die Person im Stammbaum. Ein Aufruf `POST /api/users` legt alles in einer Transaktion an. Nach Erfolg schließt das Formular und wird geleert.

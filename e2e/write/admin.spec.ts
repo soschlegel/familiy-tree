@@ -74,7 +74,7 @@ test("Einladen in einem Schritt: Name, Familienrechte und Person", async ({ page
   await form.getByLabel("Rolle", { exact: true }).selectOption({ label: "Betrachter" });
   await expect(form.getByRole("combobox", { name: `Zugriff auf ${familyName("C")}` })).toHaveValue("EDITOR");
   await form.getByRole("combobox", { name: "Person im Stammbaum (freiwillig)" }).fill(personName);
-  await form.getByRole("button", { name: new RegExp(personName) }).first().click();
+  await form.getByRole("option", { name: new RegExp(personName) }).first().click();
   await form.getByRole("button", { name: "Einladen", exact: true }).click();
   await expect(page.getByText(`${full} eingeladen.`)).toBeVisible();
 

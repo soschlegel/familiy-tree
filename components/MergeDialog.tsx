@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 
 import { apiFetch } from "./api-client";
-import { PersonPicker, type PickerPerson } from "./PersonPicker";
+import { PersonPicker } from "./PersonPicker";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
 import { CONFIDENCE_LABEL } from "@/lib/duplicates";
 import { HELP_LINKS } from "@/lib/help/links";
+import type { PickerPerson } from "@/lib/picker";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonDuplicates } from "@/lib/services/duplicates";
 
@@ -27,7 +28,7 @@ const fullName = (p: { givenName: string; familyName: string | null; birthName: 
  * Echtes `<dialog>` (showModal): Fokus bleibt im Dialog, Escape schließt,
  * danach kehrt der Fokus zum Knopf zurück.
  */
-export function MergeDialog({ personId, personName, people }: { personId: string; personName: string; people: PickerPerson[] }) {
+export function MergeDialog({ personId, personName }: { personId: string; personName: string }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -36,7 +37,7 @@ export function MergeDialog({ personId, personName, people }: { personId: string
   const searchId = useId();
   const [candidates, setCandidates] = useState<PersonDuplicates | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [other, setOther] = useState("");
+  const [other, setOther] = useState<PickerPerson | null>(null);
 
   async function open() {
     dialogRef.current?.showModal();
@@ -147,8 +148,8 @@ export function MergeDialog({ personId, personName, people }: { personId: string
             Andere Person suchen
           </h3>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <PersonPicker people={people} value={other} onChange={setOther} labelledBy={searchId} placeholder="Name der doppelten Person…" />
-            <button type="button" className="btn-primary" disabled={!other} onClick={() => router.push(compareHref(other))} data-testid="merge-compare">
+            <PersonPicker excludeId={personId} value={other} onChange={setOther} labelledBy={searchId} placeholder="Name der doppelten Person…" />
+            <button type="button" className="btn-primary" disabled={!other} onClick={() => other && router.push(compareHref(other.id))} data-testid="merge-compare">
               Vergleichen
             </button>
           </div>

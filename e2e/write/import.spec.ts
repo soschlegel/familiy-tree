@@ -348,6 +348,36 @@ test("Datei im alten Format (Version 1) ohne neue Felder", async ({ page }) => {
   );
 });
 
+test("alte Sicherung nach dem Zusammenführen: Vorschau nennt die Person, niemand kommt zurück", async ({ page }) => {
+  acceptDialogs(page);
+  const api = await apiAs("admin");
+  const make = (extra: Record<string, unknown>) =>
+    createPerson(api, { givenName: `E2E Doppelt${tag}`, familyName: "Testfall", birthDate: "12.05.1900", familyIds: ["mock-family-a"], ...extra });
+  const keep = await make({});
+  const gone = await make({ birthPlace: "Celle" });
+  try {
+    const all = (await (await api.get("/api/export?format=json")).json()) as Exchange;
+    const ids = [keep.id, gone.id];
+    const backup = { version: all.version, persons: all.persons.filter((p) => ids.includes(p.id as string)), relationships: [] };
+    expect(backup.persons).toHaveLength(2);
+    const merge = await api.post("/api/persons/merge", { data: { keepId: keep.id, mergeId: gone.id } });
+    expect(merge.ok(), await merge.text()).toBe(true);
+
+    const status = await chooseFile(page, "alt.json", "application/json", Buffer.from(JSON.stringify(backup)));
+    await expect(status).toContainText("Personen: 0 neu, 1 aktualisiert");
+    await expect(status.getByTestId("import-merged")).toContainText("1 Person der Datei ist inzwischen zusammengeführt");
+    await expect(status.getByTestId("import-merged")).toContainText(`„E2E Doppelt${tag} Testfall“`);
+    await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
+
+    const after = (await (await api.get("/api/export?format=json")).json()) as Exchange;
+    expect(after.persons.filter((p) => ids.includes(p.id as string))).toMatchObject([{ id: keep.id, birthPlace: "Celle" }]);
+  } finally {
+    for (const id of [gone.id, keep.id]) await deletePerson(api, id);
+    await api.dispose();
+  }
+});
+
 test("kaputte Datei wird mit Meldung abgelehnt", async ({ page, consoleGuard }) => {
   consoleGuard.allow(/status of 400/);
   await page.goto("/admin/data");

@@ -76,11 +76,13 @@ setup("Routen vorwärmen", async ({ browser }) => {
   // desselben Moduls.
   const api = [
     "/api/persons?limit=1",
+    "/api/persons/pick",
     `/api/persons/${L.founders.A}`,
     `/api/persons/${L.founders.A}/families`,
     "/api/relationships",
     `/api/relationships/${L.citedMarriage}`,
     "/api/sources",
+    "/api/sources/pick",
     `/api/sources/${L.sources.churchBookA}`,
     "/api/citations",
     "/api/citations/x",

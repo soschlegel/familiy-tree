@@ -28,6 +28,11 @@ import { EVENT_TYPES, PERSON_NAME_TYPES } from "./events";
  * unverändert importieren (Daten gelten dann als tagesgenau, fehlende
  * Abschnitte als leer).
  *
+ * Ein fehlendes oder leeres Feld heißt beim Einspielen „unverändert“: Ein
+ * Import leert nie eine vorhandene Angabe. Deshalb setzen die Schemata hier keine Vorgaben (`.optional()` statt
+ * `.default(…)`): Die gelten nur für neu angelegte Einträge
+ * (lib/services/exchange-import.ts).
+ *
  * Version 4: Bilder an Quellen (`sources[].media`, zusätzlich zum Hauptscan
  * `mediaId`), an Ereignissen (`events[].media`) und an Belegen
  * (`citations[].media`) — je `{ mediaId, sortOrder }`, Verweis auf `media`.
@@ -37,7 +42,7 @@ import { EVENT_TYPES, PERSON_NAME_TYPES } from "./events";
  * Beim Einspielen werden nur Texte ohne vorhandene Zuordnung übernommen.
  *
  * Version 6: Häkchen „verstorben“ an Personen (`deceased`, auch ohne
- * Sterbedaten). Fehlt es (ältere Dateien), gilt „nicht angehakt“.
+ * Sterbedaten). Ein Import setzt es, nimmt es aber nie zurück.
  */
 export const EXCHANGE_VERSION = 6;
 
@@ -80,7 +85,7 @@ export const personSchema = z.object({
   nickname: text,
   namePrefix: text,
   nameSuffix: text,
-  gender: z.enum(["MALE", "FEMALE", "OTHER", "UNKNOWN"]).default("UNKNOWN"),
+  gender: z.enum(["MALE", "FEMALE", "OTHER", "UNKNOWN"]).optional(),
   birthDate: isoDate,
   birthDatePrecision: precision,
   birthDateQualifier: qualifier,
@@ -95,7 +100,7 @@ export const personSchema = z.object({
   deceased: z.boolean().optional(),
   notes: text,
   media: z
-    .array(z.object({ mediaId: z.string(), isPrimary: z.boolean().default(false) }))
+    .array(z.object({ mediaId: z.string(), isPrimary: z.boolean().optional() }))
     .default([]),
 });
 
@@ -113,7 +118,7 @@ export const relationshipSchema = z.object({
       "DIVORCED",
       "PARTNER_UNKNOWN",
     ])
-    .default("BIOLOGICAL"),
+    .optional(),
   fromPersonId: z.string(),
   toPersonId: z.string(),
   startDate: isoDate,
@@ -128,7 +133,7 @@ export const relationshipSchema = z.object({
   endPlace: text,
   notes: text,
   media: z
-    .array(z.object({ mediaId: z.string(), isPrimary: z.boolean().default(false) }))
+    .array(z.object({ mediaId: z.string(), isPrimary: z.boolean().optional() }))
     .default([]),
 });
 
@@ -137,7 +142,7 @@ export const sourceSchema = z.object({
   title: z.string().min(1),
   kind: z
     .enum(["CHURCH_BOOK", "CIVIL_REGISTRY", "CENSUS", "GRAVESTONE", "FAMILY_DOCUMENT", "ORAL", "WEBSITE", "OTHER", "ONLINE_TREE", "ONLINE_COLLECTION"])
-    .default("OTHER"),
+    .optional(),
   kindLabel: text,
   /** Anbieter (MyHeritage, Ancestry …); fehlt in älteren Dateien. */
   provider: text,
@@ -163,7 +168,7 @@ export const citationSchema = z.object({
   relationshipId: text,
   /** Ab Version 3: Beleg für ein Ereignis (personId/relationshipId = dessen Träger). */
   eventId: text,
-  fact: z.enum(["NAME", "BIRTH", "DEATH", "PARTNERSHIP", "PARENTAGE", "OTHER", "EVENT"]).default("OTHER"),
+  fact: z.enum(["NAME", "BIRTH", "DEATH", "PARTNERSHIP", "PARENTAGE", "OTHER", "EVENT"]).optional(),
   detail: text,
   /** Internetadresse des Eintrags; fehlt in älteren Dateien. */
   url: text,
@@ -180,7 +185,7 @@ export const eventSchema = z.object({
   relationshipId: text,
   type: z.enum(EVENT_TYPES),
   label: text,
-  isAlternative: z.boolean().default(false),
+  isAlternative: z.boolean().optional(),
   date: isoDate,
   datePrecision: precision,
   dateQualifier: qualifier,
@@ -192,7 +197,7 @@ export const eventSchema = z.object({
   age: text,
   agency: text,
   notes: text,
-  sortOrder: z.number().int().default(0),
+  sortOrder: z.number().int().optional(),
   /** Ab Version 4: Bilder am Ereignis. */
   media: mediaLinks,
 });
@@ -201,7 +206,7 @@ export const eventSchema = z.object({
 export const personNameSchema = z.object({
   id: z.string(),
   personId: z.string(),
-  type: z.enum(PERSON_NAME_TYPES).default("OTHER"),
+  type: z.enum(PERSON_NAME_TYPES).optional(),
   givenName: text,
   familyName: text,
   prefix: text,
@@ -209,7 +214,7 @@ export const personNameSchema = z.object({
   nickname: text,
   label: text,
   notes: text,
-  sortOrder: z.number().int().default(0),
+  sortOrder: z.number().int().optional(),
 });
 
 /** Ab Version 3: Fremdkennung (ohne Importlauf — der gehört zur Instanz). */
@@ -282,22 +287,41 @@ export type ExchangeRawRecord = z.infer<typeof rawRecordSchema>;
  * Datumsspalten aus einem Datensatz der Datei. Ältere Dateien kennen keine
  * Genauigkeit, keinen Zusatz und kein Bereichsende: dann tagesgenau, genau,
  * ohne Ende. Ein Ende wird nur bei Bereichen (BETWEEN, PERIOD) übernommen.
+ *
+ * Mit `existing` (vorhandener Eintrag) heißt fehlend „unverändert“: Fehlt das
+ * Datum, bleiben seine Spalten; steht in der Datei dasselbe Datum ohne
+ * Genauigkeit, Zusatz oder Ende, bleiben die vorhandenen. Zu einem anderen
+ * Datum gehören sie nicht — dann gelten die Vorgaben oben. Der Wortlaut
+ * bleibt, solange die Datei ihn nicht ausdrücklich nennt. Dass ein
+ * ausdrücklich leeres Datum nichts leert, regelt der Import davor
+ * (`dateUpdate` in lib/services/exchange-import.ts).
  */
 export function exchangeDateColumns<K extends string>(
   key: K,
   r: Record<string, unknown>,
+  existing: Record<string, unknown> | null = null,
 ): Record<string, Date | string | null> {
-  const iso = (v: unknown) => (typeof v === "string" && v ? new Date(v) : null);
-  const date = iso(r[key]);
-  const q = (date ? (r[`${key}Qualifier`] as string | undefined) : undefined) ?? "EXACT";
-  const to = date && (q === "BETWEEN" || q === "PERIOD") ? iso(r[`${key}To`]) : null;
+  const iso = (v: unknown) => (v instanceof Date ? v : typeof v === "string" && v ? new Date(v) : null);
+  const col = (suffix: string, from: Record<string, unknown> | null) => from?.[`${key}${suffix}`];
+  const phrase = (col("Phrase", r) !== undefined ? col("Phrase", r) : (col("Phrase", existing) ?? null)) as string | null;
+  const old = iso(existing?.[key]);
+  const date = r[key] !== undefined ? iso(r[key]) : old;
+  const same = Boolean(existing) && (old?.getTime() ?? null) === (date?.getTime() ?? null);
+  // Kein Datum, vorher auch keins: nichts anfassen.
+  const keep = same ? existing : null;
+  const pick = (suffix: string, from: Record<string, unknown> | null, fallback: string) =>
+    ((date ? col(suffix, r) : undefined) ?? col(suffix, from) ?? fallback) as string;
+  const q = pick("Qualifier", keep, "EXACT");
+  const range = q === "BETWEEN" || q === "PERIOD";
+  const to = date && range ? (col("To", r) !== undefined ? iso(col("To", r)) : iso(col("To", keep))) : null;
+  const sameTo = keep && (iso(col("To", keep))?.getTime() ?? null) === (to?.getTime() ?? null) ? keep : null;
   return {
     [key]: date,
-    [`${key}Precision`]: (date ? (r[`${key}Precision`] as string | undefined) : undefined) ?? "DAY",
+    [`${key}Precision`]: pick("Precision", keep, "DAY"),
     [`${key}Qualifier`]: q,
     [`${key}To`]: to,
-    [`${key}ToPrecision`]: (to ? (r[`${key}ToPrecision`] as string | undefined) : undefined) ?? "DAY",
-    [`${key}Phrase`]: (r[`${key}Phrase`] as string | null | undefined) ?? null,
+    [`${key}ToPrecision`]: ((to ? col("ToPrecision", r) : undefined) ?? col("ToPrecision", sameTo) ?? "DAY") as string,
+    [`${key}Phrase`]: phrase,
   };
 }
 

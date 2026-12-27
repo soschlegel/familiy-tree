@@ -18,6 +18,29 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-27.1 — Gleichzeitiges Bearbeiten, sichereres Einspielen von Sicherungen
+
+- Bearbeiten zwei gleichzeitig dieselbe Person, geht nichts mehr still
+  verloren: Gespeichert wird nur, was du selbst geändert hast. Habt ihr
+  dasselbe Feld geändert, meldet das Formular **Inzwischen von jemand anderem
+  geändert** und du wählst je Feld zwischen dem heutigen Wert und deiner
+  Eingabe.
+- Beim Einspielen einer eigenen Sicherung (JSON oder ZIP) wird **nie mehr eine
+  vorhandene Angabe geleert**. Was in der Datei fehlt, leer ist oder nur
+  „unbekannt“ bzw. „Sonstige“ lautet, lässt deine Angabe stehen.
+- Personen, die du nach der Sicherung zusammengeführt hast, legt das
+  Einspielen nicht wieder doppelt an. Die Vorschau nennt sie und zeigt, was
+  ergänzt wird und was abweicht.
+- Bricht das Einspielen einer Sicherung ab, ist nichts geändert.
+- Die Auswahl einer Person (bei Beziehungen, beim Zusammenführen, in der
+  Benutzerverwaltung) sucht jetzt beim Tippen und findet auch Geburts-, Ruf-
+  und weitere Namen sowie das Geburtsjahr. Sie zeigt bis zu 20 Treffer.
+- Beim Belegen suchst du die Quelle in einem Suchfeld nach Titel, Verfasser,
+  Archiv oder Signatur. Damit sind auch in sehr großen Beständen alle Quellen
+  wählbar.
+- Seiten mit einer Personenauswahl laden schneller, vor allem die
+  Personenseite und die Benutzerverwaltung.
+
 ## 2026-12-26.2 — Unterschiede vor dem Zusammenführen, einheitliche Angaben
 
 - Beim Zusammenführen siehst du die Unterschiede, bevor du zum Knopf kommst:

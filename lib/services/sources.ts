@@ -27,6 +27,7 @@ import {
   type SourceKindName,
 } from "../validation";
 import { fuzzyColumns, type DatePrecision, type DateQualifier, type FuzzyDate } from "../dates";
+import { PICKER_LIMIT, searchWords, type PickerResult } from "../picker";
 import { phraseColumns } from "./persons";
 import { eventTitle } from "../events";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
@@ -353,25 +354,21 @@ export type ListSourcesOptions = {
   offset?: number;
 };
 
+/** Jedes Suchwort in Titel, Verfasser, Archiv oder Signatur. */
+function sourceTextWhere(q: string | undefined): Prisma.SourceWhereInput[] {
+  return searchWords(q).map((w) => {
+    const like = { contains: w, mode: "insensitive" as const };
+    return { OR: [{ title: like }, { author: like }, { repository: like }, { callNumber: like }] };
+  });
+}
+
 /** Sichtbare Quellen, nach Titel sortiert, mit Zahl der sichtbaren Belege. */
 export async function listSources(
   scope: Scope,
   options: ListSourcesOptions = {},
 ): Promise<{ items: SourceListItem[]; total: number }> {
-  const words = (options.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   const where: Prisma.SourceWhereInput = {
-    AND: [
-      sourceVisibilityWhere(scope),
-      ...words.map((w) => ({
-        OR: [
-          { title: { contains: w, mode: "insensitive" as const } },
-          { author: { contains: w, mode: "insensitive" as const } },
-          { repository: { contains: w, mode: "insensitive" as const } },
-          { callNumber: { contains: w, mode: "insensitive" as const } },
-        ],
-      })),
-      options.kind ? { kind: options.kind } : {},
-    ],
+    AND: [sourceVisibilityWhere(scope), ...sourceTextWhere(options.q), options.kind ? { kind: options.kind } : {}],
   };
   const take =
     options.limit === undefined ? undefined : Math.max(0, Math.min(1000, Math.floor(options.limit)));
@@ -396,14 +393,35 @@ export async function listSources(
   return { items, total };
 }
 
-/** Kurzliste aller sichtbaren Quellen (Auswahl beim Belegen). */
-export async function listSourceOptions(scope: Scope): Promise<SourceBrief[]> {
-  return prisma.source.findMany({
-    where: sourceVisibilityWhere(scope),
+/** Zeile der Quellenauswahl: dazu, was gleichnamige Bände unterscheidet. */
+export type SourceOption = SourceBrief & {
+  author: string | null;
+  repository: string | null;
+  callNumber: string | null;
+};
+
+/**
+ * Suche der Quellenauswahl beim Belegen (components/SourcePicker.tsx):
+ * dieselben Felder, Rechte und Reihenfolge wie `listSources`, kurze Liste.
+ */
+export async function searchSourceOptions(scope: Scope, q?: string): Promise<PickerResult<SourceOption>> {
+  const rows = await prisma.source.findMany({
+    where: { AND: [sourceVisibilityWhere(scope), ...sourceTextWhere(q)] },
     orderBy: [{ title: "asc" }, { id: "asc" }],
-    take: 1000,
-    select: { id: true, title: true, kind: true },
+    take: PICKER_LIMIT + 1,
+    select: { id: true, title: true, kind: true, author: true, repository: true, callNumber: true },
   });
+  return {
+    items: rows
+      .slice(0, PICKER_LIMIT)
+      .map((s) => ({ ...s, title: plainText(s.title) ?? s.title, author: plainText(s.author) })),
+    more: rows.length > PICKER_LIMIT,
+  };
+}
+
+/** Sieht der Benutzer überhaupt eine Quelle? (Sonst beginnt das Belegen mit „neue Quelle“.) */
+export async function hasSources(scope: Scope): Promise<boolean> {
+  return (await prisma.source.findFirst({ where: sourceVisibilityWhere(scope), select: { id: true } })) !== null;
 }
 
 /**

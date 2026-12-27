@@ -550,8 +550,9 @@ Die Personenseite.
   `ReferencePanel` weitergereicht).
 - **Daten:** `getPersonDetail` (einmal je Anfrage, auch für den Titel),
   Porträts der sichtbaren Verwandten (Platzhalter bekommen keines). Nur für
-  Bearbeiter: `listPickablePersons` (nur sichtbare), `listFamilies`,
-  `listSourceOptions`, `listDuplicatesOfPerson`, `getPersonOrigin` (Block
+  Bearbeiter: `listFamilies`, `hasSources` (Personen und Quellen zur Auswahl
+  lädt die Seite nicht vorab, die Felder suchen über `/api/persons/pick` und
+  `/api/sources/pick`), `listDuplicatesOfPerson`, `getPersonOrigin` (Block
   „Herkunft“ und Chips an Ereignissen, weiteren Namen, Beziehungen und
   Belegen). Für alle: `getPersonRoots` (Standard 4. Generation, nach Land;
   parallel zu `getPersonOrigin`), `lifePathEntry` (lohnt sich ein
@@ -617,12 +618,12 @@ Die Personenseite.
 - **Rechte:** sichtbar, sonst 404 (alte Kennung einer aufgegangenen Person
   mit sichtbarer bleibender Person: 308 auf deren Bearbeiten-Seite); nicht bearbeitbar → zurück zur
   Personenseite.
-- **Daten:** die Person direkt aus der Datenbank samt Familien; Geburts-
-  und Sterbedatum als Eingabetext in gespeicherter Genauigkeit
-  (`toDateInput`, `dateFieldFrom`; ein Wortlaut ohne Datum steht als Text
-  im Feld).
-- **Anzeige:** `PersonForm` mit allen Feldern; Speichern über
-  `PATCH /api/persons/[id]`.
+- **Daten:** die Person direkt aus der Datenbank samt Familien, für das
+  Formular aufbereitet mit `personFormState` (Datum als Eingabetext in
+  gespeicherter Genauigkeit, ein Wortlaut ohne Datum als Text im Feld; dazu
+  je Feld eine Stand-Kennung).
+- **Anzeige:** `PersonForm` mit allen Feldern; Speichern der geänderten
+  Felder über `PATCH /api/persons/[id]`.
 
 ### `/people/merge` — `app/people/merge/page.tsx`
 
@@ -951,8 +952,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 - **Daten:** direkt aus der Datenbank: alle Benutzer mit Rolle, Status,
   letzter Anmeldung, KI-Recht, eigener Person, Familienrechten (Name und
   Rolle je Familie), Zahl aktiver Schlüssel und verknüpfter Anmeldekonten;
-  alle Familien (für das Einladen); `listPickablePersons` für „Person
-  zuordnen“. Daraus: „nie angemeldet“ (E-Mail korrigierbar) und „letzter
+  alle Familien (für das Einladen); `pickablePersonsByIds` nur für
+  die schon zugeordneten Personen (gesucht wird im Auswahlfeld). Daraus: „nie angemeldet“ (E-Mail korrigierbar) und „letzter
   aktiver Admin“. `canManageFamilies` = `can(role, "family:manage")`.
 - **Anzeige:** Einleitung mit Link zu „Familien und Zugriffe“ und
   Kontexthilfe `HELP_LINKS.benutzer`. `UserAdmin` (nutzt `/api/users…`, `/api/ai-tokens`). Ist
@@ -1116,11 +1117,17 @@ Fehlercodes aus den Grundregeln.
   `limit`, `offset`, `sort`. Antwort ist ein Array (ohne
   `relationCount`), Gesamtzahl im Kopf `X-Total-Count`. Den Ortsfilter der
   Personenliste bietet diese Route nicht an.
+- **`GET /api/persons/pick`**: `searchPickablePersons` für das Auswahlfeld;
+  Suchparameter `q`, `exclude` (Kennung, die fehlen soll). Antwort
+  `{ items, more }`, höchstens 20 Treffer, keine Gesamtzahl.
 - **`POST /api/persons`**: `createPerson` — Felder der Person, optional
   Familien; ohne Angabe landet die Person bei Nicht-Admins in einer
   bearbeitbaren Familie (Regeln im Dienst). 201.
 - **`GET /api/persons/[id]`**: `getPersonDetail`; unsichtbar → 404.
-- **`PATCH /api/persons/[id]`**: `updatePerson` (Teil-Update).
+- **`PATCH /api/persons/[id]`**: `updatePerson` (Teil-Update). Optional
+  `base` (Stand-Kennung je Feld aus dem Formular): Ist ein geändertes Feld
+  inzwischen anders gespeichert, 409 mit `conflicts` und `current`, ohne zu
+  speichern.
 - **`DELETE /api/persons/[id]`**: `deletePerson`; Suchparameter
   `force=true` — ohne ihn wird eine Person mit Beziehungen nicht gelöscht
   (Fehler mit Zahl der Beziehungen). Erfordert Bearbeitungsrecht.
@@ -1189,6 +1196,8 @@ Fehlercodes aus den Grundregeln.
 
 - **`GET /api/sources`**: `listSources`; Suchparameter `q`, `kind`,
   `limit`, `offset`. Array, Gesamtzahl in `X-Total-Count`.
+- **`GET /api/sources/pick`**: `searchSourceOptions` für die Quellenauswahl
+  beim Belegen; Suchparameter `q`. Antwort `{ items, more }`, höchstens 20.
 - **`POST /api/sources`**: `createSource` — nur mit Bearbeitungsrecht in
   mindestens einer Familie. 201.
 - **`GET /api/sources/[id]`** (unsichtbar → 404), **`PATCH`**
@@ -1341,14 +1350,13 @@ Fehlercodes aus den Grundregeln.
 - **`POST /api/import`** (`data:import`; Formular `file` = JSON oder ZIP
   mit `stammbaum.json` und `media/`; Suchparameter `apply=true`): liest und
   prüft die Datei gegen das Austauschschema (Fehler → 400), berechnet einen
-  Plan (anlegen/aktualisieren je Art, übersprungene Bilder, Warnungen;
-  ungültige Beziehungen, Belege und Ereignisse werden nicht übernommen).
-  Ohne `apply` nur Vorschau `{ preview: true, plan }`. Mit `apply` werden
-  Personen, Beziehungen, Bilder, Quellen, Ereignisse, Namen, Belege,
-  externe Kennungen und Rohdaten nacheinander per Upsert über ihre
-  Kennungen eingespielt; Paket „Daten eingespielt („Datei“)“ und ein
-  Sammel-Audit mit allen Personen der Datei. Eine umschließende
-  Transaktion ist im Code nicht erkennbar (unklar, ob gewollt).
+  Plan (anlegen/aktualisieren je Art, übersprungene Bilder, inzwischen
+  zusammengeführte Personen `merged`, Warnungen; ungültige Beziehungen,
+  Belege und Ereignisse werden nicht übernommen). Ohne `apply` nur Vorschau
+  `{ preview: true, plan }`. Mit `apply` wird derselbe Plan in einer
+  Transaktion ausgeführt — bei einem Fehler 409, nichts geändert. Die Route
+  ist dünn; Regeln, Protokoll und Tests:
+  [exchange-import.ts](dienste.md#libservicesexchange-importts).
 - **`POST /api/import/gedcom`** (Formular `file`, `.ged` oder `.zip` mit
   einer `.ged`): `startGedcomImport` — legt einen Lauf an, bewahrt das
   Original auf und berechnet die Vorschau; ändert keine Stammbaumdaten.

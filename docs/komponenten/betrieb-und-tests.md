@@ -887,6 +887,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`merge-safety.test.ts`** — „Importe verbinden“ ohne falsche Sicherheit, kleine
   feste Fälle: Verwandte mit anderem Nachnamen nie „sicher“, Begründungen
   zählen nach Kennung (Ortsname „Kindelbrück“), „kein Duplikat“ über Dritte.
+- **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
+  Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und
   Zuordnung, mit kleinem Verzeichnis und mit dem mitgelieferten
   `geo/gazetteer.tsv.gz`.
@@ -1104,6 +1106,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Stufe Region, Eingabeprüfung, Person ohne Eltern (nur lesend).
 - **`services.db.test.ts`** — die zentralen Dienste (Lesen mit Rechten,
   Anlegen/Ändern/Löschen eigener Personen).
+- **`person-form.db.test.ts`** — zwei Bearbeiter an derselben Person:
+  verschiedene Felder, dasselbe Feld, Datum als ein Feld, Datumsregel gegen
+  ein neues Datum, „verstorben“, zwei gleichzeitige Speicherungen, ohne
+  Stand-Kennung (KI-Zugang), Antwort der Route.
 - **`history.db.test.ts`** — Zeitgeschichte: anlegen, ändern, löschen,
   mitgelieferte aus- und einblenden mit Wirkung auf die Anzeigeliste,
   Prüfung, nur Administratoren (lesen alle), Protokoll samt Anzeige in der
@@ -1426,6 +1432,9 @@ zum nächsten Setup).
 - **`person-lifecycle.spec.ts`** — Person anlegen, bearbeiten, Beziehungen,
   Familien, löschen; als Administrator im Personenwähler angelegte Person
   landet in der Familie der Ausgangsperson.
+- **`person-conflict.spec.ts`** — zwischen Laden und Speichern des Formulars
+  ändert jemand anderes die Person: verschiedene Felder ohne Rückfrage,
+  dieselben Felder mit Meldung und Entscheidung je Feld, erneute Änderung.
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
   automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
   Ausgangszustand wieder her.
