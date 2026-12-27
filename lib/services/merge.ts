@@ -35,6 +35,7 @@ import { plural } from "../plural";
 import { loadImportDirectory, type ImportDirectory } from "./origin";
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { nameChangeSet } from "../change-sets";
+import { lockFamilyGraph } from "./graph-lock";
 import { recordPersonRedirect } from "./redirects";
 
 /**
@@ -920,8 +921,9 @@ type Link = { id: string; importHash: string };
 /**
  * Datensatz umhängen (neue Träger-IDs) und den Fingerabdruck seiner Links
  * auf die neuen IDs umrechnen, wenn er seit dem Import unverändert war.
+ * Auch für „Doppelte Einträge zusammenlegen“ (import-cleanup.ts).
  */
-async function rebaseLinks(db: Db, entity: ImportEntity, before: Record<string, unknown>, after: Record<string, unknown>, links: Link[]) {
+export async function rebaseLinks(db: Db, entity: ImportEntity, before: Record<string, unknown>, after: Record<string, unknown>, links: Link[]) {
   if (!links.length) return;
   const old = importFingerprint(entity, before);
   const next = importFingerprint(entity, after);
@@ -1292,13 +1294,6 @@ async function earlierMerge(db: Db | typeof prisma, keepId: string, mergeId: str
   };
 }
 
-/** Sperre je Person (sortiert) — zwei Zusammenführungen derselben Person warten aufeinander. */
-export async function lockPersons(db: Db, ids: string[]) {
-  for (const id of [...new Set(ids)].sort()) {
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`person-merge:${id}`}))`;
-  }
-}
-
 /**
  * Führt `mergeId` in `keepId` zusammen (eine Transaktion). Doppeltes Absenden:
  * Gibt es `mergeId` nicht mehr, aber ein Zusammenführen genau dieses Paars im
@@ -1310,7 +1305,8 @@ export async function mergePersons(scope: Scope, inputRaw: unknown, options: { t
   const parentsFirst = input.parentsFirst ?? [];
   nameChangeSet(scope, parentsFirst.length ? "Personen zusammengeführt (erst die Eltern)" : "Personen zusammengeführt", "MERGE");
   const run = async (db: Db): Promise<MergeResult> => {
-    await lockPersons(db, [input.keepId, input.mergeId, ...parentsFirst.flatMap((p) => [p.keepId, p.mergeId])]);
+    // Zusammenführungen und Änderungen an Beziehungen warten aufeinander.
+    await lockFamilyGraph(db);
     const stillThere = await db.person.count({ where: { id: input.mergeId } });
     if (!stillThere) {
       const earlier = await earlierMerge(db, input.keepId, input.mergeId);

@@ -779,6 +779,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`helpers.ts`** — liefert die Mock-Daten (einmal erzeugt) sowie daraus die
   Baumdaten in der Form der Baumansicht (Admin-Sicht) und die Kanten für die
   Graph-Algorithmen.
+- **`advisory-lock.ts`** — `whileBlocked(lock, blocked, meanwhile)`: echte
+  Nebenläufigkeit ohne feste Wartezeiten; hält eine Transaktionssperre, bis
+  der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
 - **`merge-fixtures.ts`** — erzeugt kleine, sich überschneidende
   GEDCOM-Bäume mit erfundenen Namen und je Aufruf eigener Projekt-/Datensatz-
   Kennung und eigenem Familiennamen, damit sich Läufe nicht vermischen
@@ -1064,6 +1067,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   allen Varianten, zwei Bäume, doppeltes Absenden, Rechte, Vorschläge.
 - **`genealogy.db.test.ts`** — Ereignisse, Namen, Orte, Ehestand unbekannt
   und Massenimport.
+- **`relationship-race.db.test.ts`** — Beziehungen gleichzeitig anlegen bzw.
+  ändern: nie drei leibliche Eltern, kein Zyklus (auch ohne gemeinsame
+  Person), nicht Partner und Elternteil zugleich; Zusammenführen und Anlegen
+  warten aufeinander; viele Aufrufe ohne Deadlock.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1082,7 +1089,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleichem Titel in anderer Familie; Vorschau mit umnummeriertem Ereignis;
   Rundreise eigener Export → (fremdes Programm) → Import; Admin-Aktion
   „Doppelte Einträge zusammenlegen“ (Vorschau, nur Angekreuztes, Bilder,
-  Herkunft, Änderungsgeschichte).
+  Herkunft, Änderungsgeschichte; umgehängte Belege gelten beim erneuten
+  Import nicht als geändert; zwischen Berechnung und Schreiben Geändertes
+  bleibt, wird ausgelassen und genannt).
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse

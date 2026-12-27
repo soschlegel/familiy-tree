@@ -96,6 +96,8 @@ Eine Beschreibung zu einem Ereignis (etwa „auf dem Waldfriedhof beigesetzt“)
 2. Kreuze an, welche Arten zusammengelegt werden sollen — vorausgewählt ist nichts. Doppelte Belege werden nur entfernt, wenn du **Belege** ausdrücklich ankreuzt.
 3. **Zusammenlegen** fragt noch einmal nach. Von jeder Gruppe bleibt ein Eintrag; Belege, Bilder und die Herkunft der anderen ziehen zu ihm um. Hast du einen der Einträge von Hand geändert, bleibt bevorzugt dieser.
 
+Ändert jemand einen der Einträge, während das Zusammenlegen läuft, lässt die App diese Gruppe ganz aus: Dort bleibt alles, wie es war, und die Änderung geht nicht verloren. Nach dem Lauf steht unter **Ausgelassen**, was das betrifft. Suche dann erneut, um den neuen Stand zu sehen.
+
 Belege, die erst durch zusammengelegte Quellen oder Ereignisse gleich werden, zählt die Suche schon mit; zusammengelegt werden sie nur, wenn du Quellen bzw. Ereignisse mit ankreuzt. Jede Zusammenlegung steht in den **Änderungen** („… zusammengeführt“).
 
 ### Wiederholte Importe
