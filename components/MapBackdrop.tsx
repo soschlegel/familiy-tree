@@ -241,12 +241,12 @@ export function MapToolGroup({
   );
 }
 
-/** Knopf in einer MapToolGroup; gedrückt (aria-pressed) in Patina-Grün. */
+/** Knopf in einer MapToolGroup; gedrückt (aria-pressed) wie jedes `.segment` (app/globals.css). */
 export function MapToolButton({ className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-100 focus-visible:relative focus-visible:z-[1] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-600 aria-pressed:bg-accent-700 aria-pressed:text-white motion-reduce:transition-none md:min-h-9 md:min-w-9 dark:text-stone-100 dark:hover:bg-stone-800 dark:focus-visible:outline-accent-300 dark:aria-pressed:bg-accent-300 dark:aria-pressed:text-stone-950 ${className}`}
+      className={`segment min-h-11 min-w-11 px-3 text-sm font-medium md:min-h-9 md:min-w-9 ${className}`}
       {...props}
     />
   );

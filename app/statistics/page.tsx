@@ -191,7 +191,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
                 <div
                   role="group"
                   aria-label="Einteilung"
-                  className="inline-flex overflow-hidden rounded-lg border border-stone-300 text-sm dark:border-stone-700"
+                  className="segmented"
                 >
                   {(
                     [
@@ -205,11 +205,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
                       aria-current={level === l.value ? "true" : undefined}
                       data-testid={`stats-level-${l.value}`}
                       scroll={false}
-                      className={`px-3 py-1.5 transition max-md:inline-flex max-md:min-h-11 max-md:items-center ${
-                        level === l.value
-                          ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-                          : "bg-surface hover:bg-stone-100 dark:hover:bg-stone-800"
-                      }`}
+                      className="segment"
                     >
                       {l.label}
                     </Link>

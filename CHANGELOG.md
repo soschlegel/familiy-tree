@@ -18,6 +18,37 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-28.1 — Sichererer Import, aufgeräumte Oberfläche
+
+- Beim erneuten Einspielen einer GEDCOM-Datei wird niemand mehr versehentlich
+  überschrieben: Passt eine Person der Datei nicht zu der, die in der App
+  unter derselben Nummer steht, fragt die Vorschau nach. Du wählst
+  **Dieselbe Person** oder **Andere Person**; vorher lässt sich der Import
+  nicht ausführen. Passen viele nicht, warnt die Vorschau, dass die Datei
+  vermutlich nicht zum gewählten Baum gehört.
+- Wird ein Import nach dem Einspielen unterbrochen, steht im Importverlauf,
+  was noch offen ist, mit dem Knopf **Nacharbeiten fortsetzen**.
+- **Doppelte Einträge zusammenlegen** lässt aus, was sich inzwischen geändert
+  hat, und nennt es danach.
+- Die Seite **Daten** ist neu gegliedert: „Sichern und weitergeben“, „Daten
+  einspielen“, „Aufräumen“ und am Ende „Für Fachleute“ mit allem, was selten
+  nötig ist. Was du dort aufklappst, bleibt beim nächsten Besuch offen.
+- Auf dem Telefon siehst du Baum und Karte sofort: Suche, Filter und weitere
+  Knöpfe stehen hinter **Mehr**.
+- Die Karte öffnet auf der Gegend, in der die meisten Personen lebten, der
+  Zeitstrahl dort, wo die meisten Personen stehen.
+- Auf der Personenseite zeigt die linke Spalte unten eine Zeile **Familie**
+  mit der Zahl der Partner und Kinder; ein Klick springt dorthin.
+- Das Menü zeigt auch auf Unterseiten, in welchem Bereich du bist.
+- Rückfragen sehen überall gleich aus und nennen die Aktion auf dem Knopf,
+  zum Beispiel „Löschen“ statt „OK“. Ein Warnzeichen steht dort, wo etwas
+  endgültig ist.
+- Einheitlicheres Aussehen: Formularseiten stehen mittig, ausgewählte
+  Kästchen und Umschalter sind überall grün, Verweise sind als solche
+  erkennbar, und das „?“ für die Hilfe steht immer hinter dem, was es erklärt.
+- Im Stammbaum beginnen die Linien unter den richtigen Eltern und kreuzen
+  sich seltener.
+
 ## 2026-12-27.2 — Uhrzeiten in deiner Ortszeit, schnelleres Zusammenführen
 
 - Uhrzeiten stimmen jetzt: Die letzte Anmeldung in der Benutzerverwaltung,

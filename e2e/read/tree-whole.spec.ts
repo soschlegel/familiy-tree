@@ -65,6 +65,40 @@ test("Wechsel zwischen Generationen und Zeitstrahl", async ({ page }) => {
   await expect(page.locator(".react-flow__node-marriage")).toHaveCount(0);
 });
 
+/** Karten, die ganz in der Baumfläche liegen. */
+async function cardsInView(page: Page) {
+  const c = (await page.getByTestId("family-tree").boundingBox())!;
+  const boxes = await page
+    .getByTestId("tree-person")
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
+  return boxes.filter((b) => b.x >= c.x && b.y >= c.y && b.x + b.w <= c.x + c.width && b.y + b.h <= c.y + c.height).length;
+}
+
+for (const [device, viewport, least] of [
+  ["Telefon", { width: 390, height: 844 }, 3],
+  ["Computer", { width: 1440, height: 900 }, 10],
+] as const) {
+  test.describe(`Zeitstrahl beim Öffnen (${device})`, () => {
+    test.use({ viewport });
+
+    test("ohne Bezugsperson: mehrere Personen im Bild", async ({ page }) => {
+      await page.goto("/tree?view=timeline");
+      await waitForTree(page);
+      await expect.poll(() => cardsInView(page), { message: "Karten ganz im Bild" }).toBeGreaterThanOrEqual(least);
+    });
+
+    test("mit gewählter Person: sie steht in der Mitte", async ({ page }) => {
+      await page.goto(`/tree?view=timeline&focus=${L.fosterChild}`);
+      const tree = await waitForTree(page);
+      const target = card(page, L.fosterChild);
+      await expect(target).toBeInViewport();
+      const o = await centreOffset(tree, target);
+      expect(o.dx).toBeLessThan(0.25);
+      expect(o.dy).toBeLessThan(0.25);
+    });
+  });
+}
+
 for (const view of ["generations", "timeline"] as const) {
   test(`Suche zentriert einen Treffer (${view})`, async ({ page }) => {
     await page.goto(`/tree?view=${view}`);

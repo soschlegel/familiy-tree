@@ -26,7 +26,7 @@ Bei Notizen gilt der ganze Text als ein Feld. Möchtest du beide Fassungen behal
 
 ## Die Personenseite im Überblick
 
-Am Computer steht links eine schmale Spalte mit Bild, Name, Lebensdaten (geboren, gestorben, Geschlecht), den Knöpfen **Bearbeiten**, **Favorit**, **Im Stammbaum zeigen** und — wenn es passt — **Lebensweg auf der Karte** und **Zusammenführen …**. Darunter steht die **Familie**: Eltern, Geschwister, Partner und Kinder. Diese Spalte bleibt beim Scrollen stehen; ist sie länger als das Fenster, scrollst du in ihr, um die ganze Familie zu sehen.
+Am Computer steht links eine schmale Spalte mit Bild, Name, Lebensdaten (geboren, gestorben, Geschlecht), den Knöpfen **Bearbeiten**, **Favorit**, **Im Stammbaum zeigen** und — wenn es passt — **Lebensweg auf der Karte** und **Zusammenführen …**. Darunter steht die **Familie**: Eltern, Geschwister, Partner und Kinder. Diese Spalte bleibt beim Scrollen stehen. Ist sie länger als das Fenster, steht unten in der Spalte die Zeile **Familie** mit einer kurzen Übersicht, zum Beispiel „2 Eltern · 1 Partner · 3 Kinder“. Ein Klick auf die Übersicht mit dem Pfeil **↓** bringt dich zu den Verwandten; du kannst auch einfach in der Spalte scrollen.
 
 Rechts daneben stehen die übrigen Abschnitte als Karten — Lebenslauf, Notizen, Lebensereignisse, weitere Namen, Verwandtschaft, Wurzeln, Quellen, Bilder und (für Bearbeiter) Herkunft und Änderungen. Je breiter das Fenster, desto mehr Spalten nebeneinander. Auf dem Telefon steht alles untereinander: oben Name, Lebensdaten und Familie, darunter die Abschnitte.
 
@@ -143,5 +143,7 @@ Dieselben Buchstaben und Farben verwendet der [Stammbaum](04-stammbaum.md#herkun
 ## Löschen
 
 **Person löschen** steht ebenfalls in der aufgeklappten „Verwaltung“. Ist eine Person nur doppelt erfasst, lösch sie nicht, sondern führ die beiden Einträge zusammen — siehe [Dubletten](07-dubletten.md).
+
+Vor dem Löschen [fragt die App nach](01-erste-schritte.md#wenn-die-app-noch-einmal-nachfragt). Hat die Person noch Beziehungen, fragt sie ein zweites Mal und nennt deren Zahl: Mit **Trotzdem löschen** gehen diese Verbindungen verloren, Eltern und Kinder sind im Stammbaum dann getrennt.
 
 Jede Änderung wird festgehalten, siehe [Änderungsgeschichte](09-aenderungen.md).

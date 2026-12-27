@@ -4,9 +4,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
+import { ImportDoubtful, type Decide, type DoubtfulCases } from "./ImportDoubtful";
 import { ImportLinkSuggestions, type LinkIssue, type LinkSuggestion, type LinkSummary } from "./ImportLinkSuggestions";
+import { followUpText, waitForImportJob } from "./import-job";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
+import { HelpLink } from "./HelpLink";
 
 /**
  * GEDCOM-Import mit Vorschau: Datei hochladen → Vorschau (Quell-Baum,
@@ -41,6 +45,12 @@ type Summary = {
   suggestions: number;
   links: LinkSummary;
   otherTreeHits: number;
+  /** Personen, unter deren Nummer in der App jemand anderes steht (falscher Baum, neu nummerierte Datei). */
+  treeMismatch?: { checked: number; mismatched: number; warn: boolean; examples: { xref: string; file: string; existing: string }[] };
+  /** Jede davon verlangt eine Entscheidung, bevor sich der Import ausführen lässt. */
+  doubtful?: DoubtfulCases;
+  /** Davon ähneln so viele einer weiteren vorhandenen Person. */
+  doubtfulSuggested?: number;
 };
 
 type Item = {
@@ -53,6 +63,8 @@ type Item = {
   conflict?: boolean;
   reason?: string;
   suggestions?: LinkSuggestion[];
+  /** Zweifelsfall (Angaben dazu lädt `ImportDoubtful`). */
+  doubtful?: unknown;
 };
 
 type Result = {
@@ -64,6 +76,8 @@ type Result = {
   deleteErrors: string[];
   familyId: string | null;
   alreadyApplied: boolean;
+  /** Nacharbeiten eines unterbrochenen Laufs nachgeholt. */
+  resumed?: boolean;
   photos: { requested: number; stored: number; skipped: number; failed: { url: string; message?: string }[] } | null;
 };
 
@@ -176,6 +190,7 @@ type FamilyChoice = { mode: "none" } | { mode: "existing"; familyIds: string[] }
 
 export function GedcomImport({ families }: { families: { id: string; name: string }[] }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [file, setFile] = useState<File | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -188,10 +203,14 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
   const [toDelete, setToDelete] = useState<Record<string, string>>({});
   // Verknüpfungen: ref der neuen Person → vorhandene Person (ohne Eintrag: neu anlegen).
   const [suggestions, setSuggestions] = useState<Record<string, string>>({});
+  // Zweifelsfälle, als „andere Person“ entschieden: ref → gezeigte vorhandene Personen.
+  // Nie zugleich in `suggestions`.
+  const [different, setDifferent] = useState<Record<string, string[]>>({});
   const [linkIssues, setLinkIssues] = useState<LinkIssue[] | null>(null);
   const [family, setFamily] = useState<FamilyChoice>({ mode: "none" });
   const [privacyUnassigned, setPrivacyUnassigned] = useState(true);
   const [downloadPhotos, setDownloadPhotos] = useState(false);
+  const [confirmMismatch, setConfirmMismatch] = useState(false);
 
   // „Aus der aufbewahrten Datei neu einlesen“ im Importverlauf
   useEffect(() => {
@@ -211,10 +230,12 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     setOverrides({});
     setToDelete({});
     setSuggestions({});
+    setDifferent({});
     setLinkIssues(null);
     setEditedDefault("keep");
     setFamily({ mode: "none" });
     setDownloadPhotos(false);
+    setConfirmMismatch(false);
     setError(null);
   }
 
@@ -241,9 +262,19 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     setOverrides({});
     setToDelete({});
     setSuggestions({});
+    setDifferent({});
     setLinkIssues(null);
+    setConfirmMismatch(false);
     setSummary(res.data);
   }
+
+  const doubtful = summary?.doubtful ?? {};
+  const decide: Decide = (ref, choice) => {
+    const without = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== ref));
+    setSuggestions((o) => (choice && choice !== "new" ? { ...o, [ref]: choice.personId } : without(o)));
+    setDifferent((o) => (choice === "new" && doubtful[ref] ? { ...o, [ref]: doubtful[ref] } : without(o)));
+  };
+  const openCases = Object.keys(doubtful).filter((ref) => !suggestions[ref] && !different[ref]);
 
   /** Abweichende Verknüpfungen: melden und genau diese Auswahl zurücksetzen (neu entscheiden). */
   function showLinkIssues(raw: unknown) {
@@ -255,20 +286,48 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       for (const i of issues) delete n[i.ref];
       return n;
     });
-    document.querySelector("[data-testid=gedcom-links]")?.scrollIntoView({ block: "start" });
+    setDifferent((o) => {
+      const n = { ...o };
+      for (const i of issues) delete n[i.ref];
+      return n;
+    });
+    document.querySelector(`[data-testid=${issues.some((i) => doubtful[i.ref]) ? "gedcom-doubtful" : "gedcom-links"}]`)?.scrollIntoView({ block: "start" });
     return true;
   }
 
   async function apply() {
     if (!summary || busy) return;
     const del = Object.keys(toDelete).length;
-    const linkCount = Object.keys(suggestions).length;
-    const msg =
-      `Import jetzt ausführen?` +
-      (linkCount ? `\n\n${plural(linkCount, "Person der Datei wird", "Personen der Datei werden")} mit vorhandenen Personen verknüpft (ergänzt, nicht überschrieben).` : "") +
-      (del ? `\n\nAchtung: ${plural(del, "Eintrag wird", "Einträge werden")} endgültig gelöscht.` : "") +
-      (downloadPhotos ? `\n\nFotos werden von fremden Servern heruntergeladen.` : "");
-    if (!confirm(msg)) return;
+    const { sameCount, linkCount } = countLinks(suggestions, doubtful);
+    const newCount = Object.keys(different).length;
+    const ok = await confirm({
+      title: "Import jetzt ausführen?",
+      text: (
+        <>
+          <p>Die Angaben der Datei werden in den Stammbaum übernommen.</p>
+          {(sameCount > 0 || newCount > 0) && (
+            <p>
+              Zweifelsfälle: {sameCount} als dieselbe Person aktualisieren, {newCount} als andere Person neu anlegen.
+            </p>
+          )}
+          {linkCount > 0 && (
+            <p>
+              {plural(linkCount, "Person der Datei wird", "Personen der Datei werden")} mit vorhandenen Personen verknüpft
+              (ergänzt, nicht überschrieben).
+            </p>
+          )}
+          {del > 0 && (
+            <p className="font-medium text-red-700 dark:text-red-300">
+              Achtung: {plural(del, "Eintrag wird", "Einträge werden")} endgültig gelöscht.
+            </p>
+          )}
+          {downloadPhotos && <p>Fotos werden von fremden Servern heruntergeladen.</p>}
+        </>
+      ),
+      confirmLabel: "Import ausführen",
+      danger: del > 0,
+    });
+    if (!ok) return;
     if (family.mode === "new" && !family.name.trim()) return setError("Bitte einen Namen für die neue Familie angeben.");
     if (family.mode === "existing" && family.familyIds.length === 0) return setError("Bitte mindestens eine Familie wählen.");
     setError(null);
@@ -281,6 +340,8 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       family,
       privacyUnassigned,
       downloadPhotos,
+      confirmTreeMismatch: confirmMismatch,
+      different,
     };
     const start = await apiFetch(`/api/import/gedcom/${summary.batchId}/apply`, jsonBody("POST", decisions));
     if (!start.ok) {
@@ -288,35 +349,34 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       if (showLinkIssues(start.body.linkIssues)) return;
       return setError(start.message);
     }
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const s = await apiFetch<{ state: string; result?: Result; message?: string; linkIssues?: unknown }>(`/api/import/gedcom/${summary.batchId}/apply`);
-      if (!s.ok) {
-        setBusy(null);
-        return setError(s.message);
-      }
-      if (s.data.state === "running") continue;
-      setBusy(null);
-      if (s.data.state === "done" && s.data.result) {
-        setResult(s.data.result);
-        window.dispatchEvent(new Event("import-finished"));
-        router.refresh();
-      } else if (!showLinkIssues(s.data.linkIssues)) setError(s.data.message ?? "Der Import ist fehlgeschlagen.");
-      return;
-    }
+    const end = await waitForImportJob<Result>(summary.batchId);
+    setBusy(null);
+    if (!end.ok) return setError(end.message);
+    const { job } = end;
+    if (job.state === "done" && job.result) {
+      setResult(job.result);
+      window.dispatchEvent(new Event("import-finished"));
+      router.refresh();
+    } else if (job.state === "interrupted" && job.open) {
+      // Daten geschrieben, danach unterbrochen: fortsetzen geht im Importverlauf.
+      setSummary(null);
+      setError(`Die Daten sind übernommen, der Import wurde danach aber unterbrochen. Noch offen: ${followUpText(job.open)}. Unten bei „Importe“ kannst du ihn mit „Nacharbeiten fortsetzen“ abschließen.`);
+      window.dispatchEvent(new Event("import-finished"));
+      router.refresh();
+    } else if (!showLinkIssues(job.linkIssues)) setError(job.message ?? "Der Import ist fehlgeschlagen.");
   }
 
   const total = (g: Group) => (summary ? KINDS.reduce((n, k) => n + (summary.counts[k][g] ?? 0), 0) : 0);
 
   return (
     <section className="card p-5" aria-labelledby="gedcom-import-title">
-      <h2 id="gedcom-import-title" className="section-title">
+      <h3 id="gedcom-import-title" className="section-title">
         GEDCOM importieren
-      </h2>
+      </h3>
       <p className="mt-1 text-sm muted">
-        Stammbaum aus MyHeritage, Ancestry, Gramps, Ahnenblatt u. a. (.ged oder .zip mit einer .ged). Erst kommt eine
-        Vorschau — geändert wird nichts, bevor du bestätigst. Ein erneuter Import desselben Baums erkennt bekannte Einträge
-        wieder; was du hier geändert hast, bleibt standardmäßig erhalten.
+        Für Stammbäume aus MyHeritage, Ancestry, Gramps, Ahnenblatt u. a.: Speichere den Stammbaum dort als GEDCOM-Datei
+        (Endung .ged, auch in einem .zip) und wähle sie hier aus. Spielst du denselben Baum später noch einmal ein, erkennt
+        die App bekannte Einträge wieder; was du hier geändert hast, bleibt standardmäßig erhalten.
       </p>
 
       {!summary && !result && (
@@ -368,6 +428,14 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
           setToDelete={setToDelete}
           suggestions={suggestions}
           setSuggestions={setSuggestions}
+          different={different}
+          openCases={openCases.length}
+          decide={decide}
+          decideRestNew={() => setDifferent((o) => ({ ...o, ...Object.fromEntries(openCases.map((ref) => [ref, doubtful[ref]])) }))}
+          resetDecisions={() => {
+            setSuggestions((o) => Object.fromEntries(Object.entries(o).filter(([ref]) => !doubtful[ref])));
+            setDifferent({});
+          }}
           linkIssues={linkIssues}
           family={family}
           setFamily={setFamily}
@@ -375,6 +443,8 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
           setPrivacyUnassigned={setPrivacyUnassigned}
           downloadPhotos={downloadPhotos}
           setDownloadPhotos={setDownloadPhotos}
+          confirmMismatch={confirmMismatch}
+          setConfirmMismatch={setConfirmMismatch}
           onApply={() => void apply()}
           onCancel={() => {
             void apiFetch(`/api/import/gedcom/${summary.batchId}`, { method: "DELETE" }).then(() => window.dispatchEvent(new Event("import-finished")));
@@ -387,6 +457,13 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       {result && <ResultView result={result} onAgain={() => { reset(); setFile(null); }} />}
     </section>
   );
+}
+
+/** Gewählte Verknüpfungen: „dieselbe Person“ bei Zweifelsfällen und alle übrigen. */
+function countLinks(choices: Record<string, string>, doubtful: DoubtfulCases) {
+  const all = Object.entries(choices);
+  const sameCount = all.filter(([ref, id]) => doubtful[ref]?.includes(id)).length;
+  return { sameCount, linkCount: all.length - sameCount };
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +484,11 @@ function Preview(props: {
   setToDelete: (f: (o: Record<string, string>) => Record<string, string>) => void;
   suggestions: Record<string, string>;
   setSuggestions: (f: (o: Record<string, string>) => Record<string, string>) => void;
+  different: Record<string, string[]>;
+  openCases: number;
+  decide: Decide;
+  decideRestNew: () => void;
+  resetDecisions: () => void;
   linkIssues: LinkIssue[] | null;
   family: FamilyChoice;
   setFamily: (f: FamilyChoice) => void;
@@ -414,6 +496,8 @@ function Preview(props: {
   setPrivacyUnassigned: (v: boolean) => void;
   downloadPhotos: boolean;
   setDownloadPhotos: (v: boolean) => void;
+  confirmMismatch: boolean;
+  setConfirmMismatch: (v: boolean) => void;
   onApply: () => void;
   onCancel: () => void;
 }) {
@@ -424,7 +508,12 @@ function Preview(props: {
   const deleteCount = Object.keys(props.toDelete).length;
   const editedTotal = props.total("edited");
   const exceptions = Object.values(props.overrides).filter((v) => v !== props.editedDefault).length;
-  const linkCount = Object.keys(props.suggestions).length;
+  const doubtful = s.doubtful ?? {};
+  const doubtfulCount = Object.keys(doubtful).length;
+  const { sameCount, linkCount } = countLinks(props.suggestions, doubtful);
+  const [jump, setJump] = useState(0);
+  const wrongTree = Boolean(s.treeMismatch?.warn) && !props.confirmMismatch;
+  const blocked = wrongTree || props.openCases > 0;
 
   return (
     <div className="mt-4 space-y-5" data-testid="gedcom-preview">
@@ -472,6 +561,33 @@ function Preview(props: {
         </select>
       </fieldset>
 
+      {s.treeMismatch?.warn && (
+        <TreeMismatchNotice
+          mismatch={s.treeMismatch}
+          confirmed={props.confirmMismatch}
+          setConfirmed={props.setConfirmMismatch}
+          disabled={props.disabled}
+        />
+      )}
+
+      {/* Zweifelsfälle: jede verlangt eine Entscheidung */}
+      {doubtfulCount > 0 && (
+        <ImportDoubtful
+          key={`${s.batchId}-${s.sourceTreeId}-entscheiden`}
+          batchId={s.batchId}
+          cases={doubtful}
+          suggested={s.doubtfulSuggested ?? 0}
+          choices={props.suggestions}
+          different={props.different}
+          decide={props.decide}
+          decideRestNew={props.decideRestNew}
+          reset={props.resetDecisions}
+          issues={(props.linkIssues ?? []).filter((i) => doubtful[i.ref])}
+          disabled={props.disabled}
+          jump={jump}
+        />
+      )}
+
       {/* Zusammenhang mit vorhandenen Daten (Vorschläge zum Verknüpfen) */}
       {s.links && (
         <ImportLinkSuggestions
@@ -480,14 +596,17 @@ function Preview(props: {
           links={s.links}
           choices={props.suggestions}
           setChoices={props.setSuggestions}
-          issues={props.linkIssues}
+          doubtful={doubtful}
+          different={props.different}
+          decide={props.decide}
+          issues={props.linkIssues?.filter((i) => !doubtful[i.ref]) ?? null}
           disabled={props.disabled}
         />
       )}
 
       {/* Übersicht */}
       <div>
-        <h3 className="field-label">Übersicht</h3>
+        <h4 className="field-label">Übersicht</h4>
         <ul className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["new", "changed", "edited", "missing", "invalid", "unchanged"] as Group[]).map((g) => (
             <li key={g} data-testid={`gedcom-tile-${g}`} className={`rounded-lg border p-2 text-sm dark:border-stone-700 ${g === "invalid" && props.total(g) ? "border-red-300" : "border-stone-200"}`}>
@@ -537,7 +656,7 @@ function Preview(props: {
 
       {/* Gruppen */}
       <div className="space-y-2">
-        <h3 className="field-label">Einträge</h3>
+        <h4 className="field-label">Einträge</h4>
         {GROUP_ORDER.filter((g) => props.total(g) > 0).map((g) => (
           <GroupList key={`${s.batchId}-${s.sourceTreeId}-${g}`} batchId={s.batchId} group={g} counts={s.counts} {...props} />
         ))}
@@ -656,11 +775,18 @@ function Preview(props: {
           <li>
             {plural(props.total("new"), "Eintrag wird", "Einträge werden")} neu angelegt, {props.total("changed")} mit den Werten der Datei aktualisiert.
           </li>
+          {doubtfulCount > 0 && (
+            <li data-testid="gedcom-what-doubtful">
+              {props.openCases > 0
+                ? `Noch zu entscheiden: ${plural(props.openCases, "Person", "Personen")}, unter deren Nummer in der App jemand anderes steht.`
+                : `Zweifelsfälle: ${sameCount} als dieselbe Person aktualisiert, ${Object.keys(props.different).length} als andere Person neu angelegt.`}
+            </li>
+          )}
           {s.suggestions > 0 && (
             <li data-testid="gedcom-what-links">
               {linkCount
                 ? `${plural(linkCount, "Person der Datei wird", "Personen der Datei werden")} mit einer vorhandenen Person verknüpft statt neu angelegt — die vorhandene wird nur ergänzt, nicht überschrieben.`
-                : "Keine Verknüpfung ausgewählt — alle neuen Personen werden neu angelegt, auch die mit Vorschlag."}
+                : `Keine Verknüpfung ausgewählt — alle ${doubtfulCount ? "übrigen " : ""}neuen Personen werden neu angelegt, auch die mit Vorschlag.`}
             </li>
           )}
           {editedTotal > 0 && (
@@ -691,14 +817,81 @@ function Preview(props: {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-primary" disabled={props.disabled} onClick={props.onApply}>
+        <button type="button" className="btn-primary" disabled={props.disabled || blocked} aria-describedby={blocked ? "gedcom-blocked" : undefined} onClick={props.onApply}>
           GEDCOM-Import ausführen
         </button>
         <button type="button" className="btn-secondary" disabled={props.disabled} onClick={props.onCancel}>
           Abbrechen
         </button>
       </div>
+      {blocked && (
+        <div id="gedcom-blocked" className="space-y-1 text-sm" data-testid="gedcom-blocked">
+          {wrongTree && (
+            <p>
+              Gesperrt: Die Datei passt vermutlich nicht zum gewählten Baum. Wähle oben einen anderen Baum oder bestätige dort, dass du trotzdem importieren willst.
+            </p>
+          )}
+          {props.openCases > 0 && (
+            <p>
+              Gesperrt: {props.openCases === 1 ? "Bei einer Person ist" : `Bei ${props.openCases} Personen ist`} noch nicht entschieden, ob es dieselbe oder eine andere ist.{" "}
+              <button type="button" className="link" disabled={props.disabled} onClick={() => setJump((n) => n + 1)}>
+                Zur nächsten offenen Entscheidung
+              </button>
+            </p>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * Bei vielen Personen steht unter ihrer Nummer in der App jemand anderes:
+ * Warnung „falscher Baum“ mit Pflicht-Bestätigung. Das Kästchen bestätigt nur
+ * den Baum; über die Personen selbst entscheidet `ImportDoubtful`.
+ */
+function TreeMismatchNotice({
+  mismatch: m,
+  confirmed,
+  setConfirmed,
+  disabled,
+}: {
+  mismatch: NonNullable<Summary["treeMismatch"]>;
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <section
+      role="alert"
+      className="alert-error space-y-2 text-sm"
+      aria-labelledby="gedcom-mismatch-title"
+      data-testid="gedcom-mismatch"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h4 id="gedcom-mismatch-title" className="font-medium">
+          Diese Datei passt vermutlich nicht zum gewählten Baum
+        </h4>
+        <HelpLink to="importFalscherBaum" />
+      </div>
+      <p>
+        {m.mismatched} von {plural(m.checked, "Person", "Personen")}, deren Nummer in diesem Baum schon vergeben ist, gehören nach Name und
+        Lebensdaten zu jemand anderem. Entweder ist der falsche Baum gewählt, oder das andere Programm hat die Personen neu nummeriert. Prüfe
+        zuerst den Baum. Bleibt es bei diesem, entscheidest du darunter über die Personen — überschrieben wird niemand ohne deine Wahl.
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5" data-testid="gedcom-mismatch-examples">
+        {m.examples.map((e) => (
+          <li key={e.xref} className="break-words">
+            Nr. {e.xref}: in der Datei „{e.file}“, in der App „{e.existing}“
+          </li>
+        ))}
+        {m.mismatched > m.examples.length && <li>und {m.mismatched - m.examples.length} weitere</li>}
+      </ul>
+      <label className="flex items-start gap-2 font-medium max-md:min-h-11">
+        <input type="checkbox" checked={confirmed} disabled={disabled} onChange={(e) => setConfirmed(e.target.checked)} />
+        <span>Ich habe den gewählten Baum geprüft und möchte trotzdem importieren.</span>
+      </label>
+    </section>
   );
 }
 
@@ -723,6 +916,7 @@ function GroupList(props: {
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
+  const confirm = useConfirm();
   const count = KINDS.reduce((n, k) => n + counts[k][group], 0);
 
   const load = useCallback(
@@ -742,6 +936,15 @@ function GroupList(props: {
   useEffect(() => {
     if (open) void load(0);
   }, [open, load]);
+
+  async function markShown() {
+    const ok = await confirm({
+      title: `${items.length === 1 ? "Den angezeigten Eintrag" : `Alle ${items.length} angezeigten Einträge`} zum Löschen vormerken?`,
+      text: "Gelöscht wird erst, wenn du den Import ausführst; bis dahin kannst du die Auswahl ändern.",
+      confirmLabel: "Vormerken",
+    });
+    if (ok) props.setToDelete((o) => ({ ...o, ...Object.fromEntries(items.map((i) => [i.ref, i.label])) }));
+  }
 
   const withSuggestion = useMemo(() => items.filter((i) => i.suggestions?.length).length, [items]);
 
@@ -774,11 +977,7 @@ function GroupList(props: {
               <button
                 type="button"
                 className="btn-secondary btn-sm"
-                onClick={() => {
-                  if (confirm(`${items.length === 1 ? "Den angezeigten Eintrag" : `Alle ${items.length} angezeigten Einträge`} zum Löschen vormerken?`)) {
-                    props.setToDelete((o) => ({ ...o, ...Object.fromEntries(items.map((i) => [i.ref, i.label])) }));
-                  }
-                }}
+                onClick={() => void markShown()}
               >
                 Angezeigte zum Löschen vormerken
               </button>
@@ -798,7 +997,7 @@ function GroupList(props: {
                     role="tab"
                     type="button"
                     aria-selected={k === kind}
-                    className={`btn-sm ${k === kind ? "btn-primary" : "btn-secondary"}`}
+                    className="chip"
                     onClick={() => setKind(k)}
                   >
                     {KIND_LABEL[k]} ({counts[k][group]})
@@ -829,7 +1028,7 @@ function GroupList(props: {
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="min-w-0 break-words">
                     {i.appId && i.kind === "persons" ? (
-                      <a className="btn-link" href={`/people/${i.appId}`} target="_blank" rel="noreferrer">
+                      <a className="link-title" href={`/people/${i.appId}`} target="_blank" rel="noreferrer">
                         {i.label}
                       </a>
                     ) : (
@@ -872,7 +1071,7 @@ function GroupList(props: {
                   <p className="text-xs muted" data-testid="gedcom-item-suggestion">
                     {props.suggestions[i.ref]
                       ? `Wird mit „${i.suggestions.find((sg) => sg.personId === props.suggestions[i.ref])?.label ?? "einer vorhandenen Person"}“ verknüpft.`
-                      : `Ähnlich: ${i.suggestions[0].label} — wird neu angelegt, solange du oben nichts anderes wählst.`}
+                      : `Ähnlich: ${i.suggestions[0].label} — ${i.doubtful ? "oben unter „Bitte entscheiden“ wählen" : "wird neu angelegt, solange du oben nichts anderes wählst"}.`}
                   </p>
                 )}
               </li>
@@ -898,7 +1097,7 @@ function Notices({ summary: s }: { summary: Summary }) {
   ].filter((l) => l.items.length);
   return (
     <div className="space-y-2">
-      <h3 className="field-label">Hinweise</h3>
+      <h4 className="field-label">Hinweise</h4>
       <p className="text-sm">
         Vollständigkeit: {s.lossless.lost === 0 ? "nichts geht verloren" : `${plural(s.lossless.lost, "Zeile", "Zeilen")} nicht erfasst`} —{" "}
         {s.lossless.consumed} von {plural(s.lossless.nodes, "Zeile", "Zeilen")} gedeutet, {s.lossless.preserved} unverändert als Rohdaten erhalten.
@@ -951,7 +1150,7 @@ function ResultView({ result: r, onAgain }: { result: Result; onAgain: () => voi
   const sum = (o: string) => KINDS.reduce((n, k) => n + (r.counts[k]?.[o] ?? 0), 0);
   return (
     <div role="status" className="alert-success mt-4 space-y-2 text-sm" data-testid="gedcom-result">
-      <p className="font-medium">{r.alreadyApplied ? "Dieser Import war bereits ausgeführt." : `Import abgeschlossen (${(r.durationMs / 1000).toFixed(1)} s)`}</p>
+      <p className="font-medium">{r.resumed ? "Der unterbrochene Import ist jetzt abgeschlossen." : r.alreadyApplied ? "Dieser Import war bereits ausgeführt." : `Import abgeschlossen (${(r.durationMs / 1000).toFixed(1)} s)`}</p>
       <ul className="space-y-0.5">
         {KINDS.map((k) => {
           const c = r.counts[k] ?? {};

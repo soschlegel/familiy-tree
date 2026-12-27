@@ -21,10 +21,10 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -870,6 +870,16 @@ gestrichelt, Ehestand unbekannt gepunktet), `partnerMarkerLabel`,
 
 **Tests:** keine.
 
+### lib/family-summary.ts
+**Zweck:** `familySummary` — Kurzfassung der Familie einer Person
+(„2 Eltern · 1 Partner · 3 Kinder“; leere Gruppen fehlen, ohne Verwandte
+leerer Text). Zählt auch nicht freigegebene Verwandte mit, die auf der Seite
+ohnehin als Platzhalter stehen.
+
+**Benutzt von:** `app/people/[id]/page.tsx` (Zeile „Familie“).
+
+**Tests:** `tests/family-summary.test.ts`.
+
 ### lib/source-labels.ts
 **Zweck:** Deutsche Bezeichnungen für Quellenarten, Beleg-Fakten und
 Verlässlichkeit.
@@ -1581,8 +1591,9 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 **Zweck:** Gemeinsame Typen und Formatierung der Baumansichten.
 
 **Wichtige Funktionen/Typen:** `TreePerson`, `TreeRelationship`,
-`TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Spur der Elternlinie,
-Ansatzpunkt an Doppelkarten, Korridorpunkte), `MarriageInfo`,
+`TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Höhe des waagerechten Stücks
+`drop` bzw. im Zeitstrahl die Spur `lane`, Ansatzpunkt an Doppelkarten
+`CardSide`, Korridorpunkte `Waypoint`), `LineRoute`, `MarriageInfo`,
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
@@ -1599,6 +1610,20 @@ Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw
 
 **Tests:** `tests/layout.test.ts`, `tests/focus.test.ts`,
 `tests/dates.test.ts`.
+
+### lib/tree-viewport.ts
+**Zweck:** Startausschnitt des Zeitstrahls — die Stelle mit den meisten
+Karten.
+
+**Wichtige Funktionen/Typen:** `densestView(cards, view)` (Mitte des Fensters
+in Weltkoordinaten, in das die meisten Karten ganz passen, auf diese Karten
+ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Verglichen
+werden höchstens 400 gleichmäßig verteilte Stellen, damit sehr große Bäume
+nicht bremsen.
+
+**Benutzt von:** `components/FamilyTree.tsx`.
+
+**Tests:** `tests/tree-viewport.test.ts`.
 
 ### lib/layout-generations.ts
 **Zweck:** Layout der Generationenansicht und des Zeitstrahls.
@@ -1619,7 +1644,11 @@ ein Jahr zu früh.
   Ebene, Kind mindestens eine Ebene unter jedem Elternteil. Leere Ebenen
   werden entfernt. Zyklen werden abgefangen.
 - **Doppelkarten:** Ehepaare werden zu einem Kasten zusammengefasst, auch
-  wenn beide eigene Eltern haben (nicht im Zeitstrahl).
+  wenn beide eigene Eltern haben (nicht im Zeitstrahl). Wer links und wer
+  rechts steht, entscheidet sich nach dem Platzieren (`orientCouples`): jeder
+  auf der Seite seiner Eltern bzw. Kinder aus anderen Verbindungen, sonst
+  dort, wo eine weitere Partnerschaft hinführt; ohne Unterschied nach dem
+  Alphabet. Der Kasten heißt danach nach seiner linken Person.
 - **Platzhalter** belegen in übersprungenen Ebenen einen schmalen Korridor
   für Linien über mehr als eine Generation.
 - **Reihenfolge:** Baryzentrum-Verfahren, abwechselnd abwärts und aufwärts,
@@ -1628,14 +1657,51 @@ ein Jahr zu früh.
   auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
   zusammengezogen.
 - **Treffpunkte** für Elternpaare auf getrennten Karten (eine Gabelung
-  statt vier Linien).
+  statt vier Linien): über der Mitte der Kinder, auf der Höhe des
+  waagerechten Stücks. Elternlinien und Ehe-Linien beginnen an der Hälfte
+  der Doppelkarte, auf der die beteiligte Person steht.
+- **Linienführung** (`routeLines`): sammelt je Zwischenraum alle Linien als
+  Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
+  Der Zeitstrahl lässt diese Höhen weg und staffelt nach festen Spuren.
+- **Grenze:** Kreuzungen, die aus der Reihenfolge der Kästen folgen, bleiben —
+  vor allem im ganzen Baum, wenn weit entfernte Zweige untereinander
+  heiraten. Das ginge nur mit einem anderen Verfahren für die Reihenfolge.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
   der Generationenansicht; Personen ohne Geburtsdatum in einem eigenen Band
   darunter; Hochzeiten als eigene Knoten an ihrem Datum.
 
 **Benutzt von:** `components/FamilyTree.tsx`, `lib/focus-tree.ts`.
 
-**Tests:** `tests/layout.test.ts`.
+**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`.
+
+### lib/tree-lines.ts
+**Zweck:** Linienführung im Stammbaum, damit sich möglichst wenige Linien
+kreuzen und keine durch eine Karte läuft.
+
+**Wichtige Funktionen/Typen:** `assignDrops(nets, gap)`,
+`parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
+`ParentEdge`), `marriageAnchorX`, `layoutLines(layout)` (alle Linien als
+Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
+`COUPLE_CONNECTOR`, `MARRIAGE_DROP`.
+
+**Regeln:**
+- Ein *Netz* ist alles, was in einem Zwischenraum zusammengehört (Eltern mit
+  ihren Kindern, ein Treffpunkt, eine Ehe-Linie). Welches waagerechte Stück
+  über dem anderen läuft, entscheidet die kleinste Zahl von Kreuzungen;
+  sich überlappende Stücke liegen nie auf gleicher Höhe.
+- Zwei Senkrechte verschiedener Eltern, die sich zu einer Linie fortsetzen
+  würden, zählen mehr als eine Kreuzung: Sie täuschten eine falsche
+  Abstammung vor.
+- Korridore durch übersprungene Ebenen wechseln die Spalte nur im
+  Zwischenraum, nie auf Höhe der Karten.
+
+**Benutzt von:** `layout-generations`, `ParentEdge`, `MarriageEdge`,
+`PersonNode`, `FamilyTree`.
+
+**Tests:** `tests/tree-lines.test.ts` (keine Linie durch eine Karte, keine
+aufeinanderliegenden Stücke — ganzer Baum und jede Fokusperson der
+Mock-Daten; Obergrenze der Kreuzungen in der Fokus-Ansicht; Seiten der
+Doppelkarten; Ansatz der Ehe-Linie).
 
 ### lib/focus-tree.ts
 **Zweck:** Fokus-Ansicht — eine Person in der Mitte, darüber N
@@ -1962,6 +2028,18 @@ gespeicherte Läufe) nur die Texte weiter (`reasonTexts`).
 Paare. Vorfahrenmengen werden nur für echte Kandidaten gebildet und
 gemerkt. Ergebnis sortiert nach Klasse, Punkten, IDs.
 
+**`plausiblySameEntry(datei, app)`** beantwortet eine andere Frage: Beim
+erneuten Import behauptet die laufende Nummer schon, es sei dieselbe Person —
+widersprechen Name, Geburt, Geschlecht? Gleiche Bausteine wie oben, aber
+nachsichtig bei **einer** gestützten Änderung: Nachname anders (Heirat), wenn
+die Geburt vereinbar ist oder Eltern, Partner bzw. Kinder gleich heißen;
+Geburt mehr als zwei Jahre anders, wenn Nachname und Partner oder Kind passen
+(Eltern genügen nicht: Geschwister tragen oft den Namen eines verstorbenen);
+Geschlecht anders, wenn Name und Geburt passen. Ein anderer Vorname passt nie
+(nur ein weiterer Vorname oder, bei vereinbarer Geburt, eine ähnliche
+Schreibweise); „N.N.“ ist kein Widerspruch. Benutzt von
+`lib/services/import-xref-check.ts`, Tests `tests/import-xref-check.test.ts`.
+
 **Benutzt von:** `import-linking`, Dienste `duplicates`, `import-linking`,
 `merge`, `merge-bulk`, `research`, `index`; `components/DuplicateBanner.tsx`
 (nur Typen/Bezeichnungen).
@@ -2198,7 +2276,7 @@ Auswahl schränkt nur ein. „Partner und Kinder der Geschwister“ gilt nur
 zusammen mit „Geschwister“ (beim Erzeugen und beim Lesen der Parameter);
 eine Generationenzahl muss eine ganze Zahl ab 1 sein, über 99 heißt „alle“.
 
-**Benutzt von:** `components/DataTransfer.tsx`,
+**Benutzt von:** `components/DataExport.tsx`,
 `components/GedcomExportDialog.tsx`, `app/admin/data/page.tsx`,
 `app/people/[id]/page.tsx`, Dienste `export-selection`, `exchange-export`,
 `gedcom-export`.
@@ -2499,7 +2577,9 @@ Namen, Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen, Rohdaten,
 Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
 `pickMain`, `pickPrimaryName`, `sourceKind`, `personKey`, `pairKey`,
 `parentKey`, `eventKeys`, `recentWithoutDeath`, `indexOriginalPerson`,
-`indexOriginalFamily`, `UNKNOWN_GIVEN_NAME` („N.N.“), `RAW_TYPES`,
+`indexOriginalFamily`, `originalPersonIdentity` und `originalSourceTitle`
+(Name/Geburt bzw. Titel aus einem aufbewahrten Originaldatensatz — wie der
+Eintrag beim letzten Import hieß), `UNKNOWN_GIVEN_NAME` („N.N.“), `RAW_TYPES`,
 `RAW_FORMAT`, `jsonClean`, `originalPlaceText`.
 **Regeln:**
 - Ortstexte: Steht unter einem PLAC eine NOTE „Originaltext: …“ (so schreibt
@@ -2772,6 +2852,22 @@ abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 **Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 
 **Tests:** `tests/map.test.ts`.
+
+### lib/map/start-view.ts
+**Zweck:** Startausschnitt der Karte „Wurzeln nach Jahr“.
+
+**Wichtige Funktionen/Typen:** `boxAround` (Ausschnitt um Punkte mit Rand,
+mindestens etwa 13° Länge), `mainRegion` (Orte der Hauptregion eines Jahres),
+`startBox` (Startausschnitt oder `null`, dann gilt „Orte“).
+
+**Regeln:** Mitte ist der gewichtete Median der Personen des Startjahres; der
+Umkreis reicht so weit, dass mindestens 80 % von ihnen dabei sind, mal 1,5,
+mindestens etwa 10° Länge. Nahe Orte anderer Jahre gehören dazu, damit sie
+beim Abspielen im Bild sind.
+
+**Benutzt von:** `components/MapExplorer.tsx`.
+
+**Tests:** `tests/map-start-view.test.ts`.
 
 ### lib/map/countries.ts
 **Zweck:** Ländergrenzen für die Karten im Browser laden
@@ -3360,15 +3456,52 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 
 ## Sonstiges
 
+### lib/nav-section.ts
+**Zweck:** `navSectionFor(pathname, hrefs)` — welcher Menüpunkt der
+Kopfzeile gehört zu einer Seite? Zuerst der Menüpunkt, unter dessen Adresse
+sie liegt (der längste passende), sonst die feste Zuordnung `HOME_OF`:
+`/kinship` und `/progress` → Recherche, `/records` → Statistik, `/places/…` →
+Karte, `/admin/places` → Daten. Sie folgt dem Weg, auf dem man die Seite
+erreicht. Ohne Zuordnung oder wenn der Benutzer den Menüpunkt nicht hat:
+`null`, nichts ist markiert.
+
+Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
+
+**Benutzt von:** `components/NavBar.tsx`. **Tests:**
+`tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
+
+### lib/open-folds.ts
+**Zweck:** Welche Bereiche der Seite „Daten“ auf diesem Gerät für die
+angemeldete Person aufgeklappt sind: Cookie `daten-offen`
+(`OPEN_FOLDS_COOKIE`) mit einem Eintrag je Benutzer („Kennung~bereich.bereich“,
+Einträge durch `|` getrennt, höchstens fünf, der zuletzt aktive zuerst).
+Ein anderer Benutzer am selben Gerät findet alles zu; der Stand des ersten
+bleibt erhalten.
+
+**Wichtige Funktionen/Typen:** `DATA_FOLDS` (erlaubte Namen, `DataFold`),
+`parseOpenFolds(value, userId)` (Unbekanntes und Werte ohne Kennung fallen
+weg), `openFoldsValue` und `openFoldsFromCookies` (`document.cookie`),
+`openFoldsCookie(open, userId, current)` (ein Jahr, nur Pfad `/admin/data`;
+Einträge anderer Benutzer aus `current` bleiben; ist bei niemandem etwas
+offen, wird es gelöscht).
+
+**Benutzt von:** `app/admin/data/page.tsx`, `components/RememberedFold.tsx`,
+`components/DataSection.tsx`. **Tests:** `tests/open-folds.test.ts`.
+
 ### lib/plural.ts
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.
 
-Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl.
+Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl und
+nie mit Klammer („Person(en)“) — `tests/plural.test.ts` durchsucht `app/`,
+`components/` und `lib/` danach.
 
 **Benutzt von:** vielen Komponenten und Seiten (u.a. `GedcomImport`,
 `ConnectImports`, `MapExplorer`, `PersonNode`, `app/tree`, `app/research`),
-`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`.
+`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`,
+den Meldungen beim Löschen von Personen und Familien und beim Sichern und
+Einspielen (`lib/services/persons.ts`, `app/api/families/[id]`,
+`app/api/export`, `lib/services/exchange-import.ts`).
 
 ### lib/merge-labels.ts
 **Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von

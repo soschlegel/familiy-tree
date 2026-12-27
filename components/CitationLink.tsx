@@ -15,7 +15,7 @@ export function CitationLink({ url, className = "" }: { url: string | null | und
       href={safe}
       target="_blank"
       rel="noopener noreferrer"
-      className={`text-xs text-accent-700 underline-offset-2 hover:underline dark:text-accent-300 ${className}`}
+      className={`btn-link ${className}`}
       title={safe}
       data-testid="citation-link"
     >

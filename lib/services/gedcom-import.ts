@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
 
+import type { Prisma } from "@prisma/client";
 import JSZip from "jszip";
 import { z } from "zod";
 
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
-import { audit, auditActor } from "../audit";
+import { audit, auditActor, auditData } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
 import { diagnoseGedcomPaced, parseGedcom, parseGedcomPaced, verifyLosslessPaced, type GedcomHeader } from "../gedcom";
 import {
   mapGedcomDocumentPaced,
+  originalSourceTitle,
   RAW_TYPES,
   recentWithoutDeath,
   type MappedImport,
@@ -31,15 +33,12 @@ import {
   type ImportSuggestion,
   type SuggestionClass,
 } from "./import-suggestions";
+import { assertDoubtfulDecided, describeDoubtful, doubtfulCases, doubtfulPersons, dropDoubtfulPairs, sameShown, type DoubtfulCase, type DoubtfulCases } from "./import-doubtful";
+import { existingLabel, findXrefMismatches, treeMismatchOf, type TreeMismatch, type XrefMismatch } from "./import-xref-check";
 import { createImportBatch, finishImportBatch, IMPORT_FILES_DIR, readImportBatchFile } from "./imports";
 import { loadImportDirectory } from "./origin";
-import { deleteCitation, deleteSource } from "./sources";
-import { deleteEvent } from "./events";
-import { deletePersonName } from "./names";
-import { deletePerson } from "./persons";
-import { deleteRelationship } from "./relationships";
-import { queuePlaceAutoAssign } from "./places";
-import { downloadImportPhotos, type PhotoDownloadReport } from "./gedcom-photos";
+import { followUpRunning, openFollowUp, runFollowUp, type FollowUp, type OpenFollowUp } from "./gedcom-followup";
+import type { PhotoDownloadReport } from "./gedcom-photos";
 import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
 import { pace } from "../pace";
@@ -61,14 +60,20 @@ import { importStep, withImportSteps } from "../gedcom-import/probe";
  *    seitenweise (große Dateien bleiben bedienbar).
  * 3. `applyGedcomImport`: mit den Entscheidungen des Administrators in EINER
  *    Transaktion; doppeltes Absenden ändert nichts (Lauf ist dann
- *    abgeschlossen, das gespeicherte Ergebnis kommt zurück).
+ *    abgeschlossen, das gespeicherte Ergebnis kommt zurück). Gewählte
+ *    Löschungen und Fotos folgen danach und lassen sich nach einem Neustart
+ *    durch erneutes Ausführen nachholen (gedcom-followup.ts).
  *
  * Abgleich (je Datensatzart, nur innerhalb desselben Quell-Baums):
  * ImportLink.externalKey → ExternalId (_UID; nur wenn der Treffer noch keinem
  * anderen Quell-Baum gehört) → bei Beziehungen: dieselbe Beziehung zwischen
  * zwei zugeordneten Personen (in der App angelegte bleiben unangetastet) →
  * Quellen ohne Kennung: Xref + Titel, dann Titel + Autor (umnummeriert), dann
- * nur Xref. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
+ * nur Xref. Die bloße Xref ist eine laufende Nummer: Passt die Person, auf die
+ * sie zeigt, nicht (import-xref-check.ts), wird sie nicht zugeordnet — samt
+ * ihren Namen, Ereignissen, Belegen und Beziehungen; jeder solche Zweifelsfall
+ * verlangt eine Entscheidung (import-doubtful.ts), und passen viele nicht,
+ * zusätzlich eine Bestätigung des Baums. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
  * Importen) sind nur Vorschläge (import-suggestions.ts); verknüpft wird nur,
  * was der Administrator einzeln wählt — nach exakter Nachprüfung
  * (verifyImportLinks) und als Anreicherung (Aktion `enrich`).
@@ -108,6 +113,8 @@ export type PlanItem = {
   reason?: string;
   /** Nur neue Personen: mögliche vorhandene Personen (lib/services/import-suggestions.ts). */
   suggestions?: ImportSuggestion[];
+  /** Zweifelsfall: Unter der Nummer steht in der App jemand anderes — verlangt eine Entscheidung. */
+  doubtful?: DoubtfulCase;
 };
 
 export type TreeCandidate = {
@@ -119,8 +126,12 @@ export type TreeCandidate = {
   uidOverlap: number;
 };
 
-/** Version 2: Vorschläge gegen alle vorhandenen Personen (Klassen wie „Importe verbinden“). */
-export const PLAN_VERSION = 2;
+/**
+ * Version 2: Vorschläge gegen alle vorhandenen Personen (Klassen wie „Importe
+ * verbinden“). Version 3: Treffer über die bloße Xref werden geprüft.
+ * Version 4: Jeder Zweifelsfall daraus verlangt eine Entscheidung.
+ */
+export const PLAN_VERSION = 4;
 
 export type GedcomPlan = {
   version: number;
@@ -154,6 +165,12 @@ export type GedcomPlan = {
   /** Zusammenhang mit vorhandenen Daten: Personen je Klasse, Laufzeit, ggf. ausgelassen. */
   links: ImportLinkSummary;
   otherTreeHits: number;
+  /** Prüfung der Treffer über die bloße Xref (falscher Baum, neu nummeriert). Ältere Pläne ohne Angabe. */
+  treeMismatch?: TreeMismatch;
+  /** Zweifelsfälle, die vor dem Ausführen zu entscheiden sind. Ältere Pläne ohne Angabe. */
+  doubtful?: DoubtfulCases;
+  /** Davon ähneln so viele einer weiteren vorhandenen Person (Vorschlag). */
+  doubtfulSuggested?: number;
 };
 
 export type GedcomPlanSummary = Omit<GedcomPlan, "items">;
@@ -311,6 +328,9 @@ type Match = {
    */
   reused: Set<string>;
   otherTreeHits: number;
+  /** Über die bloße Xref geprüfte Personen und die davon abgelehnten (ref → Eintrag, der unter der Nummer steht). */
+  xrefChecked: number;
+  xrefMismatches: Map<string, XrefMismatch>;
 };
 
 async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPersons: Record<string, string> = {}): Promise<Match> {
@@ -332,8 +352,16 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
   });
   const entityId = (l: (typeof links)[number]) =>
     l.personId ?? l.relationshipId ?? l.eventId ?? l.personNameId ?? l.citationId ?? l.sourceId ?? null;
-  const byKey = new Map<string, (typeof links)[number]>();
-  for (const l of links) if (l.externalKey) byKey.set(`${l.entityType}|${l.externalKey}`, l);
+  // Mehrere Einträge unter demselben Schlüssel gibt es, wenn eine Xref schon
+  // einmal abgelehnt wurde (siehe unten): dann entscheidet, wer passt.
+  const byKey = new Map<string, (typeof links)[number][]>();
+  for (const l of links) {
+    if (!l.externalKey) continue;
+    const key = `${l.entityType}|${l.externalKey}`;
+    const list = byKey.get(key);
+    if (list) list.push(l);
+    else byKey.set(key, [l]);
+  }
   const claimed = new Set<string>();
   const usedLinks = new Set<string>();
   const secondary = new Set<string>();
@@ -355,19 +383,40 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
   };
 
   for (const [ref, id] of Object.entries(extraPersons)) take("persons", ref, id);
-  for (const kind of ["persons", "names", "events", "citations", "relationships"] as PlanKind[]) {
-    // Ursprüngliche Links zuerst, übernommene (mergedFromId) danach — so
-    // schreibt bei einer zusammengeführten Dublette der Eintrag, dessen
-    // Datensatz geblieben ist.
-    const hits = (mapped[kind] as { ref: string }[])
-      .map((item) => ({ item, l: byKey.get(`${KIND_ENTITY[kind]}|${item.ref}`) }))
-      .sort((a, b) => Number(Boolean(a.l?.mergedFromId)) - Number(Boolean(b.l?.mergedFromId)));
-    for (const { item, l } of hits) {
+  // Ursprüngliche Links zuerst, übernommene (mergedFromId) danach — so
+  // schreibt bei einer zusammengeführten Dublette der Eintrag, dessen
+  // Datensatz geblieben ist.
+  type Link = (typeof links)[number];
+  const takeHits = async (kind: PlanKind, hits: { ref: string; l: Link }[]) => {
+    for (const { ref, l } of hits.sort((a, b) => Number(Boolean(a.l.mergedFromId)) - Number(Boolean(b.l.mergedFromId)))) {
       await pace();
-      const id = l ? entityId(l) : null;
-      if (l && id) take(kind, item.ref, id, l.id, Boolean(l.mergedFromId));
+      const id = entityId(l);
+      if (id) take(kind, ref, id, l.id, Boolean(l.mergedFromId));
     }
+  };
+
+  // Personen: Eine bloße Xref gilt nur, wenn die Person dahinter passt.
+  const personHits: { ref: string; l: Link }[] = [];
+  const byXref: { ref: string; personIds: string[] }[] = [];
+  for (const p of mapped.persons) {
+    await pace();
+    const found = byKey.get(`PERSON|${p.ref}`)?.filter((l) => l.personId);
+    if (!found?.length) continue;
+    if (p.ref.startsWith("XREF:")) byXref.push({ ref: p.ref, personIds: [...new Set(found.map((l) => l.personId!))] });
+    else personHits.push({ ref: p.ref, l: found[found.length - 1] });
   }
+  const checked = await findXrefMismatches(mapped, sourceTreeId, byXref);
+  const xrefMismatches = checked.mismatches;
+  // Personen, deren Nummer nicht (allein) sagt, wer sie sind: Ihre
+  // Untereinträge und Beziehungen zählen nur, wenn der vorhandene Eintrag
+  // wirklich an der zugeordneten Person hängt.
+  const contested = new Set<string>();
+  for (const { ref, personIds } of byXref) {
+    const accepted = checked.accepted.get(ref);
+    if (accepted) personHits.push({ ref, l: byKey.get(`PERSON|${ref}`)!.find((l) => l.personId === accepted)! });
+    if (!accepted || personIds.length > 1 || (ids.persons.has(ref) && ids.persons.get(ref) !== accepted)) contested.add(ref);
+  }
+  await takeHits("persons", personHits.filter((h) => !ids.persons.has(h.ref)));
 
   // Personen über _UID (Fremdkennung), nur ohne fremden Baum
   let otherTreeHits = 0;
@@ -394,6 +443,43 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
       }
       take("persons", m.ref, h.personId, own?.id);
     }
+  }
+
+  // Beziehungen und Untereinträge über ihren Schlüssel
+  const relByRef = new Map(mapped.relationships.map((r) => [r.ref, r]));
+  const relContested = (ref: string) => {
+    const r = relByRef.get(ref);
+    return Boolean(r && (contested.has(r.fromRef) || contested.has(r.toRef)));
+  };
+  for (const kind of ["relationships", "names", "events", "citations"] as PlanKind[]) {
+    const hits: { ref: string; l: Link }[] = [];
+    const unsure: { ref: string; cands: Link[] }[] = [];
+    for (const { ref } of mapped[kind] as { ref: string }[]) {
+      await pace();
+      const cands = byKey.get(`${KIND_ENTITY[kind]}|${ref}`)?.filter((l) => entityId(l));
+      if (!cands?.length) continue;
+      const owner = kind === "relationships" ? ref : mapped.owners[ref];
+      if (cands.length === 1 && !contested.has(owner) && !relContested(owner)) hits.push({ ref, l: cands[0] });
+      else unsure.push({ ref, cands });
+    }
+    if (unsure.length) {
+      const carriers = await carriersOf(kind, unsure.flatMap((u) => u.cands.map((l) => entityId(l)!)));
+      for (const { ref, cands } of unsure) {
+        let want: string | undefined;
+        if (kind === "relationships") {
+          const r = relByRef.get(ref)!;
+          const a = ids.persons.get(r.fromRef);
+          const b = ids.persons.get(r.toRef);
+          want = a && b ? pairOf(a, b) : undefined;
+        } else {
+          const owner = mapped.owners[ref];
+          want = ids.persons.get(owner) ?? ids.relationships.get(owner);
+        }
+        const l = want ? cands.find((x) => carriers.get(entityId(x)!) === want) : undefined;
+        if (l) hits.push({ ref, l });
+      }
+    }
+    await takeHits(kind, hits);
   }
 
   // Beziehungen zwischen zugeordneten Personen
@@ -435,10 +521,11 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     const free = () => sourceLinks.filter((l) => !usedLinks.has(l.id) && !claimed.has(l.sourceId!));
     const metaBy = new Map(mapped.sourceMeta.map((m) => [m.ref, m]));
     const items = mapped.sources;
+    const withKey = (ref: string) => byKey.get(`SOURCE|${ref}`)?.filter((l) => l.sourceId) ?? [];
     // a) Schlüssel und Titel
     for (const s of items) {
-      const l = byKey.get(`SOURCE|${s.ref}`);
-      if (l?.sourceId && norm(info.get(l.sourceId)?.title) === norm(s.title)) take("sources", s.ref, l.sourceId, l.id);
+      const l = withKey(s.ref).find((x) => norm(info.get(x.sourceId!)?.title) === norm(s.title));
+      if (l) take("sources", s.ref, l.sourceId!, l.id);
     }
     // b) Titel + Autor eindeutig (umnummerierte Quelle)
     for (const s of items) {
@@ -449,11 +536,20 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
       );
       if (cands.length === 1) take("sources", s.ref, cands[0].sourceId!, cands[0].id);
     }
-    // c) nur Schlüssel (Titel in der Quelle geändert)
-    for (const s of items) {
-      if (ids.sources.has(s.ref)) continue;
-      const l = byKey.get(`SOURCE|${s.ref}`);
-      if (l?.sourceId && !usedLinks.has(l.id)) take("sources", s.ref, l.sourceId, l.id);
+    // c) nur Schlüssel (Titel in der Quelle geändert). Auch hier ist die Xref
+    // nur eine laufende Nummer: Sie gilt, wenn eine wiedererkannte Person die
+    // Quelle in Datei und App zitiert (dieselbe Bedingung wie beim
+    // Wiederverwenden) oder die Datei den Titel des letzten Imports trägt (in
+    // der App geändert). Der Schlüssel eingebetteter Quellen ist ihr Text.
+    const open = items
+      .filter((s) => !ids.sources.has(s.ref))
+      .flatMap((s) => withKey(s.ref).filter((l) => !usedLinks.has(l.id)).map((l) => ({ s, l })));
+    const doubtful = open.filter((x) => x.s.ref.startsWith("XREF:"));
+    const confirmed = await confirmedSources(mapped, sourceTreeId, ids, doubtful.map((x) => ({ ref: x.s.ref, title: x.s.title, sourceId: x.l.sourceId! })));
+    for (const { s, l } of open) {
+      if (ids.sources.has(s.ref) || usedLinks.has(l.id)) continue;
+      if (s.ref.startsWith("XREF:") && !confirmed.has(`${s.ref}|${l.sourceId}`)) continue;
+      take("sources", s.ref, l.sourceId!, l.id);
     }
   }
 
@@ -467,7 +563,77 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     if (!kind || !id || usedLinks.has(l.id) || claimed.has(id)) continue;
     missing.push({ kind, linkId: l.id, appId: id });
   }
-  return { ids, existingRels, missing, otherTreeHits, secondary, reused: new Set<string>() };
+  return { ids, existingRels, missing, otherTreeHits, secondary, reused: new Set<string>(), xrefChecked: byXref.length, xrefMismatches };
+}
+
+const pairOf = (a: string, b: string) => [a, b].sort().join("|");
+
+/**
+ * Träger vorhandener Untereinträge: Person bzw. Beziehung, an der Name,
+ * Ereignis oder Beleg hängt; bei Beziehungen das Personenpaar.
+ */
+async function carriersOf(kind: PlanKind, entityIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const owner = (o: { personId?: string | null; relationshipId?: string | null } | null | undefined) => o?.personId ?? o?.relationshipId ?? null;
+  const add = (id: string, carrier: string | null) => {
+    if (carrier) out.set(id, carrier);
+  };
+  const ids = [...new Set(entityIds)];
+  if (kind === "relationships") {
+    for (const r of await inChunks(ids, (c) => prisma.relationship.findMany({ where: { id: { in: c } }, select: { id: true, fromPersonId: true, toPersonId: true } }))) {
+      add(r.id, pairOf(r.fromPersonId, r.toPersonId));
+    }
+  } else if (kind === "names") {
+    for (const r of await inChunks(ids, (c) => prisma.personName.findMany({ where: { id: { in: c } }, select: { id: true, personId: true } }))) add(r.id, r.personId);
+  } else if (kind === "events") {
+    for (const r of await inChunks(ids, (c) => prisma.event.findMany({ where: { id: { in: c } }, select: { id: true, personId: true, relationshipId: true } }))) add(r.id, owner(r));
+  } else if (kind === "citations") {
+    const select = { id: true, personId: true, relationshipId: true, event: { select: { personId: true, relationshipId: true } } } as const;
+    for (const r of await inChunks(ids, (c) => prisma.citation.findMany({ where: { id: { in: c } }, select }))) add(r.id, owner(r) ?? owner(r.event));
+  }
+  return out;
+}
+
+/** Quellen, bei denen die bloße Xref genügt (`ref|sourceId`), siehe Schritt c in matchExisting. */
+async function confirmedSources(
+  mapped: MappedImport,
+  sourceTreeId: string,
+  ids: Match["ids"],
+  cands: { ref: string; title: string; sourceId: string }[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!cands.length) return out;
+  const wanted = new Set(cands.map((c) => c.ref));
+  const citedBy = new Map<string, Set<string>>();
+  for (const c of mapped.citations) {
+    if (!wanted.has(c.sourceRef)) continue;
+    const owner = mapped.owners[c.ref];
+    const id = ids.persons.get(owner) ?? ids.relationships.get(owner);
+    if (id) citedBy.set(c.sourceRef, (citedBy.get(c.sourceRef) ?? new Set()).add(id));
+  }
+  const sourceIds = [...new Set(cands.map((c) => c.sourceId))];
+  const carriers = new Map<string, Set<string>>();
+  const select = { sourceId: true, personId: true, relationshipId: true, event: { select: { personId: true, relationshipId: true } } } as const;
+  for (const c of await inChunks(sourceIds, (part) => prisma.citation.findMany({ where: { sourceId: { in: part } }, select }))) {
+    const id = c.personId ?? c.relationshipId ?? c.event?.personId ?? c.event?.relationshipId;
+    if (id) carriers.set(c.sourceId, (carriers.get(c.sourceId) ?? new Set()).add(id));
+  }
+  const titles = new Map<string, Set<string>>();
+  const raws = await inChunks(sourceIds, (part) =>
+    prisma.importRawRecord.findMany({
+      where: { sourceId: { in: part }, recordType: RAW_TYPES.source, supersededAt: null, batch: { sourceTreeId } },
+      select: { sourceId: true, content: true },
+    }),
+  );
+  for (const r of raws) {
+    const t = originalSourceTitle(r.content);
+    if (t) titles.set(r.sourceId!, (titles.get(r.sourceId!) ?? new Set()).add(t));
+  }
+  for (const c of cands) {
+    const shared = [...(citedBy.get(c.ref) ?? [])].some((id) => carriers.get(c.sourceId)?.has(id));
+    if (shared || titles.get(c.sourceId)?.has(c.title)) out.add(`${c.ref}|${c.sourceId}`);
+  }
+  return out;
 }
 
 /** Familien, Entscheidungen usw. für den eigentlichen Lauf. */
@@ -488,6 +654,12 @@ export const applyDecisionsSchema = z.object({
   suggestions: z
     .record(z.object({ personId: z.string().min(1).max(100), mode: z.literal("link").optional() }))
     .default({}),
+  /**
+   * Zweifelsfälle, als „andere Person — neu anlegen“ entschieden: ref der
+   * Person der Datei → die vorhandenen Personen, die dabei gezeigt wurden.
+   * „Dieselbe Person“ steht als Verknüpfung in `suggestions`.
+   */
+  different: z.record(z.array(z.string().min(1).max(100)).min(1).max(1000)).default({}),
   family: z
     .discriminatedUnion("mode", [
       z.object({ mode: z.literal("none") }),
@@ -497,6 +669,8 @@ export const applyDecisionsSchema = z.object({
     .default({ mode: "none" }),
   privacyUnassigned: z.boolean().default(false),
   downloadPhotos: z.boolean().default(false),
+  /** „Trotzdem importieren“, obwohl die Datei vermutlich nicht zum gewählten Baum passt. */
+  confirmTreeMismatch: z.boolean().default(false),
 });
 export type ApplyDecisions = z.input<typeof applyDecisionsSchema>;
 
@@ -763,6 +937,8 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
       const g = quietMerged ? "unchanged" : OUTCOME_GROUP[outcome];
       if (kind === "persons" && g === "new") newPersons.add(ref);
       const item: PlanItem = { ref, kind, group: g, label: labelOf(kind, x) };
+      const mismatch = kind === "persons" && g === "new" ? match.xrefMismatches.get(ref) : undefined;
+      if (mismatch) item.reason = `Unter derselben Nummer steht in der App „${existingLabel(mismatch)}“ — passt nicht zusammen, bitte oben entscheiden`;
       const appId = match.ids[kind].get(ref);
       if (appId) item.appId = appId;
       const ch = dry.changes[kind][ref];
@@ -812,8 +988,20 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   let suggestionCount = 0;
   importStep("Vorschläge");
   const linked = await suggestImportLinks(scope, { mapped, newRefs: newPersons, matched: match.ids.persons, sourceTreeId });
+  const treeMismatch = treeMismatchOf(mapped, match.xrefChecked, match.xrefMismatches);
+  importStep("Zweifelsfälle");
+  const doubtful = doubtfulCases(match.xrefMismatches, match.ids.persons);
+  dropDoubtfulPairs(linked, doubtful);
+  const doubtfulInfo = await describeDoubtful(mapped, doubtful, match.xrefMismatches, match.ids.persons);
+  let doubtfulSuggested = 0;
   for (const item of items) {
-    if (item.kind !== "persons" || item.group !== "new") continue;
+    if (item.kind !== "persons" || item.group === "missing") continue;
+    const info = doubtfulInfo.get(item.ref);
+    if (info) {
+      item.doubtful = info;
+      if (linked.byRef.get(item.ref)?.length) doubtfulSuggested++;
+    }
+    if (item.group !== "new") continue;
     const s = linked.byRef.get(item.ref);
     if (!s?.length) continue;
     item.suggestions = s;
@@ -864,6 +1052,9 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
     suggestions: suggestionCount,
     links: linked.summary,
     otherTreeHits: match.otherTreeHits,
+    treeMismatch,
+    doubtful,
+    doubtfulSuggested,
   };
 }
 
@@ -1049,7 +1240,7 @@ export async function getGedcomPlan(scope: Scope, batchId: string): Promise<Gedc
 export async function listGedcomPlanItems(
   scope: Scope,
   batchId: string,
-  query: { kind?: PlanKind; group?: PlanGroup; offset?: number; limit?: number; q?: string; suggest?: SuggestionClass },
+  query: { kind?: PlanKind; group?: PlanGroup; offset?: number; limit?: number; q?: string; suggest?: SuggestionClass; doubtful?: boolean },
 ): Promise<{ total: number; items: PlanItem[] }> {
   assertAdmin(scope);
   await pendingBatch(batchId);
@@ -1061,6 +1252,7 @@ export async function listGedcomPlanItems(
       (!query.group || i.group === query.group) &&
       // Vorschläge: neue Personen, deren bester Vorschlag in dieser Klasse liegt.
       (!query.suggest || i.suggestions?.[0]?.cls === query.suggest) &&
+      (!query.doubtful || i.doubtful) &&
       (!q || i.label.toLowerCase().includes(q)),
   );
   const offset = Math.max(0, query.offset ?? 0);
@@ -1075,6 +1267,8 @@ export async function listGedcomPlanItems(
 export type GedcomApplyResult = {
   batchId: string;
   alreadyApplied: boolean;
+  /** Dieser Aufruf hat die Nacharbeiten eines unterbrochenen Laufs nachgeholt. */
+  resumed?: boolean;
   durationMs: number;
   counts: Record<PlanKind, Record<string, number>>;
   invalid: number;
@@ -1120,7 +1314,14 @@ async function applyGedcomImportHeld(
   const started = performance.now();
   const decisions = parseOrThrow(applyDecisionsSchema.safeParse(decisionsInput ?? {}));
   const b = await pendingBatch(batchId);
-  if (b.status === "COMPLETED") return { ...(b.counts as unknown as GedcomApplyResult), alreadyApplied: true };
+  if (b.status === "COMPLETED") {
+    // Daten schon geschrieben. Stehen Nacharbeiten offen (Neustart dazwischen),
+    // holt dieser Aufruf sie nach — mit den damals gewählten Entscheidungen.
+    const resumed = openFollowUp(b.followUp) !== null && !followUpRunning(batchId);
+    if (resumed) nameChangeSet(scope, `Nacharbeiten zum GEDCOM-Import „${b.fileName}“`, "IMPORT");
+    const r = await runFollowUp(scope, batchId, internal.photoFetch);
+    return resumed ? { ...r, alreadyApplied: false, resumed } : { ...r, alreadyApplied: true };
+  }
   if (b.status !== "PENDING") throw conflictError("Dieser Import ist fehlgeschlagen — bitte die Datei erneut hochladen");
   nameChangeSet(scope, `GEDCOM-Import „${b.fileName}“`, "IMPORT");
   importStep("Plan laden");
@@ -1138,6 +1339,9 @@ async function applyGedcomImportHeld(
   const { mapped } = await parseAndMap(await batchBytes(scope, batchId, b.fileName));
   importStep("Abgleich");
   const plain = await matchExisting(mapped, sourceTreeId);
+  assertTreeFits(plan, mapped, plain, decisions.confirmTreeMismatch);
+  // Zweifelsfälle am heutigen Stand, nicht nach der Liste der Vorschau.
+  assertDoubtfulDecided(doubtfulCases(plain.xrefMismatches, plain.ids.persons), decisions, fileLabels(plan));
   // Jede gewählte Verknüpfung exakt nachprüfen — bei einer Abweichung wird
   // nichts importiert (auch nicht still neu angelegt), sondern gemeldet.
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, sourceTreeId);
@@ -1152,10 +1356,8 @@ async function applyGedcomImportHeld(
   importStep("Gleiches wiederverwenden");
   await reuseEqualSubRecords(mapped, match, decisions.suggestions);
   dropReusedFromMissing(match);
-  const reusedAppIds = new Set([...match.reused].map((k) => {
-    const [kind, ...rest] = k.split("|");
-    return match.ids[kind as PlanKind].get(rest.join("|"));
-  }));
+  // Was die Datei jetzt doch trägt (wiederverwendet oder verknüpft), fehlt nicht mehr.
+  const presentAppIds = new Set(PLAN_KINDS.flatMap((k) => [...match.ids[k].values()]));
 
   // Fremdkennungen nur, wo sie fehlen
   importStep("Fremdkennungen");
@@ -1195,9 +1397,9 @@ async function applyGedcomImportHeld(
 
   const deleteRefs = new Set(decisions.missing.delete);
   const missingItems = plan.items.filter((i) => i.group === "missing");
-  // Was gerade wiederverwendet wird, ist nicht fehlend — nie löschen.
-  const toDelete = missingItems.filter((i) => deleteRefs.has(i.ref) && !reusedAppIds.has(i.appId));
-  const toMark = missingItems.filter((i) => !deleteRefs.has(i.ref) && i.linkId && !reusedAppIds.has(i.appId));
+  // Was gerade wiederverwendet oder verknüpft wird, ist nicht fehlend — nie löschen.
+  const toDelete = missingItems.filter((i) => deleteRefs.has(i.ref) && !presentAppIds.has(i.appId!));
+  const toMark = missingItems.filter((i) => !deleteRefs.has(i.ref) && i.linkId && !presentAppIds.has(i.appId!));
 
   let familyId: string | null = null;
   const state: { applied: GenealogyImportResult | null; already: boolean } = { applied: null, already: false };
@@ -1225,80 +1427,62 @@ async function applyGedcomImportHeld(
       input.familyIds = familyIds;
       state.applied = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip", releaseInput: true });
       importStep("Abschließen");
-      if (toMark.length) {
-        await tx.importLink.updateMany({ where: { id: { in: toMark.map((i) => i.linkId!) } }, data: { missingSinceBatchId: batchId } });
+      // Auch die zu löschenden vermerken: Daran erkennen die Nacharbeiten, dass
+      // seither kein anderer Import sie wieder gesehen hat.
+      const missingLinks = [...toMark, ...toDelete].flatMap((i) => i.linkId ?? []);
+      for (let i = 0; i < missingLinks.length; i += ID_CHUNK) {
+        await tx.importLink.updateMany({ where: { id: { in: missingLinks.slice(i, i + ID_CHUNK) } }, data: { missingSinceBatchId: batchId } });
       }
-      await tx.importBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", finishedAt: new Date() } });
+      if (familyId) {
+        await tx.auditLog.create({
+          data: await auditData(
+            { ...auditActor(scope), action: "CREATE", entityType: "Family", entityId: familyId, diff: { name: decisions.family.mode === "new" ? decisions.family.name : null, import: batchId } },
+            tx,
+          ),
+        });
+      }
+      const r = state.applied;
+      const photos = decisions.downloadPhotos
+        ? mapped.photos.flatMap(({ personRef, ...p }) => (r.ids.persons[personRef] ? [{ ...p, personId: r.ids.persons[personRef] }] : []))
+        : [];
+      const followUp: FollowUp = {
+        version: 1,
+        toDelete: toDelete.map((i) => ({ kind: i.kind, appId: i.appId!, linkId: i.linkId ?? null, label: i.label })),
+        photos: decisions.downloadPhotos && mapped.photos.length ? photos : null,
+      };
+      // Zahlen, Warnungen und offene Nacharbeiten zusammen mit den Daten: Was
+      // danach abbricht, lässt sich nachholen (gedcom-followup.ts).
+      const written: GedcomApplyResult = {
+        batchId,
+        alreadyApplied: false,
+        durationMs: Math.round(performance.now() - started),
+        counts: Object.fromEntries(PLAN_KINDS.map((k) => [k, r.counts[k]])) as GedcomApplyResult["counts"],
+        invalid: r.invalid.length,
+        externalIds: r.counts.externalIds,
+        rawRecords: r.counts.rawRecords,
+        supersededRawRecords: r.counts.supersededRawRecords,
+        markedMissing: toMark.length,
+        deleted: [],
+        deleteErrors: [],
+        familyId,
+        photos: null,
+      };
+      await tx.importBatch.update({
+        where: { id: batchId },
+        data: {
+          status: "COMPLETED",
+          finishedAt: new Date(),
+          counts: written as unknown as Prisma.InputJsonValue,
+          warnings: { invalid: r.invalid.slice(0, 500), photoErrors: [] } as unknown as Prisma.InputJsonValue,
+          followUp: followUp as unknown as Prisma.InputJsonValue,
+        },
+      });
     },
     { timeout: 10 * 60_000, maxWait: 30_000 },
   );
-  if (state.already) {
-    const done = await prisma.importBatch.findUnique({ where: { id: batchId } });
-    return { ...(done?.counts as unknown as GedcomApplyResult), alreadyApplied: true };
-  }
-  const r = state.applied!;
-
-  // Löschen nur auf ausdrücklichen Wunsch — über die normalen Dienste
-  importStep("Nacharbeiten");
-  const deleted = new Map<PlanKind, number>();
-  const deleteErrors: string[] = [];
-  const order: PlanKind[] = ["citations", "names", "events", "relationships", "sources", "persons"];
-  for (const kind of order) {
-    for (const item of toDelete.filter((i) => i.kind === kind)) {
-      try {
-        const id = item.appId!;
-        if (kind === "persons") await deletePerson(scope, id, { force: true });
-        else if (kind === "relationships") await deleteRelationship(scope, id);
-        else if (kind === "events") await deleteEvent(scope, id);
-        else if (kind === "names") await deletePersonName(scope, id);
-        else if (kind === "citations") await deleteCitation(scope, id);
-        else await deleteSource(scope, id);
-        deleted.set(kind, (deleted.get(kind) ?? 0) + 1);
-      } catch (err) {
-        // bereits mit dem Träger gelöscht (Cascade) zählt nicht als Fehler
-        if ((err as { code?: string }).code !== "NOT_FOUND") deleteErrors.push(`${item.label}: ${(err as Error).message}`);
-      }
-    }
-  }
-
-  // Fotos (nach dem Import, außerhalb der Transaktion — Netz ist langsam)
-  let photos: PhotoDownloadReport | null = null;
-  if (decisions.downloadPhotos && mapped.photos.length) {
-    const personIds = new Map<string, string>();
-    for (const p of mapped.photos) {
-      const id = r.ids.persons[p.personRef];
-      if (id) personIds.set(p.personRef, id);
-    }
-    photos = await downloadImportPhotos(scope, { batchId, sourceTreeId, photos: mapped.photos, personIds, fetchOptions: internal.photoFetch });
-  }
-
-  const result: GedcomApplyResult = {
-    batchId,
-    alreadyApplied: false,
-    durationMs: Math.round(performance.now() - started),
-    counts: Object.fromEntries(PLAN_KINDS.map((k) => [k, r.counts[k]])) as GedcomApplyResult["counts"],
-    invalid: r.invalid.length,
-    externalIds: r.counts.externalIds,
-    rawRecords: r.counts.rawRecords,
-    supersededRawRecords: r.counts.supersededRawRecords,
-    markedMissing: toMark.length,
-    deleted: [...deleted.entries()].map(([kind, count]) => ({ kind, count })),
-    deleteErrors,
-    familyId,
-    photos,
-  };
-  // Neue Ortstexte des Imports im Hintergrund zuordnen (alle offenen).
-  void queuePlaceAutoAssign(scope);
-  await finishImportBatch(scope, batchId, {
-    status: "COMPLETED",
-    counts: result,
-    warnings: { invalid: r.invalid.slice(0, 500), photoErrors: photos?.failed.slice(0, 500) ?? [] },
-  });
-  if (familyId) {
-    await audit({ ...auditActor(scope), action: "CREATE", entityType: "Family", entityId: familyId, diff: { name: decisions.family.mode === "new" ? decisions.family.name : null, import: batchId } });
-  }
-  await audit({ ...auditActor(scope), action: "CREATE", entityType: "ImportBatch", entityId: batchId, diff: { gedcom: true, invalid: r.invalid.length, deleted: toDelete.length } });
-  return result;
+  // Zugleich abgesendet: auf dieselben Nacharbeiten warten, dasselbe Ergebnis.
+  if (state.already) return { ...(await runFollowUp(scope, batchId, internal.photoFetch)), alreadyApplied: true };
+  return { ...(await runFollowUp(scope, batchId, internal.photoFetch)), alreadyApplied: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -1322,7 +1506,9 @@ const CLASS_LABEL: Record<SuggestionClass, string> = {
  * inzwischen wiedererkannt); keine vorhandene Person ist zweimal Ziel; der
  * Importierende darf das Ziel sehen und bearbeiten; ein neuer Abgleich mit
  * dem heutigen Stand findet das Paar noch, und zwar nicht schlechter
- * eingestuft als in der Vorschau. Weicht etwas ab, wird NICHTS importiert —
+ * eingestuft als in der Vorschau. Bei „dieselbe Person“ eines Zweifelsfalls
+ * steht die vorhandene Person weiter unter derselben Nummer und sieht noch
+ * aus wie gezeigt. Weicht etwas ab, wird NICHTS importiert —
  * auch nicht still neu angelegt —, sondern ein Konflikt mit allen
  * Abweichungen gemeldet (`details.linkIssues`), damit neu entschieden wird.
  * Exportiert nur für Tests (Rechteprüfung mit einem Nicht-Administrator).
@@ -1350,12 +1536,21 @@ export async function verifyImportLinks(
   for (const [, s] of entries) targetCount.set(s.personId, (targetCount.get(s.personId) ?? 0) + 1);
 
   // Neuer Abgleich mit dem heutigen Stand (dieselbe Funktion wie in der Vorschau).
+  const holders = new Map(plan.items.flatMap((i) => (i.doubtful ? [[i.ref, i.doubtful.holders] as const] : [])));
+  const holderOf = (ref: string, personId: string) => holders.get(ref)?.find((h) => h.personId === personId);
   const newRefs = [...newItems.keys()].filter((r) => !plain.ids.persons.has(r));
-  const fresh = await suggestImportLinks(scope, { mapped, newRefs, matched: plain.ids.persons, sourceTreeId, limit: Number.POSITIVE_INFINITY });
+  // Nur für Vorschläge nötig — „dieselbe Person“ prüft sich an der Nummer.
+  const fresh = entries.some(([ref, s]) => !holderOf(ref, s.personId))
+    ? await suggestImportLinks(scope, { mapped, newRefs, matched: plain.ids.persons, sourceTreeId, limit: Number.POSITIVE_INFINITY })
+    : null;
+  const stillDoubtful = doubtfulCases(plain.xrefMismatches, plain.ids.persons);
+  const shownNow = await doubtfulPersons(entries.filter(([ref, s]) => holderOf(ref, s.personId)).map(([, s]) => s.personId));
+  const matchedIds = new Set(plain.ids.persons.values());
 
   const issues: LinkIssue[] = [];
   for (const [ref, s] of entries) {
     const item = newItems.get(ref);
+    const holder = holderOf(ref, s.personId);
     const offered = item?.suggestions?.find((x) => x.personId === s.personId);
     const target = personBy.get(s.personId);
     const visible = target ? canViewPerson(scope, target.families.map((f) => f.familyId)) : false;
@@ -1364,10 +1559,10 @@ export async function verifyImportLinks(
         ref,
         personId: s.personId,
         file: item?.label ?? ref,
-        existing: offered?.label ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
+        existing: offered?.label ?? holder?.name ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
         reason,
       });
-    if (!item || !offered) {
+    if (!holder && (!item || !offered)) {
       issue("wurde in der Vorschau nicht vorgeschlagen");
       continue;
     }
@@ -1387,8 +1582,15 @@ export async function verifyImportLinks(
       issue("keine Berechtigung, die vorhandene Person zu bearbeiten");
       continue;
     }
-    const now = fresh.byRef.get(ref)?.find((x) => x.personId === s.personId);
-    if (!now) {
+    if (holder) {
+      const now = shownNow.get(s.personId);
+      if (matchedIds.has(s.personId)) issue("die vorhandene Person gehört schon zu einer anderen Person der Datei");
+      else if (!stillDoubtful[ref]?.includes(s.personId)) issue("steht in der App nicht mehr unter dieser Nummer");
+      else if (!now || !sameShown(holder, now)) issue("die vorhandene Person wurde seit der Vorschau geändert — bitte die Datei erneut in die Vorschau laden");
+      continue;
+    }
+    const now = fresh?.byRef.get(ref)?.find((x) => x.personId === s.personId);
+    if (!now || !offered) {
       issue("passt nach den heutigen Daten nicht mehr (geändert, zusammengeführt oder ein anderer Kandidat ist hinzugekommen)");
       continue;
     }
@@ -1406,19 +1608,45 @@ export async function verifyImportLinks(
   }
 }
 
+/** Bezeichnung einer Person der Datei laut Vorschau (für Meldungen). */
+function fileLabels(plan: GedcomPlan): (ref: string) => string {
+  const labels = new Map(plan.items.filter((i) => i.kind === "persons" && i.group !== "missing").map((i) => [i.ref, i.label]));
+  return (ref) => labels.get(ref) ?? "Person der Datei";
+}
+
+const OLD_PLAN_MESSAGE =
+  "Diese Vorschau stammt aus einer älteren Version, und einige Personen der Datei passen nicht zu den vorhandenen. Bitte die Datei erneut in die Vorschau laden.";
+const TREE_MISMATCH_MESSAGE =
+  "Diese Datei passt vermutlich nicht zum gewählten Baum — es wurde nichts importiert. Bitte einen anderen Baum wählen oder in der Vorschau ausdrücklich bestätigen.";
+
+/**
+ * Passt die Datei vermutlich nicht zum gewählten Baum, geht es nur mit
+ * ausdrücklicher Bestätigung weiter — geprüft am heutigen Stand, nicht nur an
+ * dem der Vorschau.
+ */
+function assertTreeFits(plan: GedcomPlan, mapped: MappedImport, match: Match, confirmed: boolean) {
+  if (!match.xrefMismatches.size) return;
+  if (plan.version !== PLAN_VERSION) throw conflictError(OLD_PLAN_MESSAGE);
+  if (!confirmed && treeMismatchOf(mapped, match.xrefChecked, match.xrefMismatches).warn) throw conflictError(TREE_MISMATCH_MESSAGE);
+}
+
 /**
  * Vorab prüfen, ob die Entscheidungen ausführbar sind (für den Start im
- * Hintergrund: Abweichungen bei Verknüpfungen kommen so sofort als Antwort
- * zurück). `applyGedcomImport` prüft beim Ausführen trotzdem selbst noch
- * einmal.
+ * Hintergrund: Abweichungen bei Verknüpfungen, die fehlende Bestätigung
+ * eines unpassenden Baums und offene Zweifelsfälle kommen so sofort als
+ * Antwort zurück; die Zweifelsfälle hier nach der Vorschau). `applyGedcomImport`
+ * prüft beim Ausführen trotzdem selbst noch einmal, am heutigen Stand.
  */
 export async function checkGedcomDecisions(scope: Scope, batchId: string, decisionsInput: unknown): Promise<void> {
   assertAdmin(scope);
   const decisions = parseOrThrow(applyDecisionsSchema.safeParse(decisionsInput ?? {}));
-  if (!Object.keys(decisions.suggestions).length) return;
   const b = await pendingBatch(batchId);
   if (b.status !== "PENDING") return;
   const plan = await loadPlan(batchId);
+  if (plan.version !== PLAN_VERSION && plan.treeMismatch?.mismatched) throw conflictError(OLD_PLAN_MESSAGE);
+  if (plan.treeMismatch?.warn && !decisions.confirmTreeMismatch) throw conflictError(TREE_MISMATCH_MESSAGE);
+  assertDoubtfulDecided(plan.doubtful ?? {}, decisions, fileLabels(plan));
+  if (!Object.keys(decisions.suggestions).length) return;
   const { mapped } = await parseAndMap(await batchBytes(scope, batchId, b.fileName), false); // nur Nachprüfung: Rohdaten-Inhalte unnötig
   const plain = await matchExisting(mapped, plan.sourceTreeId);
   await verifyImportLinks(scope, plan, mapped, plain, decisions.suggestions, plan.sourceTreeId);
@@ -1755,6 +1983,8 @@ export type ImportHistoryEntry = {
   summary: { created: number; updated: number; unchanged: number; skippedEdited: number; invalid: number } | null;
   rawRecords: number;
   supersededRawRecords: number;
+  /** Daten übernommen, aber gewählte Löschungen bzw. Fotos nicht abgeschlossen (vorgemerkte Zahl). */
+  followUp: (OpenFollowUp & { running: boolean }) | null;
 };
 
 export async function listImportHistory(scope: Scope, limit = 50): Promise<ImportHistoryEntry[]> {
@@ -1783,6 +2013,7 @@ export async function listImportHistory(scope: Scope, limit = 50): Promise<Impor
         summary.skippedEdited += k.skippedEdited ?? 0;
       }
     }
+    const open = openFollowUp(b.followUp);
     return {
       id: b.id,
       createdAt: b.createdAt.toISOString(),
@@ -1798,6 +2029,7 @@ export async function listImportHistory(scope: Scope, limit = 50): Promise<Impor
       summary,
       rawRecords: b._count.rawRecords,
       supersededRawRecords: supBy.get(b.id) ?? 0,
+      followUp: open && { ...open, running: followUpRunning(b.id) },
     };
   });
 }

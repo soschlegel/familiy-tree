@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, createRelationship, deletePerson, uniq, type CreatedPerson } from "../support/api";
 
 /**
@@ -46,7 +47,6 @@ test.afterAll(async () => {
 });
 
 test("Personenseite → Vergleich → Zusammenführen: Wahl, Zweitangabe, Ergebnis", async ({ page }) => {
-  acceptDialogs(page);
   const keep = await person({ givenName: "E2E Anna", birthDate: "1801-04-02", birthPlace: "Probstadt", notes: "Notiz eins" });
   const other = await person({ givenName: "E2E Anna", birthName: "Kelvaro", birthDate: "1802-01-01", deathDate: "1870-01-05", notes: "Notiz zwei" });
 
@@ -90,6 +90,7 @@ test("Personenseite → Vergleich → Zusammenführen: Wahl, Zweitangabe, Ergebn
   await birth.getByRole("radio").nth(1).check();
   await expect(page.getByTestId("merge-summary")).toContainText("02.04.1801");
   await page.getByTestId("merge-confirm").click();
+  await acceptConfirm(page, "Zusammenführen", "Den anderen Eintrag in den bleibenden zusammenführen?");
   const result = page.getByTestId("merge-result");
   await expect(result).toContainText("Zusammengeführt");
   await shot(page, "merge-result");
@@ -115,7 +116,6 @@ test("verbundene Personen: Blockade mit Erklärung, Knopf gesperrt", async ({ pa
 });
 
 test("blockiert durch doppelt erfasste Mutter: beschrifteter Link öffnet den Eltern-Vergleich, danach geht das Paar", async ({ page }) => {
-  acceptDialogs(page);
   const father = await person({ givenName: "E2E Konrad", gender: "MALE", birthDate: "1800" });
   const m1 = await person({ givenName: "E2E Regina", gender: "FEMALE", birthDate: "1802" });
   const m2 = await person({ givenName: "E2E Regina", gender: "FEMALE", birthDate: "1802" });
@@ -137,6 +137,7 @@ test("blockiert durch doppelt erfasste Mutter: beschrifteter Link öffnet den El
   await expect(page).toHaveURL(new RegExp(`keep=${m1.id}&other=${m2.id}`));
   await expect(page.getByTestId("merge-keep")).toContainText("E2E Regina");
   await page.getByTestId("merge-confirm").click();
+  await acceptConfirm(page, "Zusammenführen", "Den anderen Eintrag in den bleibenden zusammenführen?");
   await expect(page.getByTestId("merge-result")).toContainText("Zusammengeführt");
 
   await page.goto(`/people/merge?keep=${k.id}&other=${x.id}`);
@@ -152,7 +153,6 @@ test("blockiert durch doppelt erfasste Mutter: beschrifteter Link öffnet den El
 });
 
 test("Mögliche Dubletten: sicher erkannt, „kein Duplikat“ blendet aus, sichere Paare in einem Rutsch", async ({ page }) => {
-  acceptDialogs(page);
   const pairs: CreatedPerson[][] = [];
   for (const given of ["E2E Clara", "E2E Doris", "E2E Emil"]) {
     const gender = given === "E2E Emil" ? "MALE" : "FEMALE";
@@ -220,7 +220,6 @@ test.describe("als Betrachter", () => {
 });
 
 test("„Kein Duplikat“ sperrt den Vergleich mit Grund und Namen; aufheben kann nur der Benutzer selbst", async ({ page }) => {
-  acceptDialogs(page);
   const a = await person({ givenName: "E2E Ottilie", gender: "FEMALE", birthDate: "1850-03-12", deathDate: "1910-06-01" });
   const b = await person({ givenName: "E2E Ottilie", gender: "FEMALE", birthDate: "1850-03-12", deathDate: "1910-06-01" });
   expect((await page.request.post("/api/duplicates/dismiss", { data: { a: a.id, b: b.id } })).status()).toBe(200);
@@ -237,6 +236,7 @@ test("„Kein Duplikat“ sperrt den Vergleich mit Grund und Namen; aufheben kan
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.getByTestId("merge-undismiss").click();
+  await acceptConfirm(page, "Markierung aufheben", "wieder als mögliche Dublette");
   await expect(blockers).toHaveCount(0);
   await expect(page.getByTestId("merge-confirm")).toBeEnabled();
 });

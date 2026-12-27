@@ -779,6 +779,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`helpers.ts`** — liefert die Mock-Daten (einmal erzeugt) sowie daraus die
   Baumdaten in der Form der Baumansicht (Admin-Sicht) und die Kanten für die
   Graph-Algorithmen.
+- **`advisory-lock.ts`** — `whileBlocked(lock, blocked, meanwhile)`: echte
+  Nebenläufigkeit ohne feste Wartezeiten; hält eine Transaktionssperre, bis
+  der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
 - **`merge-fixtures.ts`** — erzeugt kleine, sich überschneidende
   GEDCOM-Bäume mit erfundenen Namen und je Aufruf eigener Projekt-/Datensatz-
   Kennung und eigenem Familiennamen, damit sich Läufe nicht vermischen
@@ -877,6 +880,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Größengrenzen des Anfragekörpers.
 - **`rate-limit.test.ts`** — Anfragegrenzen: Zeitfenster, Zuordnung der
   Pfade, KI-Schlüssel, Abschalten.
+- **`confirm-dialog.test.ts`** — keine Rückfragen des Browsers
+  (`window.confirm`, `confirm(` ohne `useConfirm`) in `app/` und
+  `components/`.
 - **`csp.test.ts`** — Content-Security-Policy: jede Direktive der Seiten
   (Produktion, Dev-Server, http/https, Report-Only), Ziele der
   OAuth-Anmeldung in `form-action` (abgeglichen mit den Anbietern von
@@ -896,6 +902,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   zugeordnet, andere Datumsschärfe, Zweitangabe, value/notes, Quellen,
   Belege (PARTNERSHIP = OTHER an der Partnerschaft); GEDCOM-Abbildung legt
   Beschreibung immer in notes und Familien-Belege als PARTNERSHIP ab.
+- **`import-xref-check.test.ts`** — kann der Eintrag unter derselben Nummer
+  dieselbe Person sein (Heirat, Schreibweise, Geschwister, Berichtigungen)?
+  Schwelle der Warnung „falscher Baum“.
 - **`import-suggestions.test.ts`** — Vorschläge beim GEDCOM-Import: derselbe
   Abgleich mit `focus` (letzter Import = Datei, übrige = Bestand), Treffer
   je Klasse („sicher“ und „sehr wahrscheinlich“ fehlerfrei), `focus` nie
@@ -1064,6 +1073,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   allen Varianten, zwei Bäume, doppeltes Absenden, Rechte, Vorschläge.
 - **`genealogy.db.test.ts`** — Ereignisse, Namen, Orte, Ehestand unbekannt
   und Massenimport.
+- **`relationship-race.db.test.ts`** — Beziehungen gleichzeitig anlegen bzw.
+  ändern: nie drei leibliche Eltern, kein Zyklus (auch ohne gemeinsame
+  Person), nicht Partner und Elternteil zugleich; Zusammenführen und Anlegen
+  warten aufeinander; viele Aufrufe ohne Deadlock.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1082,7 +1095,19 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleichem Titel in anderer Familie; Vorschau mit umnummeriertem Ereignis;
   Rundreise eigener Export → (fremdes Programm) → Import; Admin-Aktion
   „Doppelte Einträge zusammenlegen“ (Vorschau, nur Angekreuztes, Bilder,
-  Herkunft, Änderungsgeschichte).
+  Herkunft, Änderungsgeschichte; umgehängte Belege gelten beim erneuten
+  Import nicht als geändert; zwischen Berechnung und Schreiben Geändertes
+  bleibt, wird ausgelassen und genannt).
+- **`import-falscher-baum.db.test.ts`** — Dateien ohne feste Kennung in den
+  falschen Baum bzw. neu nummeriert: niemand wird überschrieben, Warnung und
+  Sperre, danach erkennt jede Datei ihre eigenen Personen; richtiger Baum mit
+  echten Änderungen ohne Fehlalarm; Zweifelsfälle: ohne Entscheidung nichts
+  importiert, dieselbe/andere/gemischt, Entscheidungen zu falschen Paaren
+  abgelehnt, Neuberechnung beim Ausführen.
+- **`import-nacharbeiten.db.test.ts`** — Abbruch nach dem Schreiben der Daten
+  (vor, zwischen und nach Löschungen und Fotos): erneutes Ausführen holt nach,
+  nichts doppelt, richtige Zahlen; gleichzeitig, Verlauf, inzwischen wieder
+  Importiertes bleibt.
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
@@ -1259,16 +1284,24 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Lauf die Richtlinie auf allen besuchten Seiten mit. `loginAs` für weitere
   Rollen in eigenen Kontexten; dazu Dev-Login (Feld „Dev-Login:
   E-Mail-Adresse“ — „E-Mail-Adresse“ allein ist das Feld des
-  E-Mail-Links), Dialoge annehmen,
+  E-Mail-Links); eine Rückfrage des Browsers (`window.confirm`) zählt als
+  Testfehler. Außerdem
   Barrierefreiheitsprüfung mit axe (WCAG 2.1 A/AA, begründete Ausnahmen),
   Prüfung auf waagerechte Scrollleiste, Warten auf Baum und Hydration,
   Muster für erwartete HTTP-Fehler.
 - **`api.ts`** — Adresse des Mock-Servers (`BASE_URL`), API-Kontext je Rolle, eindeutige Zusätze für Testnamen,
   Anlegen/Löschen von Personen, Beziehungen und Quellen, ein von Hand
   gebautes kleines PNG, verlängerte Zeitgrenze für Importe.
+- **`confirm.ts`** — Rückfragen im eigenen Dialog: `acceptConfirm` (mit dem
+  benannten Knopf bestätigen, vorher Texte prüfen), `cancelConfirm`,
+  `confirmBox` und `shootConfirm` (Telefon und Rechner, hell und dunkel:
+  Überlauf, 44 px, axe, Bilder).
 - **`mock.ts`** — derselbe Mock-Datensatz wie im Seed, Sonderfall-IDs,
   Familien, Benutzer je Rolle sowie die Listen sichtbarer bzw. verbotener
   Namen je Familienrecht.
+- **`data-page.ts`** — `openFold`: eingeklappten Bereich der Seite „Daten“
+  öffnen (`gedcom-format`, `import-raw`, `duplicate-cleanup`,
+  `backup-import`, alle im Abschnitt „Für Fachleute“).
 - **`nav.ts`** — Hauptnavigation finden und das Untermenü „Verwaltung“
   aufklappen (wiederholt, bis die Hydration greift).
 - **`person.ts`** — `openPersonManage`: den eingeklappten Block
@@ -1283,6 +1316,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
   nach dem Kopf, Namen als Links, „Text kopieren“ (Zwischenablage), Hinweis
   mit Kontexthilfe; Betrachter ohne Namen gesperrter Verwandter im
   Seitenquelltext; 390 px ohne Querscrollen, axe.
+- **`confirm-dialog.spec.ts`** — Dialog für Rückfragen: Fokus auf
+  „Abbrechen“, bleibt im Fenster und kehrt zurück; Enter, Escape, Hintergrund
+  und „Zurück“ brechen ab; fünf Rückfragen auf Telefon und Rechner, hell und
+  dunkel, mit axe. Ändernde Anfragen sind gesperrt.
 - **`csp.spec.ts`** — Content-Security-Policy: Seite mit Nonce, jedes
   Skript trägt sie, jede Antwort eine neue; feste Richtlinie der API; ein
   eingeschleuster Inline-Handler wird blockiert und gemeldet (prüft den
@@ -1292,6 +1329,12 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`duplicate-banner.spec.ts`** — Dubletten-Hinweis nur für Berechtigte,
   „Vergleichen“ führt zum richtigen Paar.
 - **`export.spec.ts`** — Export-Downloads über die Daten-Seite je Rolle.
+- **`data-page.spec.ts`** — Seite „Daten“: Gliederung und Überschriften,
+  alle Bedienelemente erreichbar (Importverlauf vorgetäuscht), Einklappen per
+  Tastatur, Zielgrößen, Barrierefreiheit hell und dunkel, Ansicht je Rolle;
+  Rohdaten je Import (Name, Verweis aus dem Verlauf, Entfernen mit Rückfrage);
+  Aufgeklapptes bleibt nach Neuladen und „Zurück“ offen, ohne Cookies kein
+  Fehler.
 - **`gedcom-export-dialog.spec.ts`** — GEDCOM-Export-Dialog mit
   Familienauswahl, Tastatur, Telefon und Rechten.
 - **`history.spec.ts`** — Zeitgeschichte an den drei Anzeigestellen:
@@ -1308,7 +1351,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
   Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
   Person …“ wechselt die Bezugsperson auch für den Baum, altes Lesezeichen
-  `?person=` als einmalige Ansicht.
+  `?person=` als einmalige Ansicht; Rechenzeit in der Fußzeile nur für
+  Administratoren.
 - **`mcp-http.spec.ts`** — `/api/mcp` nur über HTTP mit den festen
   Testschlüsseln (401/403/200, Werkzeuglisten, Sitzungs-Cookie meldet nicht
   an).
@@ -1349,6 +1393,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder
   im Text noch im ausgelieferten HTML, über direkte Adressen oder die API.
+- **`person-aside.spec.ts`** — linke Spalte der Personenseite: Zeile
+  „Familie“ bei 1440 × 800 ohne Scrollen sichtbar, Sprung per Tastatur zu
+  Partner und Kindern, Knöpfe nicht darunter verdeckt; auf dem Telefon nicht
+  haftend.
 - **`person-families.spec.ts`** — letzte bearbeitbare Familie lässt sich
   nicht abwählen (nichts wird gespeichert).
 - **`quality.spec.ts`** — Barrierefreiheit (axe) und Telefonbreite quer über
@@ -1461,6 +1509,13 @@ zum nächsten Setup).
   außen ohne Foto-Haken.
 - **`genealogy.spec.ts`** — Ereignisse, weitere Namen, Orte, Ehestand auf der
   Personenseite.
+- **`import-falscher-baum.spec.ts`** — Vorschau mit falsch gewähltem Baum:
+  Warnung mit Beispielen, Ausführen gesperrt bis zur Bestätigung (auch 409 vom
+  Server), anderer Baum hebt sie auf; Zweifelsfälle entscheiden (Sperre,
+  Sprung, Tastatur, „Alle als andere Person“, Ausführen, lange Liste);
+  390 und 1440 px, axe.
+- **`import-nacharbeiten.spec.ts`** — unterbrochener Import im Verlauf:
+  offene Löschungen, „Nacharbeiten fortsetzen“, Ergebnis; 390 und 1440 px, axe.
 - **`import-sources.spec.ts`** — Online-Stammbaum-Quellen mit Anbieter und
   Beleg-Link.
 - **`import-suggestions.spec.ts`** — Vorschläge beim GEDCOM-Import gegen
@@ -1571,7 +1626,7 @@ zum nächsten Setup).
   angeklickten Seite (der Browser öffnet nur sechs Verbindungen), und die
   Adresse wechselt erst, wenn alles geladen ist. So scheiterte
   `records.spec.ts` nach dem Klick auf einen Namen; die Personen-Links der
-  Rekorde haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
+  Rekorde und der Startseite haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
   Anfragen mit Kopfzeile `next-router-prefetch` nach dem Klick.
 - **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
   Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf

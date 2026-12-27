@@ -374,6 +374,39 @@ export function resolveNames(names: GedcomName[]): {
   };
 }
 
+/**
+ * Name, Geschlecht und Geburt aus einem aufbewahrten Originaldatensatz
+ * (Rohdaten `GEDCOM_INDI`): so hieß die Person beim letzten Import. null, wenn
+ * der Inhalt nicht die erwartete Form hat.
+ */
+export function originalPersonIdentity(content: unknown): {
+  givenName: string;
+  familyName: string | null;
+  birthName: string | null;
+  gender: string;
+  birth: BulkDateValue | null;
+  variants: { givenName: string | null; familyName: string | null }[];
+} | null {
+  const p = (content as { record?: Partial<GedcomPerson> } | null)?.record;
+  if (!p || !Array.isArray(p.names)) return null;
+  const names = resolveNames(p.names);
+  const main = Array.isArray(p.events) ? pickMain(p.events, "BIRTH") : undefined;
+  return {
+    givenName: names.givenName,
+    familyName: names.familyName,
+    birthName: names.birthName,
+    gender: p.sex ?? "UNKNOWN",
+    birth: convertEventDate(main?.date, new Date()).value,
+    variants: p.names.map((n) => ({ givenName: clean(n.given, 200), familyName: fullSurname(n) })),
+  };
+}
+
+/** Titel aus einem aufbewahrten Originaldatensatz einer Quelle (`GEDCOM_SOUR`), wie `mapSource` ihn bildet. */
+export function originalSourceTitle(content: unknown): string | null {
+  const s = (content as { record?: { title?: string; abbreviation?: string } } | null)?.record;
+  return s ? (clean(plainText(s.title), 300) ?? clean(plainText(s.abbreviation), 300)) : null;
+}
+
 const NAME_TYPE: Record<string, PersonNameTypeName> = {
   BIRTH: "BIRTH",
   MAIDEN: "BIRTH",

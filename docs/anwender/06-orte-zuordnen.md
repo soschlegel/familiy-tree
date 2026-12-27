@@ -28,7 +28,7 @@ Die automatische Zuordnung versteht die üblichen Schreibweisen aus Stammbaumpro
 
 ## Die Seite „Orte zuordnen“ (Administratoren)
 
-Du erreichst sie über **Daten** („Orte zuordnen“) oder über den Hinweis unter der [Karte](05-karte.md). Sie listet jeden vorkommenden Ortstext — aus Geburt, Tod, Heirat, Scheidung und Lebensereignissen — mit der Zahl der Angaben und dem Stand:
+Du erreichst sie über **Daten**, Abschnitt **Aufräumen** („Orte zuordnen“), oder über den Hinweis unter der [Karte](05-karte.md). Sie listet jeden vorkommenden Ortstext — aus Geburt, Tod, Heirat, Scheidung und Lebensereignissen — mit der Zahl der Angaben und dem Stand:
 
 | Stand | Bedeutung |
 |---|---|

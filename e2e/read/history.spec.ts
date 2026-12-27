@@ -8,6 +8,7 @@ import {
   expectNoHorizontalOverflow,
   waitForHydration,
   waitForTree,
+  openPhoneTools,
 } from "../support/fixtures";
 import { mock } from "../support/mock";
 import type { FamilyKey } from "../../prisma/mock-data";
@@ -73,6 +74,9 @@ async function openTimeline(page: Page) {
 test.describe("Zeitstrahl im Baum", () => {
   test("Marken an der Jahresachse, Anzeige beim Überfahren, Fokus und Antippen", async ({ page }) => {
     await openTimeline(page);
+    // Der Zeitstrahl öffnet mitten in der Zeit; die erste Marke kann oben über den Rand
+    // ragen. Ganz einpassen, damit ihre Mitte im Bild liegt.
+    await page.locator(".react-flow__controls-fitview").click();
     const marks = page.getByTestId("tree-history");
     await expect(marks).toBeVisible();
     await expect(page.getByTestId("tree-history-band").or(page.getByTestId("tree-history-mark")).first()).toBeAttached();
@@ -270,6 +274,7 @@ test.describe("Telefon (390 px)", () => {
     await expect(button).toBeVisible();
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await button.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await openPhoneTools(page, "tree-tools-toggle");
     expect((await page.getByTestId("tree-history-toggle").locator("xpath=..").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await button.tap();
     const tip = page.getByTestId("tree-history-tip");
@@ -280,6 +285,7 @@ test.describe("Telefon (390 px)", () => {
     await page.goto("/map?mode=alle&jahr=1916");
     await expect(page.getByTestId("map-history")).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    await openPhoneTools(page, "map-tools-toggle");
     expect((await page.getByTestId("map-history-toggle").locator("xpath=..").boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await page.goto(`/people/${subject.id}`);

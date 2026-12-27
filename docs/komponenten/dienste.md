@@ -74,8 +74,9 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   `mcp/tools.ts` aufgerufen) die Änderungen.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
-  Zusammenführen (`mergePersons`, je Paar eine Transaktion mit
-  Advisory-Lock je Person), Massenimport (`applyGenealogyImport`, bis
+  Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
+  anlegen/ändern — beide unter derselben Sperre `lockFamilyGraph`
+  (`graph-lock.ts`), Massenimport (`applyGenealogyImport`, bis
   5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, Lock je
   Lauf), Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
   (`setPersonFamilies`), Orte (Aktualisierungen stückweise).
@@ -95,6 +96,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `tree.ts` | Baumdaten mit Platzhaltern, Fokus-Ausschnitt |
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
+| `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
 | `names.ts` | Weitere Namen einer Person |
 | `sources.ts` | Quellen und Belege |
@@ -130,9 +132,12 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `origin.ts` | Herkunft sichtbar machen: Buchstabe/Farbe/Name je Import, Herkunft im Baum, auf der Personenseite, Übersicht, Importe benennen |
 | `import-apply.ts` | Massenimport in einer Transaktion |
 | `gedcom-import.ts` | GEDCOM-Import mit Vorschau und Abgleich |
+| `import-xref-check.ts` | Schutz vor falschem Baum: prüft Treffer, die nur an der laufenden Nummer (Xref) hängen |
+| `import-doubtful.ts` | Zweifelsfälle daraus: Angaben für die Vorschau, Pflicht zur Entscheidung je Person |
 | `import-suggestions.ts` | Vorschläge beim GEDCOM-Import: neue Personen der Datei gegen den Bestand (Abgleich wie „Importe verbinden“) |
 | `import-cleanup.ts` | Admin-Aktion „Doppelte Einträge zusammenlegen“: exakt gleiche Ereignisse, Quellen, Belege finden (Vorschau) und nur Angekreuztes zusammenlegen |
 | `place-identity.ts` | Ortskennung zu Ortstexten für den Dublettenvergleich (Zuordnung bzw. Exportform des eigenen GEDCOM-Exports) |
+| `gedcom-followup.ts` | Nacharbeiten eines GEDCOM-Imports (gewählte Löschungen, Fotos), nach einem Abbruch fortsetzbar |
 | `gedcom-photos.ts` | Fotos aus einer GEDCOM-Datei herunterladen |
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
@@ -325,6 +330,8 @@ stehen, damit der Baum zusammenhängt und Kinder nicht ohne Eltern dastehen.
 Unbekannt und gesperrt sehen bei `loadFocusTree` gleich aus. Der Ausschnitt
 baut auf demselben maskierten Graphen auf wie `loadTree`, kann also nichts
 zeigen, was dort nicht steht.
+Der Wortlaut der Lebensdaten geht bei sichtbaren Personen mit (nur wenn
+vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt.
 
 **Rechte/Datenschutz:** Art, Datum und Bild einer Beziehung erscheinen nur,
 wenn wenigstens eine Seite sichtbar ist; sonst ein neutraler Platzhalter
@@ -489,7 +496,7 @@ löschen — mit allen Strukturregeln.
   (Cascade) ihre Ereignisse und Belege, deren danach verwaiste Bilder
   werden ebenfalls entfernt. Über den KI-Zugang abgelehnt (`CONFLICT`,
   `WOULD_DELETE_MEDIA`), wenn dabei ein Bild verloren ginge.
-- `wouldCreateCycle(elternId, kindId)` — prüft ebenenweise in der Datenbank,
+- `wouldCreateCycle(elternId, kindId, db)` — prüft ebenenweise in der Datenbank,
   ob der Elternteil schon Nachfahre des Kindes ist. (Nicht zu verwechseln mit
   der gleichnamigen Funktion in `lib/graph.ts`, die im Speicher arbeitet.)
 
@@ -503,6 +510,17 @@ löschen — mit allen Strukturregeln.
   umgekehrter Richtung) — jeweils `CONFLICT`.
 - Partnerschaften werden kanonisch gespeichert (kleinere ID zuerst), damit
   die Eindeutigkeitsregel der Tabelle beide Richtungen abdeckt.
+- **Gleichzeitige Aufrufe** (App und KI-Zugang): Anlegen und Ändern prüfen
+  und schreiben in einer Transaktion unter `lockFamilyGraph`
+  (`graph-lock.ts`), derselben Sperre wie beim Zusammenführen. Von zwei
+  Aufrufen, die nur einzeln zulässig sind, gelingt einer; der andere bekommt
+  die übliche Ablehnung. Es ist bewusst eine Sperre für den ganzen Graphen
+  statt einer je Person: Ein Zyklus entsteht auch aus zwei Kanten ohne
+  gemeinsame Person, und mit nur einer Sperre gibt es keine Reihenfolge, die
+  zu einem Deadlock führen könnte. In der Transaktion wird nur deren
+  Verbindung benutzt. Die Importe (`import-apply.ts`, `exchange-import.ts`)
+  schreiben Beziehungen gesammelt mit eigener Regelprüfung und nehmen diese
+  Sperre **nicht**.
 - Die verknüpften Personen sind beim Ändern fest: eine falsche Zuordnung wird
   gelöscht und neu angelegt, nicht umgebogen. Datumsregeln laufen auf dem
   zusammengeführten Stand.
@@ -522,12 +540,13 @@ Bilder).
 Wunsch); MCP: `create_relationship`, `update_relationship`,
 `delete_relationship`.
 
-**Tests:** `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
+**Tests:** `tests/relationship-race.db.test.ts` (gleichzeitige Aufrufe),
+`tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/merge.db.test.ts`,
 `tests/reference.db.test.ts`, `tests/changelog.db.test.ts`, MCP-Tests;
 `e2e/write/genealogy.spec.ts`, `e2e/write/person-lifecycle.spec.ts`.
-`wouldCreateCycle` dieses Moduls hat keinen eigenen Test
-(`tests/graph.test.ts` prüft die Variante aus `lib/graph.ts`).
+(`tests/graph.test.ts` prüft die Variante von `wouldCreateCycle` aus
+`lib/graph.ts`.)
 
 ### lib/services/events.ts
 
@@ -1234,8 +1253,8 @@ Hauptangaben in `lib/merge-rules.ts`.
   Sammel-Zusammenführen und „Importe verbinden“.
 - `lineageEdges(db, ids)` — Eltern-Kind-Kanten über den Vorfahren und unter
   den Nachfahren der Personen, eine rekursive Abfrage (für die Zyklusprüfung).
-- `lockPersons(db, ids)` — Advisory-Lock je Person (sortiert), damit zwei
-  Zusammenführungen derselben Person aufeinander warten.
+- Jedes Zusammenführen nimmt zuerst `lockFamilyGraph` (`graph-lock.ts`):
+  Zusammenführungen und Änderungen an Beziehungen warten aufeinander.
 - `entryTag`, `mergeInputSchema` — Hilfen.
 
 **Regeln und Entscheidungen (Zusammenführen-Regeln):**
@@ -2852,8 +2871,9 @@ eigentliche Schreiben der Daten liegt in `import-apply.ts`.
   `PENDING`) an und bewahrt die Originaldatei unverändert unter
   `MEDIA_DIR/imports/<id>.<endung>` auf (abschaltbar mit `keepFile`);
   speichert SHA-256 und Größe.
-- `finishImportBatch(scope, id, {status, counts, warnings, notes})` — Lauf
-  abschließen.
+- `finishImportBatch(scope, id, {status, counts, warnings, notes,
+  followUpDone})` — Lauf abschließen; `followUpDone` leert dabei die offenen
+  Nacharbeiten.
 - `listImportBatches`, `getImportBatch`, `readImportBatchFile` — Läufe
   bzw. die Originaldatei lesen.
 - `listImportLinks(scope, {sourceTreeId, batchId, entityTypes})` — Herkunft
@@ -3019,18 +3039,20 @@ Administratoren.
 - `rereadGedcomBatch(scope, batchId)` — ausgeführte Datei aus dem Original
   erneut einlesen (neuer Lauf, übliche Vorschau).
 - `getGedcomPlan`, `listGedcomPlanItems(scope, batchId, {kind, group, q,
-  offset, limit, suggest})` — Zusammenfassung bzw. Einträge seitenweise
+  offset, limit, suggest, doubtful})` — Zusammenfassung bzw. Einträge seitenweise
   (Gruppen: neu, geändert, unverändert, in der App geändert, fehlt in der
   Datei, vorhanden, ungültig); `suggest` = neue Personen, deren bester
-  Vorschlag in dieser Klasse liegt.
+  Vorschlag in dieser Klasse liegt; `doubtful` = nur Zweifelsfälle.
 - `applyGedcomImport(scope, batchId, entscheidungen)` — Import mit den
   Entscheidungen des Administrators (`applyDecisionsSchema`: Umgang mit „in
   der App geändert“ je Eintrag, zu löschende fehlende Einträge,
   Verknüpfungen `suggestions` (ref → vorhandene Person), Familie (keine,
   vorhandene, neue), Privatsphäre-markierte Personen ohne Familie, Fotos
-  herunterladen).
+  herunterladen, `confirmTreeMismatch` = trotz Warnung „falscher Baum“,
+  `different` = Zweifelsfälle, die eine andere Person sind).
 - `checkGedcomDecisions(scope, batchId, entscheidungen)` — prüft gewählte
-  Verknüpfungen vorab (für den Start im Hintergrund, `import-jobs.ts`).
+  Verknüpfungen, die Bestätigung bei unpassendem Baum und (am Plan) offene
+  Zweifelsfälle vorab (für den Start im Hintergrund, `import-jobs.ts`).
 - `verifyImportLinks(…)` — die Nachprüfung selbst (exportiert für Tests).
 - `listImportHistory(scope, limit)` — Importverlauf mit Zusammenfassung.
 - `discardGedcomPreview(scope, batchId)`, `discardStalePreviews(scope,
@@ -3048,11 +3070,30 @@ Administratoren.
   keinem anderen Quell-Baum gehört) → bei Beziehungen dieselbe Beziehung
   zwischen zwei zugeordneten Personen (in der App angelegte bleiben
   unangetastet) → Quellen ohne Kennung über Xref + Titel, Titel + Autor, nur
-  Xref. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
+  Xref (siehe nächster Punkt). Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
   Importen) sind nur Vorschläge (`import-suggestions.ts`).
+- **Bloße Xref ist kein Beweis** (`import-xref-check.ts`): Ohne `_UID` und
+  RIN ist der Schlüssel einer Person ihre laufende Nummer. Passt die Person
+  dahinter nicht, gilt der Treffer nicht — auch nicht für ihre Namen,
+  Ereignisse, Belege und Beziehungen. Die Person der Datei ist dann „neu“
+  (mit `reason`), die vorhandene „fehlt in der Datei“ und bleibt.
+  **Jeder** solche Fall verlangt eine Entscheidung (`import-doubtful.ts`),
+  sonst `CONFLICT`. *Viele* (`treeMismatch.warn`) sperren zusätzlich: ohne
+  `confirmTreeMismatch` → `CONFLICT` (`assertTreeFits`). Beides prüft
+  `checkGedcomDecisions` am Plan und `applyGedcomImport` am heutigen Stand;
+  keins ersetzt das andere. Danach tragen zwei Personen eines Baums
+  denselben `externalKey`; beim nächsten Import zählt die, die passt, und
+  ihre Untereinträge nur, wenn sie an ihr hängen (`carriersOf`) — so
+  erkennen beide Dateien ihre eigenen Personen wieder.
+  Bei **Quellen** ist derselbe Fehler möglich: Die bloße Xref mit anderem
+  Titel gilt nur, wenn eine wiedererkannte Person bzw. Beziehung die Quelle
+  in Datei und App zitiert oder die Datei den Titel des letzten Imports trägt
+  (`confirmedSources`); sonst ist sie neu. **Familien** hängen an den
+  Personen (`PAIR:`/`PARENT:`) und sind damit abgedeckt. Vorschauen vor
+  Plan-Version 4 mit Zweifelsfällen → `CONFLICT` „neu laden“.
 - „In der App geändert“: Standard „App behalten“ (`link`), je Eintrag
   umschaltbar auf „Datei übernehmen“ (`update`).
-- **Vorschläge** (Plan-Version 2, `PLAN_VERSION`): je neuer Person bis zu
+- **Vorschläge** (seit Plan-Version 2, `PLAN_VERSION`): je neuer Person bis zu
   drei (`PlanItem.suggestions`), Zusammenfassung `links` (Personen je
   Klasse, verglichene Personen, Dauer, ggf. `skipped`). Standard „neu
   anlegen“; eine gewählte Verknüpfung wird beim Import zur Aktion `enrich`
@@ -3061,11 +3102,14 @@ Administratoren.
   `checkGedcomDecisions` schon beim Start): angeboten in der Vorschau, Person
   der Datei weiter neu, kein Ziel doppelt, Ziel sichtbar und bearbeitbar,
   neuer Abgleich (`suggestImportLinks` ohne Begrenzung je Person) findet das
-  Paar mindestens so gut eingestuft. Sonst `CONFLICT` mit
+  Paar mindestens so gut eingestuft. Bei „dieselbe Person“ eines
+  Zweifelsfalls statt des Abgleichs: steht weiter unter derselben Nummer,
+  gehört zu niemand anderem in der Datei und sieht noch aus wie in der
+  Vorschau (`sameShown`). Sonst `CONFLICT` mit
   `details.linkIssues` (je Abweichung Datei-Person, vorhandene Person —
   bei Unsichtbarem nur „eine vorhandene Person“ —, Grund); nichts wird
   geschrieben, der Lauf bleibt offen. In der Transaktion zusätzlich: alle
-  Ziele gibt es noch. Ältere Vorschauen (Version 1) mit Verknüpfungen →
+  Ziele gibt es noch. Vorschauen einer älteren Plan-Version mit Verknüpfungen →
   `CONFLICT` „neu laden“.
 - **Gleiches wiederverwenden** (`reuseEqualSubRecords`, Entscheidung des
   Eigentümers vom 07.12.2026): An jeder Person der Datei, die einer
@@ -3084,8 +3128,8 @@ Administratoren.
   Datumsschärfe, nur ein Ort zugeordnet, andere Notiz) bleibt getrennt. Jeder
   vorhandene Eintrag wird höchstens einmal genommen. Läuft in der Vorschau
   (wiedererkannte Personen) und beim Übernehmen (zusätzlich gewählte
-  Verknüpfungen); was wiederverwendet wird, gilt nicht als „fehlt in der
-  Datei“ und wird nie gelöscht. Vorschau: Gruppe „vorhanden“ mit Grund
+  Verknüpfungen); was wiederverwendet oder verknüpft wird, gilt nicht als
+  „fehlt in der Datei“ und wird nie gelöscht. Vorschau: Gruppe „vorhanden“ mit Grund
   „wird wiederverwendet“, Zähler `reused` je Art. Abfragen gesammelt in
   Stücken zu 2 000 IDs, Schleifen mit `pace()`; Messpunkt „Gleiches
   wiederverwenden“. Namen wie bisher: bei verknüpften Personen gleich nach
@@ -3100,15 +3144,15 @@ Administratoren.
 - Fremdkennungen werden nur ergänzt, wo sie fehlen; Rohdaten nur, wo sie sich
   geändert haben.
 - **Doppeltes Absenden** ändert nichts: Lock je Lauf, abgeschlossener Lauf
-  liefert das gespeicherte Ergebnis. Ein fehlgeschlagener Lauf ist nicht
+  liefert das gespeicherte Ergebnis; wer währenddessen kommt, wartet auf die
+  laufenden Nacharbeiten. Stehen nach einem Abbruch Nacharbeiten offen, holt
+  erneutes Ausführen sie nach (`resumed`), die mitgeschickten Entscheidungen
+  zählen dann nicht. Ein fehlgeschlagener Lauf ist nicht
   erneut ausführbar.
-- **Löschen nur auf ausdrücklichen Wunsch**, nach dem Import und über die
-  normalen Dienste (`deleteCitation`, `deletePersonName`, `deleteEvent`,
-  `deleteRelationship`, `deleteSource`, `deletePerson` mit `force`), in dieser
-  Reihenfolge; schon per Cascade Gelöschtes zählt nicht als Fehler. Nicht
-  gewählte fehlende Einträge werden nur als fehlend vermerkt.
-- Fotos werden nach dem Import außerhalb der Transaktion geladen
-  (`gedcom-photos.ts`).
+- **Löschen nur auf ausdrücklichen Wunsch**; nicht gewählte fehlende Einträge
+  werden nur als fehlend vermerkt. Löschungen und Fotos laufen nach der
+  Transaktion (`gedcom-followup.ts`); Zahlen, Warnungen und die offene Arbeit
+  stehen schon mit den Daten am Lauf.
 - Eine Vorschau lässt sich nur verwerfen, solange sie keine Spuren in den
   Daten hat und nicht gerade läuft; ausgeführte Läufe nie.
 - **Speicher und Rechenzeit:** Lesen und Abbilden laufen mit Pausen für die
@@ -3131,9 +3175,11 @@ personenbezogene Daten enthält.
 
 **Protokoll:** Paket „GEDCOM-Import „Datei““ (Art IMPORT); darin die
 Einträge aus `import-apply.ts`, die der Lösch-Dienste, `CREATE Family` bei
-neuer Familie, ein abschließendes `CREATE ImportBatch` (`gedcom`, Zahl
+neuer Familie (in der Transaktion), ein abschließendes `CREATE ImportBatch` (`gedcom`, Zahl
 ungültiger und gelöschter Einträge); `UPDATE ImportBatch` beim Abschluss
 (`finishImportBatch`); `DELETE ImportBatch` beim Verwerfen einer Vorschau.
+Fortgesetzte Nacharbeiten bilden ein eigenes Paket („Nacharbeiten zum
+GEDCOM-Import …“).
 
 **Benutzt von:** `app/api/import/gedcom/route.ts`,
 `app/api/import/gedcom/[id]/route.ts`,
@@ -3144,7 +3190,9 @@ Hintergrund).
 
 **Tests:** `tests/gedcom-import.db.test.ts`, `tests/import-sources.db.test.ts`,
 `tests/import-linking.db.test.ts`, `tests/import-suggestions.db.test.ts`
-(Vorschläge, Verknüpfen, Nachprüfung, Rollback), `tests/merge.db.test.ts`
+(Vorschläge, Verknüpfen, Nachprüfung, Rollback),
+`tests/import-falscher-baum.db.test.ts` (falscher Baum, neu nummeriert,
+echte Änderungen, Zweifelsfälle entscheiden), `tests/merge.db.test.ts`
 (Parser und Zuordnung: `tests/gedcom-*.test.ts`);
 `e2e/write/gedcom-import.spec.ts`, `e2e/write/import-suggestions.spec.ts`,
 `e2e/write/import-sources.spec.ts`.
@@ -3232,7 +3280,8 @@ Belege nur auf ausdrückliches Ankreuzen.
 - `applyDuplicateCleanup(scope, {sources, events, citations})` — nur die
   angekreuzten Arten, in dieser Reihenfolge, jede unmittelbar vorher neu
   berechnet (Stand der Daten, nicht der Vorschau); Ergebnis: entfernte
-  Einträge je Art. Ohne Auswahl geschieht nichts.
+  Einträge je Art, dazu `skipped` je Art (Zahl der ausgelassenen Gruppen und
+  die Bezeichnung jeder davon). Ohne Auswahl geschieht nichts.
 
 **Regeln und Entscheidungen:**
 - Nie automatisch, nie beim Start, keine Migration.
@@ -3252,10 +3301,23 @@ Belege nur auf ausdrückliches Ankreuzen.
   Fremdkennungen (gleiche fallen weg), Rohdaten und Herkunftsvermerke
   (`mergedFromId`, `mergedAt`) ziehen um; dann wird gelöscht. Beide
   Herkünfte bleiben so sichtbar.
+- Fingerabdrücke umgehängter Belege werden auf die neue Quelle bzw. das neue
+  Ereignis umgerechnet (`rebaseLinks` aus `merge.ts`, wie beim
+  Zusammenführen von Personen): Ein erneuter Import derselben Datei zeigt sie
+  als unverändert. In der App wirklich geänderte Belege behalten den alten
+  Fingerabdruck und gelten weiter als geändert.
 - Vorfilter in SQL (Fensterfunktion über die groben Merkmale), Abfragen in
   Stücken zu 2 000, Schleifen mit `pace()`, Schreiben in Transaktionen zu
-  höchstens 100 Gruppen mit Advisory-Lock; eine inzwischen geänderte Gruppe
-  (Eintrag fehlt) wird ausgelassen.
+  höchstens 100 Gruppen mit Advisory-Lock.
+- **Nachprüfung beim Schreiben:** In der Transaktion werden die Einträge
+  gesperrt (`FOR UPDATE`, nach Kennung sortiert; bei Quellen auch ihre
+  Belege), neu gelesen und mit denselben Regeln verglichen. Eine Gruppe wird
+  nur zusammengelegt, wenn alle Einträge noch da und gleich sind und derselbe
+  bleiben würde. Sonst bleibt die **ganze** Gruppe unangetastet und steht in
+  `skipped` — auch wenn ein Teil noch gleich wäre (erneutes Suchen findet
+  ihn). Was zwischen Vorschau und Ausführen geändert wurde, fehlt dagegen
+  schon in der neuen Berechnung: Es bleibt ebenfalls, wird aber nicht eigens
+  genannt.
 
 **Rechte/Datenschutz:** Nur Administratoren (`FORBIDDEN`). Beispiele nennen
 Personennamen — nur für Administratoren sichtbar.
@@ -3292,6 +3354,122 @@ wenn zugeordnete Texte mit Verzeichniseintrag dabei sind.
 
 **Tests:** `tests/import-dubletten.db.test.ts`.
 
+### lib/services/gedcom-followup.ts
+
+**Zweck:** Nacharbeiten eines GEDCOM-Imports — gewählte Löschungen und Fotos —
+so, dass ein Neustart des Servers nichts verschluckt.
+
+**Wichtige Funktionen:**
+- `runFollowUp(scope, batchId, photoFetch?)` — führt die am Lauf vermerkte
+  Arbeit aus (`ImportBatch.followUp`) und schreibt das Ergebnis; ohne offene
+  Arbeit liefert es das gespeicherte. Je Lauf höchstens eine Ausführung im
+  Prozess, Gleichzeitige teilen sich das Ergebnis.
+- `openFollowUp(wert)` — vorgemerkte Zahl der Löschungen und Fotos oder
+  `null`; `followUpRunning(batchId)`.
+
+**Regeln und Entscheidungen:**
+- Eigenes Feld statt eines neuen Status: `COMPLETED` heißt überall „Daten
+  geschrieben“ (Bäume zur Wahl, Herkunft, „Importe verbinden“, kein
+  Verwerfen) — das stimmt auch mit offenen Nacharbeiten.
+- Fortgesetzt wird nur auf Klick, nicht von selbst beim Serverstart: Es geht
+  um endgültiges Löschen und um Abrufe bei fremden Servern.
+- **Wiederholbar:** Reihenfolge Belege, Namen, Ereignisse, Beziehungen,
+  Quellen, Personen über die normalen Dienste (`deletePerson` mit `force`).
+  Schon Verschwundenes ist kein Fehler; steht seine Löschung seit dem Import
+  im Protokoll, zählt es mit, sonst ging es mit dem Träger (Cascade). Fotos
+  dieses Laufs zählen als gespeichert, ohne neuen Abruf.
+- **Sicherung gegen Veraltetes:** Gelöscht wird nur, was noch von diesem Lauf
+  als fehlend vermerkt ist (`missingSinceBatchId`) und seither nicht
+  zusammengeführt wurde; sonst Meldung in `deleteErrors`.
+- Unterbrochene Läufe aus der Zeit vor dem Feld haben keine Zahlen:
+  `CONFLICT` mit dem Hinweis, die Datei neu einzulesen.
+
+**Rechte/Datenschutz:** Aufruf nur aus `gedcom-import.ts` (nur
+Administratoren); die Lösch-Dienste prüfen selbst. Bezeichnungen und
+Fotoadressen stehen nur am Lauf, solange Arbeit offen ist.
+
+**Tests:** `tests/import-nacharbeiten.db.test.ts`;
+`e2e/write/import-nacharbeiten.spec.ts`.
+
+### lib/services/import-xref-check.ts
+
+**Zweck:** Verhindert, dass ein erneuter GEDCOM-Import eine ganz andere
+Person überschreibt, weil nur die laufende Nummer (Xref) übereinstimmt —
+falsch gewählter Baum oder neu nummerierte Datei.
+
+**Wichtige Funktionen:**
+- `findXrefMismatches(mapped, sourceTreeId, hits)` — prüft je Person der
+  Datei die vorhandenen Personen unter ihrer Nummer; liefert Angenommene und
+  Zweifelsfälle (`XrefMismatch`, mit allen Personen unter der Nummer).
+- `treeMismatchOf` — Zusammenfassung für die Vorschau (geprüft, unpassend,
+  Warnung, bis zu fünf Beispiele); `mismatchWarns`, `MISMATCH_WARN` — die
+  Schwelle; `existingLabel` — Name und Geburtsjahr der vorhandenen Person.
+
+**Regeln und Entscheidungen:**
+- Ob es dieselbe Person sein kann, sagt `plausiblySameEntry`
+  (`lib/duplicates.ts`), verglichen mit dem heutigen Stand der App **und** mit
+  dem Original des letzten Imports (Rohdaten): Eine Umbenennung in der App ist
+  kein Widerspruch. Verwandte und Rohdaten werden nur für Zweifelsfälle
+  geladen.
+- Warnung ab zwei unpassenden Personen, die mindestens 20 % der geprüften
+  sind, oder ab 20 unabhängig von der Größe: Zwei fremde Bäume passen
+  praktisch nie, beim richtigen Baum sind es Einzelne.
+- Gilt nur für `XREF:`-Schlüssel; `_UID` und RIN bleiben ungeprüft.
+
+**Rechte/Datenschutz:** Kein eigener Rechtetest — nur aus
+`gedcom-import.ts` (nur Administratoren) aufgerufen.
+
+**Tests:** `tests/import-xref-check.test.ts` (Regel, Schwelle),
+`tests/import-falscher-baum.db.test.ts`,
+`e2e/write/import-falscher-baum.spec.ts`.
+
+### lib/services/import-doubtful.ts
+
+**Zweck:** Zweifelsfälle beim erneuten GEDCOM-Import: Unter der Nummer einer
+Person der Datei steht in der App jemand, der nicht passt. Entscheidung des
+Eigentümers vom 27.12.2026: Jeder Fall wird ausdrücklich entschieden, nichts
+wird still doppelt angelegt oder überschrieben.
+
+**Wichtige Funktionen:**
+- `doubtfulCases(mismatches, matched)` — offene Fälle als ref → vorhandene
+  Personen unter der Nummer (`DoubtfulCases`, Plan-Feld `doubtful`); wer auf
+  anderem Weg wiedererkannt wurde, zählt nicht.
+- `describeDoubtful` — beide Seiten für die Vorschau (Name, Geburtsname,
+  `lifeSpanOf`, Geschlecht, abweichende Angaben, `taken` = vorhandene Person
+  gehört schon zu jemand anderem in der Datei), am Eintrag `PlanItem.doubtful`.
+- `dropDoubtfulPairs` — nimmt genau diese Paare aus den Vorschlägen, damit
+  dieselbe Frage nicht zweimal gestellt und nie vom Sammelknopf „Alle
+  sicheren“ beantwortet wird.
+- `assertDoubtfulDecided(fälle, entscheidungen, bezeichnung)` — wirft, wenn
+  etwas fehlt oder nicht passt.
+- `doubtfulPersons`, `sameShown` — heutiger Stand der gezeigten Personen und
+  Vergleich mit der Vorschau.
+
+**Regeln und Entscheidungen:**
+- **Dieselbe Person** ist eine gewöhnliche Verknüpfung (`suggestions`,
+  Aktion `enrich`): Personenfelder werden nur ergänzt, Abweichendes wird
+  Zweitangabe. Untereinträge aus dem früheren Import (gleicher Schlüssel an
+  derselben Person) laufen dagegen wie bei jeder wiedererkannten Person über
+  `updateIfUnchanged`: Stand der Datei, außer in der App geändert.
+- **Andere Person** steht in `different` samt den vorhandenen Personen, die
+  gezeigt wurden. Passt diese Liste nicht genau zum heutigen Fall (kein
+  Zweifelsfall mehr, jemand anderes unter der Nummer) → `CONFLICT` mit
+  `linkIssues`. Sonst würde eine inzwischen passende Person trotz „neu
+  anlegen“ aktualisiert.
+- Eine Verknüpfung mit einer dritten Person (Vorschlag) entscheidet den Fall
+  ebenfalls. Dieselbe und andere zugleich → `VALIDATION`.
+- Fehlt eine Entscheidung → `CONFLICT` mit bis zu drei Namen und
+  `details.undecided` (Anzahl). Maßgeblich ist in `applyGedcomImport` die
+  frisch berechnete Liste, nicht die der Vorschau.
+- Nach der Entscheidung fragt der nächste Import nicht noch einmal: Die
+  gewählte bzw. neue Person passt dann zur Datei (Original des Imports).
+
+**Rechte/Datenschutz:** Kein eigener Rechtetest — nur aus
+`gedcom-import.ts` (nur Administratoren) aufgerufen.
+
+**Tests:** `tests/import-falscher-baum.db.test.ts`,
+`e2e/write/import-falscher-baum.spec.ts`.
+
 ### lib/services/gedcom-photos.ts
 
 **Zweck:** Fotos eines GEDCOM-Imports herunterladen (nur auf ausdrücklichen
@@ -3307,7 +3485,8 @@ Wunsch, nie in der Vorschau) und wie einen Upload verarbeiten.
   einem Protokoll je Adresse.
 
 **Regeln und Entscheidungen:** Schon geholte Fotos (Herkunft `MEDIA` mit
-demselben Schlüssel im Quell-Baum) werden übersprungen. Ein Foto wird nur
+demselben Schlüssel im Quell-Baum) werden übersprungen; hat derselbe Lauf sie
+vor einer Unterbrechung geholt, zählen sie als gespeichert. Ein Foto wird nur
 Hauptbild, wenn es in der Datei so markiert ist und die Person noch keines
 hat. Fehler einzelner Fotos brechen nichts ab; schon gespeicherte Dateien
 werden dann entfernt.
@@ -3318,7 +3497,7 @@ Abrufregeln (öffentliche https-Adressen).
 **Protokoll:** je gespeichertem Foto `CREATE MediaAsset` mit Person,
 Dateiname, Lauf und Größe.
 
-**Benutzt von:** `gedcom-import.ts` (`applyGedcomImport`).
+**Benutzt von:** `gedcom-followup.ts`.
 
 **Tests:** `tests/gedcom-import.db.test.ts` (Abruf mit ersetzter
 Namensauflösung); Abrufregeln: `tests/safe-fetch.test.ts`.
@@ -3335,14 +3514,16 @@ Node-Prozesses; die Oberfläche fragt den Stand ab.
   `linkIssues` sofort als Antwort) und startet dann `applyGedcomImport` im
   Hintergrund; Zustand `running`. Scheitert die erneute Nachprüfung im
   Hintergrund, trägt der Zustand `error` die `linkIssues` mit.
-- `importJobState(scope, batchId)` — `idle`, `running`, `done` (Ergebnis)
-  oder `error` (Meldung); ohne laufenden Auftrag aus dem Lauf in der
+- `importJobState(scope, batchId)` — `idle`, `running`, `done` (Ergebnis),
+  `interrupted` (Daten geschrieben, Nacharbeiten offen, mit Zahlen; auch nach
+  einem Fehler währenddessen) oder `error` (Meldung); ohne laufenden Auftrag aus dem Lauf in der
   Datenbank (abgeschlossen → `done` mit `alreadyApplied`).
 
 **Regeln und Entscheidungen:** Der Zustand liegt in einer prozessweiten Map
 (`globalThis`), übersteht also Hot-Reload, aber keinen Neustart. Doppelte
 Starts landen beim selben Lauf. Startet der Server mitten im Import neu,
-rollt die Transaktion zurück und der Lauf bleibt offen (erneut ausführbar).
+rollt die Transaktion zurück und der Lauf bleibt offen (erneut ausführbar);
+nach der Transaktion holt erneutes Ausführen die Nacharbeiten nach.
 Interne Fehler (ohne Code) werden im Log festgehalten und nur allgemein
 gemeldet.
 

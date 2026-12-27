@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { ApiTokenList, useHistoryToggle } from "./ApiTokenList";
 import {
   AI_ACCESS_LABEL,
@@ -59,6 +60,7 @@ export function AiAccessManager({
   const endpoint = `${origin}/api/mcp`;
 
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -113,12 +115,13 @@ export function AiAccessManager({
 
   async function revoke(t: TokenRow) {
     if (busy) return;
-    if (
-      !confirm(
-        `Schlüssel „${t.name}“ (${t.prefix}…) widerrufen?\n\nEin KI-Assistent, der ihn benutzt, verliert sofort den Zugang. Das lässt sich nicht rückgängig machen.`,
-      )
-    )
-      return;
+    const ok = await confirm({
+      title: `Schlüssel „${t.name}“ (${t.prefix}…) widerrufen?`,
+      text: "Ein KI-Assistent, der ihn benutzt, verliert sofort den Zugang. Das lässt sich nicht rückgängig machen.",
+      confirmLabel: "Widerrufen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -137,7 +140,7 @@ export function AiAccessManager({
 
   async function remove(t: TokenRow) {
     if (busy) return;
-    if (!confirm(deleteTokenQuestion(t))) return;
+    if (!(await confirm(deleteTokenQuestion(t)))) return;
     setBusy(true);
     setError(null);
     setNotice(null);

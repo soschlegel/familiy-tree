@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
-import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
+import { useConfirm, type ConfirmQuestion } from "./ConfirmDialog";
 import { HelpLink } from "./HelpLink";
 import { UserIdentity } from "./UserIdentity";
 
@@ -29,13 +29,12 @@ type UserRow = {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Rückfrage beim Löschen einer Familie: was geht, was bleibt. */
-function deleteFamilyRequest(f: Family, run: () => Promise<unknown>): ConfirmRequest {
+function deleteFamilyQuestion(f: Family): ConfirmQuestion {
   return {
     title: "Familie löschen?",
     confirmLabel: "Familie löschen",
     danger: true,
-    onConfirm: run,
-    body: (
+    text: (
       <>
         <p>
           <strong className="font-medium">„{f.name}“</strong> löschen?
@@ -73,7 +72,7 @@ export function FamilyAdmin({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const confirm = useConfirm();
 
   async function call(url: string, init: RequestInit, success: string) {
     if (busy) return false;
@@ -97,12 +96,9 @@ export function FamilyAdmin({
     if (ok) setName("");
   }
 
-  function askRemoveFamily(f: Family) {
-    setConfirmRequest(
-      deleteFamilyRequest(f, () =>
-        call(`/api/families/${f.id}?force=true`, { method: "DELETE" }, `Familie „${f.name}“ gelöscht.`),
-      ),
-    );
+  async function askRemoveFamily(f: Family) {
+    if (!(await confirm(deleteFamilyQuestion(f)))) return;
+    await call(`/api/families/${f.id}?force=true`, { method: "DELETE" }, `Familie „${f.name}“ gelöscht.`);
   }
 
   function setRole(userId: string, familyId: string, role: "EDITOR" | "VIEWER" | null) {
@@ -124,7 +120,7 @@ export function FamilyAdmin({
         <p className="alert-warning max-w-3xl">
           {count(unassignedPersons, "Person ist", "Personen sind")} keiner Familie zugeordnet und damit nur für
           Administratoren sichtbar. Die Zuordnung erfolgt auf der jeweiligen Personenseite —{" "}
-          <a href="/research" className="underline">
+          <a href="/research" className="link">
             Liste unter Recherche → Ohne Familie
           </a>
           .
@@ -194,7 +190,7 @@ export function FamilyAdmin({
             <p className="max-w-2xl text-sm muted">
               Je Benutzer und Familie: kein Zugriff, lesen oder bearbeiten. Jede Änderung gilt sofort.
               Administratoren sehen und ändern grundsätzlich alles. Neue Benutzer lädst du unter{" "}
-              <Link href="/admin/users" className="underline underline-offset-2">
+              <Link href="/admin/users" className="link">
                 Benutzer
               </Link>{" "}
               ein — dort lassen sich die Familien gleich mit festlegen.
@@ -250,8 +246,6 @@ export function FamilyAdmin({
           </ul>
         </section>
       )}
-
-      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} testId="family-confirm" />
     </div>
   );
 }

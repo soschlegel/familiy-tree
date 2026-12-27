@@ -25,7 +25,7 @@ export default async function InstallAppPage() {
           <HelpLink to="alsAppMenue" />
         </p>
       </div>
-      <section className="card max-w-3xl space-y-3 p-4" aria-labelledby="install-app-title">
+      <section className="card space-y-3 p-4" aria-labelledby="install-app-title">
         <h2 id="install-app-title" className="section-title">
           Auf diesem Gerät
         </h2>

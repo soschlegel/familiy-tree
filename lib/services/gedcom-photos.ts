@@ -13,7 +13,8 @@ import { audit, auditActor } from "../audit";
  * nie in der Vorschau) und wie ein Upload verarbeiten (sharp prüft das Bild
  * und rechnet es nach WebP um). Jede Adresse wird im Bericht festgehalten
  * und im Lauf gespeichert. Schon geholte Fotos (ImportLink MEDIA mit
- * demselben Schlüssel im Quell-Baum) werden übersprungen. Fehler einzelner
+ * demselben Schlüssel im Quell-Baum) werden übersprungen; nach einer
+ * Unterbrechung ist derselbe Aufruf deshalb wiederholbar. Fehler einzelner
  * Fotos brechen nichts ab.
  */
 
@@ -51,18 +52,25 @@ export async function downloadImportPhotos(
   if (!scope.isAdmin) throw forbiddenError("Fotos zu importieren");
   const maxBytes = Number(process.env.MAX_UPLOAD_BYTES ?? 15 * 1024 * 1024);
   const wanted = args.photos.filter((p) => args.personIds.has(p.personRef));
-  const known = new Set(
+  const known = new Map(
     (
       await prisma.importLink.findMany({
         where: { sourceTreeId: args.sourceTreeId, entityType: "MEDIA", externalKey: { in: wanted.map((p) => p.key) } },
-        select: { externalKey: true },
+        select: { externalKey: true, firstBatchId: true },
       })
-    ).map((l) => l.externalKey),
+    ).map((l) => [l.externalKey, l.firstBatchId]),
   );
   const seen = new Set<string>();
   const log: PhotoLogEntry[] = [];
   await withConcurrency(wanted, PHOTO_CONCURRENCY, async (p) => {
     const personId = args.personIds.get(p.personRef)!;
+    // Von diesem Lauf schon vor einer Unterbrechung gespeichert: zählt als
+    // gespeichert, wird aber nicht noch einmal geholt.
+    if (!seen.has(p.key) && known.get(p.key) === args.batchId) {
+      seen.add(p.key);
+      log.push({ url: p.url, personId, status: "stored", message: "vor der Unterbrechung gespeichert" });
+      return;
+    }
     if (known.has(p.key) || seen.has(p.key)) {
       log.push({ url: p.url, personId, status: "skipped", message: "bereits gespeichert" });
       return;

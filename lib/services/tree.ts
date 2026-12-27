@@ -107,6 +107,9 @@ function maskTree(scope: Scope, graph: LoadedGraph): TreeData {
       birthDateToPrecision: p.birthDateToPrecision,
       deathDateTo: iso(p.deathDateTo),
       deathDateToPrecision: p.deathDateToPrecision,
+      // Wortlaut nur mitschicken, wenn es ihn gibt (wie toPersonBrief) — sonst stünde an der Karte „?“.
+      ...(p.birthDatePhrase?.trim() ? { birthDatePhrase: p.birthDatePhrase } : {}),
+      ...(p.deathDatePhrase?.trim() ? { deathDatePhrase: p.deathDatePhrase } : {}),
       ...(p.deceased ? { deceased: true } : {}),
       primaryMediaId: p.primaryMediaId,
       restricted: false as const,

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 
 type Family = { id: string; name: string };
 
@@ -28,6 +29,7 @@ export function PersonFamilies({
   isAdmin?: boolean;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,15 +48,13 @@ export function PersonFamilies({
     const next = removing
       ? [...assignedIds].filter((id) => id !== familyId)
       : [...assignedIds, familyId];
-    if (
-      isAdmin &&
-      removing &&
-      next.length === 0 &&
-      !window.confirm(
-        "Ohne Familie ist die Person nur noch für Administratoren sichtbar — alle anderen sehen sie als „nicht freigegeben“. Trotzdem entfernen?",
-      )
-    ) {
-      return;
+    if (isAdmin && removing && next.length === 0) {
+      const ok = await confirm({
+        title: "Die letzte Familie dieser Person entfernen?",
+        text: "Ohne Familie ist die Person nur noch für Administratoren sichtbar — alle anderen sehen sie als „nicht freigegeben“.",
+        confirmLabel: "Trotzdem entfernen",
+      });
+      if (!ok) return;
     }
 
     setBusy(familyId);
@@ -111,11 +111,7 @@ export function PersonFamilies({
                       : "Dieser Familie zuordnen"
                     : "Keine Bearbeitungsrechte in dieser Familie"
               }
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition max-md:min-h-11 max-md:px-4 ${
-                active
-                  ? "border-accent-700 bg-accent-700 text-white dark:border-accent-300 dark:bg-accent-300 dark:text-stone-950"
-                  : "border-stone-300 bg-surface text-stone-700 dark:border-stone-700 dark:text-stone-300"
-              } ${mayToggle ? "hover:opacity-85" : "cursor-not-allowed opacity-60"} ${busy === f.id ? "animate-pulse" : ""}`}
+              className={`chip ${busy === f.id ? "animate-pulse" : ""}`}
             >
               <span aria-hidden>{active ? "✓" : "+"}</span>
               {f.name}

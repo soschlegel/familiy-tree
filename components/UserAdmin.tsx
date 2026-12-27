@@ -6,7 +6,8 @@ import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { ApiTokenList, useHistoryToggle } from "./ApiTokenList";
-import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
+import { useConfirm, type ConfirmQuestion } from "./ConfirmDialog";
+import { DisclosureIcon } from "./DisclosureIcon";
 import { HelpLink } from "./HelpLink";
 import { LocalTime } from "./LocalTime";
 import { PersonPicker } from "./PersonPicker";
@@ -80,7 +81,7 @@ const displayName = (u: Pick<Row, "name" | "email">) => u.name?.trim() || u.emai
  * Rückfrage beim Löschen: was mitgeht und was bleibt — nach den
  * onDelete-Regeln in prisma/schema.prisma (Cascade bzw. SetNull).
  */
-function deleteRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
+function deleteQuestion(u: Row): ConfirmQuestion {
   const families =
     u.families.length === 0
       ? null
@@ -91,8 +92,7 @@ function deleteRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
     title: "Benutzer endgültig löschen?",
     confirmLabel: "Endgültig löschen",
     danger: true,
-    onConfirm: run,
-    body: (
+    text: (
       <>
         <p>
           <strong className="font-medium">{u.email} endgültig löschen?</strong>
@@ -124,12 +124,11 @@ function deleteRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
   };
 }
 
-function blockRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
+function blockQuestion(u: Row): ConfirmQuestion {
   return {
     title: "Zugang sperren?",
     confirmLabel: "Sperren",
-    onConfirm: run,
-    body: (
+    text: (
       <>
         <p>
           <strong className="font-medium">{displayName(u)}</strong> ({u.email}) kann sich danach nicht mehr anmelden;
@@ -163,7 +162,7 @@ export function UserAdmin({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const confirm = useConfirm();
 
   async function call(url: string, init: RequestInit, success: string) {
     if (busy) return false;
@@ -225,16 +224,12 @@ export function UserAdmin({
   const [editingEmail, setEditingEmail] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState("");
 
-  function askBlock(u: Row) {
-    setConfirmRequest(
-      blockRequest(u, () => patch(u.id, { status: "BLOCKED" }, `${u.email} gesperrt.`)),
-    );
+  async function askBlock(u: Row) {
+    if (await confirm(blockQuestion(u))) await patch(u.id, { status: "BLOCKED" }, `${u.email} gesperrt.`);
   }
 
-  function askDelete(u: Row) {
-    setConfirmRequest(
-      deleteRequest(u, () => call(`/api/users/${u.id}`, { method: "DELETE" }, `${u.email} gelöscht.`)),
-    );
+  async function askDelete(u: Row) {
+    if (await confirm(deleteQuestion(u))) await call(`/api/users/${u.id}`, { method: "DELETE" }, `${u.email} gelöscht.`);
   }
 
   async function saveEmail(e: React.FormEvent, u: Row) {
@@ -288,18 +283,28 @@ export function UserAdmin({
 
   async function setAiAccess(u: Row, to: AiAccessLevel) {
     if (to === u.aiAccess) return;
-    if (
-      to === "NONE" &&
-      !confirm(
-        `KI-Zugang von ${u.email} entziehen?` +
-          (u.activeTokens > 0
-            ? `\n\n${countKeys(u.activeTokens)} funktionieren dann sofort nicht mehr. ` +
-              "Sie bleiben gespeichert und wirken wieder, falls der Zugang erneut vergeben wird — " +
-              "wer das nicht will, widerruft sie zusätzlich."
-            : "")
-      )
-    )
-      return;
+    if (to === "NONE") {
+      const keys = u.activeTokens;
+      const ok = await confirm({
+        title: `KI-Zugang von ${u.email} entziehen?`,
+        text:
+          keys > 0 ? (
+            <>
+              <p>
+                {countKeys(keys)} {keys === 1 ? "funktioniert" : "funktionieren"} dann sofort nicht mehr.
+              </p>
+              <p>
+                {keys === 1 ? "Er bleibt gespeichert und wirkt" : "Sie bleiben gespeichert und wirken"} wieder, falls der
+                Zugang erneut vergeben wird — wer das nicht will, widerruft {keys === 1 ? "ihn" : "sie"} zusätzlich.
+              </p>
+            </>
+          ) : (
+            "Es gibt derzeit keine aktiven Schlüssel. Der Zugang lässt sich jederzeit wieder vergeben."
+          ),
+        confirmLabel: "Entziehen",
+      });
+      if (!ok) return;
+    }
     const ok = await call(
       `/api/users/${u.id}/ai-access`,
       jsonBody("PUT", { aiAccess: to }),
@@ -310,8 +315,13 @@ export function UserAdmin({
   }
 
   async function revokeKey(u: Row, t: TokenRow) {
-    if (!confirm(`Schlüssel „${t.name}“ (${t.prefix}…) von ${u.email} widerrufen? Er funktioniert danach sofort nicht mehr.`))
-      return;
+    const sure = await confirm({
+      title: `Schlüssel „${t.name}“ (${t.prefix}…) von ${u.email} widerrufen?`,
+      text: "Er funktioniert danach sofort nicht mehr.",
+      confirmLabel: "Widerrufen",
+      danger: true,
+    });
+    if (!sure) return;
     const ok = await call(
       `/api/ai-tokens/${t.id}`,
       { method: "DELETE" },
@@ -321,7 +331,7 @@ export function UserAdmin({
   }
 
   async function deleteKey(u: Row, t: TokenRow) {
-    if (!confirm(deleteTokenQuestion(t, u.email))) return;
+    if (!(await confirm(deleteTokenQuestion(t, u.email)))) return;
     await call(`/api/ai-tokens/${t.id}?endgueltig=1`, { method: "DELETE" }, `Schlüssel „${t.name}“ von ${u.email} gelöscht.`);
     // Auch nach einer Ablehnung (z.B. inzwischen benutzt) den aktuellen Stand zeigen.
     void loadKeys(u.id);
@@ -579,7 +589,7 @@ export function UserAdmin({
                 <dt className="text-xs muted">Person</dt>
                 <dd className="min-w-0" data-testid="user-person">
                   {u.person ? (
-                    <Link href={`/people/${u.person.id}`} className="underline underline-offset-2">
+                    <Link href={`/people/${u.person.id}`} className="link-title">
                       {pickerName(u.person)}
                     </Link>
                   ) : (
@@ -611,16 +621,15 @@ export function UserAdmin({
                 <dd>
                   <button
                     type="button"
-                    className="btn-link whitespace-nowrap"
+                    className="btn-link inline-flex items-center gap-0.5 whitespace-nowrap"
                     aria-expanded={open}
                     aria-controls={`ai-keys-${u.id}`}
                     data-testid="user-ai-keys-toggle"
                     onClick={() => toggleKeys(u.id)}
                   >
                     <span className="sr-only">{`Schlüssel von ${u.email}: ${u.activeTokens} aktiv`}</span>
-                    <span aria-hidden>
-                      {u.activeTokens} aktiv {open ? "▴" : "▾"}
-                    </span>
+                    <span aria-hidden>{u.activeTokens} aktiv</span>
+                    <DisclosureIcon className="h-4 w-4" />
                   </button>
                 </dd>
               </dl>
@@ -788,13 +797,11 @@ export function UserAdmin({
         ihn sonst nicht. Die Familienrechte gelten zusätzlich: „lesen und schreiben“ erlaubt nie
         mehr, als der Benutzer in der App selbst darf. Herabsetzen wirkt sofort auf alle vorhandenen
         Schlüssel. Eigene Schlüssel verwaltet jeder unter{" "}
-        <Link href="/ai-access" className="underline">
+        <Link href="/ai-access" className="link">
           KI-Zugang
         </Link>
         .
       </p>
-
-      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} testId="user-confirm" />
     </div>
   );
 }

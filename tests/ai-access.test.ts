@@ -143,9 +143,10 @@ describe("Löschen und Verlauf in der Oberfläche", () => {
   });
 
   it("Rückfrage nennt Folgen und Besitzer", () => {
-    expect(deleteTokenQuestion(row("ACTIVE", null))).toContain("noch nie benutzt und funktioniert danach sofort nicht mehr");
+    expect(deleteTokenQuestion(row("ACTIVE", null)).text).toContain("noch nie benutzt und funktioniert danach sofort nicht mehr");
     const q = deleteTokenQuestion(row("REVOKED", used), "editor@example.test");
-    expect(q).toMatch(/^Schlüssel „Laptop“ \(ftk_000000000001…\) von editor@example\.test endgültig löschen\?/);
-    expect(q).toContain("nicht rückgängig");
+    expect(q.title).toMatch(/^Schlüssel „Laptop“ \(ftk_000000000001…\) von editor@example\.test endgültig löschen\?$/);
+    expect(q.text).toContain("nicht rückgängig");
+    expect(q).toMatchObject({ confirmLabel: "Endgültig löschen", danger: true });
   });
 });

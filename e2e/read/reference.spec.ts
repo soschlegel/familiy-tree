@@ -8,6 +8,7 @@ import {
   expectNoHorizontalOverflow,
   waitForHydration,
   waitForTree,
+  openPhoneTools,
 } from "../support/fixtures";
 import { L, fullName, mock, person, visibleFor } from "../support/mock";
 
@@ -268,6 +269,7 @@ test.describe("Bezugsperson auf dem Telefon (390 px)", () => {
     expect(box.height, "Höhe von „zurück zu mir“").toBeGreaterThanOrEqual(44);
     await expectNoHorizontalOverflow(page);
 
+    await openPhoneTools(page, "tree-tools-toggle");
     const toggle = page.getByTestId("tree-lines-toggle");
     const label = page.locator("label").filter({ has: toggle });
     expect((await label.boundingBox())!.height, "Höhe des Schalters „Linien“").toBeGreaterThanOrEqual(44);

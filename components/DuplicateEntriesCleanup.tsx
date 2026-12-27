@@ -3,12 +3,14 @@
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
+import { FoldedCard } from "./DataSection";
 import { HelpLink } from "./HelpLink";
 import { plural } from "@/lib/plural";
 
 type Kind = "sources" | "events" | "citations";
 type Preview = Record<Kind, { groups: number; removable: number; examples: { label: string; count: number }[] }> & { computedAt: string };
-type Result = Record<Kind, number>;
+type Result = Record<Kind, number> & { skipped: Record<Kind, { groups: number; examples: string[] }> };
 
 const KINDS: { kind: Kind; label: string; one: string; many: string }[] = [
   { kind: "sources", label: "Quellen", one: "doppelte Quelle", many: "doppelte Quellen" },
@@ -22,16 +24,19 @@ const KINDS: { kind: Kind; label: string; one: string; many: string }[] = [
  * zusammenlegen — vorausgewählt ist nichts. Nur Admins (Seite /admin/data).
  */
 export function DuplicateEntriesCleanup() {
+  const confirm = useConfirm();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [chosen, setChosen] = useState<Record<Kind, boolean>>({ sources: false, events: false, citations: false });
   const [busy, setBusy] = useState<"search" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<Result["skipped"] | null>(null);
 
   async function search() {
     setBusy("search");
     setError(null);
     setMessage(null);
+    setSkipped(null);
     const res = await apiFetch<Preview>("/api/import/duplicates");
     setBusy(null);
     if (!res.ok) return setError(res.message);
@@ -41,7 +46,14 @@ export function DuplicateEntriesCleanup() {
 
   async function apply() {
     const what = KINDS.filter((k) => chosen[k.kind]).map((k) => k.label).join(", ");
-    if (!what || !confirm(`${what}: doppelte Einträge jetzt zusammenlegen? Von jeder Gruppe bleibt ein Eintrag.`)) return;
+    if (!what) return;
+    const ok = await confirm({
+      title: `${what}: doppelte Einträge jetzt zusammenlegen?`,
+      text: "Von jeder Gruppe bleibt ein Eintrag.",
+      confirmLabel: "Zusammenlegen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy("apply");
     setError(null);
     const res = await apiFetch<Result>("/api/import/duplicates", jsonBody("POST", chosen));
@@ -49,19 +61,21 @@ export function DuplicateEntriesCleanup() {
     if (!res.ok) return setError(res.message);
     const parts = KINDS.filter((k) => chosen[k.kind]).map((k) => `${plural(res.data[k.kind], k.one, k.many)} entfernt`);
     setMessage(`Zusammengelegt: ${parts.join(", ")}.`);
+    setSkipped(KINDS.some((k) => res.data.skipped[k.kind].groups > 0) ? res.data.skipped : null);
     setPreview(null);
   }
 
   const nothing = preview && KINDS.every((k) => preview[k.kind].groups === 0);
 
   return (
-    <section className="card space-y-3 p-4" data-testid="duplicate-cleanup">
-      <div className="flex items-center gap-2">
-        <h2 className="section-title">Doppelte Einträge zusammenlegen</h2>
-        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" />
-      </div>
+    <FoldedCard
+      title="Doppelte Einträge zusammenlegen"
+      hint="Wenn nach einem Import ein Ereignis, eine Quelle oder ein Beleg doppelt dasteht — selten nötig."
+      testId="duplicate-cleanup"
+    >
       <p className="text-sm muted">
-        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.
+        Findet Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben — nur genau gleiche. Zusammengelegt wird erst, was du ankreuzt.{"\u00a0"}
+        <HelpLink to="doppelteEintraege" compact label="Wie funktioniert das Zusammenlegen?" />
       </p>
       <button type="button" className="btn-secondary btn-sm" onClick={search} disabled={busy !== null} data-testid="duplicate-cleanup-search">
         {busy === "search" ? "Suche läuft …" : "Doppelte Einträge suchen"}
@@ -71,6 +85,30 @@ export function DuplicateEntriesCleanup() {
         <p role="status" className="alert-success text-sm" data-testid="duplicate-cleanup-result">
           {message}
         </p>
+      )}
+      {skipped && (
+        <div role="status" className="alert-warning text-sm" data-testid="duplicate-cleanup-skipped">
+          <p>Ausgelassen, weil sich inzwischen ein Eintrag geändert hat oder gelöscht wurde. Dort ist alles geblieben, wie es war; suche erneut, um den neuen Stand zu sehen.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {KINDS.filter(({ kind }) => skipped[kind].groups > 0).map(({ kind, label }) => {
+              const { groups, examples } = skipped[kind];
+              return (
+                <li key={kind} className="break-words">
+                  <details>
+                    <summary className="cursor-pointer">
+                      {label}: {plural(groups, "Gruppe", "Gruppen")}
+                    </summary>
+                    <ul className="mt-1 max-h-64 list-disc overflow-y-auto pl-5">
+                      {examples.map((text, i) => (
+                        <li key={i}>{text}</li>
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
       {nothing && <p className="text-sm" data-testid="duplicate-cleanup-none">Keine doppelten Einträge gefunden.</p>}
       {preview && !nothing && (
@@ -116,6 +154,6 @@ export function DuplicateEntriesCleanup() {
           </button>
         </div>
       )}
-    </section>
+    </FoldedCard>
   );
 }

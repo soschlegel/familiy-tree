@@ -16,7 +16,7 @@ export default async function NewsPage() {
   await requirePage();
   const releases = releaseNotes();
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="space-y-6">
       <div>
         <h1 className="page-title">Neuigkeiten</h1>
         <p className="mt-1 text-sm muted">

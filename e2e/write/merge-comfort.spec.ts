@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs, expectNoA11yViolations, expectNoHorizontalOverflow, httpError, waitForTree } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, httpError, waitForTree } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, createRelationship, deletePerson, uniq, type CreatedPerson } from "../support/api";
 
 /**
@@ -223,7 +224,6 @@ test("alte Kennung einer nicht sichtbaren Person: 404 wie unbekannt — keine Um
 });
 
 test("Folgedubletten auf der Ergebnisseite: Klassen, gemeinsame Vorschau nur für „sicher“, Unsicheres bleibt", async ({ page }) => {
-  acceptDialogs(page);
   const lotte = { givenName: "E2E Lotte", gender: "FEMALE", birthDate: "1830-05-01" };
   const k = await person(lotte);
   const x = await person(lotte);
@@ -245,6 +245,7 @@ test("Folgedubletten auf der Ergebnisseite: Klassen, gemeinsame Vorschau nur fü
 
   await page.goto(`/people/merge?keep=${k.id}&other=${x.id}`);
   await page.getByTestId("merge-confirm").click();
+  await acceptConfirm(page, "Zusammenführen", "Den anderen Eintrag in den bleibenden zusammenführen?");
   await expect(page.getByTestId("merge-result")).toContainText("Zusammengeführt");
 
   const followups = page.getByTestId("merge-followups");
@@ -292,20 +293,19 @@ test("Folgedubletten auf der Ergebnisseite: Klassen, gemeinsame Vorschau nur fü
 });
 
 test("Ergebnisseite ohne Folgedubletten zeigt den Abschnitt nicht", async ({ page }) => {
-  acceptDialogs(page);
   const same = { givenName: "E2E Ottilie", gender: "FEMALE", birthDate: "1844-04-04" };
   const k = await person(same);
   const x = await person(same);
   await page.goto(`/people/merge?keep=${k.id}&other=${x.id}`);
   const loaded = page.waitForResponse((r) => r.url().includes("/api/persons/merge/followups"));
   await page.getByTestId("merge-confirm").click();
+  await acceptConfirm(page, "Zusammenführen", "Den anderen Eintrag in den bleibenden zusammenführen?");
   await expect(page.getByTestId("merge-result")).toContainText("Zusammengeführt");
   expect((await (await loaded).json()).items).toEqual([]);
   await expect(page.getByTestId("merge-followups")).toHaveCount(0);
 });
 
 test("Erst die Eltern, dann dieses Paar: Vorschau der Eltern, ein Schritt, beide zusammengeführt", async ({ page }) => {
-  acceptDialogs(page);
   const father = await person({ givenName: "E2E Konrad", gender: "MALE", birthDate: "1799" });
   const m1 = await person({ givenName: "E2E Regina", gender: "FEMALE", birthDate: "1802" });
   const m2 = await person({ givenName: "E2E Regina", gender: "FEMALE", birthDate: "1802" });
@@ -338,6 +338,7 @@ test("Erst die Eltern, dann dieses Paar: Vorschau der Eltern, ein Schritt, beide
 
   await page.getByTestId("merge-parents-first").click();
   await page.getByTestId("merge-parents-confirm").click();
+  await acceptConfirm(page, "Zusammenführen", "Erst die Eltern, dann dieses Paar zusammenführen?");
   const result = page.getByTestId("merge-result");
   await expect(result).toContainText("Zusammengeführt");
   await expect(page.getByTestId("merge-result-parents")).toContainText("E2E Regina");

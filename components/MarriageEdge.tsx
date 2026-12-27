@@ -4,12 +4,15 @@ import Link from "next/link";
 import { EdgeLabelRenderer, type EdgeProps } from "reactflow";
 
 import { formatDate, type MarriageInfo } from "@/lib/tree-layout";
+import { MARRIAGE_DROP } from "@/lib/tree-lines";
 import { PARTNER_SYMBOL, partnerLineStyle, partnerMarkerLabel, shortYear } from "@/lib/partner-labels";
 
-export type MarriageEdgeData = MarriageInfo & { dimmed: boolean };
+export type MarriageEdgeData = MarriageInfo & {
+  dimmed: boolean;
+  /** Wie weit die Kante unter die Kartenreihe absinkt (assignDrops in lib/tree-lines.ts). */
+  drop?: number;
+};
 
-/** Wie weit die Kante unter die Kartenreihe absinkt. */
-const DROP = 54;
 const RADIUS = 12;
 
 /**
@@ -29,7 +32,7 @@ export function MarriageEdge({
   targetY,
   data,
 }: EdgeProps<MarriageEdgeData>) {
-  const bottom = Math.max(sourceY, targetY) + DROP;
+  const bottom = Math.max(sourceY, targetY) + (data?.drop ?? MARRIAGE_DROP);
   const dir = targetX > sourceX ? 1 : -1;
 
   // Abgerundete Ecken, damit die Führung nicht wie ein Schaltplan wirkt.

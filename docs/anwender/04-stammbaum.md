@@ -8,12 +8,16 @@ Oben im Baum wählst du die Ansicht:
 
 - **Fokus** (Start): eine Person in der Mitte, darüber ihre Vorfahren, darunter ihre Nachkommen, dazu Partner und Geschwister. Mit „Vorfahren“ und „Nachkommen“ stellst du ein, wie viele Generationen (1 bis 4) zu sehen sind. Ein Klick auf eine Karte stellt diese Person in die Mitte — so wanderst du durch die Familie. Die Personenseite öffnet das kleine Symbol in der Kartenecke. Öffnest du den Stammbaum, steht immer deine [Bezugsperson](04-stammbaum.md#bezugsperson) in der Mitte (ohne Bezugsperson eine Person mit vielen Verwandten). Wohin du dich geklickt hast, gilt nur, solange du auf der Seite bist; die Zurück-Taste führt Schritt für Schritt zurück.
 - **Generationen**: der ganze Baum, Generation für Generation. Hier öffnet ein Klick auf die Karte die Personenseite, das Ecksymbol stellt die Person in die Fokus-Ansicht.
-- **Zeitstrahl**: der ganze Baum an einer Jahresachse — wer früher geboren ist, steht weiter oben; Hochzeiten stehen als eigene Ereignisse an ihrem Jahr.
+- **Zeitstrahl**: der ganze Baum an einer Jahresachse — wer früher geboren ist, steht weiter oben; Hochzeiten stehen als eigene Ereignisse an ihrem Jahr. Beim Öffnen steht deine [Bezugsperson](04-stammbaum.md#bezugsperson) in der Mitte; ohne Bezugsperson beginnt der Zeitstrahl dort, wo die meisten Personen beieinander stehen. Früher oder später geht es mit Ziehen weiter.
 - **Ringe**: die Vorfahren oder die Nachfahren einer Person als Kreis, von innen nach außen — mehr dazu unter [Ringe](04-stammbaum.md#ringe).
+
+Auf jeder Karte stehen Name und Lebensdaten. Ist ein Datum nur in Worten erfasst (etwa „Palmsonntag 1864“), stehen dort diese Worte; ein „?“ heißt: verstorben, Sterbedatum unbekannt.
 
 Karten am Rand zeigen, dass es weitergeht: „▲ Vorfahren“ oder „▼ +3 Kinder“. Ein Klick darauf holt sie in den Ausschnitt.
 
 Weitere Werkzeuge: **Suche** (stellt den Treffer in die Mitte), **Ehen zeigen** (aus = nur die reine Abstammung; auf dem Handy steht dort kurz **Ehen**), der **Familienfilter** im ganzen Baum und unten links die **Legende** mit allen Linienarten (leiblich, Adoption, Stief- und Pflegekind, Ehe, geschieden, Ehestand unbekannt, nicht freigegeben). Ziehen verschiebt, Mausrad bzw. zwei Finger zoomen.
+
+**Auf dem Handy** stehen über dem Baum nur die Ansichten und der Knopf **Mehr**, damit du gleich etwas vom Baum siehst. **Mehr** klappt Suche, Familienfilter, **Ehen**, **Linien** und die übrigen Werkzeuge auf und wieder zu; ▲ und ▼ stehen dort für „Vorfahren“ und „Nachkommen“. Die Ringe zeigen ihre Werkzeuge immer.
 
 Von jeder Personenseite führt **Im Stammbaum zeigen** zurück in die Fokus-Ansicht.
 

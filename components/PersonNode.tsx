@@ -12,6 +12,7 @@ import {
   type MarriageInfo,
   type TreePerson,
 } from "@/lib/tree-layout";
+import { COUPLE_CONNECTOR, marriageAnchorX } from "@/lib/tree-lines";
 import {
   PARTNER_SUBTYPE_LABEL,
   PARTNER_SYMBOL,
@@ -96,8 +97,9 @@ export function OpenIcon({ className = "h-3.5 w-3.5" }: { className?: string }) 
  * Mitte der linken bzw. rechten Karte einer Doppelkarte, in Prozent der
  * Gesamtbreite. Aufbau: 180px Karte + 56px Verbindungsstück + 180px Karte.
  */
-const LEFT_CARD = `${((NODE_WIDTH / 2) / (NODE_WIDTH * 2 + 56)) * 100}%`;
-const RIGHT_CARD = `${((NODE_WIDTH + 56 + NODE_WIDTH / 2) / (NODE_WIDTH * 2 + 56)) * 100}%`;
+const COUPLE_WIDTH = NODE_WIDTH * 2 + COUPLE_CONNECTOR;
+const LEFT_CARD = `${(NODE_WIDTH / 2 / COUPLE_WIDTH) * 100}%`;
+const RIGHT_CARD = `${((COUPLE_WIDTH - NODE_WIDTH / 2) / COUPLE_WIDTH) * 100}%`;
 
 function initials(p: TreePerson) {
   return (
@@ -292,6 +294,8 @@ function Card({
         {span && (
           // Auf getönter Karte (Linien) eine Stufe dunkler — sonst reicht der Kontrast nicht.
           <div
+            // Ein Wortlaut kann länger sein als die Karte.
+            title={person.birthDatePhrase || person.deathDatePhrase ? span : undefined}
             className={`mt-0.5 truncate text-[11px] tabular-nums ${
               lines.length > 0 ? "text-stone-600 dark:text-stone-300" : "text-stone-500 dark:text-stone-400"
             }`}
@@ -506,6 +510,35 @@ export function PersonNode({ data }: NodeProps<PersonNodeData>) {
             position={Position.Bottom}
             style={{ left: RIGHT_CARD }}
             className="!h-1.5 !w-1.5 !border-0 !bg-stone-300 !opacity-0"
+          />
+          {/* Weitere Ehe eines der beiden: beginnt unter seiner eigenen Hälfte. */}
+          <Handle
+            id="marriage-target-left"
+            type="target"
+            position={Position.Bottom}
+            style={{ left: marriageAnchorX(0, COUPLE_WIDTH, "target", "left") }}
+            className="!h-1.5 !w-1.5 !border-0 !bg-rose-300 !opacity-0"
+          />
+          <Handle
+            id="marriage-target-right"
+            type="target"
+            position={Position.Bottom}
+            style={{ left: marriageAnchorX(0, COUPLE_WIDTH, "target", "right") }}
+            className="!h-1.5 !w-1.5 !border-0 !bg-rose-300 !opacity-0"
+          />
+          <Handle
+            id="marriage-source-left"
+            type="source"
+            position={Position.Bottom}
+            style={{ left: marriageAnchorX(0, COUPLE_WIDTH, "source", "left") }}
+            className="!h-1.5 !w-1.5 !border-0 !bg-rose-300 !opacity-0"
+          />
+          <Handle
+            id="marriage-source-right"
+            type="source"
+            position={Position.Bottom}
+            style={{ left: marriageAnchorX(0, COUPLE_WIDTH, "source", "right") }}
+            className="!h-1.5 !w-1.5 !border-0 !bg-rose-300 !opacity-0"
           />
         </>
       )}

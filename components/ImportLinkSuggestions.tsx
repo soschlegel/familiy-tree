@@ -6,6 +6,7 @@ import { apiFetch } from "./api-client";
 import { HelpLink } from "./HelpLink";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
+import type { Decide, DoubtfulCases } from "./ImportDoubtful";
 
 /**
  * Import-Vorschau, Abschnitt „Zusammenhang mit vorhandenen Daten“: Personen
@@ -14,7 +15,9 @@ import { DisclosureIcon } from "./DisclosureIcon";
  * „Neu anlegen“ (Standard, auch bei „sicher“) oder „Mit vorhandener Person
  * verknüpfen“. Gruppen nach Klasse, „sicher“ zuerst und offen, der Rest
  * eingeklappt; Einträge seitenweise. Der Sammelknopf wählt nur „sichere“ —
- * jede Wahl bleibt danach einzeln sichtbar und abwählbar.
+ * jede Wahl bleibt danach einzeln sichtbar und abwählbar. Personen, die auch
+ * ein Zweifelsfall sind (`ImportDoubtful`), teilen sich die Wahl mit jenem
+ * Abschnitt und haben keinen Standard.
  */
 
 export type SuggestionClass = "high" | "veryLikely" | "medium" | "low";
@@ -73,24 +76,30 @@ export function ImportLinkSuggestions(props: {
   links: LinkSummary;
   choices: Record<string, string>;
   setChoices: (f: (o: Record<string, string>) => Record<string, string>) => void;
+  /** Zweifelsfälle und die davon als „andere Person“ entschiedenen. */
+  doubtful: DoubtfulCases;
+  different: Record<string, string[]>;
+  decide: Decide;
   issues: LinkIssue[] | null;
   disabled: boolean;
 }) {
-  const { links, choices } = props;
+  const { links, choices, doubtful } = props;
   const total = CLASSES.reduce((n, c) => n + links.persons[c], 0);
-  const chosen = Object.keys(choices).length;
+  // „Dieselbe Person“ bei einem Zweifelsfall gehört nicht zu diesem Abschnitt.
+  const isHere = ([ref, id]: [string, string]) => !doubtful[ref]?.includes(id);
+  const chosen = Object.entries(choices).filter(isHere).length;
   if (links.compared.file === 0) return null;
 
   return (
     <section className="space-y-3 rounded-lg border border-accent-300 p-3 dark:border-accent-700" aria-labelledby="gedcom-links-title" data-testid="gedcom-links">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id="gedcom-links-title" className="font-medium">
+        <h4 id="gedcom-links-title" className="font-medium">
           {links.skipped
             ? "Zusammenhang mit vorhandenen Daten: nicht geprüft"
             : total === 0
               ? "Dieser Import hängt mit keiner vorhandenen Person zusammen"
               : `Dieser Import hängt über ${plural(total, "Person", "Personen")} mit vorhandenen Daten zusammen`}
-        </h3>
+        </h4>
         <HelpLink to="importVorschlaege" />
       </div>
       {links.skipped ? (
@@ -100,7 +109,7 @@ export function ImportLinkSuggestions(props: {
       ) : total === 0 ? (
         <p className="text-sm muted">
           Verglichen mit {plural(links.compared.existing, "vorhandenen Person", "vorhandenen Personen")}: keine ist einer neuen Person dieser
-          Datei ähnlich genug. Alle neuen Personen werden neu angelegt.
+          Datei ähnlich genug. {Object.keys(doubtful).length ? "Über die Zweifelsfälle entscheidest du oben, alle übrigen" : "Alle"} neuen Personen werden neu angelegt.
         </p>
       ) : (
         <>
@@ -119,7 +128,7 @@ export function ImportLinkSuggestions(props: {
           <p role="status" className="text-sm" data-testid="gedcom-links-chosen">
             {chosen === 0 ? "Noch keine Verknüpfung ausgewählt." : `${plural(chosen, "Verknüpfung", "Verknüpfungen")} ausgewählt.`}
             {chosen > 0 && (
-              <button type="button" className="btn-link btn-sm ml-2 max-md:min-h-11" disabled={props.disabled} onClick={() => props.setChoices(() => ({}))}>
+              <button type="button" className="btn-link btn-sm ml-2 max-md:min-h-11" disabled={props.disabled} onClick={() => props.setChoices((o) => Object.fromEntries(Object.entries(o).filter((e) => !isHere(e))))}>
                 Alle Auswahlen aufheben
               </button>
             )}
@@ -156,9 +165,12 @@ function ClassGroup(props: {
   count: number;
   choices: Record<string, string>;
   setChoices: (f: (o: Record<string, string>) => Record<string, string>) => void;
+  doubtful: DoubtfulCases;
+  different: Record<string, string[]>;
+  decide: Decide;
   disabled: boolean;
 }) {
-  const { cls, choices, setChoices } = props;
+  const { cls, choices, setChoices, different } = props;
   const [open, setOpen] = useState(cls === "high");
   const [items, setItems] = useState<Item[]>([]);
   const [total, setTotal] = useState(0);
@@ -207,7 +219,7 @@ function ClassGroup(props: {
       const used = new Set(Object.values(next));
       for (const i of all) {
         const s = i.suggestions?.[0];
-        if (!s || s.cls !== "high" || next[i.ref] || used.has(s.personId)) continue;
+        if (!s || s.cls !== "high" || next[i.ref] || different[i.ref] || used.has(s.personId)) continue;
         next[i.ref] = s.personId;
         used.add(s.personId);
       }
@@ -252,7 +264,14 @@ function ClassGroup(props: {
           {items.length > 0 && chosenHere > 0 && <p className="text-xs muted">Davon angezeigt und ausgewählt: {chosenHere}</p>}
           <ul className="space-y-2">
             {items.map((i) => (
-              <SuggestionRow key={i.ref} item={i} choices={choices} setChoices={setChoices} disabled={props.disabled} />
+              <SuggestionRow
+                key={i.ref}
+                item={i}
+                choices={choices}
+                open={Boolean(props.doubtful[i.ref]) && !choices[i.ref] && !different[i.ref]}
+                decide={props.decide}
+                disabled={props.disabled}
+              />
             ))}
           </ul>
           {loading && <p className="text-xs muted">Lädt …</p>}
@@ -270,33 +289,30 @@ function ClassGroup(props: {
 function SuggestionRow({
   item: i,
   choices,
-  setChoices,
+  open,
+  decide,
   disabled,
 }: {
   item: Item;
   choices: Record<string, string>;
-  setChoices: (f: (o: Record<string, string>) => Record<string, string>) => void;
+  /** Zweifelsfall ohne Entscheidung: nichts ist vorausgewählt. */
+  open: boolean;
+  decide: Decide;
   disabled: boolean;
 }) {
   const current = choices[i.ref] ?? "";
   const usedBy = (personId: string) => Object.entries(choices).find(([ref, id]) => id === personId && ref !== i.ref);
   const name = `link-${i.ref}`;
-  const set = (personId: string) =>
-    setChoices((o) => {
-      const n = { ...o };
-      if (personId) n[i.ref] = personId;
-      else delete n[i.ref];
-      return n;
-    });
   return (
     <li className="rounded-lg border border-stone-100 p-2 text-sm dark:border-stone-800" data-testid="gedcom-link-row">
       <fieldset>
         <legend className="font-medium break-words">
           Aus der Datei: {i.label}
           {current && <span className="badge-accent ml-2">wird verknüpft</span>}
+          {open && <span className="badge-alt ml-2">noch zu entscheiden</span>}
         </legend>
         <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-stone-50 dark:hover:bg-stone-800">
-          <input type="radio" name={name} value="" checked={!current} disabled={disabled} onChange={() => set("")} />
+          <input type="radio" name={name} value="" checked={!current && !open} disabled={disabled} onChange={() => decide(i.ref, "new")} />
           <span>Neu anlegen</span>
         </label>
         {(i.suggestions ?? []).map((s) => {
@@ -313,12 +329,12 @@ function SuggestionRow({
                 value={s.personId}
                 checked={current === s.personId}
                 disabled={disabled || Boolean(taken)}
-                onChange={() => set(s.personId)}
+                onChange={() => decide(i.ref, { personId: s.personId })}
               />
               <span className="min-w-0 break-words">
                 <span>
                   Mit vorhandener Person verknüpfen:{" "}
-                  <a className="btn-link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
+                  <a className="link" href={`/people/${s.personId}`} target="_blank" rel="noreferrer">
                     {s.label}
                   </a>
                 </span>{" "}

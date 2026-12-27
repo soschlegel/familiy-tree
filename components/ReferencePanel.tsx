@@ -63,7 +63,7 @@ export async function ReferencePanel({
         {view && !isRef && (
           <p data-testid="person-reference-term">
             Für{" "}
-            <Link href={`/people/${view.id}`} className="font-medium underline underline-offset-2">
+            <Link href={`/people/${view.id}`} className="link">
               {view.isSelf ? `dich (${view.name})` : view.name}
             </Link>{" "}
             ist {personName}:{" "}

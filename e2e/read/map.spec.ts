@@ -6,6 +6,7 @@ import {
   expectNoHorizontalOverflow,
   waitForHydration,
   waitForTree,
+  openPhoneTools,
 } from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, fullName, mock, person, visibleFor } from "../support/mock";
@@ -254,7 +255,61 @@ test.describe("Karte als Bearbeiter", () => {
   });
 });
 
+test.describe("Karte: Startausschnitt", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("öffnet auf der Hauptregion, „Orte“ zeigt alles; das Jahr ändert den Ausschnitt nicht", async ({ page }) => {
+    await page.goto("/map?mode=alle");
+    await expect(page.getByTestId("map-circle").first()).toBeAttached();
+    const svg = page.getByTestId("map-svg");
+    const width = async () => Number((await svg.getAttribute("viewBox"))!.split(" ")[2]);
+    for (const v of ["data", "europe", "world"]) {
+      await expect(page.getByTestId(`map-view-${v}`)).toHaveAttribute("aria-pressed", "false");
+    }
+    // Mindestens vier von fünf Personen auf der Karte sind im Bild.
+    const share = await page.evaluate(() => {
+      const frame = document.querySelector('[data-testid="map-svg"]')!.getBoundingClientRect();
+      let all = 0;
+      let seen = 0;
+      for (const c of document.querySelectorAll<SVGGElement>('[data-testid="map-circle"]')) {
+        const n = Number(c.dataset.count);
+        const r = c.getBoundingClientRect();
+        const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+        all += n;
+        if (x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom) seen += n;
+      }
+      return seen / all;
+    });
+    expect(share).toBeGreaterThanOrEqual(0.8);
+
+    const start = await svg.getAttribute("viewBox");
+    await waitForHydration(page, '[data-testid="map-step-minus10"]');
+    const year = Number(await page.getByTestId("map-year").textContent());
+    await page.getByTestId("map-step-minus10").click();
+    await expect(page.getByTestId("map-year")).toHaveText(String(year - 10));
+    expect(await svg.getAttribute("viewBox")).toBe(start);
+
+    const before = await width();
+    await page.getByTestId("map-view-data").click();
+    await expect(page.getByTestId("map-view-data")).toHaveAttribute("aria-pressed", "true");
+    expect(await width()).toBeGreaterThan(before * 1.5);
+  });
+});
+
 test.describe("Karte: weitere Rollen", () => {
+  for (const role of ["admin", "editor", "viewer"] as const) {
+    test(`Rechenzeit in der Fußzeile als ${role}: ${role === "admin" ? "sichtbar" : "nicht vorhanden"}`, async ({ loginAs }) => {
+      const { page } = await loginAs(role);
+      for (const url of ["/map?mode=alle", `/map?person=${L.founders.A}&mode=lebensweg`]) {
+        await page.goto(url);
+        const foot = page.getByTestId("map-attribution");
+        await expect(foot).toContainText("GeoNames");
+        if (role === "admin") await expect(foot).toContainText(/ · berechnet in \d+ ms$/);
+        else await expect(foot).not.toContainText("berechnet");
+      }
+    });
+  }
+
   test("Betrachter ohne eigene Person: alle sichtbaren, ohne Linien", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: authFile("viewer") });
     const page = await ctx.newPage();
@@ -292,6 +347,39 @@ test.describe("Karte: weitere Rollen", () => {
 test.describe("Karte auf dem Telefon", () => {
   test.use({ storageState: authFile("editor"), viewport: { width: 390, height: 844 }, hasTouch: true });
 
+  test("beim Öffnen ist die Karte im Bild, die Auswahl eingeklappt", async ({ page }) => {
+    for (const [url, map] of [
+      ["/map", "map-svg"],
+      ["/map?mode=lebensweg", "lifepath-svg"],
+    ] as const) {
+      await page.goto(url);
+      const box = (await page.getByTestId(map).boundingBox())!;
+      expect(box.y, `${url}: Oberkante der Karte`).toBeLessThan(844 / 2);
+      expect(Math.min(box.y + box.height, 844) - box.y, `${url}: sichtbare Höhe`).toBeGreaterThan(844 * 0.45);
+    }
+    // Die Zeile nennt Auswahl und Bezugsperson; aufgeklappt lässt sich wechseln.
+    await page.goto("/map");
+    const toggle = page.getByTestId("map-controls-toggle");
+    await expect(toggle).toHaveText(`Vorfahren · Bezugsperson: ${fullName(L.selfEditor)}`);
+    await expect(page.getByTestId("map-mode-all")).toBeHidden();
+    await openPhoneTools(page, "map-controls-toggle");
+    await expectNoHorizontalOverflow(page);
+    await expectNoA11yViolations(page);
+    await page.getByTestId("map-mode-all").tap();
+    // Nach der Wahl klappt sie wieder zu.
+    await expect(toggle).toHaveText(/^Alle sichtbaren Personen/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("Vorfahren ohne Bezugsperson: die Auswahl steht offen", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: authFile("viewer"), viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.goto("/map?mode=vorfahren");
+    await expect(page.getByTestId("map-empty")).toBeVisible();
+    await expect(page.getByTestId("reference-choose")).toBeVisible();
+    await ctx.close();
+  });
+
   test("kein waagerechtes Scrollen, Kreis antippen", async ({ page }) => {
     await page.goto("/map");
     await expect(page.getByTestId("map-circle").first()).toBeAttached();
@@ -304,6 +392,9 @@ test.describe("Karte auf dem Telefon", () => {
   test("Zeitreise: Regler und Knöpfe groß genug, Liste ohne waagerechtes Scrollen", async ({ page }) => {
     await page.goto("/map?mode=alle&jahr=1900");
     await expect(page.getByTestId("map-lived-row").first()).toBeVisible();
+    await expect(page.getByTestId("map-step-plus1")).toBeHidden();
+    await openPhoneTools(page, "map-tools-toggle");
+    await expectNoHorizontalOverflow(page);
     for (const id of ["map-year-slider", "map-step-minus10", "map-step-minus1", "map-step-plus1", "map-step-plus10", "map-play", "map-year-input"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box, id).not.toBeNull();

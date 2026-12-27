@@ -66,6 +66,8 @@ export type DupPerson = {
   /** Vergleichsformen der Namen von Eltern/Partnern („vorname nachname“). */
   parentNames: string[];
   partnerNames: string[];
+  /** Wie `partnerNames` für Kinder — nur für `plausiblySameEntry`. */
+  childNames?: string[];
   /** Quell-Bäume (ImportLink.sourceTreeId); leer = von Hand angelegt. */
   trees: string[];
 };
@@ -241,6 +243,68 @@ function similarKeys(x: string, y: string): boolean {
   const limit = Math.min(x.length, y.length) >= 7 ? 2 : 1;
   if (Math.abs(x.length - y.length) > limit) return false;
   return editDistance(x, y) <= limit;
+}
+
+/** Platzhalter statt eines Vornamens („N.N.“ aus dem GEDCOM-Import, „?“, „unbekannt“) in Vergleichsform. */
+const UNKNOWN_GIVEN_KEYS: ReadonlySet<string> = new Set(["n", "n n", "unbekant", "unknown"]);
+
+/**
+ * Kann ein Datensatz der Datei derselbe sein wie der vorhandene, auf den nur
+ * seine laufende Nummer (Xref) zeigt? Andere Frage als `scoreDuplicate`: Dort
+ * wird ein Paar gesucht, hier behauptet die Nummer schon, es sei dieselbe
+ * Person — geprüft wird, ob Name, Geburt und Geschlecht dem widersprechen.
+ * Dieselben Bausteine (Vergleichsformen, Geburtsname und Namensvarianten,
+ * ähnliche Schreibweise, vereinbare Daten), aber nachsichtig bei EINER echten
+ * Änderung, wenn etwas anderes sie stützt:
+ * - Vorname: gleich; einer mehr („Anna“/„Anna Maria“) bei vereinbarer oder
+ *   fehlender Geburt; ähnlich geschrieben bei vereinbarer Geburt — sonst nie
+ *   dieselbe („Lena“ und „Lina“ sind eher Schwestern). Nur der erste gleich
+ *   („Anna Maria“/„Anna Katharina“) genügt nicht: Geschwister stehen in der Datei nebeneinander. Unbekannt („N.N.“) ist
+ *   kein Widerspruch.
+ * - Nachname verschieden (Heirat): vereinbare Geburt oder gleichnamige Eltern,
+ *   Partner oder Kinder.
+ * - Geburt mehr als zwei Jahre auseinander (berichtigt): gleicher Nachname und
+ *   gleichnamiger Partner bzw. gleichnamiges Kind. Eltern genügen nicht — ein
+ *   später geborenes Geschwister trägt oft den Namen eines verstorbenen.
+ * - Geschlecht verschieden (berichtigt): Name und Geburt gleich.
+ * - Zwei Widersprüche: nie dieselbe. Kein Widerspruch, aber auch keine
+ *   einzige Übereinstimmung: nur, wenn der vorhandene Eintrag namenlos ist.
+ */
+export function plausiblySameEntry(file: DupPerson, app: DupPerson): boolean {
+  const pf = prep(file);
+  const pa = prep(app);
+  const known = (keys: string[]) => keys.filter((k) => !UNKNOWN_GIVEN_KEYS.has(k));
+  const gf = known(pf.given);
+  const ga = known(pa.given);
+  const bothBorn = Boolean(file.birth && app.birth);
+  const birthCompatible = bothBorn && datesCompatible(file.birth, app.birth);
+  const givenFits = gf.some((x) =>
+    ga.some((y) => {
+      if (x === y) return true;
+      const tx = x.split(" ");
+      const ty = y.split(" ");
+      const [short, long] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
+      if (short.every((t) => long.includes(t))) return birthCompatible || !bothBorn;
+      return similarKeys(x, y) && birthCompatible;
+    }),
+  );
+  if (gf.length && ga.length && !givenFits) return false;
+
+  const surnameFits = pf.surnames.some((x) => pa.surnames.some((y) => similarKeys(x.key, y.key)));
+  const surnameDiffers = !surnameFits && pf.surnames.length > 0 && pa.surnames.length > 0;
+  const birthFits = bothBorn && (birthCompatible || minYearDistance(file.birth!, app.birth!) <= 2);
+  const birthDiffers = bothBorn && !birthFits;
+  const genderDiffers = file.gender !== "UNKNOWN" && app.gender !== "UNKNOWN" && file.gender !== app.gender;
+  const share = (a: string[], b: string[]) => a.some((x) => x && b.includes(x));
+  const closeFits = share(file.partnerNames, app.partnerNames) || share(file.childNames ?? [], app.childNames ?? []);
+  const parentsFit = share(file.parentNames, app.parentNames);
+
+  const contradictions = Number(surnameDiffers) + Number(birthDiffers) + Number(genderDiffers);
+  if (contradictions > 1) return false;
+  if (surnameDiffers) return birthCompatible || closeFits || parentsFit;
+  if (birthDiffers) return surnameFits && closeFits;
+  if (genderDiffers) return givenFits && surnameFits && birthFits;
+  return givenFits || surnameFits || birthFits || closeFits || (!ga.length && !pa.surnames.length);
 }
 
 /** Bewertung eines Paares; null = kein Kandidat. */

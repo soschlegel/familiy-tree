@@ -29,10 +29,10 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `LocalTime`, `ai-access-labels`,
-  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `HelpLink` (mit `FooterHelpLink`),
+  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -69,7 +69,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 **Layout (lib/)**
 
 - `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `displayName`, `lifeSpan`, `formatDate`.
-- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Spuren) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
+- `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Linienführung mit `lib/tree-lines.ts`) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
 - `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `parseDepth`, Typ `TreeView`.
 - `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen, Typ `ReferenceSummary` und `oneOffPerson` (einmalige Ansicht per `?person=`).
 - `lib/partner-labels.ts` — Symbole, Bezeichnungen und Linienbild je Partnerschaftsart (verheiratet, unverheiratet, geschieden, Ehestand unbekannt).
@@ -125,13 +125,13 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *„Ehen zeigen“:* aus = Partnerbeziehungen entfernt, Paare werden getrennt und Generationen richten sich nur nach Abstammung; in der Fokus-Ansicht blendet es Partner ohne gemeinsames Kind im Ausschnitt aus (Logik in `layoutFocus`).
 - *„Linien“* (nur mit Bezugsperson): färbt Ahnenketten, merkt sich den Zustand im Cookie und klappt die Legende auf.
 - *„Herkunft“* (nur mit `canOrigin`): Kontrollkästchen, das zur Adresse mit bzw. ohne `herkunft=1` navigiert — der Haken folgt der Adresse, wechselt also erst, wenn der Server die Zuordnung geladen hat. An klappt auf breiten Bildschirmen die Legende auf; hervorgehobener Import nur im Speicher der Seite.
-- *Legende* (unten links, aufklappbar): Arten der Elternschaft, Partnerschaftsarten, „nicht freigegeben“, „dein Favorit“ (Stern, mit Kontexthilfe `/hilfe/favoriten`, `legend-favorite`), Geschlechtsfarben, Klickverhalten je Ansicht; bei aktiver Herkunft zuerst die Herkunfts-Legende, bei aktiven Linien die Großeltern-Legende. Auf dem Telefon bleibt bei Linien oder Herkunft nur deren Legende; sind beide an, entfällt die allgemeine Liste auch auf breiten Bildschirmen. Anfangs offen nur auf breiten Bildschirmen und nicht in der Fokus-Ansicht (außer Linien sind beim Laden an).
-- *Anfangsausschnitt im ganzen Baum:* passt der Baum lesbar hinein, wird eingepasst; sonst beginnt die Ansicht lesbar bei der obersten Generation mit einer sichtbaren Person. Verschieben ist auf den Baum plus Rand begrenzt.
+- *Legende* (unten links, aufklappbar über einen Knopf mit `aria-expanded` und `DisclosureIcon`): Arten der Elternschaft, Partnerschaftsarten, „nicht freigegeben“, „dein Favorit“ (Stern, mit Kontexthilfe `/hilfe/favoriten`, `legend-favorite`), Geschlechtsfarben, Klickverhalten je Ansicht; bei aktiver Herkunft zuerst die Herkunfts-Legende, bei aktiven Linien die Großeltern-Legende. Auf dem Telefon bleibt bei Linien oder Herkunft nur deren Legende; sind beide an, entfällt die allgemeine Liste auch auf breiten Bildschirmen. Anfangs offen nur auf breiten Bildschirmen und nicht in der Fokus-Ansicht (außer Linien sind beim Laden an).
+- *Anfangsausschnitt im ganzen Baum:* passt der Baum lesbar hinein, wird eingepasst; sonst steht die Bezugsperson bzw. die gewählte Person (`focus`) in der Mitte. Ohne eine solche beginnt „Generationen“ lesbar bei der obersten Generation mit einer sichtbaren Person, der Zeitstrahl an der Stelle mit den meisten sichtbaren Karten (`densestView` in `lib/tree-viewport.ts`, freie Fläche rechts der Jahresachse) — oben an der Achse steht oft nur eine einzelne Person. Verschieben ist auf den Baum plus Rand begrenzt.
 - *Zeitstrahl:* Jahresachse als feste Leiste links, die beim Verschieben stehen bleibt und Zoom/Verschiebung direkt aus dem React-Flow-Speicher liest. Darüber die Zeitgeschichte (`TimelineHistory`), ein- und ausschaltbar mit dem Kästchen „Zeitgeschichte“ (`HistoryToggle`, nur in dieser Ansicht in der Werkzeugleiste); bei eingeschalteter Zeitgeschichte nennt die Legende die Marken („Zeitgeschichte an der Jahresachse“, Kontexthilfe `zeitgeschichteBaum`).
 - *Leistung:* Knotenobjekte werden zwischengespeichert, solange sich ihr Zustand nicht ändert; Kanten hängen nur davon ab, *ob* gesucht wird. Im ganzen Baum werden nur sichtbare Elemente gezeichnet, in der Fokus-Ansicht alle (damit Tab alle Karten erreicht).
 - *Tastatur/Fokus:* Karten sind Links; beim Tab-Sprung auf eine Karte setzt die Komponente das Browser-Scrollen der Fläche zurück und zentriert stattdessen die Karte. React-Flow-eigene Knoten-/Kantenfokussierung ist aus.
 - *Vollbild* (Knopf „Vollbild“ rechts oben in der Baumfläche, alle drei Ansichten; Zustand über `useTreeFullscreen`): Die Hülle um Werkzeugleiste und Fläche (`data-testid="tree-shell"`, `data-fullscreen`) wird zur festen Überlagerung über der ganzen Seite (`fixed inset-0`, `100dvh`, Innenabstand `env(safe-area-inset-*)`, Papierfarbe, auch dunkel), die Werkzeugleiste ist ausgeblendet, die Fläche verliert Rand und Mindesthöhe. Alles in der Fläche bleibt: Zoom-Knöpfe, Fokus-Verlauf, Legende (samt Linien- und Herkunfts-Legende, falls eingeschaltet — so bleiben die Farben erklärbar, ohne die Leiste einzublenden), Jahresachse, MiniMap. Beim Umschalten bleibt die Bildmitte stehen (Verschiebung um die halbe Größenänderung, gemessene Größe per `ResizeObserver`). Der Knopf ist ein Umschalter mit `aria-pressed`, beschriftet „Vollbild“ bzw. „Vollbild beenden“, auf dem Telefon ≥ 44 px hoch, ab `md` klein und unaufdringlich; der Fokus-Verlauf lässt rechts Platz dafür, die MiniMap rückt darunter (`!top-12`). Weil es derselbe Knopf an derselben Stelle ist, bleibt der Tastaturfokus beim Umschalten erhalten.
-- *Telefonbreite:* Suche volle Breite, Werkzeugleiste umsortiert (Ansicht zuerst, „Ehen zeigen“ und Tiefe teilen sich eine Zeile; „Ehen zeigen“ sichtbar nur als „Ehen“ — der zugängliche Name bleibt vollständig — und die vier Ansichtsknöpfe mit knappem Innenabstand, damit Ansicht und „Ehen“ bzw. „Alles zeigen“ bei 390 px in eine Zeile passen), Tiefe-Beschriftungen als ▲/▼, Tippziele ≥ 44 px, Übersichtskarte (MiniMap) erst ab `sm`, aufgeklappte Legende rückt über die Zoom-Knöpfe.
+- *Telefonbreite* (unter 640 px): Beim Öffnen stehen nur Ansicht und „Mehr“ (`PhoneToolsButton`, `tree-tools-toggle`) über dem Baum; Suche, Familienfilter, „Ehen zeigen“, „Linien“, „Herkunft“, „Zeitgeschichte“, Tiefe und „Alles zeigen“ klappt „Mehr“ auf (Zustand nur auf der Seite, nicht gemerkt). „Ehen zeigen“ sichtbar nur als „Ehen“ — der zugängliche Name bleibt vollständig —, Tiefe-Beschriftungen als ▲/▼, Tippziele ≥ 44 px, Übersichtskarte (MiniMap) erst ab `sm`, aufgeklappte Legende rückt über die Zoom-Knöpfe. Die Ringe behalten ihre eigene Leiste.
 - *Barrierefreiheit:* Werkzeugleiste mit `role="toolbar"`, Menü mit `menuitemradio`/`menuitemcheckbox`, `aria-busy` und Statusanzeige „Lädt …“ während Navigationen, beschriftete Übersichtskarte. Leerer Filter zeigt „Keine Person in dieser Familie.“
 - Dunkles Schema: Hintergrundraster und MiniMap-Farben folgen `prefers-color-scheme`.
 
@@ -139,7 +139,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** `GET /api/persons?q=…&limit=8` (Suche in der Fokus-Ansicht); Porträts indirekt über die Karten (`/api/media/<id>?variant=thumb`). Navigation über den Next-Router.
 
-**Tests:** `e2e/read/tree-focus.spec.ts` (Startperson, Fokus-Klick, Verlauf, Tiefe, Zurück/Vor, Fokus wird nicht gemerkt, Suche, „Ganzer Baum“, gesperrte Personen), `e2e/read/tree-whole.spec.ts` (Ansichtswechsel, Hochzeitsknoten im Zeitstrahl, Suche, Familienfilter, „Ehen zeigen“, Legende), `e2e/read/reference.spec.ts` (Schalter „Linien“, farbige Kanten, Linienlegende), `e2e/read/origin.spec.ts` und `e2e/write/origin.spec.ts` (Schalter „Herkunft“, Rechte, Legende, Hervorheben, mit „Linien“ zugleich, Telefonbreite), `e2e/read/permissions.spec.ts` (keine fremden Namen, Suche), `e2e/read/mobile.spec.ts` und `e2e/read/quality.spec.ts` (Tippziele, Bildschirmhöhe, axe; Vollbild bei 360 px: ein/aus, Escape, Zurück, Karte antippen, `inert`, axe), `e2e/read/tree-whole.spec.ts` auch Vollbild per Adresse im dunklen Schema (MiniMap unter dem Knopf, Beenden ohne Verlaufsschritt), `e2e/read/navigation.spec.ts` (Fußzeile auf der Baumseite). Layout-Logik: `tests/layout.test.ts`, `tests/focus.test.ts`, `tests/focus.db.test.ts`.
+**Tests:** `e2e/read/tree-focus.spec.ts` (Startperson, Fokus-Klick, Verlauf, Tiefe, Zurück/Vor, Fokus wird nicht gemerkt, Suche, „Ganzer Baum“, gesperrte Personen), `e2e/read/tree-whole.spec.ts` (Ansichtswechsel, Hochzeitsknoten im Zeitstrahl, Zeitstrahl zeigt beim Öffnen mehrere Personen — Telefon und Computer — bzw. die gewählte Person, Suche, Familienfilter, „Ehen zeigen“, Legende), `e2e/read/reference.spec.ts` (Schalter „Linien“, farbige Kanten, Linienlegende), `e2e/read/origin.spec.ts` und `e2e/write/origin.spec.ts` (Schalter „Herkunft“, Rechte, Legende, Hervorheben, mit „Linien“ zugleich, Telefonbreite), `e2e/read/permissions.spec.ts` (keine fremden Namen, Suche), `e2e/read/mobile.spec.ts` und `e2e/read/quality.spec.ts` (Tippziele, Bildschirmhöhe, axe; Vollbild bei 360 px: ein/aus, Escape, Zurück, Karte antippen, `inert`, axe), `e2e/read/tree-whole.spec.ts` auch Vollbild per Adresse im dunklen Schema (MiniMap unter dem Knopf, Beenden ohne Verlaufsschritt), `e2e/read/navigation.spec.ts` (Fußzeile auf der Baumseite). Layout-Logik: `tests/layout.test.ts`, `tests/tree-viewport.test.ts`, `tests/focus.test.ts`, `tests/focus.db.test.ts`.
 
 ### components/TimelineHistory.tsx
 
@@ -279,7 +279,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Verhalten:**
 
-- *Karte:* Porträt (Vorschaubild, verstorbene leicht entsättigt) oder Initialen, Ring/Farbe nach Geschlecht (`gender-style.ts`), Vor- und Familienname, Lebensdaten (mit † bei Verstorbenen ohne Todesdatum am Anfang, „1925 – ?“ bzw. „† ?“ bei Verstorbenen ganz ohne Sterbeangabe). Verstorben heißt hier wie überall: Häkchen „verstorben“ oder eine Sterbeangabe (`isRecordedDeceased`, `lib/life-status.ts`).
+- *Karte:* Porträt (Vorschaubild, verstorbene leicht entsättigt) oder Initialen, Ring/Farbe nach Geschlecht (`gender-style.ts`), Vor- und Familienname, Lebensdaten (mit † bei Verstorbenen ohne Todesdatum am Anfang, „1925 – ?“ bzw. „† ?“ bei Verstorbenen ganz ohne Sterbeangabe). Ist ein Datum nur als Wortlaut erfasst, steht der Wortlaut da — dieselbe Darstellung (`lifeSpan`) wie in Suche, Karte und auf der Ortsseite, höchstens 24 Zeichen; was nicht auf die Karte passt, zeigt der Tooltip. Verstorben heißt hier wie überall: Häkchen „verstorben“ oder eine Sterbeangabe (`isRecordedDeceased`, `lib/life-status.ts`).
 - *Klickverhalten:* Im ganzen Baum führt die Karte zur Personenseite, das Ecksymbol in die Fokus-Ansicht. In der Fokus-Ansicht stellt die Karte die Person in den Mittelpunkt, das Ecksymbol öffnet die Personenseite; die Fokuskarte selbst öffnet die Personenseite und trägt das Abzeichen „Im Fokus“.
 - *Randhinweise* (Fokus-Ansicht): „▲ Vorfahren“ oben bzw. „▼ +n Kinder“ unten, wenn Verwandte außerhalb des Ausschnitts liegen.
 - *Bezugsperson:* Verwandtschaftsbegriff als Plakette unter der Karte, Bezugsperson gestrichelt umrandet; bei „Linien“ Tönung, Streifen und Kurzzeichen.
@@ -322,11 +322,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte nur indirekt; Layout in `tests/layout.test.ts`.
+**Tests:** `e2e/read/tree-whole.spec.ts` (Hochzeitsknoten nur im Zeitstrahl, mit Jahreszahl). Treffpunkte über `tests/tree-lines.test.ts`; Layout in `tests/layout.test.ts`.
 
 ### components/MarriageEdge.tsx
 
-**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet.
+**Zweck:** Kante für eine Ehe/Partnerschaft zwischen zwei getrennt stehenden Knoten. Sie läuft unter der Kartenreihe herum (mit gerundeten Ecken), damit sie keine dazwischenliegenden Karten durchschneidet. Auf einer Doppelkarte beginnt sie unter der Person, die diese Ehe eingeht; ihre Höhe (`drop`) stimmt `assignDrops` mit den Abstammungslinien ab.
 
 **Wo eingesetzt:** Kantentyp `marriage` in `FamilyTree` (Generationen und Fokus; im Zeitstrahl durch Ereignis-Kanten ersetzt).
 
@@ -338,7 +338,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** Bild über `/api/media/<id>?variant=thumb`.
 
-**Tests:** kein Test prüft diese Kante oder ihren Marker gezielt (unklar, ob indirekt über Screenshots/axe abgedeckt).
+**Tests:** Ansatzpunkt in `tests/tree-lines.test.ts`; der Marker ist nicht gezielt getestet.
 
 ### components/ParentEdge.tsx
 
@@ -346,15 +346,15 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Wo eingesetzt:** Kantentyp `parent` in `FamilyTree`.
 
-**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Spur, Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
+**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Höhe des waagerechten Stücks (`drop`; im Zeitstrahl Spur), Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
 
-**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Mehrere Elternpaare werden über Spuren in der Höhe versetzt (bei engem Abstand zusammengerückt). Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
+**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Die Ecken rechnet `parentLinePoints` (`lib/tree-lines.ts`); die Höhe verschiedener Elternpaare ist so gewählt, dass sich möglichst wenige Linien kreuzen (`assignDrops`), im Zeitstrahl nach festen Spuren versetzt. Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** nichts.
 
-**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Wegpunkte/Spuren über `tests/layout.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
+**Tests:** `e2e/read/reference.spec.ts` (gefärbte Kanten über `data-line`); Linienführung in `tests/tree-lines.test.ts`; Linienzuordnung `edgeLine` über `tests/reference.test.ts`. Elternschaftsarten-Darstellung nur indirekt (Legendentext in `e2e/read/tree-whole.spec.ts`).
 
 ### components/ReferenceLines.tsx
 
@@ -468,18 +468,19 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Wer lebte …? (Seitenleiste):* ohne Auswahl alle Lebenden des Jahres (`livedInYear` — dieselben wie die Zählzeile) mit Zahl, Name (Link), Alter (`formatAge`) und Ort bzw. Lebensdaten; „Ordnen“ nach Ort (Standard, Gruppen mit Ortsknopf und Zahl, `groupLivedByPlace`), Name oder Alter (`sortLived`). Zunächst 100 Zeilen, „Alle … zeigen“. Liste und „In diesem Jahr“ rechnen mit `useDeferredValue` und dürfen beim Abspielen kurz nachlaufen. Kontexthilfe „?“ (`HelpLink` „zeitreise“).
 - *Karte:* Kartengrund über `MapBackdrop` (Grenzen, Küsten, Gradnetz, Ländernamen), Projektion und Ausschnitte aus `lib/map/projection.ts`. Kreisfläche wächst mit der Zahl (`radiusPx`: gut 8 px für eine Person, höchstens 64 px), ab etwa drei Personen mit Zahl (Schrift mit dem Kreis wachsend); mit Linien als Tortenstücke mit Farbe **und** Muster je Linie. Jeder Kreis hat einen weichen Schatten und einen hellen bzw. im Dunkeln dunklen Rand (`--map-dot-edge`); Zeigen färbt den Rand in `--map-ring`, der gewählte Kreis (`data-selected`) bekommt zusätzlich einen äußeren Ring mit Lichthof. Große Kreise liegen unten, kleine oben. Ortsnamen (`shortPlace`, Kurzform bis zum ersten Komma) stehen neben den Kreisen — für die größten 60 Orte rechts, links, oben oder unten, wo weder ein Kreis noch eine andere Beschriftung noch ein Bedienelement liegt (`placeLabels`), sonst entfallen sie; sie sind nicht anklickbar (`map-place-labels`). Die Ländernamen weichen Kreisen und Ortsnamen aus. Kreise und Beschriftungen erst nach dem Einhängen gezeichnet (Gleitkomma-Unterschiede Server/Browser).
 - *Fläche:* füllt die Breite ihres Containers; Höhe über das Seitenverhältnis (Telefon 4:5, ab `sm` 16:10), mindestens 300 px, höchstens 78 % der Bildschirmhöhe — wächst also in breiten Containern mit, ohne zum flachen Streifen zu werden.
-- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl mit mindestens etwa 13° Länge Umgebung, Standard), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
+- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl über alle Jahre mit mindestens etwa 13° Länge Umgebung), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
+- *Startausschnitt:* die Hauptregion der Personen des Startjahres (`startBox` in `lib/map/start-view.ts`: mindestens 80 % der Personen, dazu alle nahen Orte auch anderer Jahre; weg fällt nur weit Entferntes). Dann ist keiner der drei Knöpfe gedrückt; zeigt er ohnehin alle Orte, gilt stattdessen „Orte“. Er ändert nur den Blick — Zahlen, Listen und Filter bleiben. Beim Jahreswechsel und Abspielen bleibt er stehen; bei neuer Auswahl (Vorfahren/alle, andere Bezugsperson) richtet er sich neu aus, solange niemand selbst verschoben oder gezoomt hat. Das Startjahr ist `defaultYear` (die meisten Personen an einem Ort der Karte) bzw. `?jahr=`.
 - *Auswahl:* Kreis, Ortszeile oder Ortsüberschrift der Liste filtert die Seitenleiste auf die Personen dort (Überschrift = Ort, Links zur Personenseite, Alter, ggf. Kurzzeichen, Hinweis bei nur Region/Land bekannt; „nach Ort“ wird dann „nach Name“) und setzt den Fokus auf deren Überschrift; „Alle Orte zeigen“ hebt den Filter auf.
-- *Ortstabelle:* „Orte im Jahr …“, zunächst 30 Zeilen, „Alle … Orte zeigen“.
+- *Ortstabelle:* „Orte im Jahr …“ unter der Legende über die volle Breite, bei genug Platz in mehreren Spalten (`flow-list`), zunächst 30 Zeilen, „Alle … Orte zeigen“.
 - *Barrierefreiheit:* SVG mit `role="img"` und ausführlichem `aria-label`, Tooltips je Kreis und Land, Tabelle als gleichwertige Alternative.
-- *Breiten:* Telefon — Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); ab `2xl` stehen Legende und Ortsliste nebeneinander.
+- *Breiten:* Telefon (unter 640 px) — über der Karte nur Jahr, „Abspielen“ und Regler; Tempo, Zeitgeschichte, „Gehe zu“ und die Schritt-Knöpfe klappt „Mehr“ auf (`map-tools-toggle`, `PhoneToolsButton`). Die Karte folgt direkt darauf, dann Zählzeile, Zeitgeschichte, „In diesem Jahr“, Seitenleiste, Legende und Ortsliste (Reihenfolge per CSS `order`; im Dokument stehen die Zahlen vor der Karte). Seitenleiste unter der Karte, Auswahlfeld in Viewportbreite begrenzt; ab `lg` Seitenleiste rechts (18rem, ab `2xl` 22rem, Liste dann fast so hoch wie die Karte); darunter Legende und Ortsliste untereinander über die volle Breite.
 - Farben der Karte über `--map-*`, Linien über `--line-*` (hell/dunkel, unverändert).
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `fetch("/geo/countries.json")` über `useCountries` (`MapBackdrop`, `loadCountries` aus `lib/map/countries.ts`; statische Datei, keine API-Route; gemeinsamer Zwischenspeicher mit `LifePathMap` und `PlaceMiniMap`). Die Kartendaten liefert die Seite serverseitig (`loadMapView`); keine API-Route aus der Komponente.
 
-**Tests:** `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Kartengrund-Hilfen aus `lib/map/labels.ts`, Laufzeit), `tests/map.db.test.ts`. Pfeiltasten auf der Karte, Tempo und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
+**Tests:** `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Startausschnitt, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Kartengrund-Hilfen aus `lib/map/labels.ts`, Laufzeit), `tests/map-start-view.test.ts`, `tests/map.db.test.ts`. Pfeiltasten auf der Karte, Tempo und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
 
 ### components/MapBackdrop.tsx
 
@@ -617,17 +618,21 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 **Knopf- und Feldklassen (`@layer components`)**
 
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
+- **Auswählen — Regel:** eine Form je Art von Bedienelement, und „ausgewählt“ ist überall gefülltes Akzentgrün (hell `accent-700` mit weißer, dunkel `accent-300` mit dunkler Schrift). `.segmented` mit `.segment`: eines von wenigen, die zusammengehören, als verbundene Leiste (Baumansicht, Richtung und Färbung der Ringe, Druckansicht, Vorfahren/Alle/Lebensweg, Art des Wegs, „Orte/Europa/Welt“ über `MapToolButton`, „nach Land/Region“, Generationen im Fortschritt, Art der Auswahl im GEDCOM-Export). `.chip`: Filter und Mehrfachauswahl, rund, darf umbrechen (Klassen der Dubletten, KI-Prüfung, Status der Orte, Klassen in „Importe verbinden“, Arten in der Import-Vorschau, Familien einer Person). Kontrollkästchen: etwas an- oder ausschalten. Den Zustand liest das CSS aus `aria-pressed`, `aria-current`, `aria-selected` bzw. einem angekreuzten Feld darin — keine eigenen Klassen je Stelle. Fokusrahmen im Segment innen, weil die Leiste außen abschneidet.
+- Kontrollkästchen, Auswahlpunkte und Regler tragen überall `accent-color` in Akzentgrün und dieselbe Größe (1rem, Telefon 1,25rem); keine `accent-*`-Klassen an einzelnen Feldern. Nicht umgestellt: der Favoriten-Stern (Messing, eigenes Zeichen), gewählte Zeilen in Listen (heller Grund mit grünem Ring) und die Seitenzahlen (Knöpfe). Test: `tests/gestaltung.test.ts`.
+- **Textlinks — Regel:** Was sich anklicken lässt, ist Akzentgrün. `.link`: Verweis im Fließtext, auch Namen und Orte in Sätzen — unterstrichen, in der Schriftgröße des Satzes. `.link-title`: Name oder Titel, der allein in Zeile, Liste oder Tabelle steht — halbfett, Strich erst beim Zeigen. `.btn-link`: Aktion oder Weg zu einer anderen Seite. In farbigen Hinweisen (`.alert-*`) nehmen `.link` und `.link-title` deren Schriftfarbe an. Ganze Karten als Link (Personenliste, Verwandte, Einstieg) bleiben wie sie sind. Ausnahmen: der Oberbegriff über dem Titel (`.eyebrow`) und die abweichende Angabe (Messing).
+- **Hilfe-Kreis — Regel:** steht immer in derselben Zeile hinter dem, was er erklärt (Überschrift, Beschriftung, Satz; im Satz mit geschütztem Leerzeichen davor, damit er nie allein umbricht), und ist überall gleich groß: `.help-circle` 18 px, auf dem Telefon 24 px; allein stehend (`.help-dot`) mit 44 px Tippfläche, deren Überstand ein negativer Außenabstand ausgleicht. Nie eigene Größen oder Abstände je Stelle.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
-- `.file-input`: Dateiauswahl (`DataTransfer`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
+- `.file-input`: Dateiauswahl (`BackupImport`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
 - `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
-- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
+- Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`, Titel der Suchtreffer) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
 **Telefon-Regeln (unter 768 px)**
 
 - `.btn` und `.field` mindestens 44 px hoch; `.field` 16 px Schrift (verhindert Zoom beim Antippen auf iOS).
 - `.btn-link` mit größerer Schrift und 44 px Tippfläche, die per negativem Außenabstand das Layout nicht verändert; `.btn-sm` etwas größer.
-- Kontrollkästchen und Auswahlpunkte 1,25 rem.
+- Kontrollkästchen und Auswahlpunkte 1,25 rem (sonst 1 rem); `.segment` und `.chip` mindestens 44 px hoch.
 - React-Flow-Zoomknöpfe 44 × 44 px nebeneinander am unteren Rand statt übereinander.
 
 **React Flow**
@@ -647,7 +652,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - Ausschließlich über `prefers-color-scheme: dark` (kein Umschalter): dunkle Werte für `--paper`, `--surface`, alle `--line-*` (hellere Töne, dunkle Schrift darauf), `--map-*`, `--path-*`, `--chart-*` und `--rings-*`; Fließtext hell. Die `accent`- und `brass`-Skalen haben keine dunklen Werte; Komponenten wählen im Dunklen über `dark:`-Klassen andere Stufen.
 - `color-scheme: light dark` auf `:root`, damit Browser-Bedienelemente mitziehen.
 
-**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite). Das dunkle Schema ist nicht gezielt getestet (unklar, ob axe im dunklen Modus läuft).
+**Tests:** `e2e/read/mobile.spec.ts` (Tippziele, 16-px-Feld, `dvh`-Mindesthöhe, kein Querscrollen), `e2e/read/quality.spec.ts` (axe auf Desktop- und Telefonbreite, dazu alle Hauptseiten im dunklen Schema).
 
 ## Personen, Ereignisse, Quellen und Medien
 
@@ -666,7 +671,9 @@ Personenseite:
   (Gesamtmeldung mit `role="alert"`), `fields` (Feldfehler vom Server,
   Rückgabe `res.fields`), `notice` (Erfolgsmeldung). Meldungen stehen in einem
   `aria-live="polite"`-Bereich.
-- Löschen immer mit `confirm()`-Rückfrage, die die Folgen nennt.
+- Löschen immer mit Rückfrage über `useConfirm()` ([ConfirmDialog](#componentsconfirmdialogtsx)),
+  die die Folgen nennt; Rückfragen des Browsers (`window.confirm`) sind nicht
+  erlaubt.
 - Rechte entscheidet der Server; die Komponenten blenden Bedienelemente nur
   anhand übergebener Flags (`canEdit` u. ä.) aus.
 - Telefonbreite: Tippziele per `max-md:min-h-11` bzw. `max-md:py-3`,
@@ -1301,7 +1308,9 @@ runde Einträge haben ein messingfarbenes Zeichen. Höchstens
 `SECTION_LIMIT` (10) Einträge sichtbar, der Rest in einem `<details>` mit
 „Weitere … anzeigen“ / „Weniger anzeigen“ — ohne eigenes Skript (CSP).
 Namenslinks sind Inline-Links; unter `md` vergrößert ein senkrechter
-Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern.
+Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern. Sie
+laden nicht vorab (`prefetch={false}`, Grund wie bei `RecordCards`); der
+„Einstieg“ und die Tage daneben laden weiter vor.
 Lange Namen brechen um (`overflow-wrap: anywhere`), bei 390 px nichts über
 dem Rand. Helles und dunkles Schema über Tailwind-Klassen.
 
@@ -1518,7 +1527,10 @@ keinen eigenen UI-Test.
 **Verhalten:** Erste Rückfrage („nicht rückgängig“). Antwortet der Server mit
 409 (Person hat noch Beziehungen, Anzahl im Antwortkörper), folgt eine zweite
 Rückfrage, die die getrennten Verbindungen im Baum benennt; erst dann Löschen
-mit `?force=true`. Danach Weiterleitung auf `/people?deleted=<Name>`.
+mit `?force=true` („Trotzdem löschen“). Danach Weiterleitung auf
+`/people?deleted=<Name>`. „Abbrechen“ bei der zweiten Rückfrage löscht nichts
+und gibt den Fokus an den Knopf zurück (dafür wird er vorher wieder
+freigegeben).
 Fehler als `role="alert"`.
 
 **Server oder Client:** Client.
@@ -1712,7 +1724,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `BrandMark`: stilisiertes Stammbaum-Zeichen als SVG, Größe über `className`, für Screenreader ausgeblendet.
   - `MainContainer`: `<main id="inhalt">` (Ziel des Sprunglinks im Layout); Breite nach der Breitenstufe der Seite (siehe unten); auf der Druckansicht `/tree/print` (`RINGS_PRINT_PATH` aus `lib/rings-print-path.ts`) ohne Innenabstand. Dort zeigt `NavBar` gar nichts (das Blatt kommt ohne Kopfzeile aus); die Fußzeile des Layouts blendet `app/globals.css` über `body:has([data-print-page])` aus, im Druck alles außer `<main>`.
 - **Breitenstufen** (`components/pageWidth.ts`, `pageWidthFor(pathname)`, Klassen in `PAGE_WIDTH_CLASS`): `MainContainer` nimmt die Stufe der Seite. Die Kopfzeile (`<nav>`) steht dagegen auf jeder Seite an derselben Kante (`NAV_WIDTH_CLASS` = ganze Breite mit dem mitwachsenden Rand von `breit`) — früher folgte sie der Stufe und sprang beim Seitenwechsel zwischen links und zentriert. Auf `standard`-Seiten stehen Logo und Seitentitel dadurch auf sehr breiten Bildschirmen nicht mehr auf einer Kante; das ist gewollt.
-  - `standard` — höchstens `max-w-6xl` (1152 px), Innenabstand 1rem. Formulare (`/people/new`, `…/edit`, `/sources/new`, `/people/merge`), Hilfe, Neuigkeiten, Suche (rangierte Treffer mit Textauszügen liest man von oben nach unten), Verwandtschaft, Ortsseite, Daten, Einstellungen, Zeitgeschichte, KI-Zugang, Benachrichtigungen, Familien, „Importe verbinden“, dazu die chronologische Liste der Änderungen (aufklappbare Änderungssätze) und die Tabelle „Orte zuordnen“ (breiter würden dort nur die Zeilen länger) — alles, was nicht ausdrücklich `breit` ist.
+  - `schmal` — höchstens 48rem (768 px) Inhalt, mittig (`max-w-[50rem]` samt Rand). **Regel:** Besteht eine Seite aus einem einzigen Formular oder einem kurzen Text, steht sie mittig auf Lesebreite; Überschrift, Einleitung und Formular teilen sich dieselben Kanten, und das Formular bekommt keine eigene Höchstbreite (sonst klebt es links in einer breiteren Fläche). Person und Quelle anlegen bzw. bearbeiten, Einstellungen, Benachrichtigungen, App installieren, Neuigkeiten. Hilfethemen folgen derselben Regel von sich aus (`max-w-3xl`, ab `2xl` mit Inhaltsverzeichnis `max-w-[66rem]`).
+  - `standard` — höchstens `max-w-6xl` (1152 px), Innenabstand 1rem. Zusammenführen (`/people/merge`), Hilfe, Suche (rangierte Treffer mit Textauszügen liest man von oben nach unten), Verwandtschaft, Ortsseite, Daten, Zeitgeschichte, KI-Zugang, „Importe verbinden“, dazu die chronologische Liste der Änderungen (aufklappbare Änderungssätze) und die Tabelle „Orte zuordnen“ (breiter würden dort nur die Zeilen länger) — alles, was nicht ausdrücklich `breit` ist.
   - `breit` — ganze Fensterbreite **ohne Obergrenze**; der Seitenrand wächst mit (`px-[clamp(1rem,3vw,4rem)]`: 1rem auf dem Telefon, 3 % der Breite, höchstens 4rem). Übersichten mit Rastern, Listen und Diagrammen: Startseite, Personenliste und Personenseite, Quellenliste und Quellenseite, Recherche, Mögliche Dubletten, Statistik, Rekorde, Forschungs-Fortschritt, Benutzer (Inhalt dort höchstens 90rem). Einzelheiten je Seite in [seiten-und-api.md](seiten-und-api.md).
   - `voll` — ganze Fensterbreite: `/tree` (samt Unterseiten) und `/map`; die Kopfzeile geht dort ebenfalls über die volle Breite.
   - **Fließende Spalten** (`app/globals.css`, Abschnitt nach `.eyebrow`): Auf `breit`-Seiten ergibt sich die Spaltenzahl aus dem Platz, nicht aus Breakpoints. Je Inhaltsart eine benannte Mindestbreite; Raster `repeat(auto-fill|auto-fit, minmax(min(100%, X), 1fr))`, eine Spalte ist also höchstens knapp doppelt so breit wie X, auf dem Telefon eine Spalte. `auto-fill` für Listen wechselnder Länge (eine einzelne Karte bleibt schmal), `auto-fit` für wenige feste Blöcke (füllen die Zeile). Abstände setzt die Seite mit `gap-*`.
@@ -1723,21 +1736,21 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - `cols-card` 20rem (auto-fill) — Aufklappkarten in wechselnder Zahl (Datenlücken, Widersprüche).
     - `cols-panel` 25rem (auto-fit) — wenige feste Auswertungskarten (Forschungs-Fortschritt).
     - `cols-entry` 32rem (auto-fill) — mehrzeilige Listeneinträge (Dubletten-Paare).
-    - `cols-section` 30rem (auto-fit) — ganze Abschnitte nebeneinander (Recherche).
     - `flow-panels` — Mehrspaltensatz (`columns: 25rem`) für Karten unterschiedlicher Höhe (Statistik, Rekorde, Startseite): so viele Spalten, wie passen, ohne Lücken, Reihenfolge spaltenweise. `flow-panels-4` (Startseite) wird per Container-Query (`flow-host`) zu einer Reihe, sobald alle vier Karten nebeneinander passen — sonst blieben Spalten leer. `flow-sections` (Personenseite, mit `FlowSections`) setzt die Spalten auf 34rem; `[data-flow-break]` lässt eine sehr lange Karte darin umbrechen (Rahmen je Teil).
-    - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
+    - `flow-list` — **Regel: Nebeneinander steht nur, was ähnlich lang ist; eine lange Liste bekommt die volle Breite und bricht in sich in Spalten um** (`columns: 24rem`, Einträge und Tabellenzeilen ungeteilt; der Tabellenkopf wiederholt sich je Spalte, wo der Browser das kann). Vorschläge des Forschungs-Fortschritts, „Orte im Jahr …“ der Karte. Auf der Recherche stehen Datenlücken, Dubletten und Widersprüche aus demselben Grund untereinander, jeder Abschnitt mit eigenem Raster.
+    - `person-layout` / `person-aside` — Personenseite: ab 64rem (1024 px) links eine Seitenleiste fester Breite (`clamp(20rem, 16vw, 24rem)`), die stehen bleibt (`sticky`) und, wenn sie höher als das Fenster ist, in sich scrollt; `person-family-bar` (Zeile „Familie“) haftet dabei an ihrem unteren Rand, bis die Familie erreicht ist, `person-actions-more` macht die weiteren Knöpfe dort kleiner; darunter eine Spalte (Spur `minmax(0, 1fr)`, sonst Querscrollen durch innere Raster).
     - `split` mit `split-main` (ab 36rem, wächst) und Randspalte `split-side` (18rem) oder `split-side-wide` (28rem; mit `split-side-read` 30 % der Breite, höchstens 48rem): Flex-Umbruch — die Randspalte steht daneben, sobald beide Mindestbreiten passen, sonst darunter. DOM-Reihenfolge = Lesereihenfolge.
   - **Lesebreite** (`max-w-3xl`, bei Seiteneinleitungen auch `max-w-2xl`, Lebenslauf `max-w-[75ch]`): keine eigene Stufe, sondern innerhalb jeder Stufe für Fließtext — Einleitungen unter Seitentiteln, Hilfetexte, Erklärungen. Zeilen sollen nicht über etwa 90 Zeichen wachsen; breite Seiten nutzen den Platz für Spalten, nicht für längere Zeilen. Formulare (Filter, Einladen, „Verwaltung“ der Personenseite) werden nicht in die Breite gezogen.
-  - Neue Seiten sind automatisch `standard`; eine Übersicht wird `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
+  - Neue Seiten sind automatisch `standard`; eine reine Formularseite wird `schmal`, eine Übersicht `breit`, indem man ihren Pfad in `pageWidth.ts` aufnimmt und ihre Raster auf die Klassen oben umstellt (keine festen `2xl:grid-cols-N`). Die Druckansicht `/tree/print` bleibt unberührt (eigener Zweig in `MainContainer`). Test: `tests/page-width.test.ts` (Stufen je Pfad, keine Obergrenze für `breit`, Klassen in `globals.css`).
 - **Welche Punkte erscheinen** (entscheidet `app/layout.tsx`, nicht die Komponente): Baum, Karte, Personen, Recherche, Statistik, Quellen, Daten in der Hauptzeile; im Untermenü „Verwaltung“ KI-Zugang (nur bei KI-Recht oder noch nicht widerrufenen Schlüsseln), Familien, Benutzer, Änderungen, Einstellungen, Zeitgeschichte (je nach Rechten), für alle „App installieren“ (`/als-app`, nicht in der installierten App), „Benachrichtigungen“ und „Hilfe“. Ohne Anmeldung ist die Liste leer.
 - **Verhalten:**
-  - Aktiver Bereich: exakter Pfad oder Unterpfad, Link bekommt `aria-current="page"`. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
+  - Aktiver Bereich: der zugehörige Menüpunkt bekommt `aria-current="page"`, auch auf Unterseiten, am Computer wie im Telefon-Menü. Die Zuordnung macht `navSectionFor` ([bibliotheken.md](bibliotheken.md#libnav-sectionts)): exakter Pfad oder Unterpfad, dazu Seiten außerhalb (Verwandtschaft und Fortschritt → Recherche, Rekorde → Statistik, Ortsseite → Karte, „Orte zuordnen“ → Daten); auf Startseite und Neuigkeiten ist nichts markiert. Der Knopf „Verwaltung“ trägt `data-active`, solange man in einem seiner Bereiche ist.
   - Ab Breite `lg`: Hauptpunkte als eine Zeile; „Verwaltung“ als Knopf mit `aria-expanded`/`aria-controls`, der eine Liste aufklappt. Der Benutzername wird gekürzt (vollständig im Tooltip).
   - Unter `lg`: Knopf „Menü“ (☰/✕, unter `md` 44 px hoch) öffnet ein Ausklappmenü. Darin stehen die Verwaltungspunkte als beschriftete Gruppe (kein zweites Aufklappen), unten Name und Abmelden. Die Kopfzeile bleibt unter `md` 55 px hoch; laut Kommentar rechnet die Baumseite mit dieser Höhe. In der installierten App kommt oben der sichere Bereich dazu (`pt-[var(--safe-top)]`, sonst 0; die Baumseite zieht ihn ebenfalls ab, [pwa.md](pwa.md)).
   - Schließen über `useDismiss`: Klick daneben, Escape (Fokus zurück auf den Auslöser), Tab aus dem Menü heraus. Nach jedem Seitenwechsel schließen beide Menüs.
 - **Server oder Client:** Client (`"use client"`; braucht `usePathname`).
-- **Ruft auf:** `useInstallMode` (components/pwa/install-state.ts). Navigiert nur über `next/link`.
-- **Tests:** `e2e/read/pwa.spec.ts` (Eintrag „App installieren“, fehlt in der installierten App); `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current`, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
+- **Ruft auf:** `navSectionFor` (lib/nav-section.ts), `useInstallMode` (components/pwa/install-state.ts). Navigiert nur über `next/link`.
+- **Tests:** `e2e/read/pwa.spec.ts` (Eintrag „App installieren“, fehlt in der installierten App); `e2e/read/navigation.spec.ts` (Menüpunkte je Rolle, `aria-current` auch auf Unterseiten, Untermenü mit Escape und Fokusrückgabe, mobiles Menü); `e2e/read/mobile.spec.ts`; Hilfsfunktionen in `e2e/support/nav.ts`, die `e2e/write/admin.spec.ts`, `ai-access.spec.ts` und `changelog.spec.ts` benutzen; `e2e/read/auth.spec.ts`.
 
 ### components/pwa/PwaRegister.tsx
 
@@ -1809,12 +1822,21 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/DisclosureIcon.tsx
 
-- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
-- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile).
+- **Zweck:** Der gemeinsame Aufklapp-Pfeil für `<details>`/`<summary>` und für Knöpfe mit `aria-expanded` (SVG-Winkel; zeigt zu nach rechts, offen nach unten).
+- **Wo eingesetzt:** in allen `<summary>` der App (Recherche, Fortschritt, Karte, Verwandtschaft, Personenseite und -formular, Startseite, KI-Zugang, Daten/Import, „Als App installieren“, Zusammenführen in `MergeView` — dort am Ende der Zeile); in den Knöpfen „Verwaltung“ (`NavBar`) und „… aktiv“ (Schlüssel in `UserAdmin`), dort klein hinter dem Text.
 - **Props:** `className` (optional, etwa zur Ausrichtung).
-- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
+- **Verhalten:** Das `<summary>` trägt die Klasse `.disclosure` (blendet die Marke des Browsers aus, ordnet Pfeil und Text in einer Zeile an); mehrteiliger Text steht darin in einem gemeinsamen `<span className="min-w-0">`. Der Pfeil steht vorn, bei den Karten mit Zähler (Recherche) und in der Verwandtschaft am Ende. Die Drehung hängt am eigenen `<details>`, nicht an `group`: ein offener äußerer Bereich dreht innere Pfeile nicht mit. Ohne `<details>` dreht er sich auch als direktes Kind eines `<button aria-expanded>` (Legende im Baum, `PhoneDisclosure`, „Verwaltung“ in der Kopfzeile, Schlüssel in der Benutzerverwaltung). Bei „Bewegung reduzieren“ ohne Übergang. Für Screenreader verborgen — „auf/zu“ sagt der Browser an.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
 - **Tests:** keine gezielten; das Aufklappen prüfen die Specs der Seiten.
+
+### components/PhoneDisclosure.tsx
+
+- **Zweck:** Bedienelemente, die nur auf dem Telefon (unter 640 px) eingeklappt sind, damit Baum bzw. Karte beim Öffnen zu sehen ist; ab `sm` steht alles offen da und der Knopf fehlt.
+- **Bausteine:** `PhoneToolsButton` (Knopf mit `DisclosureIcon`, `aria-expanded`, `aria-controls`, mindestens 44 px hoch), `phoneToolsClass(open)` (Klassen des eingeklappten Teils; `contents`, damit die Anordnung der Leiste gleich bleibt), `PhoneDisclosure` (ganze Leiste mit Kurzfassung als Knopf; klappt wieder zu, wenn sich `resetKey` ändert, `defaultOpen` für den Fall, dass eine Wahl nötig ist).
+- **Wo eingesetzt:** `FamilyTree` („Mehr“), `MapExplorer` („Mehr“), `app/map/page.tsx` (Bezugsperson und Auswahl, beide Ansichten).
+- **Regeln:** Allein über CSS — kein Sprung beim Laden, am Computer keine Änderung. Der Zustand wird nicht gemerkt.
+- **Server oder Client:** Client.
+- **Tests:** `e2e/read/mobile.spec.ts`, `e2e/read/quality.spec.ts` (Lage der Baumfläche), `e2e/read/map.spec.ts` („Karte auf dem Telefon“); Helfer `openPhoneTools` in `e2e/support/fixtures.ts`.
 
 ### components/AutoSubmit.tsx
 
@@ -1829,7 +1851,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/api-client.ts
 
 - **Zweck:** Einheitliche Aufrufe der eigenen API aus Client-Komponenten, mit deutschen Fehlermeldungen.
-- **Wo eingesetzt:** nur in Komponenten, aus diesem Abschnitt in `GedcomImport`, `ImportLinkSuggestions`, `DataTransfer`, `ImportHistory`, `ConnectImports`, `DuplicateList`, `MergeView`, `ChangeSetList`, `UserAdmin`, `FamilyAdmin`, `PlaceAdmin`, `SettingsAdmin` und `AiAccessManager`, dazu viele Komponenten zu Personen, Quellen und Medien. Keine Seite unter `app/` importiert die Datei direkt.
+- **Wo eingesetzt:** nur in Komponenten, aus diesem Abschnitt in `GedcomImport`, `ImportLinkSuggestions`, `BackupImport`, `ImportHistory`, `ConnectImports`, `DuplicateList`, `MergeView`, `ChangeSetList`, `UserAdmin`, `FamilyAdmin`, `PlaceAdmin`, `SettingsAdmin` und `AiAccessManager`, dazu viele Komponenten zu Personen, Quellen und Medien. Keine Seite unter `app/` importiert die Datei direkt.
 - **Exporte:**
   - `apiFetch(url, init)` gibt entweder `{ ok: true, status, data }` oder `ApiFailure` zurück. `ApiFailure` enthält `status`, `message`, `fields` und den rohen `body`.
   - `jsonBody(method, data)` baut Methode, JSON-Kopf und Inhalt zusammen.
@@ -1886,7 +1908,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 - **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
 - **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
-- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; auf dem Telefon 44 px Tippziel), `className`, `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
+- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; Größe, Tippziel und Stelle siehe „Hilfe-Kreis — Regel“ im Gestaltungssystem), `className` (nur für die Reihenfolge in Werkzeugleisten), `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
 - **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.
 - **Tests:** `e2e/read/help.spec.ts` (Karte, KI-Zugang, Personenseite, Dubletten, Daten, Fußzeile, Menü), Ziele in `tests/help.test.ts`.
@@ -1901,7 +1923,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ## Import, Export, Dubletten und Zusammenführen
 
-**Ergänzung (22.11.):** `HISTORY_PARAM`, `isHistoryToken`, `canDeleteToken` (Spiegel von `apiTokenDeletable`), `deleteTokenQuestion(t, owner?)` (Rückfrage mit Folgen je Status, „Änderungsgeschichte bleibt“, „nicht rückgängig“).
+**Ergänzung (22.11.):** `HISTORY_PARAM`, `isHistoryToken`, `canDeleteToken` (Spiegel von `apiTokenDeletable`), `deleteTokenQuestion(t, owner?)` (fertige Rückfrage für `useConfirm`: Überschrift, Folgen je Status, „Änderungsgeschichte bleibt“, „nicht rückgängig“, „Endgültig löschen“).
 
 ### components/GedcomImport.tsx
 
@@ -1913,6 +1935,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Datei:** Erlaubt sind `.ged`, `.gedcom` und `.zip`. Knopf „Vorschau der GEDCOM-Datei“.
   - **Kopf der Vorschau:** Dateiname, Herkunftsprogramm, Version, Zeichensatz und Zahl der Datensätze.
   - **Quell-Baum:** zeigt, ob die Datei als Aktualisierung eines früheren Imports oder als neuer, unabhängiger Baum erkannt wurde. Tragen Personen Kennungen, die schon in einem anderen importierten Baum vorkommen, erscheint eine Warnung. Ein Auswahlfeld legt fest: automatisch erkennen, neuer Baum oder Aktualisierung eines bestimmten Baums. Nach dieser Wahl berechnet der Server die Vorschau neu, und die Einzelentscheidungen werden zurückgesetzt.
+  - **Datei passt nicht zum Baum** (`gedcom-mismatch`, Plan-Feld `treeMismatch`, nur bei `warn`): direkt unter der Baumwahl, rot mit `role="alert"`, mit Zahlen, Beispielen (Datei ↔ App), Hilfe-Link `importFalscherBaum` und Pflicht-Kästchen. Es bestätigt nur den Baum, nicht die Personen. Eine neue Baumwahl nimmt das Häkchen zurück.
+  - **Bitte entscheiden:** `ImportDoubtful` darunter, sobald es Zweifelsfälle gibt (Plan-Feld `doubtful`). „GEDCOM-Import ausführen“ bleibt gesperrt, bis der Baum bestätigt **und** jede Person entschieden ist; die Gründe stehen unter dem Knopf (`gedcom-blocked`), mit Sprung zur nächsten offenen Entscheidung. Zustand: `suggestions` (verknüpfen) und `different` (andere Person), nie beides für dieselbe Person (`decide`).
   - **Übersicht:** Kacheln je Gruppe (neu, in der Datei geändert, in der App geändert, fehlt in der Datei, nicht übernehmbar, unverändert) und eine Tabelle Art × Gruppe. Die Tabelle steht in einem waagerecht verschiebbaren Bereich mit Fokus und Beschriftung.
   - **Gruppenlisten:** je Gruppe ein `<details>`. „In der App geändert“, „Fehlt in der Datei“ und „Nicht übernehmbar“ sind anfangs offen.
     - Reiter je Art (`role="tablist"`); ab mehr als 20 Einträgen ein Suchfeld.
@@ -1924,12 +1948,13 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Familienzuordnung neuer Personen:** keine Familie (dann nur für Administratoren sichtbar), vorhandene Familien (Mehrfachauswahl) oder neue Familie mit Name. Ein Haken lässt Personen ohne Familie, die in der Datei als privat bzw. lebend markiert sind; er ist voreingestellt. Hinweis auf Personen ohne Sterbeangabe, die vor weniger als 100 Jahren geboren sind.
   - **Fotos:** optional jetzt von fremden Servern herunterladen. Lokale Bildpfade werden nie gelesen.
   - **Hinweise:** Vollständigkeit (wie viele Zeilen gedeutet, als Rohdaten erhalten oder verloren sind), Prüfmeldungen, Übernahmehinweise, Lesewarnungen und nicht gedeutete Tags.
-  - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
+  - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Zweifelsfällen deren Stand, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
   - **Ausführen:**
-    - Zuerst kommt eine Rückfrage. Sie nennt die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind oder Fotos heruntergeladen werden.
-    - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
+    - Zuerst kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind (dann als gefährlich gekennzeichnet) oder Fotos heruntergeladen werden.
+    - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“ bzw. bei Zweifelsfällen unter „Bitte entscheiden“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
-    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt.
+    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).
+    - Wurde der Lauf nach dem Schreiben der Daten unterbrochen (`interrupted`), nennt eine Meldung die offenen Löschungen und Fotos und verweist auf „Nacharbeiten fortsetzen“ im Importverlauf.
   - **Vorschau, Zusatz:** Gibt es Einträge, die an wiedererkannten Personen schon genau gleich vorhanden sind (Plan-Feld `reused`), steht unter der Zahlentabelle „Schon genau gleich an vorhandenen Personen, wird wiederverwendet …“ (`gedcom-reused`); sie zählen in der Gruppe „Schon vorhanden“.
 - **Ergebnis:** Zahlen je Art (auch „mit vorhandenen Personen verknüpft“ und „schon vorhanden (wiederverwendet)“), gelöschte Einträge, Fotos; Links „Zum Importverlauf“ (Anker `#importe`) und „Weitere Datei importieren“.
   - **Abbrechen:** verwirft die Vorschau auf dem Server.
@@ -1941,19 +1966,35 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `POST` und `DELETE /api/import/gedcom/[id]` (Baumwahl neu berechnen bzw. Vorschau verwerfen)
   - `GET /api/import/gedcom/[id]/items` (Einträge einer Gruppe, seitenweise)
   - `POST` und `GET /api/import/gedcom/[id]/apply` (Import starten bzw. Stand abfragen)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
+- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf), `e2e/write/import-falscher-baum.spec.ts` (Warnung, Zweifelsfälle, Sperre). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
+
+### components/ImportDoubtful.tsx
+
+- **Zweck:** Abschnitt „Bitte entscheiden“ der GEDCOM-Vorschau: Personen der Datei, unter deren Nummer in der App jemand anderes steht. Jede verlangt eine ausdrückliche Wahl.
+- **Wo eingesetzt:** `components/GedcomImport.tsx`, zwischen Baum-Warnung und „Zusammenhang mit vorhandenen Daten“.
+- **Props / Exporte:** `ImportDoubtful` (Fälle, Entscheidungen `choices`/`different`, `decide`, `decideRestNew`, `reset`, Abweichungen, `jump` als Zähler für den Sprung); Typen `DoubtfulCases`, `Decide`.
+- **Verhalten:**
+  - Je Fall eine Tabelle Datei ↔ App (Name mit Link, Geburtsname falls vorhanden, Lebensdaten, Geschlecht); Abweichendes trägt den Text „weicht ab“, nicht nur Farbe. Darunter Auswahlknöpfe: „Dieselbe Person — aktualisieren“ (bei mehreren Personen unter der Nummer je eine), ggf. „Eine andere vorhandene Person — verknüpfen“ (Vorschläge), „Andere Person — neu anlegen“.
+  - Nichts ist vorausgewählt. Einziger Sammelknopf ist „Alle als andere Person“; er ändert nur offene Fälle. „Entscheidungen zurücksetzen“ macht alle wieder offen.
+  - Nicht wählbar mit Begründung: vorhandene Person gehört schon zu einer anderen Person der Datei oder ist für eine andere gewählt.
+  - Statuszeile (`role="status"`) mit entschieden/offen. Ähneln Fälle einer weiteren vorhandenen Person, rät ein Hinweis, diese zuerst zu entscheiden.
+  - Seitenweise je 50. Ab sechs Fällen scrollt die Liste in sich (beschrifteter, fokussierbarer Bereich). Der Sprung lädt bei Bedarf nach und setzt den Fokus auf die erste Wahl des Falls.
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/import/gedcom/[id]/items` mit `doubtful=1`.
+- **Tests:** `e2e/write/import-falscher-baum.spec.ts` (390 und 1440 px, axe, Tastatur).
 
 ### components/ImportLinkSuggestions.tsx
 
 - **Zweck:** Abschnitt „Zusammenhang mit vorhandenen Daten“ der GEDCOM-Vorschau: neue Personen der Datei, die vorhandenen Personen ähneln (von Hand erfasst oder aus anderen Importen), mit der Wahl „Neu anlegen“ oder „Mit vorhandener Person verknüpfen“.
 - **Wo eingesetzt:** nur in `GedcomImport` (Vorschau), unter der Baumwahl.
-- **Props / Exporte:** `ImportLinkSuggestions({ batchId, links, choices, setChoices, issues, disabled })` — `links` ist die Zusammenfassung des Servers (Personen je Klasse, verglichene Personen, ggf. `skipped`), `choices` ref → vorhandene Person (ohne Eintrag: neu anlegen), `issues` die gemeldeten Abweichungen der Nachprüfung. Typen `SuggestionClass`, `LinkSuggestion`, `LinkSummary`, `LinkIssue`, `CLASSES`, `CLASS_INFO`.
+- **Props / Exporte:** `ImportLinkSuggestions({ batchId, links, choices, setChoices, doubtful, different, decide, issues, disabled })` — `links` ist die Zusammenfassung des Servers (Personen je Klasse, verglichene Personen, ggf. `skipped`), `choices` ref → vorhandene Person (ohne Eintrag: neu anlegen), `issues` die gemeldeten Abweichungen der Nachprüfung. Typen `SuggestionClass`, `LinkSuggestion`, `LinkSummary`, `LinkIssue`, `CLASSES`, `CLASS_INFO`.
 - **Verhalten:**
   - Überschrift prominent „Dieser Import hängt über N Personen mit vorhandenen Daten zusammen“, darunter die Zahlen je Klasse (sicher, sehr wahrscheinlich, wahrscheinlich, unklar), der Hinweis „Standard ist immer „Neu anlegen““ und was Verknüpfen bewirkt; Kontexthilfe `importVorschlaege`. Ohne Treffer: „hängt mit keiner vorhandenen Person zusammen“ mit der Zahl der verglichenen Personen; ausgelassener Abgleich als Warnung mit Grund. Ohne neue Personen erscheint der Abschnitt nicht.
   - Zähler der gewählten Verknüpfungen (`role="status"`) und „Alle Auswahlen aufheben“.
   - Je Klasse ein `<details>`; „sicher“ ist offen, die übrigen eingeklappt. Einträge seitenweise zu 50 (`suggest=<Klasse>`), „Weitere laden“.
   - Je Person ein `<fieldset>` mit Radioknöpfen: „Neu anlegen“ (Standard, auch bei „sicher“) und je Vorschlag „Mit vorhandener Person verknüpfen: Name *Jahr †Jahr“ (Link zur Person in neuem Tab), Klasse, „einzige Verbindung zweier Familien“, Herkunft, Übereinstimmung, Widerspruch, Abweichungen. Eine vorhandene Person, die schon für eine andere Person der Datei gewählt ist, ist dort gesperrt.
   - „Alle sicheren auswählen (N)“ in der Gruppe „sicher“: lädt alle Personen dieser Klasse und wählt je Person ihren sicheren Vorschlag (keine vorhandene Person doppelt, Bestehendes bleibt); jede Wahl bleibt einzeln sichtbar und abwählbar.
+  - Ist eine Person zugleich ein Zweifelsfall (`ImportDoubtful`), teilen sich beide Abschnitte die Wahl: „Neu anlegen“ ist hier dann nicht vorausgewählt („noch zu entscheiden“), die Person unter derselben Nummer steht nur dort, und „dieselbe Person“ zählt hier nicht mit.
   - Abweichungen der Nachprüfung als `role="alert"`: Datei-Person ↔ vorhandene Person: Grund.
   - Tippflächen auf dem Telefon mindestens 44 px (Radiozeilen, Knöpfe, Gruppenköpfe).
 - **Server oder Client:** Client.
@@ -1963,7 +2004,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/GedcomExportDialog.tsx
 
 - **Zweck:** Knöpfe „GEDCOM“ und „GEDCOM mit Bildern (ZIP)“ mit einem Dialog zur Auswahl vor dem Herunterladen — „Nach Familien“ oder „Ab einer Person“.
-- **Wo eingesetzt:** nur in `DataTransfer`, also auf `/admin/data`.
+- **Wo eingesetzt:** nur in `DataExport`, also auf `/admin/data`.
 - **Props:** `overview` (`ExportFamilyOverview` aus `lib/export-selection`): die Familien des Benutzers, Personen je Familienkombination und die Zahl der Personen ohne Familie. Ist dieser Wert `null`, ist die Option „Personen ohne Familie“ nicht möglich. `self` (eigene Person „Das bin ich“, falls gesetzt und sichtbar) belegt „Ab einer Person“ vor; `initialPerson` (Einstieg von der Personenseite über `/admin/data?gedcomPerson=<id>`) öffnet den Dialog gleich „Ab einer Person“ mit dieser Person (Format GEDCOM).
 - **Verhalten:**
   - Echtes `<dialog>` mit `showModal`: Der Fokus bleibt im Dialog, Escape schließt, danach kehrt der Fokus zum auslösenden Knopf zurück. Ein Klick auf den abgedunkelten Hintergrund schließt ebenfalls.
@@ -1979,64 +2020,112 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Ruft auf:** `GET /api/export?format=gedcom|gedzip`, bei Teilauswahl mit Auswahlparametern aus `selectionQuery` bzw. `personSelectionParams`; `GET /api/export/count`; `GET /api/persons?q=`.
 - **Tests:** `e2e/read/gedcom-export-dialog.spec.ts` (Tastatur, Escape, Fokus, Auswahl, Umschalter, Person, Kästchen, Download, 390 px, Einstieg von der Personenseite); `e2e/write/gedcom-import.spec.ts` (Export nach Import). Die Serverseite prüft `tests/gedcom-export-selection.db.test.ts` und `tests/gedcom-export-person.db.test.ts`.
 
-### components/DataTransfer.tsx
+### components/DataSection.tsx
 
-- **Zweck:** Kasten „Export“ (eigenes JSON/ZIP-Format und GEDCOM) und Kasten „Import“ für eigene JSON- oder ZIP-Exportdateien.
-- **Wo eingesetzt:** `app/admin/data/page.tsx`.
-- **Props:** `canImport` (Recht `data:import`), `gedcomOverview`, `gedcomSelf`, `gedcomPerson` (werden an `GedcomExportDialog` als `overview`, `self`, `initialPerson` weitergereicht).
+- **Zweck:** Bausteine der Seite „Daten“: `DataSection` (Abschnitt mit `h2` und einleitendem Satz, `data-testid="data-section-<id>"`) und `FoldedCard` (eingeklappte Karte für selten Gebrauchtes).
+- **Wo eingesetzt:** `DataSection` in `app/admin/data/page.tsx`; `FoldedCard` in `GedcomFormatInfo`, `ImportRawData`, `DuplicateEntriesCleanup` und `BackupImport`.
+- **Props:** `DataSection`: `id`, `title`, `intro`, `children`. `FoldedCard`: `title`, `hint` (sagt schon zugeklappt, wann man sie braucht), `testId`, `children`, optional `id` (Sprungziel) und `onOpen` (bei jedem Aufklappen).
+- **Verhalten:** `FoldedCard` ist ein `<details>` mit `DisclosureIcon` und `h3` in der Zeile, beim ersten Besuch zu; der Zustand wird auf dem Gerät gemerkt (`RememberedFold`, Schlüssel ist die `testId`, erlaubte Werte in `DATA_FOLDS`). Links und Knöpfe gehören in den Inhalt, nicht in die Zeile.
+- **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
+- **Tests:** `e2e/read/data-page.spec.ts`; Helfer `openFold` in `e2e/support/data-page.ts`.
+
+### components/RememberedFold.tsx
+
+- **Zweck:** `RememberedFold` ist ein `<details>`, das sich auf diesem Gerät je angemeldeter Person merkt, ob es offen ist; `RememberedFolds` reicht ihm den vom Server gelesenen Anfangszustand und die Kennung des Benutzers weiter.
+- **Wo eingesetzt:** nur Seite „Daten“: `RememberedFolds` in `app/admin/data/page.tsx`, `RememberedFold` in `FoldedCard` und für die Liste nicht ausgeführter Vorschauen in `ImportHistory`. Aufklappbares innerhalb einer Import-Vorschau oder eines Ergebnisses wird nicht gemerkt, es gehört zu genau diesem Lauf.
 - **Verhalten:**
-  - Export steht allen offen: Links „ZIP mit Bildern“ und „Nur JSON“, darunter der GEDCOM-Dialog.
-  - Import nur mit Recht, sonst steht dort ein Hinweis.
+  - Cookie `daten-offen` (`lib/open-folds.ts`) mit einem Eintrag je Benutzer, sonst wie die übrigen gemerkten Einstellungen im Browser: Der Server liefert offene Bereiche gleich offen aus, deshalb kein Flackern und keine Abweichung beim Hydrieren.
+  - React setzt `open` nur einmal; danach führt der Browser den Zustand, `toggle` schreibt ihn ins Cookie.
+  - Beim Einhängen gleicht es vor dem Zeichnen mit dem Cookie ab (beim Zurückblättern kann der Stand vom Server älter sein). Ein Klick vor dem Hydrieren gilt und wird gemerkt.
+  - `onOpen` läuft beim Aufklappen und, wenn der Bereich schon offen erscheint.
+  - Ohne Cookies klappt alles auf und zu, nur bleibt es nicht gemerkt.
+- **Server oder Client:** Client.
+- **Tests:** `tests/open-folds.test.ts`, `e2e/read/data-page.spec.ts`.
+
+### components/DataExport.tsx
+
+- **Zweck:** Karten „Sicherung herunterladen“ (eigenes Format: „ZIP mit Bildern“, „Nur JSON“) und „Für andere Stammbaumprogramme“ (GEDCOM-Dialog). Exportiert außerdem `GedcomFormatInfo`: eingeklappte Karte „Aufbau der GEDCOM-Datei“ (`gedcom-format`) im Abschnitt „Für Fachleute“.
+- **Wo eingesetzt:** `app/admin/data/page.tsx`, für alle Benutzer.
+- **Props:** `gedcomOverview`, `gedcomSelf`, `gedcomPerson` (werden an `GedcomExportDialog` als `overview`, `self`, `initialPerson` weitergereicht).
+- **Verhalten:** Auf dem Telefon stehen die Karten untereinander, ab `md` nebeneinander.
+- **Server oder Client:** kein `"use client"`; der Dialog darin ist Client.
+- **Ruft auf:** die Links auf `/api/export`.
+- **Tests:** `e2e/read/export.spec.ts`, `e2e/read/data-page.spec.ts`, `e2e/read/navigation.spec.ts`, `e2e/write/gedcom-import.spec.ts`.
+
+### components/BackupImport.tsx
+
+- **Zweck:** Eingeklappte Karte „Sicherung einspielen“ (`data-testid="backup-import"`): eigene JSON- oder ZIP-Exportdatei wieder einlesen.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - Eingeklappt, weil selten gebraucht und eine alte Datei neuere Angaben ersetzen kann; der Text sagt das.
   - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Text und Rückfrage sagen, dass Fehlendes und Leeres in der Datei nichts ändert. Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
   - Das Ergebnis zeigt Personen, Beziehungen, Bilder sowie, wenn der Server sie liefert, Lebensereignisse, weitere Namen, Quellen und Belege. Dazu kommen bis zu 8 Warnungen.
   - Sind Personen der Datei inzwischen zusammengeführt, listet ein eigener Block (`data-testid="import-merged"`, scrollt ab 16 rem) alle auf: alter → bleibender Eintrag, was ergänzt wird und was abweicht und bleibt.
-  - Status und Fehler haben die Rollen `status` bzw. `alert`. Auf dem Telefon stehen die Kästen untereinander, ab `md` nebeneinander.
+  - Status und Fehler haben die Rollen `status` bzw. `alert`.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei); die Export-Links auf `/api/export`.
-- **Tests:** `e2e/read/export.spec.ts`, `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/navigation.spec.ts`, `e2e/write/gedcom-import.spec.ts`.
+- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei).
+- **Tests:** `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/data-page.spec.ts`.
 
 ### components/ImportHistory.tsx
 
-- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis, Originaldatei und dem Entfernen überholter Rohdaten. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
+- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis und Originaldatei. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
 - **Wo eingesetzt:** `app/admin/data/page.tsx`, nur bei Recht `data:import`. Abschnitts-Anker `#importe`.
 - **Props:** keine. Die Komponente lädt selbst bis zu 50 Läufe.
 - **Verhalten:**
-  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen, Rohdatensätze (davon überholte).
+  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen. Hat der Lauf Rohdaten, führt ein Sprunglink (`import-raw-link`) zur Karte „Rohdaten der Importe“ (`ImportRawData`) und klappt sie auf.
   - Aktionen je Lauf:
+    - „Nacharbeiten fortsetzen“ (`import-resume`), nur wenn der Lauf nach dem Schreiben der Daten unterbrochen wurde; darüber steht, wie viele Löschungen und Fotos offen sind (`import-follow-up`). Mit Rückfrage; danach Meldung mit Zahlen. Laufen sie gerade noch, steht das statt des Knopfs.
     - „Originaldatei“ herunterladen.
     - „Aus der aufbewahrten Datei neu einlesen“, nur bei ausgeführtem GEDCOM-Lauf. Erzeugt eine neue Vorschau, reicht sie per Fensterereignis an `GedcomImport` weiter und scrollt nach oben.
-    - „Überholte Rohdaten entfernen“, mit Rückfrage.
   - Vorschauen: „Verwerfen“, mit Rückfrage; die aufbewahrte Datei wird dabei gelöscht. Nach 7 Tagen verfallen Vorschauen von selbst (laut Text, die Umsetzung liegt im Server).
-  - Lädt neu, sobald das Ereignis `import-finished` kommt.
+  - Lädt neu, sobald das Ereignis `import-finished` oder `import-raw-pruned` kommt.
   - Am Ende des Abschnitts `ImportSources` („Namen der Importe“).
 - **Server oder Client:** Client.
 - **Ruft auf:**
   - `GET /api/import/batches?limit=50` (Verlauf laden)
-  - `POST /api/import/batches/prune` (überholte Rohdaten entfernen)
+  - `POST` und `GET /api/import/gedcom/[id]/apply` (Nacharbeiten fortsetzen, Stand)
   - `POST /api/import/gedcom/[id]/reread` (aus der aufbewahrten Datei neu einlesen)
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
+- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. `e2e/read/data-page.spec.ts` prüft nur, dass alle Knöpfe da sind.
+
+### components/ImportRawData.tsx
+
+- **Zweck:** Eingeklappte Karte „Rohdaten der Importe“ (`import-raw`, Sprungziel `#rohdaten`): Rohdaten aller ausgeführten Läufe gesammelt.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - Je Lauf eine Zeile (`import-raw-entry`): vergebener Name des Imports (ohne eigenen Namen der Dateiname), Datei, Zeitpunkt, Zahl der Rohdatensätze, davon überholte.
+  - „Überholte Rohdaten entfernen“ nur bei Läufen mit überholten, mit Rückfrage; danach Meldung mit der Zahl und Ereignis `import-raw-pruned`.
+  - Lädt erst, wenn die Karte zum ersten Mal offen ist, und neu bei `import-finished` und `import-renamed` (von `ImportSources`).
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/import/batches?limit=50`, `GET /api/import/sources` (Namen; scheitert das, bleibt der Dateiname), `POST /api/import/batches/prune`.
+- **Tests:** `e2e/read/data-page.spec.ts`, `e2e/write/gedcom-import.spec.ts` (überholte Rohdaten entfernen).
+
+### components/import-batches.ts
+
+- **Zweck:** Gemeinsames von `ImportHistory` und `ImportRawData`: Typ `ImportBatchEntry`, Laden der letzten 50 Läufe (`fetchImportBatches`), `isExecutedBatch` (welche Läufe zählen, ohne offene und gescheiterte GEDCOM-Vorschauen), `batchTime`, Namen der Fensterereignisse und das Sprungziel.
 
 ### components/DuplicateEntriesCleanup.tsx
 
 - **Zweck:** Admin-Aktion „Doppelte Einträge zusammenlegen“: Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben, finden und — nur angekreuzt — zusammenlegen (Dienst `lib/services/import-cleanup.ts`, Regeln `lib/import-equality.ts`).
-- **Wo eingesetzt:** `app/admin/data/page.tsx` unter dem Importverlauf, nur bei Recht `data:import`.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`; eingeklappte Karte (`FoldedCard`).
 - **Props:** keine.
 - **Verhalten:**
   - „Doppelte Einträge suchen“ lädt die Vorschau: je Art Zahl der doppelten Einträge und Gruppen, bis zu 10 Beispiele („Bezeichnung (n×)“). Ohne Fund: „Keine doppelten Einträge gefunden.“
-  - Je Art ein Kästchen, nichts vorausgewählt; Arten ohne Fund gesperrt. „Zusammenlegen“ erst mit mindestens einem Häkchen, mit Rückfrage. Danach Meldung „Zusammengelegt: …“ und die Vorschau verschwindet (neu suchen zeigt den neuen Stand).
+  - Je Art ein Kästchen, nichts vorausgewählt; Arten ohne Fund gesperrt. „Zusammenlegen“ erst mit mindestens einem Häkchen, mit Rückfrage. Danach Meldung „Zusammengelegt: …“ und die Vorschau verschwindet (neu suchen zeigt den neuen Stand). Hat sich ein Eintrag während des Zusammenlegens geändert, nennt ein zweiter Kasten die ausgelassenen Gruppen je Art, jede mit Bezeichnung in einer aufklappbaren Liste (`skipped` des Dienstes).
   - Kontexthilfe „?“ → `/hilfe/import-und-export#doppelte-eintraege-zusammenlegen` (`doppelteEintraege`).
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `POST /api/import/duplicates`.
-- **Tests:** Dienst: `tests/import-dubletten.db.test.ts`. Kein e2e-Test (testIds `duplicate-cleanup`, `duplicate-cleanup-search`, `duplicate-cleanup-preview`, `duplicate-cleanup-<art>`, `duplicate-cleanup-apply`, `duplicate-cleanup-result`, `duplicate-cleanup-none`).
+- **Tests:** Dienst: `tests/import-dubletten.db.test.ts`. Oberfläche: `e2e/write/gedcom-import.spec.ts` (Suchen, nichts vorausgewählt), `e2e/read/data-page.spec.ts` (erreichbar) (testIds `duplicate-cleanup`, `duplicate-cleanup-search`, `duplicate-cleanup-preview`, `duplicate-cleanup-<art>`, `duplicate-cleanup-apply`, `duplicate-cleanup-result`, `duplicate-cleanup-skipped`, `duplicate-cleanup-none`).
 
 ### components/ImportSources.tsx
 
 - **Zweck:** „Namen der Importe“: je Import (Quell-Baum; mehrere Läufe zählen als einer) Chip mit Buchstabe und Farbe, Anzeigename bzw. Standardname „(noch kein eigener Name)“, Datei, Zahl der Personen und Läufe, erster/letzter Import — und „Umbenennen“.
 - **Wo eingesetzt:** in `ImportHistory` (`app/admin/data/page.tsx`, nur Administratoren). Ohne Importe erscheint nichts.
 - **Props:** keine; lädt selbst, neu beim Ereignis `import-finished`.
-- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie.
+- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie. Nach dem Umbenennen meldet das Ereignis `import-renamed` den neuen Namen an `ImportRawData`.
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `PATCH /api/import/sources`.
 - **Tests:** `e2e/write/origin.spec.ts` (Umbenennen, Buchstabe und Farbe bleiben, Bearbeiter → 403). Dienst: `tests/origin.db.test.ts`.
@@ -2206,8 +2295,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Einladen:** Knopf „Benutzer einladen“ klappt ein Formular auf: E-Mail, Anzeigename (freiwillig), Rolle, je Familie „kein Zugriff“/„lesen“/„bearbeiten“ (nur mit `canManageFamilies`; bei Rolle Administrator ausgeblendet, es wird dann nichts mitgeschickt) und optional die Person im Stammbaum. Ein Aufruf `POST /api/users` legt alles in einer Transaktion an. Nach Erfolg schließt das Formular und wird geleert.
   - **Rolle:** per Auswahlfeld, das sofort speichert. Beim eigenen Zugang ist es gesperrt.
   - **Aktionen am Kartenende:** links „E-Mail ändern“ (nur nie angemeldet) und „Sperren“/„Entsperren“ als Knöpfe, rechts abgesetzt „Löschen …“ (`btn-danger`) — nie zwei Textlinks nebeneinander. Tippflächen auf dem Telefon mindestens 44 px (`.btn`).
-  - **Sperren:** Rückfrage im `ConfirmDialog` („Zugang sperren?“: Anmeldung endet sofort, Rolle, Familien, Person und Schlüssel bleiben, Entsperren macht es rückgängig). Entsperren ohne Rückfrage.
-  - **Löschen:** Rückfrage im `ConfirmDialog` mit den Listen „Gelöscht werden“ (Zugang, Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten, Favoriten und Geräte für Benachrichtigungen — `onDelete: Cascade`) und „Erhalten bleiben“ (Personen samt zugeordneter Person; Protokoll, Bilder, Quellen, Importläufe ohne Verweis — `SetNull`) sowie dem Hinweis, lieber zu sperren. Bestätigen mit „Endgültig löschen“, der Fokus liegt zuerst auf „Abbrechen“. Für den eigenen Zugang und den letzten aktiven Admin ist der Knopf gesperrt; der sichtbare Grund ist mit `aria-describedby` verbunden.
+  - **Sperren:** Rückfrage („Zugang sperren?“: Anmeldung endet sofort, Rolle, Familien, Person und Schlüssel bleiben, Entsperren macht es rückgängig). Entsperren ohne Rückfrage.
+  - **Löschen:** Rückfrage mit den Listen „Gelöscht werden“ (Zugang, Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten, Favoriten und Geräte für Benachrichtigungen — `onDelete: Cascade`) und „Erhalten bleiben“ (Personen samt zugeordneter Person; Protokoll, Bilder, Quellen, Importläufe ohne Verweis — `SetNull`) sowie dem Hinweis, lieber zu sperren. Bestätigen mit „Endgültig löschen“, der Fokus liegt zuerst auf „Abbrechen“. Für den eigenen Zugang und den letzten aktiven Admin ist der Knopf gesperrt; der sichtbare Grund ist mit `aria-describedby` verbunden.
   - **E-Mail ändern:** nur, solange sich der Benutzer nie angemeldet hat. Öffnet ein Formular in der Karte.
   - **Person zuordnen, ändern oder aufheben:** setzt die Bezugsperson für den Verwandtschaftsgrad.
   - **KI-Zugang:** Auswahl „kein Zugang“, „lesen“ oder „lesen und schreiben“. Entziehen fragt nach und nennt dabei die Zahl der betroffenen Schlüssel. Die Erfolgsmeldung erklärt, wie ein Herabsetzen auf vorhandene Schlüssel wirkt.
@@ -2234,7 +2323,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Gibt es Personen ohne Familie, erscheint eine Warnung mit Link zur Recherche. Der Link ist ein einfaches `<a>`, kein `Link`.
   - Familie anlegen über ein Formular mit Pflichtname.
-  - Löschen fragt im `ConfirmDialog` nach: hängen Personen oder Benutzer daran, nennt die Rückfrage die Zahlen, dass die Personen bleiben und dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
+  - Löschen fragt nach: hängen Personen oder Benutzer daran, nennt die Rückfrage die Zahlen, dass die Personen bleiben und dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
   - Zugriff je Benutzer und Familie: „kein Zugriff“, „lesen“, „bearbeiten“; jede Änderung speichert sofort. Administratoren haben keine Auswahl („Sieht und ändert alle Familien.“).
   - Meldungen stehen in einem `aria-live`-Bereich. Die Auswahlfelder haben sprechende `aria-label` (`Zugriff von {Name oder E-Mail} auf {Familie}`). Kontexthilfe `HELP_LINKS.zugriffe`.
 - **Server oder Client:** Client.
@@ -2249,11 +2338,19 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/ConfirmDialog.tsx
 
-- **Zweck:** Rückfrage als echtes `<dialog>` (`showModal`) statt `confirm()` — mit Platz für Aufzählungen „was geht, was bleibt“ und einem klar benannten Knopf.
-- **Props:** `request` (`ConfirmRequest`: `title`, `body`, `confirmLabel`, `danger`, `onConfirm`; `null` = geschlossen), `onClose`, `testId`.
-- **Verhalten:** Fokus zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich); Escape und Klick auf den Hintergrund schließen; danach Fokus zurück zum auslösenden Element. `danger` färbt den Bestätigungsknopf rot (`btn-danger`). Bestätigen schließt den Dialog und startet `onConfirm`.
-- **Wo eingesetzt:** `UserAdmin` (sperren, löschen; `user-confirm`), `FamilyAdmin` (Familie löschen; `family-confirm`).
-- **Server oder Client:** Client.
+- **Zweck:** die eine Stelle für alle Rückfragen an Anwender — ein eigenes `<dialog>` (`showModal`) statt `window.confirm()`, das fremd aussieht, auf dem Telefon die Adresse der Seite zeigt und in der installierten App teils unterdrückt wird.
+- **Exporte:** `ConfirmProvider` (einmal in `app/layout.tsx` um den Seiteninhalt, hält die einzige Dialog-Instanz), `useConfirm()`, Typ `ConfirmQuestion`.
+- **Benutzung:** `const confirm = useConfirm();`, dann `if (!(await confirm({ title, text, confirmLabel, danger }))) return;` — das Versprechen liefert `true` nur nach einem Klick auf den benannten Knopf.
+- **Aufbau (für neue Rückfragen verbindlich):**
+  - `title`: die Frage als Überschrift.
+  - `text`: die Folge in einem Satz; mehrere Punkte als eigene Absätze oder Listen, Warnungen („Achtung: …“) rot.
+  - `confirmLabel`: das Verb der Aktion („Löschen“, „Zusammenführen“), nie „OK“; daneben steht immer „Abbrechen“.
+  - `danger`: alles, was Daten löscht, entfernt, überschreibt oder zusammenlegt oder sich nicht zurücknehmen lässt — Warnzeichen vor der Überschrift und roter Knopf (`btn-danger`), `data-danger` für Tests. Wieder Umkehrbares (sperren, KI-Zugang entziehen, Gerät abmelden, vormerken, bestätigen) bleibt ohne.
+- **Verhalten:** Fokus zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich) und im Fenster gehalten; Escape und Klick auf den Hintergrund gelten als „Abbrechen“. Geantwortet wird, wenn das Fenster zu ist; der Fokus kehrt zum auslösenden Element zurück. Hat das beim Fragen den Fokus nicht (zweite Rückfrage in `DeletePersonButton`), nennt `returnFocus` das Ziel.
+- **Grenzfälle:** Höchstens eine Rückfrage ist offen, eine zweite gilt sofort als abgebrochen. Verschwindet die fragende Komponente oder geht der Anwender im Browser zurück, ist die Rückfrage abgebrochen — sie bleibt nie über einer anderen Seite stehen. Lange Namen und Adressen brechen um; bei wenig Höhe rollt das Fenster, die Knöpfe bleiben unten sichtbar. `useConfirm` außerhalb des Providers wirft einen Fehler.
+- **Wo eingesetzt:** `UserAdmin`, `FamilyAdmin`, `AiAccessManager`, `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin`, `PushSettings`; `DeletePersonButton`, `PersonFamilies`, `RelationshipEditor`, `EventSection`, `NameVariants`, `SelfPersonButton`, `MediaGallery`, `AttachedMedia`, `CitationSection`, `DeleteSourceButton`; `GedcomImport`, `ImportHistory`, `ImportRawData`, `BackupImport`, `DuplicateEntriesCleanup`, `ConnectImports`, `MergeView`.
+- **Server oder Client:** Client. Testkennungen `confirm-dialog`, `confirm-text`.
+- **Tests:** `tests/confirm-dialog.test.ts` (keine Rückfrage des Browsers in `app/` und `components/`), `e2e/read/confirm-dialog.spec.ts` (Tastatur, Fokus, Zurück im Browser, Telefon, hell und dunkel, axe); Helfer `acceptConfirm`, `cancelConfirm`, `shootConfirm` in `e2e/support/confirm.ts`.
 
 ### components/SettingsAdmin.tsx
 

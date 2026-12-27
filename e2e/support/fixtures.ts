@@ -72,6 +72,11 @@ export async function watchPage(page: Page, guard: Guard, extraAllow: RegExp[]) 
   page.on("pageerror", (err) => {
     guard.problems.push(`[pageerror @ ${label()}] ${err.message}`);
   });
+  // Rückfragen stellt die App nur über den eigenen Dialog (e2e/support/confirm.ts).
+  page.on("dialog", (d) => {
+    if (d.type() === "confirm") guard.problems.push(`[Dialog des Browsers @ ${label()}] ${d.message()}`);
+    void (d.type() === "beforeunload" ? d.accept() : d.dismiss());
+  });
   page.on("console", (msg) => {
     const text = msg.text();
     if (CSP_CONSOLE.test(text)) {
@@ -140,11 +145,6 @@ export async function newRoleContext(browser: Browser, role: Role) {
 }
 
 export { USERS };
-
-/** Bestätigungsdialoge (confirm) automatisch annehmen. */
-export function acceptDialogs(page: Page) {
-  page.on("dialog", (d) => void d.accept());
-}
 
 /**
  * Automatische Barrierefreiheitsprüfung (axe, WCAG 2.1 A/AA).
@@ -215,6 +215,19 @@ export async function waitForHydration(page: Page, selector: string) {
     },
     selector,
   );
+}
+
+/**
+ * Telefonbreite: eingeklappte Bedienelemente öffnen („Mehr“ in Baum und
+ * Karte, die Zeile mit Bezugsperson und Auswahl auf der Karte).
+ */
+export async function openPhoneTools(page: Page, testId: "tree-tools-toggle" | "map-tools-toggle" | "map-controls-toggle") {
+  await waitForHydration(page, `[data-testid="${testId}"]`);
+  const toggle = page.getByTestId(testId);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect((await toggle.boundingBox())!.height, `Höhe von ${testId}`).toBeGreaterThanOrEqual(44);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
 /** Browsermeldung für eine absichtlich fehlschlagende Anfrage (z.B. 404, 409). */

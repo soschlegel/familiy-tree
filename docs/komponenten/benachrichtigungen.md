@@ -169,7 +169,7 @@ Geburtstage.
 
 - Titel „Geburtstag in einer Woche“ bzw. „Heute Geburtstag“.
 - Text „Anna Beispiel wird heute 34“ bzw. „… wird am 8. Juni 34“, mehrere
-  durch Komma, höchstens drei Namen, dann „und N weitere Person(en)“.
+  durch Komma, höchstens drei Namen, dann „und 1 weitere Person“ bzw. „und N weitere Personen“.
 - Ziel: bei einer Person ihre Personenseite `/people/<id>`, bei mehreren
   die Startseite `/` (Karte „Geburtstage“).
 - `tag` = Art + Stichtag: eine erneute Zustellung ersetzt die Mitteilung

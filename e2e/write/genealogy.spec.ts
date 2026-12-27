@@ -1,4 +1,5 @@
-import { test, expect, authFile, acceptDialogs, expectNoA11yViolations } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, createRelationship, deletePerson, deleteSource, uniq } from "../support/api";
 import { FAMILY } from "../support/mock";
 import type { Page } from "@playwright/test";
@@ -113,7 +114,6 @@ test("Ereignisse anlegen: Taufe, Beruf, eigenes Ereignis mit Bereich, Verlobung 
 });
 
 test("Ereignis ändern und löschen", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${ids.person}`);
   await row(page, "Beruf").getByRole("button", { name: "Beruf ändern" }).click();
   const form = page.getByTestId("event-form");
@@ -126,6 +126,7 @@ test("Ereignis ändern und löschen", async ({ page }) => {
   await expect(row(page, "Beruf").getByTestId("event-date")).toHaveText("ab 1890");
 
   await row(page, "Taufe").getByRole("button", { name: "Taufe entfernen" }).click();
+  await acceptConfirm(page, "Entfernen", "Ereignis „Taufe");
   await expect(events(page).getByText("Ereignis entfernt.")).toBeVisible();
   await expect(row(page, "Taufe")).toHaveCount(0);
 });
@@ -195,7 +196,6 @@ test("Beleg an einem Ereignis", async ({ page }) => {
 });
 
 test("Weitere Namen, Rufname, Zusätze und Todesursache", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${ids.person}/edit`);
   await page.getByTestId("person-more").locator("summary").click();
   await page.getByLabel("Rufname / Spitzname").fill("Hannes");
@@ -230,8 +230,11 @@ test("Weitere Namen, Rufname, Zusätze und Todesursache", async ({ page }) => {
   await names.getByRole("button", { name: /ändern$/ }).click();
   await form.getByLabel("Art des Namens").selectOption({ label: "auch bekannt als" });
   await form.getByRole("button", { name: "Speichern" }).click();
+  // Erst wenn das Formular zu ist: Seine Auswahlliste enthält den Text ebenfalls.
+  await expect(form).toHaveCount(0);
   await expect(names.getByTestId("name-row")).toContainText("auch bekannt als");
   await names.getByRole("button", { name: /entfernen$/ }).click();
+  await acceptConfirm(page, "Entfernen", "(auch bekannt als) wirklich entfernen?");
   await expect(names.getByText("Name entfernt.")).toBeVisible();
   await expect(names.getByTestId("name-row")).toHaveCount(0);
 });

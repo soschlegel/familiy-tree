@@ -55,11 +55,15 @@ import {
   lifeSpan,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type CardSide,
   type LayoutNode,
+  type LineRoute,
   type TreeData,
   type TreePerson,
 } from "@/lib/tree-layout";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { JUNCTION_SIZE } from "@/lib/tree-lines";
+import { densestView } from "@/lib/tree-viewport";
 import {
   FOCUS_DEPTH,
   layoutFocus,
@@ -71,6 +75,8 @@ import type { HistoryEvent } from "@/lib/history/events";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { TimelineHistory } from "./TimelineHistory";
 import { HelpLink } from "./HelpLink";
+import { DisclosureIcon } from "./DisclosureIcon";
+import { phoneToolsClass, PhoneToolsButton } from "./PhoneDisclosure";
 
 // Außerhalb der Komponente: React Flow warnt (und rendert neu), wenn sich die
 // Objekte bei jedem Render ändern.
@@ -92,9 +98,11 @@ const FOCUS_MIN_FIT = 0.55;
 /** Dauer des Übergangs beim Wechsel der Fokusperson. */
 const TWEEN_MS = 380;
 const CONNECTOR = 56;
+/** Breite der Jahresachse links im Zeitstrahl (TimelineAxis, w-14). */
+const AXIS_WIDTH = 56;
 
 /** Anschluss an der richtigen Kartenhälfte, sonst am Kasten selbst. */
-const handleFor = (base: string, side?: "left" | "right" | "center") =>
+const handleFor = (base: string, side?: CardSide) =>
   side === "left" || side === "right" ? `${base}-${side}` : base;
 
 const unitWidth = (n: { partner: unknown }) => (n.partner ? NODE_WIDTH * 2 + CONNECTOR : NODE_WIDTH);
@@ -160,16 +168,31 @@ function personPositions(nodes: LayoutNode[]) {
   return m;
 }
 
+function shiftRoutes(routes: Record<string, LineRoute> | undefined, dx: number, dy: number) {
+  return (
+    routes &&
+    Object.fromEntries(
+      Object.entries(routes).map(([id, r]) => [id, { ...r, waypoints: r.waypoints?.map((w) => ({ ...w, x: w.x + dx, y: w.y + dy })) }]),
+    )
+  );
+}
+
 function shiftLayout(layout: Layout, dx: number, dy: number): Layout {
   if (dx === 0 && dy === 0) return { ...layout, anchored: true };
   return {
     ...layout,
     anchored: true,
     nodes: layout.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })),
-    junctions: layout.junctions.map((j) => ({ ...j, x: j.x + dx, y: j.y + dy })),
+    junctions: layout.junctions.map((j) => ({
+      ...j,
+      x: j.x + dx,
+      y: j.y + dy,
+      parentRoutes: shiftRoutes(j.parentRoutes, dx, dy),
+      childRoutes: shiftRoutes(j.childRoutes, dx, dy),
+    })),
     edges: layout.edges.map((e) =>
       e.waypoints?.length
-        ? { ...e, waypoints: e.waypoints.map((w) => ({ x: w.x + dx, y: w.y + dy })) }
+        ? { ...e, waypoints: e.waypoints.map((w) => ({ ...w, x: w.x + dx, y: w.y + dy })) }
         : e,
     ),
   };
@@ -243,6 +266,8 @@ function TreeCanvas({
   const [showMarriages, setShowMarriages] = useState(true);
   const [familyMenuOpen, setFamilyMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+  // Telefon: nur Ansicht und „Mehr“ sichtbar, damit der Baum Platz hat.
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [showLines, setShowLines] = useState(initialLines);
   // Zeitgeschichte an der Jahresachse (nur Zeitstrahl), im Cookie gemerkt.
   const [historyOn, setHistoryOn] = useHistoryToggle(initialHistory);
@@ -461,7 +486,7 @@ function TreeCanvas({
     lastPersonPos.current = personPositions(display.nodes);
     const nodePos = new Map<string, { x: number; y: number }>();
     for (const n of display.nodes) nodePos.set(n.person.id, { x: n.x, y: n.y });
-    for (const j of display.junctions) nodePos.set(j.id, { x: j.x, y: j.y });
+    for (const j of display.junctions) nodePos.set(j.id, { x: j.x - JUNCTION_SIZE / 2, y: j.y });
     lastNodePos.current = nodePos;
   }, [display]);
 
@@ -582,10 +607,10 @@ function TreeCanvas({
             id: e.id,
             source: e.sourceId,
             target: e.targetId,
-            sourceHandle: "marriage-source",
-            targetHandle: "marriage-target",
+            sourceHandle: handleFor("marriage-source", e.sourceSide),
+            targetHandle: handleFor("marriage-target", e.targetSide),
             type: "marriage",
-            data: { ...e.marriage, dimmed: dimAll },
+            data: { ...e.marriage, drop: e.drop, dimmed: dimAll },
           }
         : {
             id: e.id,
@@ -596,6 +621,7 @@ function TreeCanvas({
             type: "parent",
             data: {
               variant: "parent",
+              drop: e.drop,
               lane: e.lane ?? 0,
               waypoints: e.waypoints,
               dimmed: dimAll,
@@ -617,11 +643,12 @@ function TreeCanvas({
           id: `${j.id}:in:${parent}`,
           source: parent,
           target: j.id,
-          sourceHandle: "children-source",
+          sourceHandle: handleFor("children-source", j.parentSides?.[parent]),
           type: "parent",
           data: {
             variant: "parent",
             lane: 0,
+            ...j.parentRoutes?.[parent],
             dimmed: dimAll,
             subtype: lineSubtype(members(parent), allChildren, subtypeByPair),
             line: lineOf(members(parent), allChildren),
@@ -633,11 +660,12 @@ function TreeCanvas({
           id: `${j.id}:out:${child}`,
           source: j.id,
           target: child,
-          targetHandle: "parents-target",
+          targetHandle: handleFor("parents-target", j.childSides?.[child]),
           type: "parent",
           data: {
             variant: "parent",
             lane: 0,
+            ...j.childRoutes?.[child],
             dimmed: dimAll,
             subtype: lineSubtype(allParents, members(child), subtypeByPair),
             line: lineOf(allParents, members(child)),
@@ -764,7 +792,7 @@ function TreeCanvas({
       cached(`${j.id}|${searching ? 1 : 0}`, () => ({
         id: j.id,
         type: "junction",
-        position: place(j.id, j.x, j.y),
+        position: place(j.id, j.x - JUNCTION_SIZE / 2, j.y),
         data: { dimmed: searching },
         draggable: false,
         selectable: false,
@@ -920,7 +948,8 @@ function TreeCanvas({
    * Anfangsausschnitt. Der ganze Baum passt bei vielen Personen nur in einer
    * Zoomstufe ins Bild, in der niemand mehr lesbar ist — dann lieber lesbar
    * oben beginnen; die Übersichtskarte und „Alles zeigen" bleiben für den
-   * Gesamtüberblick.
+   * Gesamtüberblick. Im Zeitstrahl steht oben oft nur eine einzelne Person —
+   * dort beginnt er an der Stelle mit den meisten Karten (densestView).
    */
   const initialView = useCallback(() => {
     const el = containerRef.current;
@@ -945,6 +974,26 @@ function TreeCanvas({
       (n) => !n.person.restricted || (n.partner && !n.partner.restricted),
     );
     const candidates = visibleNodes.length > 0 ? visibleNodes : display.nodes;
+    if (display.timeline) {
+      // Freie Fläche: rechts der Jahresachse, unter dem Knopf „Vollbild“ und
+      // über Legende bzw. Zoom-Knöpfen.
+      const TOP = 56;
+      const BOTTOM = 64;
+      const w = el.clientWidth - AXIS_WIDTH;
+      const h = el.clientHeight - TOP - BOTTOM;
+      const start = densestView(
+        candidates.map((n) => ({ x: n.x, y: n.y, w: unitWidth(n), h: NODE_HEIGHT })),
+        { w: w / READABLE_ZOOM, h: h / READABLE_ZOOM },
+      );
+      if (start) {
+        flow.setViewport({
+          x: AXIS_WIDTH + w / 2 - start.x * READABLE_ZOOM,
+          y: TOP + h / 2 - start.y * READABLE_ZOOM,
+          zoom: READABLE_ZOOM,
+        });
+        return;
+      }
+    }
     const topY = Math.min(...candidates.map((n) => n.y));
     const topRow = candidates.filter((n) => n.y === topY).sort((a, b) => a.x - b.x);
     const home = topRow[Math.floor((topRow.length - 1) / 2)];
@@ -1100,6 +1149,17 @@ function TreeCanvas({
       }
     >
       <div className={`flex flex-wrap items-start gap-2 ${fullscreen.on ? "hidden" : ""}`} role="toolbar" aria-label="Baumansicht">
+        <PhoneToolsButton
+          open={toolsOpen}
+          onToggle={() => setToolsOpen((o) => !o)}
+          controls="tree-tools tree-tools-view"
+          testId="tree-tools-toggle"
+        >
+          <span>
+            Mehr<span className="sr-only">: Suche und Werkzeuge</span>
+          </span>
+        </PhoneToolsButton>
+        <div id="tree-tools" className={phoneToolsClass(toolsOpen)}>
         <div className="relative w-full sm:w-64" ref={searchBoxRef}>
           <label htmlFor="tree-search" className="sr-only">
             {focusData ? "Person suchen und in den Mittelpunkt stellen" : "Person im Baum suchen"}
@@ -1273,16 +1333,15 @@ function TreeCanvas({
               ? "Ehepartner ohne gemeinsames Kind im Ausschnitt ausblenden — es bleibt die reine Abstammung"
               : "Ehen aus der Darstellung nehmen — es bleibt die reine Abstammung"
           }
-          className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+          className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
         >
           <input
             type="checkbox"
             checked={showMarriages}
             onChange={(e) => setShowMarriages(e.target.checked)}
-            className="accent-rose-500"
           />
-          {/* Telefon: nur „Ehen“ sichtbar, damit die Ansicht (vier Knöpfe) und
-              dieser Schalter in eine Zeile passen; der Name bleibt vollständig. */}
+          {/* Telefon: nur „Ehen“ sichtbar, damit mehr Schalter in eine Zeile
+              passen; der Name bleibt vollständig. */}
           <span>
             Ehen<span className="max-sm:sr-only"> zeigen</span>
           </span>
@@ -1291,14 +1350,13 @@ function TreeCanvas({
         {reference && (
           <label
             title={`Vorfahren von ${reference.name} nach den vier Großeltern einfärben (mit Kurzzeichen VV, VM, MV, MM)`}
-            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
           >
             <input
               type="checkbox"
               data-testid="tree-lines-toggle"
               checked={showLines}
               onChange={(e) => toggleLines(e.target.checked)}
-              className="accent-sky-600"
             />
             Linien
           </label>
@@ -1307,7 +1365,7 @@ function TreeCanvas({
         {canOrigin && (
           <label
             title="Zeigt an jeder Karte, aus welchen Importen die Person stammt (Buchstaben A, B, C …; H = von Hand erfasst)"
-            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11 ${focusData ? "max-sm:order-2" : ""}`}
+            className={`${toolbarBox} flex cursor-pointer items-center gap-2 px-3 py-1.5 max-md:min-h-11`}
           >
             <input
               type="checkbox"
@@ -1322,7 +1380,6 @@ function TreeCanvas({
                   true,
                 )
               }
-              className="accent-amber-600"
             />
             Herkunft
           </label>
@@ -1332,14 +1389,16 @@ function TreeCanvas({
           <HistoryToggle on={historyOn} onChange={setHistoryOn} testId="tree-history-toggle" className={`${toolbarBox} px-3 py-1.5`} />
         )}
 
-        {/* Fokus-Ansicht auf dem Telefon: Ansicht zuerst, „Ehen zeigen“ und die
-            Tiefe teilen sich die nächste Zeile — sonst vier Zeilen bei 360 px. */}
-        <TreeViewSwitch active={activeView} onSwitch={switchView} className={focusData ? "max-sm:order-1" : ""} />
+        </div>
 
+        {/* Telefon: die Ansicht steht vorn, daneben „Mehr“ für alles Übrige. */}
+        <TreeViewSwitch active={activeView} onSwitch={switchView} className="max-sm:-order-1" />
+
+        <div id="tree-tools-view" className={phoneToolsClass(toolsOpen)}>
         {focusData ? (
           <>
             <div
-              className={`${toolbarBox} flex items-center gap-1 py-1 pl-2 pr-0.5 max-md:py-0 max-sm:order-3 sm:pl-3 sm:pr-1`}
+              className={`${toolbarBox} flex items-center gap-1 py-1 pl-2 pr-0.5 max-md:py-0 sm:pl-3 sm:pr-1`}
               role="group"
               aria-label="Generationen im Ausschnitt"
             >
@@ -1400,6 +1459,7 @@ function TreeCanvas({
             Alles zeigen
           </button>
         )}
+        </div>
       </div>
 
       <div
@@ -1627,8 +1687,8 @@ function Legend({
         aria-controls="tree-legend"
         className="flex w-full items-center gap-2 px-3 py-1.5 font-medium max-md:min-h-11"
       >
+        <DisclosureIcon className="!h-4 !w-4" />
         Legende
-        <span aria-hidden className="text-[10px]">{open ? "▾" : "▸"}</span>
       </button>
       {open && origin && (
         <div className="max-h-[32vh] overflow-y-auto border-b border-stone-200 px-3 pb-2 dark:border-stone-800">

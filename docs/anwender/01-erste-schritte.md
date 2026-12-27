@@ -34,6 +34,8 @@ Den Stammbaum kannst du auch wie eine App auf dein Handy oder deinen Rechner hol
 
 ## Was du oben im Menü findest
 
+Der Bereich, in dem du gerade bist, ist im Menü farbig hinterlegt — auch auf Seiten darunter: Auf der Seite einer Person ist es **Personen**, bei den Rekorden **Statistik**, in der Hilfe **Hilfe** unter **Verwaltung**.
+
 Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf bringt dich immer zurück zur Startseite **Heute in der Familie** ([Startseite](14-startseite.md)).
 
 - **Baum** — der Stammbaum, siehe [Stammbaum](04-stammbaum.md).
@@ -46,6 +48,14 @@ Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf 
 - **Verwaltung** — je nach Recht: KI-Zugang, Familien, Benutzer, Änderungen; für alle: [App installieren](16-als-app.md#jederzeit-ueber-das-menue), [Benachrichtigungen](19-benachrichtigungen.md) und die Hilfe.
 
 Diese Hilfe erreichst du jederzeit über „Hilfe“ ganz unten auf jeder Seite.
+
+## Wenn die App noch einmal nachfragt
+
+Bevor etwas gelöscht, überschrieben oder zusammengeführt wird, öffnet sich ein kleines Fenster. Oben steht die Frage, darunter, was danach passiert.
+
+- Der rechte Knopf sagt, was er tut, zum Beispiel **Löschen** oder **Zusammenführen**. Erst damit passiert etwas.
+- **Abbrechen** schließt das Fenster, und alles bleibt, wie es ist. Dasselbe bewirken die Taste Esc und ein Tipp neben das Fenster.
+- Ein **Warnzeichen** und ein roter Knopf heißen: Hier geht etwas verloren oder lässt sich nicht einfach zurücknehmen. Lies dann besonders genau.
 
 ## Rollen: Betrachter, Bearbeiter, Administrator
 

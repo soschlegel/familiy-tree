@@ -2,11 +2,34 @@
 
 Daten sichern, mit anderen Stammbaumprogrammen austauschen und einen Stammbaum aus MyHeritage übernehmen. Alles unter „Daten“ im Menü.
 
+Die Seite ist nach dem gegliedert, was du vorhast:
+
+| Abschnitt | Wofür |
+|---|---|
+| **Sichern und weitergeben** | den Stammbaum herunterladen — als Sicherung oder für ein anderes Stammbaumprogramm |
+| **Daten einspielen** | einen Stammbaum aus einem anderen Programm in die App holen und sehen, was schon eingespielt wurde (nur Administratoren) |
+| **Aufräumen** | nach einem Import: Orte für die Karte zuordnen (nur für Administratoren zu sehen) |
+| **Für Fachleute** | selten nötig: technische Einzelheiten und Werkzeuge für besondere Fälle |
+
+### Der Abschnitt „Für Fachleute“
+
+Im Alltag kannst du ihn überspringen. Alles darin ist eingeklappt: Ein Klick auf die Zeile mit dem Pfeil öffnet es. Was du auf der Seite „Daten“ aufklappst, merkt sich dieser Browser für dich: Beim nächsten Besuch ist es wieder offen, bis du es zuklappst. Auf einem anderen Gerät ist zuerst alles zu — und ebenso bei jemand anderem, der sich an deinem Gerät anmeldet.
+
+- **Aufbau der GEDCOM-Datei** — was in der Datei für andere Stammbaumprogramme steht. Das sehen alle.
+- **Rohdaten der Importe** — was die App nicht deuten konnte und unverändert aufbewahrt (nur Administratoren, siehe [Rohdaten der Importe](#rohdaten-der-importe)).
+- **Doppelte Einträge zusammenlegen** — nur Administratoren, siehe [Doppelte Einträge zusammenlegen](#doppelte-eintraege-zusammenlegen).
+- **Sicherung einspielen** — nur Administratoren, siehe [Sicherung einspielen](#sicherung-einspielen-json-zip).
+
 ## Exportieren (alle Benutzer)
 
-Exportieren darf jeder — aber immer nur, was er sehen darf. Nicht freigegebene Personen fehlen samt aller Verweise auf sie.
+Exportieren darf jeder — aber immer nur, was er sehen darf. Nicht freigegebene Personen fehlen samt aller Verweise auf sie. Alles dazu steht im Abschnitt **Sichern und weitergeben**.
 
-- **ZIP mit Bildern** bzw. **Nur JSON**: das eigene Format der App, vollständig (Personen, Beziehungen, Ereignisse, Quellen, Belege, Bildzuordnungen). Das ZIP enthält zusätzlich die Bilddateien und eignet sich als Sicherung oder für einen Umzug.
+**Sicherung herunterladen:**
+
+- **ZIP mit Bildern** bzw. **Nur JSON**: das eigene Format der App, vollständig (Personen, Beziehungen, Ereignisse, Quellen, Belege, Bildzuordnungen). Das ZIP enthält zusätzlich die Bilddateien und eignet sich als Sicherung oder für einen Umzug. Lesen kann diese Dateien nur die App selbst.
+
+**Für andere Stammbaumprogramme:**
+
 - **GEDCOM** bzw. **GEDCOM mit Bildern (ZIP)**: das Austauschformat der Stammbaumprogramme (MyHeritage, Ancestry, Gramps, Ahnenblatt …).
 
 Beim GEDCOM-Export fragt ein Dialog, was in die Datei soll. Oben wählst du die Art: **Nach Familien** (so startet der Dialog) oder **Ab einer Person**.
@@ -37,14 +60,14 @@ Ob andere Programme den GEDCOM-Export vollständig übernehmen, ist noch nicht a
 
 ## Importieren (nur Administratoren)
 
-Bearbeiter und Betrachter sehen den Import nicht. Ein Import ändert erst etwas, **nachdem du die Vorschau gesehen und bestätigt hast**.
+Bearbeiter und Betrachter können nichts einspielen; bei ihnen steht unter **Daten einspielen** nur ein Hinweis. Ein Import ändert erst etwas, **nachdem du die Vorschau gesehen und bestätigt hast**.
 
 ### Eine GEDCOM-Datei einspielen — z.B. aus MyHeritage
 
 1. Exportiere den Stammbaum im anderen Programm als GEDCOM-Datei (`.ged`, oder ein `.zip`, das eine `.ged` enthält).
-2. Unter **Daten** die Datei wählen und **Vorschau der GEDCOM-Datei**. An den Daten ändert sich dabei nichts.
+2. Unter **Daten**, Abschnitt **Daten einspielen**, bei **GEDCOM importieren** die Datei wählen und **Vorschau der GEDCOM-Datei**. An den Daten ändert sich dabei nichts.
 3. Die Vorschau erkennt, ob dieser Baum schon einmal importiert wurde („Automatisch erkennen“), und sortiert alles in Gruppen: **Neu**, **In der Datei geändert**, **In der App geändert**, **Fehlt in der Datei**, **Nicht übernehmbar**, **Schon vorhanden**, **Unverändert**.
-4. Sieht eine neue Person einer schon vorhandenen ähnlich — von Hand erfasst oder aus einem anderen Import —, steht das oben in der Vorschau: **„Dieser Import hängt über … Personen mit vorhandenen Daten zusammen“**. Standard ist immer **Neu anlegen**; verbunden wird nur, was du einzeln auswählst (siehe [Vorschläge](#vorschlaege-personen-die-es-schon-gibt)).
+4. Sieht eine neue Person einer schon vorhandenen ähnlich — von Hand erfasst oder aus einem anderen Import —, steht das oben in der Vorschau: **„Dieser Import hängt über … Personen mit vorhandenen Daten zusammen“**. Standard ist immer **Neu anlegen**; verbunden wird nur, was du einzeln auswählst (siehe [Vorschläge](#vorschlaege-personen-die-es-schon-gibt)). Steht dort **„Bitte entscheiden“**, musst du diese Personen vor dem Ausführen klären (siehe [Zweifelsfälle entscheiden](#zweifelsfaelle-entscheiden)).
 5. Wähle, zu welchen **Familien** die neuen Personen gehören sollen (siehe unten).
 6. „Was der Import tut“ fasst alles in Sätzen zusammen. **GEDCOM-Import ausführen** fragt noch einmal nach und läuft dann im Hintergrund.
 
@@ -90,11 +113,13 @@ Eine Beschreibung zu einem Ereignis (etwa „auf dem Waldfriedhof beigesetzt“)
 
 ### Doppelte Einträge zusammenlegen
 
-Ältere Importe haben manchmal Ereignisse, Quellen oder Belege doppelt angelegt. Unter **Daten**, Abschnitt **Doppelte Einträge zusammenlegen**, findest du sie nach denselben Regeln wie oben:
+Ältere Importe haben manchmal Ereignisse, Quellen oder Belege doppelt angelegt. Unter **Daten**, Abschnitt **Für Fachleute**, findest du sie nach denselben Regeln wie oben:
 
-1. **Doppelte Einträge suchen** zeigt je Art (Quellen, Ereignisse, Belege), wie viele es gibt und einige Beispiele. Dabei ändert sich noch nichts.
+1. Öffne **Doppelte Einträge zusammenlegen** mit einem Klick auf die Zeile. **Doppelte Einträge suchen** zeigt je Art (Quellen, Ereignisse, Belege), wie viele es gibt und einige Beispiele. Dabei ändert sich noch nichts.
 2. Kreuze an, welche Arten zusammengelegt werden sollen — vorausgewählt ist nichts. Doppelte Belege werden nur entfernt, wenn du **Belege** ausdrücklich ankreuzt.
 3. **Zusammenlegen** fragt noch einmal nach. Von jeder Gruppe bleibt ein Eintrag; Belege, Bilder und die Herkunft der anderen ziehen zu ihm um. Hast du einen der Einträge von Hand geändert, bleibt bevorzugt dieser.
+
+Ändert jemand einen der Einträge, während das Zusammenlegen läuft, lässt die App diese Gruppe ganz aus: Dort bleibt alles, wie es war, und die Änderung geht nicht verloren. Nach dem Lauf steht unter **Ausgelassen**, was das betrifft. Suche dann erneut, um den neuen Stand zu sehen.
 
 Belege, die erst durch zusammengelegte Quellen oder Ereignisse gleich werden, zählt die Suche schon mit; zusammengelegt werden sie nur, wenn du Quellen bzw. Ereignisse mit ankreuzt. Jede Zusammenlegung steht in den **Änderungen** („… zusammengeführt“).
 
@@ -106,11 +131,49 @@ Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspie
 - **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben.
 - **Fehlt in der Datei** bleibt erhalten. Gelöscht wird nur, was du einzeln ankreuzt und beim Ausführen noch einmal bestätigst.
 
-Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du im Importverlauf wieder herunterladen.
+Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen.
+
+### Rohdaten der Importe
+
+Die unverändert aufbewahrten Angaben heißen in der App „Rohdaten“. Unter **Daten**, Abschnitt **Für Fachleute**, zeigt **Rohdaten der Importe** je Import eine Zeile: seinen Namen, die Datei, den Zeitpunkt und wie viele Rohdatensätze er hat. Unter **Importe** führt beim jeweiligen Import der Link **Rohdaten: unten unter „Für Fachleute“** direkt dorthin.
+
+Ein erneuter Import ersetzt Rohdaten durch den neuen Stand. Die alten gelten dann als überholt und bleiben, bis du sie mit **Überholte Rohdaten entfernen** löschst; die App fragt vorher nach. Die Originaldatei bleibt dabei erhalten.
+
+### Wenn die Datei nicht zum Baum passt
+
+Manche Programme geben Personen in der Datei nur eine laufende Nummer statt einer festen Kennung. Dann erkennt die App eine Person an dieser Nummer wieder — und prüft, ob Name, Geburtsjahr und Geschlecht dazu passen. Steht unter der Nummer in der App jemand anderes, wird diese Person **nie überschrieben**.
+
+- **Jede solche Person entscheidest du selbst:** Oben in der Vorschau steht dann **„Bitte entscheiden“** (siehe [Zweifelsfälle entscheiden](#zweifelsfaelle-entscheiden)).
+- **Viele passen nicht:** Zusätzlich steht darüber **„Diese Datei passt vermutlich nicht zum gewählten Baum“** mit Anzahl und Beispielen. Meistens ist unter „Welcher Baum ist das?“ der falsche Baum gewählt — wähle den richtigen oder „Neuer, unabhängiger Baum“. Vielleicht hat auch das andere Programm alles neu nummeriert. Willst du bei diesem Baum bleiben, kreuze **„Ich habe den gewählten Baum geprüft und möchte trotzdem importieren“** an. Das Kästchen bestätigt nur den Baum; über die Personen entscheidest du trotzdem noch.
+
+Übliche Änderungen fragen nicht nach: ein neuer Nachname nach der Heirat, ein weiterer Vorname, eine andere Schreibweise oder ein ergänztes Datum, solange die übrigen Angaben passen.
+
+### Zweifelsfälle entscheiden
+
+Der Abschnitt **„Bitte entscheiden“** zeigt je Person nebeneinander, was in der Datei und was in der App steht: Name, Lebensdaten und Geschlecht. Was nicht übereinstimmt, trägt den Hinweis „weicht ab“. Ein Klick auf den Namen öffnet die vorhandene Person in einem neuen Tab. Vorausgewählt ist nichts; du wählst:
+
+- **Dieselbe Person — aktualisieren:** zum Beispiel, wenn du im anderen Programm den Vornamen berichtigt hast. Es entsteht keine neue Person. Name und Lebensdaten in der App bleiben stehen, Fehlendes wird ergänzt, und was abweicht, kommt als weiterer Name bzw. **Zweitangabe** dazu. Ereignisse aus einem früheren Import (etwa der Beruf) bekommen den Stand der Datei — außer du hast sie in der App geändert.
+- **Andere Person — neu anlegen:** Die Person der Datei kommt neu dazu. Die vorhandene bleibt unverändert und steht unter **Fehlt in der Datei**.
+- **Eine andere vorhandene Person — verknüpfen:** erscheint nur, wenn die Person der Datei jemand anderem in der App ähnelt, etwa weil das andere Programm neu nummeriert hat.
+
+Solange etwas offen ist, bleibt **GEDCOM-Import ausführen** gesperrt. Darunter steht, wie viele Personen noch fehlen; **Zur nächsten offenen Entscheidung** springt dorthin.
+
+Sind es viele, setzt **Alle als andere Person** alle noch offenen in einem Schritt auf „neu anlegen“. Was du schon entschieden hast, bleibt. Für „dieselbe Person“ gibt es absichtlich keinen Sammelknopf: Zwei verschiedene Menschen in einem Eintrag lassen sich später nur mühsam trennen. **Entscheidungen zurücksetzen** macht alle wieder offen.
+
+Beim Ausführen prüft die App noch einmal. Hat sich seit der Vorschau etwas geändert, wird nichts importiert, und die App nennt dir die betroffene Person.
+
+### Wenn ein Import unterbrochen wurde
+
+Startet der Server mitten im Import neu, gibt es zwei Fälle:
+
+- **Die Daten waren noch nicht übernommen:** Dann ist nichts geändert. Führe den Import einfach noch einmal aus.
+- **Die Daten waren schon übernommen, aber Löschungen oder Fotos fehlen noch:** Unter **Importe** steht beim betroffenen Import „Daten übernommen, aber danach unterbrochen“ mit der Zahl der offenen Löschungen und Fotos. **Nacharbeiten fortsetzen** holt genau das nach, was du beim Import gewählt hattest. Schon Gelöschtes und schon gespeicherte Fotos werden dabei nicht noch einmal angefasst, aber mitgezählt.
+
+Kam ein zum Löschen gewählter Eintrag seitdem in einem neueren Import wieder vor oder wurde er zusammengeführt, bleibt er erhalten; die App nennt ihn dir.
 
 ### Importe benennen
 
-Unter **Verwaltung → Daten**, im Abschnitt „Importe“, steht die Liste **Namen der Importe**. Jeder Import — mehrere Stände desselben Stammbaums zählen als einer — hat dort seinen Buchstaben, seine Farbe und einen Namen. Mit **Umbenennen** gibst du ihm einen sprechenden Namen, z.B. „Stammbaum Tante Erika“.
+Unter **Daten → Daten einspielen**, bei **Importe**, steht die Liste **Namen der Importe**. Jeder Import — mehrere Stände desselben Stammbaums zählen als einer — hat dort seinen Buchstaben, seine Farbe und einen Namen. Mit **Umbenennen** gibst du ihm einen sprechenden Namen, z.B. „Stammbaum Tante Erika“.
 
 Der Name erscheint überall, wo der Import genannt wird: im [Stammbaum](04-stammbaum.md#herkunft), im Block „Herkunft“ der Personenseite, bei möglichen Dubletten, im Vergleich und unter „Importe verbinden“ — auch für Bearbeiter. Ohne eigenen Namen sehen Bearbeiter „Import vom 12.03.2026“. Den **Dateinamen** sehen nur Administratoren. Buchstabe und Farbe ändern sich durch das Umbenennen nicht; lässt du das Feld leer, gilt wieder der Standardname.
 
@@ -128,7 +191,7 @@ Quellen werden beim Import eingeordnet: Kirchenbuch, Standesamt, Volkszählung u
 
 ## Sicherung einspielen (JSON/ZIP)
 
-Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unter „Import“ wieder ein. Auch hier zuerst die Vorschau; vorhandene Einträge werden erkannt und aktualisiert, unbekannte ergänzt. **Gelöscht wird nichts.**
+Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unter **Daten → Für Fachleute** wieder ein: Öffne dort **Sicherung einspielen** mit einem Klick auf die Zeile (der Bereich ist eingeklappt, weil man ihn selten braucht). Auch hier zuerst die Vorschau; vorhandene Einträge werden erkannt und aktualisiert, unbekannte ergänzt. **Gelöscht wird nichts.**
 
 - **Was in der Datei fehlt oder leer ist, bleibt, wie es ist.** Ältere Dateien kennen manche Felder noch nicht, zum Beispiel Rufname oder Todesursache — dort ändert sich nichts.
 - **Eine Sicherung entfernt nie eine Angabe.** Was du erst nach der Sicherung eingetragen hast, bleibt stehen, wenn das Feld in der Datei leer ist. Auch „unbekannt“ oder „Sonstige“ in der Datei (zum Beispiel beim Geschlecht, beim Ehestand oder bei der Art einer Quelle) ersetzt keine genauere Angabe. Das Häkchen „verstorben“ nimmt ein Import nie zurück. Möchtest du ein Feld leeren, mach das von Hand beim jeweiligen Eintrag.

@@ -20,6 +20,23 @@ const MATCH_LABEL: Record<SearchHit["match"], string> = {
 };
 
 /**
+ * Titel eines Treffers: Angaben in Klammern (Lebensdaten) brechen nicht in
+ * sich um, „(* 1942)“ also nie nach dem Stern. Die Unterstreichung des Links
+ * erreicht ein `inline-block` nicht — daher `group-hover`.
+ */
+function HitTitle({ title }: { title: string }) {
+  return title.split(/(\([^()]*\))/).map((part, i) =>
+    i % 2 === 1 ? (
+      <span key={i} className="keep-together group-hover:underline">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/**
  * Suche über die Freitexte (lib/services/search.ts, lib/search/): ein Feld,
  * Filter nach Art, je Treffer Ausschnitt mit hervorgehobener Fundstelle und
  * Link zur Person bzw. Quelle. Nur, was der Benutzer sehen darf.
@@ -99,7 +116,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </p>
           <p className="mt-1 text-sm muted">
             Personen nach ihrem Namen findest du unter{" "}
-            <Link href="/people" className="btn-link">
+            <Link href="/people" className="link">
               Personen
             </Link>
             .
@@ -137,7 +154,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {filter && (
                   <li>
                     • Suche{" "}
-                    <Link href={hrefFor(q)} className="btn-link">
+                    <Link href={hrefFor(q)} className="link">
                       überall statt nur in „{SEARCH_FILTER_LABEL[filter]}“
                     </Link>
                     .
@@ -145,7 +162,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 )}
                 <li>
                   • Suchst du eine Person mit Namen?{" "}
-                  <Link href={`/people?${new URLSearchParams({ q }).toString()}`} className="btn-link">
+                  <Link href={`/people?${new URLSearchParams({ q }).toString()}`} className="link">
                     „{q}“ unter Personen suchen
                   </Link>
                 </li>
@@ -157,8 +174,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {result.hits.map((h, i) => (
                   <li key={`${h.kind}-${h.href}-${i}`} className="card p-3" data-testid="search-hit">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <Link href={h.href} className="font-semibold leading-snug text-accent-800 hover:underline dark:text-accent-200">
-                        {h.title}
+                      <Link href={h.href} className="link-title group leading-snug">
+                        <HitTitle title={h.title} />
                       </Link>
                       <span className="badge px-2 py-0 text-[11px]">{h.kindLabel}</span>
                     </div>
@@ -178,7 +195,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                       {h.source && h.kind === "CITATION" && (
                         <span>
                           Quelle:{" "}
-                          <Link href={h.source.href} className="btn-link">
+                          <Link href={h.source.href} className="link">
                             {h.source.title}
                           </Link>
                         </span>
@@ -189,7 +206,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               </ol>
               <p className="text-sm muted">
                 Suchst du eine Person mit Namen?{" "}
-                <Link href={`/people?${new URLSearchParams({ q }).toString()}`} className="btn-link">
+                <Link href={`/people?${new URLSearchParams({ q }).toString()}`} className="link">
                   „{q}“ unter Personen suchen
                 </Link>
                 {" · "}

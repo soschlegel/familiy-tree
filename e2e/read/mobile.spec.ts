@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, waitForTree } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, waitForTree, openPhoneTools } from "../support/fixtures";
 import { L } from "../support/mock";
 
 /**
@@ -137,6 +137,12 @@ test.describe("Telefon (390 px), als Admin", () => {
   test("Baum: Bedienelemente sind Tippziele, eine Karte lässt sich antippen", async ({ page }) => {
     await page.goto("/tree");
     const tree = await waitForTree(page);
+    // Eingeklappt bis auf Ansicht und „Mehr“.
+    await expect(page.locator("#tree-search")).toBeHidden();
+    await expect(page.getByTestId("tree-depth-up")).toBeHidden();
+    await openPhoneTools(page, "tree-tools-toggle");
+    await expect(page.locator("#tree-search")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
     const controls = {
       "Zoom +": page.locator(".react-flow__controls-zoomin"),
       "Alles einpassen": page.locator(".react-flow__controls-fitview"),
@@ -149,6 +155,8 @@ test.describe("Telefon (390 px), als Admin", () => {
       expect(Math.round(box.height), `Höhe von „${name}“`).toBeGreaterThanOrEqual(42);
       expect(box.x + box.width, `rechter Rand von „${name}“`).toBeLessThanOrEqual(390);
     }
+    await page.getByTestId("tree-tools-toggle").click();
+    await expect(page.locator("#tree-search")).toBeHidden();
     // Antippen einer anderen Karte stellt diese Person in den Mittelpunkt.
     const before = await tree.getAttribute("data-focus-id");
     let tapped = false;

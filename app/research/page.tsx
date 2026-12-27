@@ -224,7 +224,7 @@ export default async function ResearchPage() {
                 <ul className="space-y-2">
                   {stats.families.map((f) => (
                     <li key={f.id} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-sm">
-                      <Link href={`/people?family=${f.id}`} className="truncate hover:underline">
+                      <Link href={`/people?family=${f.id}`} className="link-title truncate">
                         {f.name}
                       </Link>
                       <span className="h-2.5 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800" aria-hidden>
@@ -241,97 +241,95 @@ export default async function ResearchPage() {
             )}
           </div>
 
-          <div className="cols-section items-start gap-6">
-            <section aria-labelledby="gaps-h" className="space-y-3" data-testid="research-gaps">
-              <div>
-                <h2 id="gaps-h" className="section-title">
-                  Datenlücken
-                </h2>
-                <p className="text-sm muted">Ansatzpunkte für die weitere Suche.</p>
+          <section aria-labelledby="gaps-h" className="space-y-3" data-testid="research-gaps">
+            <div>
+              <h2 id="gaps-h" className="section-title">
+                Datenlücken
+              </h2>
+              <p className="text-sm muted">Ansatzpunkte für die weitere Suche.</p>
+            </div>
+            {gapKinds.length === 0 && relGapKinds.length === 0 ? (
+              <p className="alert-success">Keine Lücken gefunden — vorbildlich.</p>
+            ) : (
+              <div className="cols-card items-start gap-2">
+                {gapKinds.map((k) => (
+                  <details key={k} className="card">
+                    <summary className="disclosure gap-3 p-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{GAP_LABEL[k].title}</span>
+                        <span className="block text-xs muted">{GAP_LABEL[k].hint}</span>
+                      </span>
+                      <span className="badge-accent tabular-nums">{gaps.counts[k]}</span>
+                      <DisclosureIcon />
+                    </summary>
+                    <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
+                      {gaps.items[k].map((item) => (
+                        <li key={item.person.id}>
+                          <PersonLink person={item.person} detail={item.detail} />
+                        </li>
+                      ))}
+                      {gaps.counts[k] > gaps.items[k].length && (
+                        <li className="px-2 py-1 text-xs muted">
+                          … und {gaps.counts[k] - gaps.items[k].length} weitere
+                        </li>
+                      )}
+                    </ul>
+                  </details>
+                ))}
+                {relGapKinds.map((k) => (
+                  <details key={k} className="card" data-testid={`gap-${k}`}>
+                    <summary className="disclosure gap-3 p-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{REL_GAP_LABEL[k].title}</span>
+                        <span className="block text-xs muted">{REL_GAP_LABEL[k].hint}</span>
+                      </span>
+                      <span className="badge-accent tabular-nums">{gaps.relationshipGaps.counts[k]}</span>
+                      <DisclosureIcon />
+                    </summary>
+                    <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
+                      {gaps.relationshipGaps.items[k].map((item) => (
+                        <li key={item.relationshipId}>
+                          <PairLink persons={item.persons} relationshipId={item.relationshipId} detail={item.detail} />
+                        </li>
+                      ))}
+                      {gaps.relationshipGaps.counts[k] > gaps.relationshipGaps.items[k].length && (
+                        <li className="px-2 py-1 text-xs muted">
+                          … und {gaps.relationshipGaps.counts[k] - gaps.relationshipGaps.items[k].length} weitere
+                        </li>
+                      )}
+                    </ul>
+                  </details>
+                ))}
               </div>
-              {gapKinds.length === 0 && relGapKinds.length === 0 ? (
-                <p className="alert-success">Keine Lücken gefunden — vorbildlich.</p>
-              ) : (
-                <div className="cols-card items-start gap-2">
-                  {gapKinds.map((k) => (
-                    <details key={k} className="card">
-                      <summary className="disclosure gap-3 p-3">
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium">{GAP_LABEL[k].title}</span>
-                          <span className="block text-xs muted">{GAP_LABEL[k].hint}</span>
-                        </span>
-                        <span className="badge-accent tabular-nums">{gaps.counts[k]}</span>
-                        <DisclosureIcon />
-                      </summary>
-                      <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
-                        {gaps.items[k].map((item) => (
-                          <li key={item.person.id}>
-                            <PersonLink person={item.person} detail={item.detail} />
-                          </li>
-                        ))}
-                        {gaps.counts[k] > gaps.items[k].length && (
-                          <li className="px-2 py-1 text-xs muted">
-                            … und {gaps.counts[k] - gaps.items[k].length} weitere
-                          </li>
-                        )}
-                      </ul>
-                    </details>
-                  ))}
-                  {relGapKinds.map((k) => (
-                    <details key={k} className="card" data-testid={`gap-${k}`}>
-                      <summary className="disclosure gap-3 p-3">
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium">{REL_GAP_LABEL[k].title}</span>
-                          <span className="block text-xs muted">{REL_GAP_LABEL[k].hint}</span>
-                        </span>
-                        <span className="badge-accent tabular-nums">{gaps.relationshipGaps.counts[k]}</span>
-                        <DisclosureIcon />
-                      </summary>
-                      <ul className="border-t border-stone-200 p-2 dark:border-stone-800">
-                        {gaps.relationshipGaps.items[k].map((item) => (
-                          <li key={item.relationshipId}>
-                            <PairLink persons={item.persons} relationshipId={item.relationshipId} detail={item.detail} />
-                          </li>
-                        ))}
-                        {gaps.relationshipGaps.counts[k] > gaps.relationshipGaps.items[k].length && (
-                          <li className="px-2 py-1 text-xs muted">
-                            … und {gaps.relationshipGaps.counts[k] - gaps.relationshipGaps.items[k].length} weitere
-                          </li>
-                        )}
-                      </ul>
-                    </details>
-                  ))}
-                </div>
-              )}
-            </section>
+            )}
+          </section>
 
-            <section aria-labelledby="dup-h" className="space-y-3" data-testid="research-duplicates">
-              <div>
-                <h2 id="dup-h" className="section-title">
-                  Mögliche Dubletten
-                </h2>
-                <p className="text-sm muted">
-                  Ähnliche Namen (auch Ehe- und Geburtsname), Daten und Verwandte — bitte prüfen, ob es dieselbe
-                  Person ist, und dann zusammenführen oder als „kein Duplikat“ markieren.
+          <section aria-labelledby="dup-h" className="space-y-3" data-testid="research-duplicates">
+            <div>
+              <h2 id="dup-h" className="section-title">
+                Mögliche Dubletten
+              </h2>
+              <p className="text-sm muted">
+                Ähnliche Namen (auch Ehe- und Geburtsname), Daten und Verwandte — bitte prüfen, ob es dieselbe
+                Person ist, und dann zusammenführen oder als „kein Duplikat“ markieren.
+              </p>
+            </div>
+            {duplicates.total === 0 ? (
+              <p className="alert-success">Keine verdächtigen Doppelungen gefunden.</p>
+            ) : (
+              <>
+                <p className="text-sm">
+                  <span className="tabular-nums">{duplicates.counts.high}</span> sicher ·{" "}
+                  <span className="tabular-nums">{duplicates.counts.medium}</span> wahrscheinlich ·{" "}
+                  <span className="tabular-nums">{duplicates.counts.low}</span> unklar ·{" "}
+                  <Link href="/research/duplicates" className="link" data-testid="research-duplicates-all">
+                    alle {duplicates.total} prüfen
+                  </Link>
                 </p>
-              </div>
-              {duplicates.total === 0 ? (
-                <p className="alert-success">Keine verdächtigen Doppelungen gefunden.</p>
-              ) : (
-                <>
-                  <p className="text-sm">
-                    <span className="tabular-nums">{duplicates.counts.high}</span> sicher ·{" "}
-                    <span className="tabular-nums">{duplicates.counts.medium}</span> wahrscheinlich ·{" "}
-                    <span className="tabular-nums">{duplicates.counts.low}</span> unklar ·{" "}
-                    <Link href="/research/duplicates" className="font-medium underline" data-testid="research-duplicates-all">
-                      alle {duplicates.total} prüfen
-                    </Link>
-                  </p>
-                  <DuplicateList items={duplicates.items} />
-                </>
-              )}
-            </section>
-          </div>
+                <DuplicateList items={duplicates.items} />
+              </>
+            )}
+          </section>
 
           <section aria-labelledby="issues-h" className="space-y-3" data-testid="research-consistency">
             <div>
@@ -360,7 +358,7 @@ export default async function ResearchPage() {
                         {items.map((i, n) => (
                           <li key={n} className="rounded-md px-2 py-1 text-sm">
                             {i.persons[0] ? (
-                              <Link href={`/people/${i.persons[0].id}`} className="font-medium hover:underline">
+                              <Link href={`/people/${i.persons[0].id}`} className="link-title">
                                 {fullName(i.persons[0])}
                               </Link>
                             ) : null}

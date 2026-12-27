@@ -82,7 +82,7 @@ export function ReferenceChip({
         onClick={backToSelf}
         disabled={pending}
         data-testid="reference-chip-reset"
-        className="rounded-full px-2 py-1 font-medium underline underline-offset-2 hover:bg-white/60 max-md:min-h-11 dark:hover:bg-stone-900/40"
+        className="link px-2 py-1 font-medium max-md:my-0 max-md:min-h-11 max-md:py-1"
       >
         {hasSelf ? "zurück zu mir" : "aufheben"}
       </button>

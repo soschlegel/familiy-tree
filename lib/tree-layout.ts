@@ -28,6 +28,9 @@ export type TreePerson = {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: string | null;
   deathDateToPrecision?: DatePrecision;
+  /** Wortlaut der Lebensdaten („Palmsonntag 1864“) — `lifeSpan` zeigt ihn, wenn das Datum fehlt. */
+  birthDatePhrase?: string | null;
+  deathDatePhrase?: string | null;
   /** Als verstorben erfasst (lib/life-status.ts) — auch ohne Sterbedatum. */
   deceased?: boolean;
   primaryMediaId: string | null;
@@ -67,7 +70,28 @@ export type ParentJunction = {
   y: number;
   parentUnitIds: string[];
   childUnitIds: string[];
+  /** An welcher Hälfte einer Doppelkarte die Linie ansetzt, je Kasten. */
+  parentSides?: Record<string, CardSide>;
+  childSides?: Record<string, CardSide>;
+  /** Führung der Linien zu den Eltern bzw. Kindern, je Kasten (nicht im Zeitstrahl). */
+  parentRoutes?: Record<string, LineRoute>;
+  childRoutes?: Record<string, LineRoute>;
 };
+
+/** Ansatzpunkt an einem Kasten: linke oder rechte Karte oder die Mitte (Ehe-Verbindungsstück). */
+export type CardSide = "left" | "right" | "center";
+
+/** Durchgang durch eine übersprungene Kartenreihe. */
+export type Waypoint = {
+  x: number;
+  /** Mitte der Kartenreihe. */
+  y: number;
+  /** Höhe des nächsten waagerechten Stücks unter dieser Reihe. */
+  drop?: number;
+};
+
+/** Führung einer Linie: Höhe des ersten waagerechten Stücks und Korridore. */
+export type LineRoute = { drop?: number; waypoints?: Waypoint[] };
 
 /** Hochzeit als eigenständiges Ereignis auf der Zeitachse. */
 export type MarriageEvent = {
@@ -142,14 +166,20 @@ export type LayoutEdge = {
    * die Mitte das Ehe-Verbindungsstück — eine Linie dorthin behauptet, das Kind
    * stamme vom Paar, obwohl nur einer der beiden Elternteil ist.
    */
-  sourceSide?: "left" | "right" | "center";
-  targetSide?: "left" | "right" | "center";
+  sourceSide?: CardSide;
+  targetSide?: CardSide;
   /**
    * Korridor für Linien, die mehr als eine Generation überspannen: Punkte in
    * den übersprungenen Ebenen, durch die die Linie geführt wird, statt quer
    * durch fremde Karten zu laufen.
    */
-  waypoints?: { x: number; y: number }[];
+  waypoints?: Waypoint[];
+  /**
+   * Höhe des waagerechten Stücks unter der Karte (assignDrops in
+   * lib/tree-lines.ts) — so gewählt, dass sich möglichst wenige Linien
+   * kreuzen. Fehlt im Zeitstrahl; dort gilt `lane`.
+   */
+  drop?: number;
 };
 
 export const NODE_WIDTH = 180;

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import type { SettingSource, SettingStateDto } from "@/lib/services/settings";
 
 /** Herkunft des wirksamen Werts in Worten. */
@@ -165,6 +166,7 @@ function SettingCard({
   busy: boolean;
   send: (url: string, init: RequestInit, success: string) => Promise<{ ok: boolean; field?: string }>;
 }) {
+  const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(s.appValue ?? "");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -180,10 +182,20 @@ function SettingCard({
   }
 
   async function remove() {
-    const after = s.envValue
-      ? `Danach gilt wieder der Wert aus der Server-Konfiguration:\n${s.envValue}`
-      : "Danach ist kein Wert gesetzt.";
-    if (!confirm(`„${s.label}“ entfernen?\n\n${after}`)) return;
+    const ok = await confirm({
+      title: `„${s.label}“ entfernen?`,
+      text: s.envValue ? (
+        <>
+          <p>Danach gilt wieder der Wert aus der Server-Konfiguration:</p>
+          <p className="font-mono text-xs">{s.envValue}</p>
+        </>
+      ) : (
+        "Danach ist kein Wert gesetzt."
+      ),
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     await send(url, { method: "DELETE" }, `„${s.label}“ entfernt.`);
   }
 

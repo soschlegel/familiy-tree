@@ -73,11 +73,10 @@ export default async function UsersPage({
           gültiges Google- oder GitHub-Konto allein genügt nicht. Welche
           Familien jemand sehen darf, legst du beim Einladen fest oder später
           unter{" "}
-          <Link href="/admin/families" className="underline underline-offset-2">
+          <Link href="/admin/families" className="link">
             Familien und Zugriffe
           </Link>
-          .{" "}
-          <HelpLink to="benutzer" />
+          .
         </p>
         {emailLoginMode() && (
           <p className="mt-1 max-w-2xl text-sm muted">
@@ -87,6 +86,9 @@ export default async function UsersPage({
             keine E-Mail hinaus — sag der Person Bescheid.
           </p>
         )}
+        <p className="mt-1">
+          <HelpLink to="benutzer" />
+        </p>
       </div>
 
       <UserAdmin

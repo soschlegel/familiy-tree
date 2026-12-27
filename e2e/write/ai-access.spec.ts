@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   waitForStartPage,
 } from "../support/fixtures";
+import { acceptConfirm, confirmBox } from "../support/confirm";
 import { apiAs, uniq } from "../support/api";
 import { openAdminMenu } from "../support/nav";
 
@@ -192,18 +193,13 @@ test("Schlüssel anlegen: Geheimnis genau einmal sichtbar", async ({ loginAs }) 
 });
 
 test("Herabsetzen wirkt sofort auf die wirksame Stufe", async ({ page, loginAs }) => {
-  const dialogs: string[] = [];
-  page.on("dialog", (d) => {
-    dialogs.push(d.message());
-    void d.accept();
-  });
   await page.goto("/admin/users");
   await expect(userRow(page).getByTestId("user-ai-keys-toggle")).toContainText("2 aktiv");
   await aiSelect(page).selectOption({ label: "lesen" });
   await expect(
     page.getByText(`KI-Zugang von ${email}: lesen. Schlüssel mit Schreibrecht wirken ab sofort nur noch lesend.`),
   ).toBeVisible();
-  expect(dialogs).toEqual([]);
+  await expect(confirmBox(page)).toHaveCount(0); // Herabsetzen fragt nicht
 
   const user = await asUser(loginAs);
   await user.goto("/ai-access");
@@ -214,10 +210,8 @@ test("Herabsetzen wirkt sofort auf die wirksame Stufe", async ({ page, loginAs }
 
   // Entziehen fragt nach und nennt die Folgen.
   await aiSelect(page).selectOption({ label: "kein Zugang" });
+  await acceptConfirm(page, "Entziehen", `KI-Zugang von ${email} entziehen?`, "2 aktive Schlüssel funktionieren dann sofort nicht mehr");
   await expect(page.getByText(`KI-Zugang von ${email}: kein Zugang. Die vorhandenen Schlüssel funktionieren ab sofort nicht mehr.`)).toBeVisible();
-  expect(dialogs).toHaveLength(1);
-  expect(dialogs[0]).toContain(`KI-Zugang von ${email} entziehen?`);
-  expect(dialogs[0]).toContain("2 aktive Schlüssel funktionieren dann sofort nicht mehr");
   await expect(aiSelect(page)).toHaveValue("NONE");
 
   await user.reload();
@@ -233,18 +227,13 @@ test("Herabsetzen wirkt sofort auf die wirksame Stufe", async ({ page, loginAs }
 
 test("Widerrufen: als Benutzer und als Admin — danach im ausgeblendeten Verlauf", async ({ page, loginAs }) => {
   const user = await asUser(loginAs);
-  const userDialogs: string[] = [];
-  user.on("dialog", (d) => {
-    userDialogs.push(d.message());
-    void d.accept();
-  });
   await user.goto("/ai-access");
   await expect(historyToggle(user)).toHaveCount(0); // nichts ausgeblendet
   await tokenRow(user, keyUi).getByRole("button", { name: `Schlüssel ${keyUi} widerrufen` }).click();
+  await acceptConfirm(user, "Widerrufen", `Schlüssel „${keyUi}“`, "verliert sofort den Zugang");
   await expect(user.getByRole("status")).toHaveText(
     `Schlüssel „${keyUi}“ widerrufen. Er steht jetzt im ausgeblendeten Verlauf.`,
   );
-  expect(userDialogs[0]).toContain(`Schlüssel „${keyUi}“`);
   // Standardmäßig ausgeblendet, mit Zähler.
   await expect(tokenRow(user, keyUi)).toHaveCount(0);
   await expect(user.getByTestId("ai-token-hidden-count")).toHaveText("1 ausgeblendet");
@@ -267,7 +256,6 @@ test("Widerrufen: als Benutzer und als Admin — danach im ausgeblendeten Verlau
   await expect(tokenRow(user, keyUi)).toHaveCount(0);
 
   // Admin: Schlüssel des Benutzers einsehen und den zweiten widerrufen.
-  page.on("dialog", (d) => void d.accept());
   await page.goto("/admin/users");
   const toggle = userRow(page).getByRole("button", { name: `Schlüssel von ${email}: 1 aktiv` });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -280,6 +268,7 @@ test("Widerrufen: als Benutzer und als Admin — danach im ausgeblendeten Verlau
     "Wirkt derzeit nicht — der Benutzer hat keinen KI-Zugang.",
   );
   await keys.getByRole("button", { name: `Schlüssel ${keyApi} widerrufen` }).click();
+  await acceptConfirm(page, "Widerrufen", `von ${email} widerrufen?`);
   await expect(page.getByText(`Schlüssel „${keyApi}“ von ${email} widerrufen.`)).toBeVisible();
   await expect(keys.getByTestId("ai-token-none-active")).toHaveText("Keine aktiven Schlüssel.");
   await expect(keys.getByTestId("ai-token-hidden-count")).toHaveText("2 ausgeblendet");
@@ -300,11 +289,6 @@ test("Widerrufen: als Benutzer und als Admin — danach im ausgeblendeten Verlau
 test("Löschen: Verlauf und nie benutzte ja, aktiv benutzte erst nach Widerruf", async ({ page, loginAs }) => {
   await setAiAccess("READ");
   const user = await asUser(loginAs);
-  const dialogs: string[] = [];
-  user.on("dialog", (d) => {
-    dialogs.push(d.message());
-    void d.accept();
-  });
 
   // Zwei neue Schlüssel: einer bleibt unbenutzt, einer wird über MCP benutzt.
   const unused = `E2E unbenutzt ${tag}`;
@@ -322,10 +306,8 @@ test("Löschen: Verlauf und nie benutzte ja, aktiv benutzte erst nach Widerruf",
   await user.goto("/ai-access");
   // Nie benutzt: löschen (= zugleich widerrufen) möglich.
   await tokenRow(user, unused).getByRole("button", { name: `Schlüssel ${unused} löschen` }).click();
+  await acceptConfirm(user, "Endgültig löschen", `Schlüssel „${unused}“`, "endgültig löschen?", "noch nie benutzt");
   await expect(user.getByRole("status")).toHaveText(`Schlüssel „${unused}“ gelöscht.`);
-  expect(dialogs.at(-1)).toContain(`Schlüssel „${unused}“`);
-  expect(dialogs.at(-1)).toContain("endgültig löschen?");
-  expect(dialogs.at(-1)).toContain("noch nie benutzt");
   await expect(tokenRow(user, unused)).toHaveCount(0);
 
   // Benutzt und aktiv: kein Löschknopf, die API lehnt ab (409).
@@ -339,31 +321,28 @@ test("Löschen: Verlauf und nie benutzte ja, aktiv benutzte erst nach Widerruf",
 
   // Erst widerrufen, dann im Verlauf löschen.
   await usedRow.getByRole("button", { name: `Schlüssel ${used} widerrufen` }).click();
+  await acceptConfirm(user, "Widerrufen");
   await expect(user.getByRole("status")).toContainText(`Schlüssel „${used}“ widerrufen.`);
   await historyToggle(user).check();
   const history = user.getByRole("list", { name: "Verlauf: Deine Schlüssel" });
   await history.getByRole("button", { name: `Schlüssel ${used} löschen` }).click();
+  await acceptConfirm(user, "Endgültig löschen", "verschwindet damit auch aus dem Verlauf");
   await expect(user.getByRole("status")).toHaveText(`Schlüssel „${used}“ gelöscht.`);
-  expect(dialogs.at(-1)).toContain("verschwindet damit auch aus dem Verlauf");
   await expect(tokenRow(user, used)).toHaveCount(0);
   await history.getByRole("button", { name: `Schlüssel ${keyUi} löschen` }).click();
+  await acceptConfirm(user, "Endgültig löschen");
   await expect(user.getByRole("status")).toHaveText(`Schlüssel „${keyUi}“ gelöscht.`);
   await expect(tokenRow(user, keyUi)).toHaveCount(0);
   await expect(user.getByTestId("ai-token-hidden-count")).toHaveText("1 im Verlauf");
 
   // Admin löscht im Verlauf des Benutzers (Schalter aus der Adresse).
-  const adminDialogs: string[] = [];
-  page.on("dialog", (d) => {
-    adminDialogs.push(d.message());
-    void d.accept();
-  });
   await page.goto("/admin/users?verlauf=1");
   await userRow(page).getByTestId("user-ai-keys-toggle").click();
   const keys = page.getByTestId("user-ai-keys");
   await expect(historyToggle(page)).toBeChecked();
   await keys.getByRole("button", { name: `Schlüssel ${keyApi} löschen` }).click();
+  await acceptConfirm(page, "Endgültig löschen", `von ${email} endgültig löschen?`);
   await expect(page.getByText(`Schlüssel „${keyApi}“ von ${email} gelöscht.`)).toBeVisible();
-  expect(adminDialogs.at(-1)).toContain(`von ${email} endgültig löschen?`);
   await expect(keys.getByTestId("ai-token")).toHaveCount(0);
   await expect(keys).toContainText("Noch keine Schlüssel angelegt.");
 

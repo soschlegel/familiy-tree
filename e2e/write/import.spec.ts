@@ -1,8 +1,10 @@
 import JSZip from "jszip";
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs } from "../support/fixtures";
+import { test, expect, authFile } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, deletePerson, deleteSource, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
+import { openFold } from "../support/data-page";
 import { mock } from "../support/mock";
 import { openPersonManage } from "../support/person";
 
@@ -94,6 +96,7 @@ async function exportFor(api: APIRequestContext): Promise<Exchange> {
 
 async function chooseFile(page: Page, name: string, mimeType: string, buffer: Buffer) {
   await page.goto("/admin/data");
+  await openFold(page.getByTestId("backup-import"));
   await page.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({ name, mimeType, buffer });
   await expect(page.getByRole("button", { name: "Import ausführen", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Vorschau der JSON/ZIP-Datei" }).click();
@@ -101,7 +104,6 @@ async function chooseFile(page: Page, name: string, mimeType: string, buffer: Bu
 }
 
 test("geänderter JSON-Export: Vorschau, dann Import", async ({ page }) => {
-  acceptDialogs(page);
   const api = await apiAs("admin");
   const data = await exportFor(api);
   await api.dispose();
@@ -214,6 +216,7 @@ test("geänderter JSON-Export: Vorschau, dann Import", async ({ page }) => {
   expect((await before.json()).person.notes).toBeNull();
 
   await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+  await acceptConfirm(page, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
   await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
   await expect(page.getByRole("button", { name: "Import ausführen", exact: true })).toBeDisabled();
 
@@ -246,7 +249,6 @@ test("geänderter JSON-Export: Vorschau, dann Import", async ({ page }) => {
 });
 
 test("ZIP-Export mit neuem Bild", async ({ page }) => {
-  acceptDialogs(page);
   const api = await apiAs("admin");
   const zipRes = await api.get("/api/export?format=zip");
   expect(zipRes.headers()["content-type"]).toBe("application/zip");
@@ -284,6 +286,7 @@ test("ZIP-Export mit neuem Bild", async ({ page }) => {
   const status = await chooseFile(page, "export.zip", "application/zip", buffer);
   await expect(status).toContainText("Bilder: 1 neu");
   await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+  await acceptConfirm(page, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
   await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
   await page.goto(`/people/${target.id}`);
@@ -296,7 +299,6 @@ test("ZIP-Export mit neuem Bild", async ({ page }) => {
 });
 
 test("Datei im alten Format (Version 1) ohne neue Felder", async ({ page }) => {
-  acceptDialogs(page);
   const v1 = {
     version: 1,
     exportedAt: "2025-01-01T00:00:00.000Z",
@@ -334,6 +336,7 @@ test("Datei im alten Format (Version 1) ohne neue Felder", async ({ page }) => {
   await expect(status).toContainText("Personen: 1 neu, 0 aktualisiert");
   await expect(status).toContainText("Beziehungen: 1 neu, 0 aktualisiert");
   await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+  await acceptConfirm(page, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
   await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
   await page.goto(`/people/${v1Person}`);
@@ -349,7 +352,6 @@ test("Datei im alten Format (Version 1) ohne neue Felder", async ({ page }) => {
 });
 
 test("alte Sicherung nach dem Zusammenführen: Vorschau nennt die Person, niemand kommt zurück", async ({ page }) => {
-  acceptDialogs(page);
   const api = await apiAs("admin");
   const make = (extra: Record<string, unknown>) =>
     createPerson(api, { givenName: `E2E Doppelt${tag}`, familyName: "Testfall", birthDate: "12.05.1900", familyIds: ["mock-family-a"], ...extra });
@@ -368,6 +370,7 @@ test("alte Sicherung nach dem Zusammenführen: Vorschau nennt die Person, nieman
     await expect(status.getByTestId("import-merged")).toContainText("1 Person der Datei ist inzwischen zusammengeführt");
     await expect(status.getByTestId("import-merged")).toContainText(`„E2E Doppelt${tag} Testfall“`);
     await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+    await acceptConfirm(page, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
     await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
     const after = (await (await api.get("/api/export?format=json")).json()) as Exchange;
@@ -381,6 +384,7 @@ test("alte Sicherung nach dem Zusammenführen: Vorschau nennt die Person, nieman
 test("kaputte Datei wird mit Meldung abgelehnt", async ({ page, consoleGuard }) => {
   consoleGuard.allow(/status of 400/);
   await page.goto("/admin/data");
+  await openFold(page.getByTestId("backup-import"));
   await page.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({
     name: "kaputt.json",
     mimeType: "application/json",

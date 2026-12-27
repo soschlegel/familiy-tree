@@ -150,16 +150,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
               </section>
 
               <section aria-labelledby="favorite-birthdays-h" className="card p-4 sm:p-5" data-testid="favorite-birthdays-section">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                <div>
+                  <div className="flex items-center gap-2">
                     <h2 id="favorite-birthdays-h" className="section-title">
                       Geburtstage deiner Favoriten
                     </h2>
-                    <p className="text-xs muted">
-                      {isRealToday ? "heute und demnächst" : `ab dem ${formatDayMonth(day)}`}, die nächsten {FAVORITE_BIRTHDAY_LIMIT}
-                    </p>
+                    <HelpLink to="favoritenGeburtstage" compact label="Wie funktionieren Favoriten?" />
                   </div>
-                  <HelpLink to="favoritenGeburtstage" compact label="Wie funktionieren Favoriten?" />
+                  <p className="text-xs muted">
+                    {isRealToday ? "heute und demnächst" : `ab dem ${formatDayMonth(day)}`}, die nächsten {FAVORITE_BIRTHDAY_LIMIT}
+                  </p>
                 </div>
                 {favorites.birthdays.length > 0 ? (
                   <div className="mt-2">
@@ -178,7 +178,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
                         Du hast noch keine Favoriten.{" "}
                         <span className="muted">
                           Markiere nahe Verwandte mit dem Stern — auf ihrer Personenseite oder in der{" "}
-                          <Link href="/people" className="btn-link">
+                          <Link href="/people" className="link">
                             Personenliste
                           </Link>
                           . Dann stehen ihre Geburtstage hier.
@@ -217,7 +217,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
                         <span className="font-medium">Der nächste: </span>
                         <AnniversarySentence item={data.next} isRealToday={isRealToday} />
                         .{" "}
-                        <Link href={dayHref(data.next.on, realToday)} className="btn-link" data-testid="today-next-link">
+                        <Link href={dayHref(data.next.on, realToday)} className="link" data-testid="today-next-link">
                           Diesen Tag ansehen
                         </Link>
                       </p>

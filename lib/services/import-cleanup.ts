@@ -9,6 +9,7 @@ import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
 import { forbiddenError } from "./errors";
+import { rebaseLinks } from "./merge";
 import { placeRefsFor } from "./place-identity";
 
 /**
@@ -40,6 +41,9 @@ import { placeRefsFor } from "./place-identity";
  *   `mergedAt`), dann wird der Eintrag gelöscht. Je Gruppe ein Eintrag
  *   `MERGE` in der Änderungsgeschichte (Paket „Doppelte Einträge
  *   zusammengelegt“).
+ * - Beim Schreiben wird jede Gruppe mit gesperrten Zeilen neu verglichen;
+ *   gilt sie nicht mehr genau so (Eintrag geändert, gelöscht, ein anderer
+ *   müsste bleiben), bleibt sie ganz unangetastet und wird genannt.
  *
  * Große Bestände: Vorfilter in SQL (nur Einträge, deren grobe Merkmale
  * mehrfach vorkommen), Schleifen mit Pausen, Schreiben in Transaktionen zu
@@ -59,13 +63,19 @@ export type CleanupPreview = Record<
     examples: { label: string; count: number }[];
   }
 > & { computedAt: string };
-export type CleanupResult = Record<CleanupKind, number>;
+/** Entfernte Einträge je Art; `skipped`: Gruppen, die sich vor dem Schreiben noch geändert haben. */
+export type CleanupResult = Record<CleanupKind, number> & {
+  skipped: Record<CleanupKind, { groups: number; /** Bezeichnung jeder ausgelassenen Gruppe. */ examples: string[] }>;
+};
 
 const GROUPS_PER_TX = 100;
 const EXAMPLES = 10;
 const LOCK = "import-cleanup";
 
-type Group = { keep: string; remove: string[] };
+/** `members`: alle Einträge in der Reihenfolge des Vergleichs (Kern zuerst). */
+type Group = { keep: string; remove: string[]; members: string[] };
+type Tx = Prisma.TransactionClient;
+type Db = Tx | typeof prisma;
 
 function assertAdmin(scope: Scope) {
   if (!scope.isAdmin) throw forbiddenError("doppelte Einträge zusammenzulegen");
@@ -93,8 +103,60 @@ function handEdited(entity: ImportEntity, row: Record<string, unknown>, links: {
 
 function pickKeeper<T extends { id: string; createdAt: Date }>(group: T[], score: (x: T) => number): Group {
   const sorted = [...group].sort((a, b) => score(b) - score(a) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
-  return { keep: sorted[0].id, remove: sorted.slice(1).map((x) => x.id) };
+  return { keep: sorted[0].id, remove: sorted.slice(1).map((x) => x.id), members: group.map((x) => x.id) };
 }
+
+/** Gleichheit und Vorrang einer Art — dieselben für Berechnung und Nachprüfung. */
+type Rule<T> = { same: (a: T, b: T) => boolean; score: (x: T) => number };
+
+/** Ergibt der heutige Stand der Einträge noch genau diese Gruppe mit demselben bleibenden Eintrag? */
+function stillSame<T extends { id: string; createdAt: Date }>(g: Group, rows: Map<string, T>, rule: Rule<T>): boolean {
+  const now = g.members.map((id) => rows.get(id)).filter((x): x is T => Boolean(x));
+  if (now.length !== g.members.length) return false;
+  const [group] = clusters(now, rule.same);
+  return group?.length === now.length && pickKeeper(group, rule.score).keep === g.keep;
+}
+
+const withLinks = { importLinks: { select: { importHash: true } } } as const;
+type SourceRow = Prisma.SourceGetPayload<{ include: typeof withLinks }>;
+type EventRow = Prisma.EventGetPayload<{ include: typeof withLinks }>;
+type CitationRow = Prisma.CitationGetPayload<{ include: typeof withLinks }>;
+
+/** Quellen: gleich UND an mindestens einer selben Person bzw. Beziehung zitiert. */
+async function sourceRule(db: Db, ids: string[]): Promise<Rule<SourceRow>> {
+  const owners = await chunked(ids, (chunk) =>
+    db.citation.findMany({ where: { sourceId: { in: chunk } }, select: { sourceId: true, personId: true, relationshipId: true } }),
+  );
+  const ownersOf = new Map<string, Set<string>>();
+  for (const c of owners) {
+    const o = c.personId ?? c.relationshipId;
+    if (o) ownersOf.set(c.sourceId, (ownersOf.get(c.sourceId) ?? new Set()).add(o));
+  }
+  const shareOwner = (a: string, b: string) => {
+    const x = ownersOf.get(a);
+    const y = ownersOf.get(b);
+    if (!x || !y) return false;
+    for (const o of x) if (y.has(o)) return true;
+    return false;
+  };
+  return {
+    same: (a, b) => shareOwner(a.id, b.id) && compareSources(a, b) === "same",
+    score: (x) => (handEdited("SOURCE", x, x.importLinks) ? 1 : 0),
+  };
+}
+
+/** Träger und grobe Merkmale: Nur Ereignisse mit gleichem Schlüssel werden verglichen. */
+const eventBucket = (r: EventRow) => `${r.personId ?? ""}|${r.relationshipId ?? ""}|${eventBucketKey(r)}`;
+
+const eventRule = (placeRef: PlaceRefOf): Rule<EventRow> => ({
+  same: (a, b) => eventBucket(a) === eventBucket(b) && compareEvents(a, b, placeRef) === "same",
+  score: (x) => (handEdited("EVENT", x, x.importLinks) ? 2 : 0) + (eventHasValue(x.type) || !x.value ? 1 : 0),
+});
+
+const citationRule: Rule<CitationRow> = {
+  same: (a, b) => citationKeyExact(a) === citationKeyExact(b),
+  score: (x) => (handEdited("CITATION", x, x.importLinks) ? 2 : 0) + (x.fact === "PARTNERSHIP" ? 1 : 0),
+};
 
 // ---------------------------------------------------------------------------
 // Gruppen finden
@@ -107,31 +169,17 @@ async function sourceGroups(): Promise<{ groups: Group[]; labels: Map<string, st
     ) x WHERE n > 1`;
   if (!ids.length) return { groups: [], labels: new Map() };
   const rows = await chunked(ids.map((r) => r.id), (chunk) =>
-    prisma.source.findMany({ where: { id: { in: chunk } }, include: { importLinks: { select: { importHash: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.source.findMany({ where: { id: { in: chunk } }, include: withLinks, orderBy: { createdAt: "asc" } }),
   );
-  const owners = await chunked(ids.map((r) => r.id), (chunk) =>
-    prisma.citation.findMany({ where: { sourceId: { in: chunk } }, select: { sourceId: true, personId: true, relationshipId: true } }),
-  );
-  const ownersOf = new Map<string, Set<string>>();
-  for (const c of owners) {
-    const o = c.personId ?? c.relationshipId;
-    if (o) ownersOf.set(c.sourceId, new Set([...(ownersOf.get(c.sourceId) ?? []), o]));
-  }
-  const shareOwner = (a: string, b: string) => {
-    const x = ownersOf.get(a);
-    const y = ownersOf.get(b);
-    if (!x || !y) return false;
-    for (const o of x) if (y.has(o)) return true;
-    return false;
-  };
+  const rule = await sourceRule(prisma, ids.map((r) => r.id));
   const buckets = new Map<string, typeof rows>();
   for (const r of rows) buckets.set(sourceBucketKey(r), [...(buckets.get(sourceBucketKey(r)) ?? []), r]);
   const groups: Group[] = [];
   const labels = new Map<string, string>();
   for (const list of buckets.values()) {
     await pace();
-    for (const g of clusters(list, (a, b) => shareOwner(a.id, b.id) && compareSources(a, b) === "same")) {
-      const group = pickKeeper(g, (x) => (handEdited("SOURCE", x, x.importLinks) ? 1 : 0));
+    for (const g of clusters(list, rule.same)) {
+      const group = pickKeeper(g, rule.score);
       groups.push(group);
       labels.set(group.keep, g[0].title);
     }
@@ -139,35 +187,31 @@ async function sourceGroups(): Promise<{ groups: Group[]; labels: Map<string, st
   return { groups, labels };
 }
 
-async function eventGroups(): Promise<{ groups: Group[]; rows: Map<string, { personId: string | null; relationshipId: string | null; type: string; label: string | null }> }> {
+async function eventGroups(): Promise<{ groups: Group[]; rows: Map<string, EventRow> }> {
   const ids = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM (
       SELECT id, count(*) OVER (PARTITION BY "personId", "relationshipId", type, "isAlternative", date, "datePrecision", "dateQualifier", "dateTo", "dateToPrecision") AS n FROM "Event"
     ) x WHERE n > 1`;
   if (!ids.length) return { groups: [], rows: new Map() };
   const rows = await chunked(ids.map((r) => r.id), (chunk) =>
-    prisma.event.findMany({ where: { id: { in: chunk } }, include: { importLinks: { select: { importHash: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.event.findMany({ where: { id: { in: chunk } }, include: withLinks, orderBy: { createdAt: "asc" } }),
   );
-  const placeRef: PlaceRefOf = await placeRefsFor(rows.map((r) => r.place), { exportForms: true });
+  const rule = eventRule(await placeRefsFor(rows.map((r) => r.place), { exportForms: true }));
   const buckets = new Map<string, typeof rows>();
   for (const r of rows) {
-    const k = `${r.personId ?? ""}|${r.relationshipId ?? ""}|${eventBucketKey(r)}`;
+    const k = eventBucket(r);
     buckets.set(k, [...(buckets.get(k) ?? []), r]);
   }
   const groups: Group[] = [];
   for (const list of buckets.values()) {
     await pace();
-    for (const g of clusters(list, (a, b) => compareEvents(a, b, placeRef) === "same")) {
-      groups.push(
-        pickKeeper(g, (x) => (handEdited("EVENT", x, x.importLinks) ? 2 : 0) + (eventHasValue(x.type) || !x.value ? 1 : 0)),
-      );
-    }
+    for (const g of clusters(list, rule.same)) groups.push(pickKeeper(g, rule.score));
   }
   return { groups, rows: new Map(rows.map((r) => [r.id, r])) };
 }
 
 /** Belege, nachdem Quellen und Ereignisse (gedacht oder wirklich) zusammengelegt sind. */
-async function citationGroups(sourceMap: Map<string, string>, eventMap: Map<string, string>): Promise<{ groups: Group[]; rows: Map<string, { sourceId: string; personId: string | null; relationshipId: string | null; eventId: string | null }> }> {
+async function citationGroups(sourceMap: Map<string, string>, eventMap: Map<string, string>): Promise<{ groups: Group[]; rows: Map<string, CitationRow> }> {
   const pre = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM (
       SELECT id, count(*) OVER (PARTITION BY "sourceId", "eventId", CASE WHEN "eventId" IS NULL THEN "personId" END, CASE WHEN "eventId" IS NULL THEN "relationshipId" END) AS n FROM "Citation"
@@ -181,9 +225,9 @@ async function citationGroups(sourceMap: Map<string, string>, eventMap: Map<stri
   const ids = [...new Set([...pre, ...extra].map((r) => r.id))];
   if (!ids.length) return { groups: [], rows: new Map() };
   const rows = await chunked(ids, (chunk) =>
-    prisma.citation.findMany({ where: { id: { in: chunk } }, include: { importLinks: { select: { importHash: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.citation.findMany({ where: { id: { in: chunk } }, include: withLinks, orderBy: { createdAt: "asc" } }),
   );
-  const mapped = (c: (typeof rows)[number]) => ({
+  const mapped = (c: CitationRow): CitationRow => ({
     ...c,
     sourceId: sourceMap.get(c.sourceId) ?? c.sourceId,
     eventId: c.eventId ? (eventMap.get(c.eventId) ?? c.eventId) : null,
@@ -196,8 +240,9 @@ async function citationGroups(sourceMap: Map<string, string>, eventMap: Map<stri
   const groups: Group[] = [];
   for (const list of buckets.values()) {
     await pace();
+    // Gleicher Schlüssel = gleicher Beleg (citationRule); hier schon danach sortiert.
     if (list.length < 2) continue;
-    groups.push(pickKeeper(list, (x) => (handEdited("CITATION", x, x.importLinks) ? 2 : 0) + (x.fact === "PARTNERSHIP" ? 1 : 0)));
+    groups.push(pickKeeper(list, citationRule.score));
   }
   return { groups, rows: new Map(rows.map((r) => [r.id, mapped(r)])) };
 }
@@ -229,6 +274,32 @@ async function relationshipLabels(ids: string[]): Promise<Map<string, string>> {
   return new Map(rels.map((r) => [r.id, `${persons.get(r.fromPersonId) ?? "?"} ⚭ ${persons.get(r.toPersonId) ?? "?"}`]));
 }
 
+/** „Person“ bzw. „Person ⚭ Person“ zu den Trägern von Einträgen. */
+async function ownerLabels(owners: { personId: string | null; relationshipId: string | null }[]) {
+  const persons = await personLabels(owners.map((x) => x.personId).filter((x): x is string => Boolean(x)));
+  const rels = await relationshipLabels(owners.map((x) => x.relationshipId).filter((x): x is string => Boolean(x)));
+  return (x: { personId: string | null; relationshipId: string | null }) =>
+    (x.personId ? persons.get(x.personId) : x.relationshipId ? rels.get(x.relationshipId) : null) ?? "?";
+}
+
+/** „Beerdigung — Person“ für die ersten Gruppen. */
+async function eventExamples(groups: Group[], rows: Map<string, EventRow>, limit = EXAMPLES): Promise<string[]> {
+  const shown = groups.slice(0, limit).map((g) => rows.get(g.keep)!);
+  const owner = await ownerLabels(shown);
+  return shown.map((e) => `${eventTitle({ type: e.type as EventTypeName, label: e.label })} — ${owner(e)}`);
+}
+
+/** „Beleg „Quelle“ — Person“ für die ersten Gruppen. */
+async function citationExamples(groups: Group[], rows: Map<string, CitationRow>, limit = EXAMPLES): Promise<string[]> {
+  const shown = groups.slice(0, limit).map((g) => rows.get(g.keep)!);
+  const owner = await ownerLabels(shown);
+  const sources = await prisma.source.findMany({ where: { id: { in: shown.map((c) => c.sourceId) } }, select: { id: true, title: true } });
+  const titles = new Map(sources.map((s) => [s.id, s.title]));
+  return shown.map((c) => `Beleg „${titles.get(c.sourceId) ?? "?"}“ — ${owner(c)}`);
+}
+
+const sourceExamples = (groups: Group[], labels: Map<string, string>, limit = EXAMPLES) => groups.slice(0, limit).map((g) => labels.get(g.keep) ?? "?");
+
 /** Vorschau: Zahl der Gruppen und der wegfallenden Einträge je Art, mit Beispielen. Schreibt nichts. Nur Administratoren. */
 export async function previewDuplicateCleanup(scope: Scope): Promise<CleanupPreview> {
   assertAdmin(scope);
@@ -236,30 +307,15 @@ export async function previewDuplicateCleanup(scope: Scope): Promise<CleanupPrev
   const ev = await eventGroups();
   const cit = await citationGroups(removedMap(src.groups), removedMap(ev.groups));
 
-  const owners = [...ev.rows.values(), ...cit.rows.values()];
-  const persons = await personLabels(owners.map((x) => x.personId).filter((x): x is string => Boolean(x)));
-  const rels = await relationshipLabels(owners.map((x) => x.relationshipId).filter((x): x is string => Boolean(x)));
-  const ownerLabel = (x: { personId: string | null; relationshipId: string | null }) =>
-    (x.personId ? persons.get(x.personId) : x.relationshipId ? rels.get(x.relationshipId) : null) ?? "?";
-  const titles = new Map(
-    (await chunked([...new Set([...cit.rows.values()].map((c) => c.sourceId))], (chunk) => prisma.source.findMany({ where: { id: { in: chunk } }, select: { id: true, title: true } }))).map((s) => [s.id, s.title]),
-  );
-
-  const summary = (groups: Group[], label: (g: Group) => string) => ({
+  const summary = (groups: Group[], labels: string[]) => ({
     groups: groups.length,
     removable: groups.reduce((n, g) => n + g.remove.length, 0),
-    examples: groups.slice(0, EXAMPLES).map((g) => ({ label: label(g), count: g.remove.length + 1 })),
+    examples: labels.map((label, i) => ({ label, count: groups[i].remove.length + 1 })),
   });
   return {
-    sources: summary(src.groups, (g) => src.labels.get(g.keep) ?? "?"),
-    events: summary(ev.groups, (g) => {
-      const e = ev.rows.get(g.keep)!;
-      return `${eventTitle({ type: e.type as EventTypeName, label: e.label })} — ${ownerLabel(e)}`;
-    }),
-    citations: summary(cit.groups, (g) => {
-      const c = cit.rows.get(g.keep)!;
-      return `Beleg „${titles.get(c.sourceId) ?? "?"}“ — ${ownerLabel(c)}`;
-    }),
+    sources: summary(src.groups, sourceExamples(src.groups, src.labels)),
+    events: summary(ev.groups, await eventExamples(ev.groups, ev.rows)),
+    citations: summary(cit.groups, await citationExamples(cit.groups, cit.rows)),
     computedAt: new Date().toISOString(),
   };
 }
@@ -268,14 +324,24 @@ export async function previewDuplicateCleanup(scope: Scope): Promise<CleanupPrev
 // Zusammenlegen
 // ---------------------------------------------------------------------------
 
-type Tx = Prisma.TransactionClient;
-
 /** Herkunftsvermerke der Entfallenden zum bleibenden (mit Vermerk), eigene als „beteiligt“ markieren. */
 async function moveLinks(tx: Tx, col: "eventId" | "sourceId" | "citationId", g: Group, now: Date) {
   for (const r of g.remove) {
     await tx.importLink.updateMany({ where: { [col]: r }, data: { [col]: g.keep, mergedFromId: r, mergedAt: now } });
   }
   await tx.importLink.updateMany({ where: { [col]: g.keep, mergedAt: null }, data: { mergedAt: now } });
+}
+
+/**
+ * Belege der Entfallenden zum bleibenden hängen. Quelle bzw. Ereignis gehen in
+ * den Fingerabdruck des Belegs ein: Er wird mitgerechnet, sonst gälte jeder
+ * umgehängte Beleg beim nächsten Import derselben Datei als „in der App
+ * geändert“. Wirklich geänderte Belege behalten ihren alten Fingerabdruck.
+ */
+async function moveCitations(tx: Tx, col: "eventId" | "sourceId", g: Group) {
+  const rows = await tx.citation.findMany({ where: { [col]: { in: g.remove } }, include: { importLinks: { select: { id: true, importHash: true } } } });
+  await tx.citation.updateMany({ where: { [col]: { in: g.remove } }, data: { [col]: g.keep } });
+  for (const { importLinks, ...c } of rows) await rebaseLinks(tx, "CITATION", c, { ...c, [col]: g.keep }, importLinks);
 }
 
 /** Fremdkennungen umhängen; gleiche (System, Wert, Lauf) am bleibenden fallen weg. */
@@ -297,7 +363,7 @@ async function moveExternalIds(tx: Tx, col: "eventId" | "sourceId", g: Group) {
 }
 
 async function mergeSource(tx: Tx, g: Group, now: Date) {
-  await tx.citation.updateMany({ where: { sourceId: { in: g.remove } }, data: { sourceId: g.keep } });
+  await moveCitations(tx, "sourceId", g);
   const media = await tx.sourceMedia.findMany({ where: { sourceId: { in: g.remove } } });
   if (media.length) await tx.sourceMedia.createMany({ data: media.map((m) => ({ ...m, sourceId: g.keep })), skipDuplicates: true });
   const keep = await tx.source.findUniqueOrThrow({ where: { id: g.keep }, select: { mediaId: true } });
@@ -312,7 +378,7 @@ async function mergeSource(tx: Tx, g: Group, now: Date) {
 }
 
 async function mergeEvent(tx: Tx, g: Group, now: Date) {
-  await tx.citation.updateMany({ where: { eventId: { in: g.remove } }, data: { eventId: g.keep } });
+  await moveCitations(tx, "eventId", g);
   const media = await tx.eventMedia.findMany({ where: { eventId: { in: g.remove } } });
   if (media.length) await tx.eventMedia.createMany({ data: media.map((m) => ({ ...m, eventId: g.keep })), skipDuplicates: true });
   await moveExternalIds(tx, "eventId", g);
@@ -327,14 +393,52 @@ async function mergeCitation(tx: Tx, g: Group, now: Date) {
   await tx.citation.deleteMany({ where: { id: { in: g.remove } } });
 }
 
+/**
+ * Nachprüfung vor dem Schreiben: die Einträge der Gruppen sperren (feste
+ * Reihenfolge), neu lesen und mit denselben Regeln vergleichen. Ergebnis je
+ * Gruppe: gilt sie noch?
+ */
+type Recheck = (tx: Tx, groups: Group[]) => Promise<(g: Group) => boolean>;
+
+const idsOf = (groups: Group[]) => groups.flatMap((g) => g.members);
+const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+
+const recheckSources: Recheck = async (tx, groups) => {
+  const ids = idsOf(groups);
+  await tx.$queryRaw`SELECT id FROM "Source" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+  // Auch die Belege: Sie entscheiden, ob zwei Quellen denselben Bezug haben.
+  await tx.$queryRaw`SELECT id FROM "Citation" WHERE "sourceId" = ANY(${ids}) ORDER BY id FOR UPDATE`;
+  const rows = byId(await chunked(ids, (chunk) => tx.source.findMany({ where: { id: { in: chunk } }, include: withLinks })));
+  const rule = await sourceRule(tx, ids);
+  return (g) => stillSame(g, rows, rule);
+};
+
+/** `texts`: alle Ortstexte der Berechnung — die Exportformen (place-identity.ts) hängen von der ganzen Menge ab. */
+const recheckEvents = (texts: (string | null)[]): Recheck => async (tx, groups) => {
+  const ids = idsOf(groups);
+  await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+  const rows = byId(await chunked(ids, (chunk) => tx.event.findMany({ where: { id: { in: chunk } }, include: withLinks })));
+  const rule = eventRule(await placeRefsFor([...texts, ...[...rows.values()].map((r) => r.place)], { exportForms: true, db: tx }));
+  return (g) => stillSame(g, rows, rule);
+};
+
+const recheckCitations: Recheck = async (tx, groups) => {
+  const ids = idsOf(groups);
+  await tx.$queryRaw`SELECT id FROM "Citation" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+  const rows = byId(await chunked(ids, (chunk) => tx.citation.findMany({ where: { id: { in: chunk } }, include: withLinks })));
+  return (g) => stillSame(g, rows, citationRule);
+};
+
 async function runGroups(
   scope: Scope,
   groups: Group[],
   entityType: "Source" | "Event" | "Citation",
+  recheck: Recheck,
   merge: (tx: Tx, g: Group, now: Date) => Promise<void>,
   diffOf: (g: Group) => Record<string, unknown>,
-): Promise<number> {
+): Promise<{ removed: number; skipped: Group[] }> {
   let removed = 0;
+  const skipped: Group[] = [];
   for (let i = 0; i < groups.length; i += GROUPS_PER_TX) {
     const part = groups.slice(i, i + GROUPS_PER_TX);
     // Beschreibung vor dem Schreiben (die entfallenden gibt es danach nicht mehr).
@@ -342,17 +446,14 @@ async function runGroups(
     await prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`;
+        const valid = await recheck(tx, part);
         const now = new Date();
         for (const [j, g] of part.entries()) {
-          // Inzwischen gelöscht oder schon zusammengelegt: auslassen.
-          const ids = [g.keep, ...g.remove];
-          const exists =
-            entityType === "Source"
-              ? await tx.source.count({ where: { id: { in: ids } } })
-              : entityType === "Event"
-                ? await tx.event.count({ where: { id: { in: ids } } })
-                : await tx.citation.count({ where: { id: { in: ids } } });
-          if (exists !== ids.length) continue;
+          // Inzwischen geändert, gelöscht oder schon zusammengelegt: ganz auslassen.
+          if (!valid(g)) {
+            skipped.push(g);
+            continue;
+          }
           await merge(tx, g, now);
           removed += g.remove.length;
           await tx.auditLog.create({
@@ -366,36 +467,46 @@ async function runGroups(
       { timeout: 5 * 60_000, maxWait: 30_000 },
     );
   }
-  return removed;
+  return { removed, skipped };
 }
 
 /**
  * Zusammenlegen — nur die ausdrücklich angekreuzten Arten, in der Reihenfolge
  * Quellen, Ereignisse, Belege; jede Art wird unmittelbar vorher neu
- * berechnet (Stand der Daten, nicht der Vorschau). Nur Administratoren.
+ * berechnet (Stand der Daten, nicht der Vorschau) und je Gruppe beim
+ * Schreiben noch einmal verglichen; was sich dazwischen geändert hat, steht
+ * in `skipped`. Nur Administratoren.
  */
 export async function applyDuplicateCleanup(scope: Scope, selection: CleanupSelection): Promise<CleanupResult> {
   assertAdmin(scope);
-  const result: CleanupResult = { events: 0, sources: 0, citations: 0 };
+  const none = () => ({ groups: 0, examples: [] as string[] });
+  const result: CleanupResult = { events: 0, sources: 0, citations: 0, skipped: { events: none(), sources: none(), citations: none() } };
   if (!selection.sources && !selection.events && !selection.citations) return result;
   nameChangeSet(scope, "Doppelte Einträge zusammengelegt", "MERGE");
   if (selection.sources) {
     const { groups, labels } = await sourceGroups();
-    result.sources = await runGroups(scope, groups, "Source", mergeSource, (g) => ({ title: labels.get(g.keep) ?? null }));
+    const r = await runGroups(scope, groups, "Source", recheckSources, mergeSource, (g) => ({ title: labels.get(g.keep) ?? null }));
+    result.sources = r.removed;
+    result.skipped.sources = { groups: r.skipped.length, examples: sourceExamples(r.skipped, labels, Infinity) };
   }
   if (selection.events) {
     const { groups, rows } = await eventGroups();
-    result.events = await runGroups(scope, groups, "Event", mergeEvent, (g) => {
+    const texts = [...new Set([...rows.values()].map((e) => e.place))];
+    const r = await runGroups(scope, groups, "Event", recheckEvents(texts), mergeEvent, (g) => {
       const e = rows.get(g.keep)!;
       return { type: e.type, title: eventTitle({ type: e.type as EventTypeName, label: e.label }), personId: e.personId, relationshipId: e.relationshipId };
     });
+    result.events = r.removed;
+    result.skipped.events = { groups: r.skipped.length, examples: await eventExamples(r.skipped, rows, Infinity) };
   }
   if (selection.citations) {
     const { groups, rows } = await citationGroups(new Map(), new Map());
-    result.citations = await runGroups(scope, groups, "Citation", mergeCitation, (g) => {
+    const r = await runGroups(scope, groups, "Citation", recheckCitations, mergeCitation, (g) => {
       const c = rows.get(g.keep)!;
       return { sourceId: c.sourceId, personId: c.personId, relationshipId: c.relationshipId, eventId: c.eventId };
     });
+    result.citations = r.removed;
+    result.skipped.citations = { groups: r.skipped.length, examples: await citationExamples(r.skipped, rows, Infinity) };
   }
   return result;
 }

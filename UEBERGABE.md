@@ -1,4 +1,4 @@
-# Übergabe (Stand 27.12.2026)
+# Übergabe (Stand 28.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,7 +13,33 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-27.2** vorbereitet (Zeitpunkte in der Zeit des Geräts,
+- Release **2026-12-28.1** vorbereitet. Import: Treffer nur über die
+  laufende Nummer werden gegen Name, Geburt und Geschlecht geprüft
+  (`lib/services/import-xref-check.ts`, `plausiblySameEntry`), Zweifelsfälle
+  müssen in der Vorschau entschieden werden
+  (`lib/services/import-doubtful.ts`, `components/ImportDoubtful.tsx`,
+  Plan-Version 4 — offene Vorschauen neu laden); Nacharbeiten eines
+  unterbrochenen Imports im Feld `ImportBatch.followUp` (Migration
+  `20261227000200_import_nacharbeiten`, rein ergänzend,
+  `lib/services/gedcom-followup.ts`); Bereinigung vergleicht beim Schreiben
+  neu; eine Sperre für den Beziehungsgraphen (`lib/services/graph-lock.ts`)
+  für Beziehungen und Zusammenführen — Importe nehmen sie noch nicht.
+  Oberfläche: Telefon-Anordnung (`components/PhoneDisclosure.tsx`),
+  Startausschnitt von Karte und Zeitstrahl, Zeile „Familie“ auf der
+  Personenseite, Menü-Markierung (`lib/nav-section.ts`), Seite „Daten“ in
+  vier Abschnitten mit je Person gemerktem Aufklappen
+  (`components/RememberedFold.tsx`, `lib/open-folds.ts`), alle Rückfragen
+  über `useConfirm` (`components/ConfirmDialog.tsx`; ein Test hält
+  `confirm()` fern), Gestaltungsregeln in `app/globals.css`
+  (`segmented`, `chip`, `link`, `flow-list`, Breitenstufe `schmal`),
+  Baumlinien (`lib/tree-lines.ts`). Nur an Mock-Daten und in Chromium
+  angesehen; echte Importdateien, echte Geräte, Safari und Firefox
+  ungeprüft. Prüfstand: Schema-Vergleich ohne Abweichung, Typecheck, Lint,
+  Vitest 1925 bestanden und 0 übersprungen, `npm run test:e2e` 622
+  bestanden, 1 übersprungen. Entscheidungen in der Brain-Notiz „Stammbaum –
+  Entscheidungen“.
+- Davor: Release **2026-12-27.2** über Pull Request #12 ausgerollt, der
+  geänderte Image-Bau lief dabei erstmals und war grün (Zeitpunkte in der Zeit des Geräts,
   auch im Änderungsverlauf — `components/LocalTime.tsx`,
   `lib/change-time.ts`; Zusammenführen liest je Paar nur die Linien der
   beiden — `lineageEdges` in `lib/services/merge.ts`; Graph ohne
@@ -300,9 +326,9 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
   echten Geräten und nicht mit echtem Bestand. Karte: Küsten wirken bei
   starkem Zoom eckig (vereinfachte Grenzdaten, bewusst nicht verfeinert).
   Personenseite: Spalten nicht immer gleich lang (große Karten werden
-  nicht geteilt); die Seitenleiste scrollt in sich, ohne Hinweis auf
-  weiteren Inhalt; „sehr viel Inhalt“ nur mit künstlich verlängerter Karte
-  geprüft. Auch bei Laptop-Breite ordnen sich Seiten jetzt mehrspaltig an.
+  nicht geteilt); die Seitenleiste scrollt in sich, die Zeile
+  „Familie“ haftet dabei unten; „sehr viel Inhalt“ nur mit künstlich
+  verlängerter Karte geprüft. Auch bei Laptop-Breite ordnen sich Seiten jetzt mehrspaltig an.
 - **Push ohne Einrichtung — vom Eigentümer noch nicht bestätigt:**
   unvollständige `VAPID_*` werden mit Log-Warnung ignoriert (statt Push
   aus); Kontakt gegenüber den Push-Diensten ist die öffentliche Adresse,

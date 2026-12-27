@@ -27,7 +27,11 @@ const KIND_LABEL: Record<AnniversaryKind, string> = {
   event: "Ereignis",
 };
 
-/** Satz mit Personen als Links. */
+/**
+ * Satz mit Personen als Links. Ohne Vorabladen: Auf der Startseite stehen
+ * viele Namen auf einmal; ihre Seiten vorab zu laden belegt Server und
+ * Verbindungen, und ein Klick wartet dahinter (wie `RecordCards`).
+ */
 export function AnniversarySentence({ item, isRealToday }: { item: Anniversary; isRealToday: boolean }) {
   return (
     <>
@@ -38,10 +42,11 @@ export function AnniversarySentence({ item, isRealToday }: { item: Anniversary; 
           <Link
             key={i}
             href={`/people/${part.id}`}
+            prefetch={false}
             data-testid="today-person-link"
             // Inline-Link: der Innenabstand vergrößert unter md nur die
             // Tippfläche (44 px), nicht die Zeilenhöhe.
-            className="font-medium text-accent-700 underline decoration-accent-300 underline-offset-2 hover:decoration-current max-md:py-3 dark:text-accent-300 dark:decoration-accent-700"
+            className="link"
           >
             {part.name}
           </Link>

@@ -228,8 +228,12 @@ Dienst über den `Scope`.
   hat jeder Angemeldete das Untermenü. Dazu Benutzername mit Rolle und
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
 - Ohne Anmeldung keine Navigation.
+- Um den Seiteninhalt liegt der `ConfirmProvider`
+  (`components/ConfirmDialog.tsx`): die eine Dialog-Instanz für alle
+  Rückfragen.
 - **Seitenbreite:** Kopfzeile und Inhalt haben dieselbe Breite, gewählt je
-  Pfad in `components/pageWidth.ts` (Stufen `standard`, `breit`, `voll`;
+  Pfad in `components/pageWidth.ts` (Stufen `schmal`, `standard`,
+  `breit`, `voll`;
   Beschreibung bei `NavBar` in
   [oberflaeche-komponenten.md](oberflaeche-komponenten.md#componentsnavbartsx)).
   Die Fußzeile ist zentriert und folgt jeder Breite.
@@ -477,7 +481,12 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Bezugsperson). Ohne Bezugsperson im Modus Vorfahren ein Hinweis statt
   Karte. Für Administratoren ein Hinweis auf Ortstexte ohne Koordinaten mit
   Link nach `/admin/places`. Aufklappbare Zählregeln (auch Alter und „In
-  diesem Jahr“), Quellenangabe der Geodaten, Rechenzeit.
+  diesem Jahr“), Quellenangabe der Geodaten (`MapAttribution`, auch beim
+  Lebensweg; „berechnet in … ms“ steht dort nur für Administratoren).
+- **Telefon** (unter 640 px): Leiste und Umschalter (`MapControls`) sind zu
+  einer Zeile eingeklappt, die Auswahl und Bezugsperson nennt
+  (`PhoneDisclosure`; nach einer Wahl wieder zu, offen, wenn die nötige
+  Bezugsperson fehlt), der einleitende Satz entfällt.
 - **Lebensweg** (`LifePathPage` in derselben Datei): Überschrift
   „Lebensweg“, dieselbe Leiste `ReferenceBar`, Umschalter
   Person/Vaterlinie/Mutterlinie (Links, `aria-current`), `LifePathMap`;
@@ -521,7 +530,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Beispielen als Links und Verweis auf `/people`. Mit Anfrage: Zahl
   (`search-count`), ggf. Hinweis, dass die Suche nach Bedeutung nicht lief
   bzw. noch vorbereitet wird (`search-semantic-note`), Treffer (`search-hit`)
-  mit Titel-Link (Person bzw. Quelle), Art, Ausschnitt mit `<mark>`,
+  mit Titel-Link (Person bzw. Quelle; Lebensdaten in Klammern brechen nicht
+  in sich um, `.keep-together`), Art, Ausschnitt mit `<mark>`,
   „enthält deine Wörter“/„ähnliche Bedeutung“/„Wörter und Bedeutung“, bei
   Belegen Link zur Quelle. Ohne Treffer Tipps, Link „überall suchen“ (bei
   Filter) und „… unter Personen suchen“ (`/people?q=`); unter den Treffern
@@ -572,7 +582,9 @@ Die Personenseite.
   „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater-
   bzw. Mutterlinie mindestens zwei Punkte auf der Karte hat; führt zu
   `/map?person=…&mode=lebensweg` samt passender `art`) und — nur Bearbeiter —
-  „Zusammenführen …“ (`MergeDialog`); darunter **Familie** in Gruppen
+  „Zusammenführen …“ (`MergeDialog`); darunter die Zeile „Familie“
+  (`person-family-bar`: Überschrift und Kurzfassung „1 Partner · 3 Kinder“,
+  `familySummary`) und die **Familie** in Gruppen
   Eltern, Geschwister, Partner (mit Heirats-/Scheidungsorten, abweichenden
   Angaben und aufklappbaren Hochzeitsbildern über `MediaGallery`), Kinder —
   gesperrte Verwandte als Platzhalter; darunter der Link „Vorfahren als GEDCOM
@@ -598,8 +610,19 @@ Die Personenseite.
   `app/globals.css`): `person-layout` stellt ab 64rem (1024 px) links die
   Seitenleiste in fester Breite (20–24rem, `clamp(20rem, 16vw, 24rem)`) neben
   die Abschnitte. Die Leiste bleibt beim Scrollen stehen (`sticky`); ist sie
-  höher als das Fenster, scrollt sie in sich (höchstens Fensterhöhe) — so
+  höher als das Fenster, scrollt sie in sich (höchstens Fensterhöhe minus
+  9rem: ihr unterer Rand liegt damit schon vor dem Scrollen im Fenster) — so
   bleibt auch eine große Familie vollständig erreichbar, ohne JavaScript.
+  Damit sie dort auch gefunden wird, haftet die Zeile „Familie“
+  (`person-family-bar`, `sticky` unten) am unteren Rand der Leiste, solange
+  die Familie darunter verborgen ist; ihre Kurzfassung ist ein Link
+  (`#familie`), der hinscrollt. Beim Scrollen in der Leiste nimmt sie ihren
+  Platz als Überschrift der Familie ein. „Im Stammbaum zeigen“, „Lebensweg
+  auf der Karte“ und „Zusammenführen …“ sind in der Leiste kleiner und
+  stehen zu zweit nebeneinander (`person-actions-more`), damit sie darüber
+  Platz haben. Grenzfall: Steht über der Seite ein Dubletten-Hinweis, liegt
+  die Zeile bei niedrigem Fenster erst nach kurzem Scrollen im Bild. Unter
+  64rem gibt es weder Haften noch Link; die Knöpfe haben volle Größe.
   Rechts verteilt `FlowSections` die Karten im Mehrspaltensatz auf Spalten ab
   34rem (1 Spalte bis etwa 1550 px Fensterbreite, 2 um 1600–1920 px, mehr
   darüber), begrenzt auf so viele, wie der Inhalt füllt; eine sehr lange
@@ -653,9 +676,9 @@ Die Personenseite.
 - **Fließende Aufteilung** (Seitenbreite `breit`): die drei Hinweiskarten
   (Importe verbinden, Fortschritt, Verwandtschaft) im Raster `cols-hint`;
   Kennzahlen (`cols-metric`) mit „Personen je Familie“ als Randspalte
-  (`split-side-wide`, nur bei mehr als einer Familie); Datenlücken und
-  Dubletten als zwei Abschnitte nebeneinander (`cols-section`), sobald
-  beide 30rem haben; die Aufklappkarten der Datenlücken und Widersprüche
+  (`split-side-wide`, nur bei mehr als einer Familie); Datenlücken,
+  Dubletten und Widersprüche untereinander über die volle Breite (sie sind
+  zu verschieden lang für zwei Spalten); die Aufklappkarten der Datenlücken und Widersprüche
   im Raster `cols-card` (ab 20rem, eine einzelne Karte bleibt schmal), die
   Dubletten-Paare in `cols-entry` (in `DuplicateList`).
 
@@ -767,9 +790,10 @@ Die Personenseite.
   (`aria-hidden`, Breite als `style`-Attribut, CSP-konform), jede Zahl als
   Text; bei 390 px eine Spalte ohne waagerechtes Scrollen, Tiefen-Knöpfe und
   Vorschläge mit 44 px Tippfläche. Seitenbreite `breit`: Kennzahlen in
-  `cols-metric`; „Vollständigkeit je Generation“, „Die vier
-  Großeltern-Linien“ und „Hier lohnt sich die Suche“ im Raster
-  `cols-panel` (ab 25rem) — so viele nebeneinander, wie Platz haben.
+  `cols-metric`; „Vollständigkeit je Generation“ und „Die vier
+  Großeltern-Linien“ nebeneinander im Raster `cols-panel` (ab 25rem);
+  darunter „Hier lohnt sich die Suche“ über die volle Breite, die Vorschläge
+  darin in Spalten (`flow-list`).
 
 ### `/kinship` — `app/kinship/page.tsx`
 
@@ -892,9 +916,25 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   einer Person“ (eigene Person über `storedSelfPersonId`; mit
   `?gedcomPerson=<id>` von der Personenseite öffnet der Dialog gleich mit
   dieser Person — nur, wenn sie sichtbar ist), für Admins `listFamilies`.
-- **Anzeige:** `DataTransfer` (Export, Austauschformat-Import),
-  `GedcomImport`, `ImportHistory` (darin `ImportSources`: Importe
-  benennen), `DuplicateEntriesCleanup` (doppelte Einträge zusammenlegen).
+- **Anzeige:** gegliedert nach dem, was man vorhat (`DataSection`: `h2` und
+  ein Satz in Anwendersprache; darunter Karten mit `h3`):
+  1. „Sichern und weitergeben“ (alle): `DataExport` — Sicherung und GEDCOM.
+  2. „Daten einspielen“: `GedcomImport`, `ImportHistory` (darin
+     `ImportSources`: Importe benennen). Ohne `data:import` steht dort nur
+     „Nur Administratoren können Daten einspielen.“
+  3. „Aufräumen“ (nur mit `place:manage`): „Orte für die Karte“ mit Link
+     nach `/admin/places`.
+  4. „Für Fachleute“ (alle), je eine eingeklappte Karte (`FoldedCard`):
+     `GedcomFormatInfo` für alle; mit `data:import` dazu `ImportRawData`,
+     `DuplicateEntriesCleanup`, `BackupImport`.
+- **Regeln:** Fachbegriffe erst nach der Erklärung oder unter „Für
+  Fachleute“; selten Gebrauchtes und Riskantes eingeklappt am Ende. Welche
+  Karten offen sind, merkt sich der Browser je angemeldeter Person im Cookie `daten-offen`; der
+  Server liest es und liefert sie gleich offen aus (`RememberedFold`). Der
+  Importverlauf bleibt offen, weil dort unterbrochene Importe gemeldet werden
+  und `GedcomImport` auf `#importe` verweist.
+- **Tests:** `e2e/read/data-page.spec.ts` (Gliederung, alle Bedienelemente
+  erreichbar, Tastatur, 44 px, axe hell/dunkel, Rollen).
 
 ### `/ai-access` — `app/ai-access/page.tsx`
 
@@ -1369,14 +1409,22 @@ Fehlercodes aus den Grundregeln.
   Suchparameter `kind`, `group`, `offset`, `limit` (Standard 50), `q`;
   `suggest` (`high`, `veryLikely`, `medium`, `low`) liefert die neuen
   Personen, deren bester Vorschlag in dieser Klasse liegt (Abschnitt
-  „Zusammenhang mit vorhandenen Daten“).
+  „Zusammenhang mit vorhandenen Daten“); `doubtful=1` die Zweifelsfälle mit
+  Angaben beider Seiten (Abschnitt „Bitte entscheiden“).
 - **`POST /api/import/gedcom/[id]/apply`** (Entscheidungen aus der
   Vorschau, Verknüpfungen als `suggestions: { ref: { personId } }`): prüft
   gewählte Verknüpfungen nach — bei einer Abweichung **409** mit
   `linkIssues` (je Eintrag `ref`, `personId`, `file`, `existing`,
   `reason`), nichts wird geschrieben; sonst Import im Hintergrund starten,
-  202; doppeltes Absenden startet keinen zweiten Lauf. **`GET`**: Stand des
-  Laufs (`error` ggf. mit `linkIssues`).
+  202; doppeltes Absenden startet keinen zweiten Lauf. Passt die Datei
+  vermutlich nicht zum gewählten Baum, ohne `confirmTreeMismatch: true`
+  ebenfalls **409**. Jeder Zweifelsfall braucht eine Entscheidung:
+  dieselbe Person in `suggestions`, eine andere in
+  `different: { ref: [personId, …] }` (die gezeigten vorhandenen Personen) —
+  sonst **409** mit `undecided` (Anzahl). Bei einem nach dem Schreiben der Daten unterbrochenen
+  Lauf holt derselbe Aufruf (Körper `{}`) die offenen Löschungen und Fotos
+  nach. **`GET`**: Stand des Laufs (`error` ggf. mit `linkIssues`;
+  `interrupted` mit `open: { deletions, photos }`).
 - **`POST /api/import/gedcom/[id]/reread`**: ausgeführten Import aus dem
   aufbewahrten Original erneut einlesen (neuer Lauf mit Vorschau).
 - **`GET /api/import/batches`**: Importverlauf aller Formate, neueste

@@ -27,7 +27,7 @@ export function TreeViewSwitch({
 }) {
   return (
     <div
-      className={`flex overflow-hidden rounded-lg border border-stone-300 bg-surface text-sm dark:border-stone-700 ${className}`}
+      className={`segmented flex-nowrap ${className}`}
       role="group"
       aria-label="Ansicht"
     >
@@ -41,11 +41,7 @@ export function TreeViewSwitch({
           onClick={() => onSwitch(value)}
           // Telefon: knapper Innenabstand, damit die vier Knöpfe neben
           // „Ehen“ bzw. „Alles zeigen“ in eine Zeile passen.
-          className={`px-1.5 py-1.5 max-md:min-h-11 sm:px-3 transition ${
-            active === value
-              ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-              : "hover:bg-stone-100 dark:hover:bg-stone-800"
-          }`}
+          className="segment px-1.5 sm:px-3"
         >
           {label}
         </button>

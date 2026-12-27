@@ -2,7 +2,9 @@ import JSZip from "jszip";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm, cancelConfirm, confirmBox, shootConfirm } from "../support/confirm";
 import { apiAs, deletePerson, deleteSource, IMPORT_TIMEOUT, uniq } from "../support/api";
+import { openFold } from "../support/data-page";
 import { parseGedcom } from "../../lib/gedcom";
 
 /**
@@ -120,19 +122,12 @@ async function preview(page: Page, name: string, content: string): Promise<strin
 const tile = (page: Page, group: string) => page.getByTestId(`gedcom-tile-${group}`).getByTestId("gedcom-tile-count");
 const group = (page: Page, g: string) => page.getByTestId(`gedcom-group-${g}`);
 
-/** Bestätigungsdialoge annehmen und ihre Texte sammeln. */
-function collectDialogs(page: Page): string[] {
-  const seen: string[] = [];
-  page.on("dialog", (d) => {
-    seen.push(d.message());
-    void d.accept();
-  });
-  return seen;
-}
-
-/** Ausführen und auf das Ergebnis warten. */
-async function apply(page: Page) {
+/** Ausführen, die Rückfrage bestätigen (sie muss `contains` nennen) und auf das Ergebnis warten. */
+async function apply(page: Page, ...contains: string[]) {
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await expect(confirmBox(page)).toContainText("Import jetzt ausführen?");
+  await expect(confirmBox(page)).not.toContainText("Fotos werden");
+  await acceptConfirm(page, "Import ausführen", ...contains);
   await expect(page.getByTestId("gedcom-result")).toBeVisible({ timeout: IMPORT_TIMEOUT });
 }
 
@@ -269,7 +264,6 @@ test("Vorschau ist barrierefrei und passt auf 390 px", async ({ page }) => {
 });
 
 test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Beziehung ausgelassen, kein Foto-Abruf", async ({ page }) => {
-  const dialogs = collectDialogs(page);
   const outside = watchOutbound(page);
   await preview(page, `e2e-${tag}.ged`, V1);
 
@@ -284,9 +278,7 @@ test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Bezie
   await page.getByRole("radio", { name: "Neue Familie anlegen" }).check();
   await page.getByLabel("Name der neuen Familie").fill(FAMILY_NEW);
   await expect(page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ })).not.toBeChecked();
-  await apply(page);
-  expect(dialogs.join("\n")).toContain("Import jetzt ausführen?");
-  expect(dialogs.join("\n")).not.toContain("Fotos werden");
+  await apply(page, "1 Person der Datei wird mit vorhandenen Personen verknüpft (ergänzt, nicht überschrieben).");
 
   const result = page.getByTestId("gedcom-result");
   await expect(result).toContainText("Import abgeschlossen");
@@ -323,7 +315,6 @@ test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Bezie
 });
 
 test("zweiter Import derselben Datei: alles unverändert", async ({ page }) => {
-  collectDialogs(page);
   await preview(page, `e2e-${tag}-nochmal.ged`, V1);
   await expect(page.getByText("Aktualisierung eines früheren Imports")).toBeVisible();
   await expect(tile(page, "new")).toHaveText("0");
@@ -335,7 +326,7 @@ test("zweiter Import derselben Datei: alles unverändert", async ({ page }) => {
   await expect(page.getByTestId("gedcom-result")).toContainText("Insgesamt 0 neu, 0 aktualisiert");
 });
 
-test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Einzelwahl), fehlend behalten oder ausdrücklich löschen", async ({ page }) => {
+test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Einzelwahl), fehlend behalten oder ausdrücklich löschen", async ({ page }, info) => {
   const api = await apiAs("admin");
   const berta = await onePerson(api, "Berta");
   const carl = await onePerson(api, "Carl");
@@ -344,7 +335,6 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
     expect(res.status(), await res.text()).toBe(200);
   }
 
-  const dialogs = collectDialogs(page);
   await preview(page, `e2e-${tag}-v2.ged`, V2);
   await expect(tile(page, "changed")).not.toHaveText("0");
   await expect(tile(page, "edited")).toHaveText("2");
@@ -372,8 +362,20 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
   await gustav.getByRole("checkbox", { name: "löschen" }).check();
   await expect(page.getByTestId("gedcom-what")).toContainText("1 davon wird auf deinen Wunsch gelöscht");
 
-  await apply(page);
-  expect(dialogs.at(-1)).toContain("Achtung: 1 Eintrag wird endgültig gelöscht.");
+  // Die lange Rückfrage: alles, was ansteht, auf Telefon und Rechner, hell und dunkel. Dann abbrechen.
+  const photos = page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ });
+  await photos.check();
+  await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  for (const text of ["Die Angaben der Datei werden in den Stammbaum übernommen.", "Achtung: 1 Eintrag wird endgültig gelöscht.", "Fotos werden von fremden Servern heruntergeladen."]) {
+    await expect(confirmBox(page)).toContainText(text);
+  }
+  await expect(confirmBox(page)).toHaveAttribute("data-danger", "true");
+  await shootConfirm(page, info, "rueckfrage-gedcom");
+  await cancelConfirm(page);
+  await expect(page.getByTestId("gedcom-result")).toHaveCount(0);
+  await photos.uncheck();
+
+  await apply(page, "Achtung: 1 Eintrag wird endgültig gelöscht.");
 
   // Ergebnis prüfen.
   const anton = (await (await api.get(`/api/persons/${(await onePerson(api, "Anton")).id}`)).json()).person;
@@ -388,7 +390,6 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
 });
 
 test("Importverlauf: offene Vorschau zugeklappt und verwerfbar, überholte Rohdaten entfernen", async ({ page }) => {
-  const dialogs = collectDialogs(page);
   const batchId = await preview(page, `e2e-${tag}-offen.ged`, V2);
   // Seite verlassen, ohne auszuführen → offene Vorschau im Verlauf.
   await page.goto("/admin/data");
@@ -398,20 +399,23 @@ test("Importverlauf: offene Vorschau zugeklappt und verwerfbar, überholte Rohda
   await openPreviews.locator("summary").click();
   const row = openPreviews.locator(`[data-testid="import-preview-entry"][data-batch-id="${batchId}"]`);
   await row.getByRole("button", { name: "Verwerfen" }).click();
+  await acceptConfirm(page, "Verwerfen", "verwerfen?", "Kopie der Datei wird gelöscht");
   await expect(page.getByRole("status").filter({ hasText: "Vorschau verworfen." })).toBeVisible();
   await expect(row).toHaveCount(0);
-  expect(dialogs.at(-1)).toContain("verwerfen?");
 
   // Der erste Lauf hat durch Stand 2 überholte Rohdaten: Antons nicht gedeutete Angabe „_E2E“ hat sich geändert.
   const first = page.getByTestId("import-entry").filter({ hasText: `e2e-${tag}.ged` });
-  await expect(first).toContainText("überholt");
-  await first.getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
+  const batch = await first.getAttribute("data-batch-id");
+  await openFold(page.getByTestId("import-raw"));
+  const raw = page.locator(`[data-testid="import-raw-entry"][data-batch-id="${batch}"]`);
+  await expect(raw).toContainText("überholt");
+  await raw.getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
+  await acceptConfirm(page, "Endgültig entfernen");
   await expect(page.getByRole("status").filter({ hasText: /überholter? Rohdatens(atz|ätze) entfernt/ })).toBeVisible();
-  await expect(first.getByRole("button", { name: "Überholte Rohdaten entfernen" })).toHaveCount(0);
+  await expect(raw.getByRole("button", { name: "Überholte Rohdaten entfernen" })).toHaveCount(0);
 });
 
 test("zweiter Baum: ohne Familie nur für Admins sichtbar, dann in eine vorhandene Familie", async ({ page, loginAs }) => {
-  collectDialogs(page);
   await preview(page, `e2e-${tag}-klein.ged`, SMALL);
   await expect(page.getByRole("radio", { name: /Keiner Familie zuordnen/ })).toBeChecked();
   await apply(page);
@@ -438,7 +442,6 @@ test("zweiter Baum: ohne Familie nur für Admins sichtbar, dann in eine vorhande
 });
 
 test("Import in eine vorhandene Familie", async ({ page }) => {
-  collectDialogs(page);
   const third = gedcom({
     guid: `${GUID_SMALL}-B`,
     persons: [{ x: "I1", given: "Jakob", sex: "M", birth: "1950" }],
@@ -618,6 +621,7 @@ test("Doppelte Einträge zusammenlegen: suchen ändert nichts, Zusammenlegen ers
   await page.goto("/admin/data");
   const box = page.getByTestId("duplicate-cleanup");
   await expect(box.getByRole("heading", { name: "Doppelte Einträge zusammenlegen" })).toBeVisible();
+  await openFold(box);
   await box.getByTestId("duplicate-cleanup-search").click();
   const preview = box.getByTestId("duplicate-cleanup-preview");
   await expect(preview.or(box.getByTestId("duplicate-cleanup-none"))).toBeVisible({ timeout: IMPORT_TIMEOUT });

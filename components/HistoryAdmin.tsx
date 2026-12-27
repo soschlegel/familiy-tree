@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { HelpLink } from "./HelpLink";
 import {
   formatHistoryYears,
@@ -67,6 +68,7 @@ const isoToGerman = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${i
  */
 export function HistoryAdmin({ state }: { state: HistoryAdminState }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,7 +99,12 @@ export function HistoryAdmin({ state }: { state: HistoryAdminState }) {
   async function confirmAll() {
     const n = shownUnconfirmed.length;
     if (n === 0) return;
-    if (!confirm(n === 1 ? "Den angezeigten KI-Eintrag als geprüft bestätigen?" : `Alle ${n} angezeigten KI-Einträge als geprüft bestätigen?`)) return;
+    const ok = await confirm({
+      title: n === 1 ? "Den angezeigten KI-Eintrag als geprüft bestätigen?" : `Alle ${n} angezeigten KI-Einträge als geprüft bestätigen?`,
+      text: `Der Vermerk „von KI, ungeprüft“ verschwindet damit bei ${n === 1 ? "diesem Eintrag" : "diesen Einträgen"} für alle Benutzer.`,
+      confirmLabel: "Bestätigen",
+    });
+    if (!ok) return;
     await send(
       "/api/history-events/confirm",
       jsonBody("POST", { ids: shownUnconfirmed.map((c) => c.id) }),
@@ -138,7 +145,7 @@ export function HistoryAdmin({ state }: { state: HistoryAdminState }) {
               />
               Nur unbestätigte
             </label>
-            <HelpLink to="zeitgeschichteKi" compact label="Wie prüfe ich Einträge der KI?" className="self-center" />
+            <HelpLink to="zeitgeschichteKi" compact label="Wie prüfe ich Einträge der KI?" />
             {shownUnconfirmed.length > 0 && (
               <button
                 type="button"
@@ -250,10 +257,17 @@ function BuiltinRow({ event: b, busy, send, catalog }: { event: HistoryAdminBuil
 
 function CustomCard({ event: c, busy, send, catalog }: { event: HistoryAdminCustomDto; busy: boolean; send: Send; catalog: AreaCatalog }) {
   const [editing, setEditing] = useState(false);
+  const confirm = useConfirm();
   const url = `/api/history-events/${encodeURIComponent(c.id)}`;
 
   async function remove() {
-    if (!confirm(`„${c.title}“ (${formatHistoryYears({ from: c.yearFrom, to: c.yearTo })}) löschen?`)) return;
+    const ok = await confirm({
+      title: `„${c.title}“ (${formatHistoryYears({ from: c.yearFrom, to: c.yearTo })}) löschen?`,
+      text: "Das Ereignis verschwindet bei allen Benutzern aus der Zeitgeschichte.",
+      confirmLabel: "Löschen",
+      danger: true,
+    });
+    if (!ok) return;
     await send(url, { method: "DELETE" }, `„${c.title}“ gelöscht.`);
   }
 
@@ -323,7 +337,7 @@ function CustomCard({ event: c, busy, send, catalog }: { event: HistoryAdminCust
                     href={safeHttpUrl(c.aiSourceUrl) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="text-accent-700 underline-offset-2 hover:underline dark:text-accent-300"
+                    className="link"
                   >
                     {c.aiSourceUrl}
                   </a>
