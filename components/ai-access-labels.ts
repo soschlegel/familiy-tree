@@ -4,6 +4,8 @@
  * stehen in lib/services/ai-access.ts.
  */
 
+import type { ConfirmQuestion } from "./ConfirmDialog";
+
 export type AiAccessLevel = "NONE" | "READ" | "WRITE";
 export type ApiTokenLevelName = "READ" | "WRITE";
 export type ApiTokenStatusName = "ACTIVE" | "REVOKED" | "EXPIRED";
@@ -74,13 +76,17 @@ export function canDeleteToken(t: Pick<TokenRow, "status" | "lastUsedAt">): bool
 }
 
 /** Rückfrage vor dem endgültigen Löschen; `owner` bei fremden Schlüsseln (Admin). */
-export function deleteTokenQuestion(t: Pick<TokenRow, "name" | "prefix" | "status">, owner?: string): string {
-  const what = `Schlüssel „${t.name}“ (${t.prefix}…)${owner ? ` von ${owner}` : ""} endgültig löschen?`;
+export function deleteTokenQuestion(t: Pick<TokenRow, "name" | "prefix" | "status">, owner?: string): ConfirmQuestion & { text: string } {
   const effect =
     t.status === "ACTIVE"
       ? "Er wurde noch nie benutzt und funktioniert danach sofort nicht mehr."
       : "Er verschwindet damit auch aus dem Verlauf.";
-  return `${what}\n\n${effect} Die Änderungsgeschichte bleibt erhalten und nennt ihn dann „gelöscht“. Das lässt sich nicht rückgängig machen.`;
+  return {
+    title: `Schlüssel „${t.name}“ (${t.prefix}…)${owner ? ` von ${owner}` : ""} endgültig löschen?`,
+    text: `${effect} Die Änderungsgeschichte bleibt erhalten und nennt ihn dann „gelöscht“. Das lässt sich nicht rückgängig machen.`,
+    confirmLabel: "Endgültig löschen",
+    danger: true,
+  };
 }
 
 export function countKeys(n: number, adjective = "aktive"): string {

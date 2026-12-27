@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { HelpLink } from "./HelpLink";
 import { LocalTime } from "./LocalTime";
 import type { SearchIndexInfo } from "@/lib/services/search";
@@ -19,6 +20,7 @@ const PHASE_LABEL = { abgleich: "Texte werden abgeglichen", einbetten: "Bedeutun
 export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
   const [info, setInfo] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -36,7 +38,14 @@ export function SearchIndexAdmin({ initial }: { initial: SearchIndexInfo }) {
 
   async function start(rebuild: boolean) {
     if (busy) return;
-    if (rebuild && !window.confirm("Den Suchindex komplett neu aufbauen? Bis der Lauf fertig ist, findet die Suche weniger.")) return;
+    if (rebuild) {
+      const ok = await confirm({
+        title: "Den Suchindex komplett neu aufbauen?",
+        text: "Bis der Lauf fertig ist, findet die Suche weniger.",
+        confirmLabel: "Neu aufbauen",
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setError(null);
     const res = await apiFetch<SearchIndexInfo>("/api/search-index", jsonBody("POST", { rebuild }));

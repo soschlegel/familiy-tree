@@ -4,11 +4,11 @@ import {
   test,
   expect,
   authFile,
-  acceptDialogs,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   httpError,
 } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs } from "../support/api";
 import { mainNav, openAdminMenu } from "../support/nav";
 
@@ -146,9 +146,9 @@ test("Telefon (390 px): ohne Seitwärts-Scrollen, Tippflächen mindestens 44 px"
 });
 
 test("entfernen stellt den Rückfall her", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto("/admin/settings");
   await card(page).getByRole("button", { name: `${LABEL} entfernen` }).click();
+  await acceptConfirm(page, "Entfernen", `„${LABEL}“ entfernen?`, fallback ? "Danach gilt wieder der Wert aus der Server-Konfiguration" : "Danach ist kein Wert gesetzt.");
   await expect(page.locator(".alert-success")).toHaveText(`„${LABEL}“ entfernt.`);
   await expect(card(page).getByTestId("setting-source")).toHaveText(fallbackSource());
   await expect(card(page).getByTestId("setting-effective")).toHaveText(fallback ?? "—");

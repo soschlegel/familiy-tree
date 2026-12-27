@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { test, expect, authFile, devLogin, httpError, waitForStartPage } from "../support/fixtures";
+import { acceptConfirm, confirmBox } from "../support/confirm";
 import { apiAs, uniq } from "../support/api";
 import { familyName, fullName, mock, visibleFor } from "../support/mock";
 
@@ -188,11 +189,11 @@ test("Familie anlegen, Zugriff vergeben — der Benutzer sieht danach mehr", asy
 
   // Familie löschen — die Rückfrage nennt, was daran hängt und dass Personen bleiben.
   await page.getByRole("button", { name: `Familie ${newFamily} löschen` }).click();
-  const confirm = page.getByTestId("family-confirm");
+  const confirm = confirmBox(page);
   await expect(confirm).toContainText(`„${newFamily}“ löschen?`);
   await expect(confirm).toContainText("1 Benutzerzuordnung");
   await expect(confirm).toContainText("die Personen selbst bleiben erhalten");
-  await confirm.getByRole("button", { name: "Familie löschen" }).click();
+  await acceptConfirm(page, "Familie löschen");
   await expect(page.getByText(`Familie „${newFamily}“ gelöscht.`)).toBeVisible();
   await expect(page.getByTestId("family-card").filter({ hasText: newFamily })).toHaveCount(0);
 
@@ -207,7 +208,7 @@ test("Benutzer sperren: Sitzung endet, Anmeldung scheitert", async ({ page, logi
   const row = userCard(page, email);
   // Erst abbrechen: nichts passiert.
   await row.getByTestId("user-block").click();
-  const confirm = page.getByTestId("user-confirm");
+  const confirm = confirmBox(page);
   await expect(confirm).toContainText("Zugang sperren?");
   await expect(confirm).toContainText("bleiben gespeichert");
   await expect(confirm.getByRole("button", { name: "Abbrechen" })).toBeFocused();
@@ -294,7 +295,7 @@ test("Benutzer löschen: Rückfrage nennt die Folgen, nicht für den eigenen Zug
   // Sperren und Löschen sind getrennte Knöpfe, Löschen fragt im eigenen Dialog nach.
   await expect(row.getByTestId("user-block")).toBeVisible();
   await row.getByRole("button", { name: `${email} löschen` }).click();
-  const confirm = page.getByTestId("user-confirm");
+  const confirm = confirmBox(page);
   await expect(confirm.getByRole("heading", { name: "Benutzer endgültig löschen?" })).toBeVisible();
   await expect(confirm).toContainText(`${email} endgültig löschen?`);
   await expect(confirm.getByTestId("user-delete-gone")).toContainText("alle KI-Schlüssel");
