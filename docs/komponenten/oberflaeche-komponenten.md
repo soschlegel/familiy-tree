@@ -1301,7 +1301,9 @@ runde Einträge haben ein messingfarbenes Zeichen. Höchstens
 `SECTION_LIMIT` (10) Einträge sichtbar, der Rest in einem `<details>` mit
 „Weitere … anzeigen“ / „Weniger anzeigen“ — ohne eigenes Skript (CSP).
 Namenslinks sind Inline-Links; unter `md` vergrößert ein senkrechter
-Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern.
+Innenabstand die Tippfläche auf 44 px, ohne die Zeilenhöhe zu ändern. Sie
+laden nicht vorab (`prefetch={false}`, Grund wie bei `RecordCards`); der
+„Einstieg“ und die Tage daneben laden weiter vor.
 Lange Namen brechen um (`overflow-wrap: anywhere`), bei 390 px nichts über
 dem Rand. Helles und dunkles Schema über Tailwind-Klassen.
 

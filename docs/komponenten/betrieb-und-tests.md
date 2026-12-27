@@ -1604,7 +1604,7 @@ zum nächsten Setup).
   angeklickten Seite (der Browser öffnet nur sechs Verbindungen), und die
   Adresse wechselt erst, wenn alles geladen ist. So scheiterte
   `records.spec.ts` nach dem Klick auf einen Namen; die Personen-Links der
-  Rekorde haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
+  Rekorde und der Startseite haben deshalb `prefetch={false}`. Im Trace erkennbar an vielen
   Anfragen mit Kopfzeile `next-router-prefetch` nach dem Klick.
 - **`getNotifications()` nicht in einer Warteschleife abfragen** — fällt eine
   Abfrage in die Anzeige der Mitteilung, verschwindet diese in Chromium. Auf
