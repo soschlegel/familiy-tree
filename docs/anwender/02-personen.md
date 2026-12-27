@@ -114,7 +114,7 @@ Ganz unten auf der Personenseite steht die Zeile **Verwaltung** — nur für Bea
 
 Der Beziehungseditor:
 
-- **Beziehung hinzufügen**: Eltern, Kind oder Partner wählen und die andere Person per Suchfeld finden. Gleichnamige unterscheidest du am Geburtsdatum. Gibt es die Person noch nicht, kannst du sie direkt aus dem Suchfeld anlegen.
+- **Beziehung hinzufügen**: Eltern, Kind oder Partner wählen und die andere Person per Suchfeld finden — auch über Geburtsnamen, Rufnamen oder [weitere Namen](#weitere-namen). Gleichnamige unterscheidest du am Geburtsdatum; schreib das Jahr einfach dazu („Anna Beispiel 1850“). Die Liste zeigt höchstens 20 Treffer und sagt, wenn es mehr gibt. Gibt es die Person noch nicht, kannst du sie direkt aus dem Suchfeld anlegen.
 - Bei Eltern: leiblich, adoptiert, Stief- oder Pflegeelternteil. Bei Partnern: verheiratet, unverheiratet, geschieden oder „Ehestand unbekannt“, dazu Datum und Ort von Heirat bzw. Scheidung.
 
 Die App passt auf: höchstens zwei leibliche Eltern, niemand ist sein eigener Vorfahre, keine Partnerschaft zwischen Elternteil und Kind.

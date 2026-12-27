@@ -360,10 +360,16 @@ einschließlich Familienzuordnung.
   (`listPersonCitations`), Ereignissen der Person und ihrer Beziehungen samt
   Bildern, weiteren Namen und `canEdit`. `null`, wenn es sie nicht gibt oder
   sie unsichtbar ist.
-- `listPickablePersons(scope, {excludeId})` — sichtbare Personen als
-  Auswahlliste (Suchfeld beim Zuordnen), mit allem, was die Lebensspanne
-  braucht (Bereiche, Wortlaut, `deceased` auch aus Sterbeort oder
-  Todesursache; diese beiden selbst werden nicht ausgeliefert).
+- `searchPickablePersons(scope, {q, excludeId})` — Suche der Personenauswahl
+  (`PersonPicker`): Namen genau wie `searchPersons` (gemeinsamer Baustein),
+  dazu das Geburtsdatum als Suchwort („Anna Becker 1850“; Regeln in
+  `lib/picker.ts`), nur so genau, wie es erfasst ist, und dessen Wortlaut.
+  Höchstens 20 Treffer nach Name, dazu `more` — nur Sichtbares zählt, eine
+  Gesamtzahl gibt es nicht. Jede Zeile hat alles für die Lebensspanne
+  (`deceased` auch aus Sterbeort oder Todesursache; diese beiden selbst
+  werden nicht ausgeliefert) und gegebenenfalls `foundBy`.
+- `pickablePersonsByIds(scope, ids)` — bestimmte sichtbare Personen in
+  derselben Form (schon Zugeordnetes in der Benutzerverwaltung).
 - `createPerson(scope, input)` — legt eine Person an.
 - `updatePerson(scope, id, patch, {base})` — Teil-Update; `base` (optional)
   ist der Stand, auf dem die Änderung beruht.
@@ -434,7 +440,7 @@ verlassenen sehen die Änderung).
 **Benutzt von:** `app/api/persons/route.ts`, `app/api/persons/[id]/route.ts`,
 `app/api/persons/[id]/families/route.ts`, `app/people/page.tsx`,
 `app/people/[id]/page.tsx`, `app/admin/users/page.tsx`
-(`listPickablePersons`); `events.ts` (Typen), `gedcom-import.ts` und
+(`pickablePersonsByIds`), `app/api/persons/pick/route.ts`; `events.ts` (Typen), `gedcom-import.ts` und
 `imports.ts` (Löschen); MCP: `search_persons`, `get_person`, `create_person`,
 `update_person`, `set_person_families`, `link_media` (Detail zur Ausgabe).
 
@@ -629,8 +635,11 @@ MCP: `list_families`.
 - `listSources(scope, {q, kind, limit, offset})` — sichtbare Quellen nach
   Titel, mit Zahl der *sichtbaren* Belege; jedes Wort muss in Titel,
   Verfasser, Archiv oder Signatur vorkommen.
-- `listSourceOptions(scope)` — Kurzliste (höchstens 1000) für die Auswahl
-  beim Belegen.
+- `searchSourceOptions(scope, q)` — Suche der Quellenauswahl beim Belegen
+  (`SourcePicker`): Felder, Rechte und Reihenfolge wie `listSources`,
+  höchstens 20 Treffer und `more`. Früher eine feste Liste der ersten 1000 —
+  Quellen dahinter waren nicht wählbar.
+- `hasSources(scope)` — sieht der Benutzer überhaupt eine Quelle?
 - `getSource(scope, id)` — Quelle mit sichtbaren Belegen (Bezug, Bilder),
   Bildern der Quelle (Hauptscan zuerst), Zahl der verborgenen Belege,
   `canEdit`, `canDelete`; `null` bei unsichtbarer Quelle.

@@ -9,7 +9,7 @@ import {
   uniq,
   type CreatedPerson,
 } from "../support/api";
-import { openPersonManage } from "../support/person";
+import { openPersonManage, pickSource } from "../support/person";
 
 /**
  * Quellen und Belege als Bearbeiter: Quelle anlegen, für eine Geburt und eine
@@ -100,7 +100,7 @@ test("für eine Geburt und eine Heirat zitieren", async ({ page }) => {
   await section.getByRole("button", { name: "Beleg hinzufügen" }).click();
   const form = section.getByRole("form", { name: "Beleg hinzufügen" });
   await form.getByLabel("Was wird belegt?").selectOption({ label: "Geburt" });
-  await form.getByLabel("Quelle", { exact: true }).selectOption({ label: `${title} (Kirchenbuch)` });
+  await pickSource(form, title);
   await form.getByLabel("Fundstelle").fill("Taufen 1890, Nr. 7");
   await form.getByLabel("Verlässlichkeit").selectOption({ label: "gesichert" });
   await form.getByRole("button", { name: "Beleg speichern" }).click();
@@ -116,7 +116,7 @@ test("für eine Geburt und eine Heirat zitieren", async ({ page }) => {
   await page.getByTestId("relationship-editor").getByTestId("relation-row").filter({ hasText: qName() })
     .getByTestId("relation-citations-link").click();
   await expect(form.getByLabel("Was wird belegt?")).toHaveValue(`${marriageId}|PARTNERSHIP`);
-  await form.getByLabel("Quelle", { exact: true }).selectOption({ label: `${title} (Kirchenbuch)` });
+  await pickSource(form, title);
   await form.getByLabel("Fundstelle").fill("Trauungen 1912, S. 3");
   await form.getByRole("button", { name: "Beleg speichern" }).click();
   await expect(section.getByText("Beleg gespeichert.")).toBeVisible();
@@ -200,7 +200,8 @@ test("neue Quelle direkt beim Zitieren anlegen", async ({ page }) => {
   await section.getByRole("button", { name: "Beleg hinzufügen" }).click();
   const form = section.getByRole("form", { name: "Beleg hinzufügen" });
   await form.getByLabel("Was wird belegt?").selectOption({ label: "Name" });
-  await form.getByLabel("Quelle", { exact: true }).selectOption({ label: "+ Neue Quelle anlegen…" });
+  await form.getByRole("combobox", { name: "Quelle", exact: true }).click();
+  await form.getByRole("option", { name: "+ Neue Quelle anlegen…" }).click();
   await form.getByRole("button", { name: "Beleg speichern" }).click();
   await expect(form.getByText("Bitte einen Titel für die neue Quelle angeben.")).toBeVisible();
   await form.getByLabel("Titel der neuen Quelle").fill(`E2E Gespräch ${tag}`);

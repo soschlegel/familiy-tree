@@ -23,6 +23,7 @@ import {
   type SourceKindName,
 } from "@/lib/validation";
 import { OriginChips } from "./OriginChips";
+import { SourcePicker, type PickedSource } from "./SourcePicker";
 import type { OriginChipMap } from "@/lib/origin";
 
 /** Beleg in der Form, die die Personenseite übergibt (PersonCitation). */
@@ -154,7 +155,7 @@ export function CitationSection({
   personId,
   citations,
   targets,
-  sources,
+  hasSources,
   canEdit,
   canCreateSource,
   mediaCandidates = [],
@@ -165,7 +166,8 @@ export function CitationSection({
   personId: string;
   citations: CitationRow[];
   targets: CitationTargetOption[];
-  sources: { id: string; title: string; kind: SourceKindName }[];
+  /** Gibt es schon (sichtbare) Quellen? Sonst beginnt das Formular mit „neue Quelle“. */
+  hasSources: boolean;
   canEdit: boolean;
   canCreateSource: boolean;
   /** Bilder dieser Seite, die sich an einen Beleg hängen lassen. */
@@ -176,7 +178,8 @@ export function CitationSection({
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState(`person|BIRTH`);
-  const [sourceId, setSourceId] = useState<string>(sources.length > 0 ? "" : "__new");
+  const [source, setSource] = useState<PickedSource | null>(null);
+  const [isNew, setIsNew] = useState(!hasSources && canCreateSource);
   const [newTitle, setNewTitle] = useState("");
   const [newKind, setNewKind] = useState<SourceKindName>("CHURCH_BOOK");
   const [detail, setDetail] = useState("");
@@ -222,21 +225,21 @@ export function CitationSection({
     e.preventDefault();
     if (busy) return;
     const [target, fact] = choice.split("|");
-    if (!sourceId) {
+    if (!source && !isNew) {
       setError("Bitte eine Quelle wählen oder eine neue anlegen.");
       setFields({ sourceId: "Bitte eine Quelle wählen." });
       return;
     }
-    if (sourceId === "__new" && !newTitle.trim()) {
+    if (isNew && !newTitle.trim()) {
       setError("Bitte die markierten Felder prüfen.");
       setFields({ title: "Bitte einen Titel für die neue Quelle angeben." });
       return;
     }
     begin();
 
-    let useSource = sourceId;
-    if (sourceId === "__new") {
-      const created = await apiFetch<{ id: string }>(
+    let useSource = source;
+    if (isNew) {
+      const created = await apiFetch<PickedSource>(
         "/api/sources",
         jsonBody("POST", { title: newTitle, kind: newKind }),
       );
@@ -246,13 +249,16 @@ export function CitationSection({
         setFields(created.fields);
         return;
       }
-      useSource = created.data.id;
+      useSource = created.data;
+      // Schon jetzt wählen: Scheitert der Beleg, entsteht sie nicht doppelt.
+      setSource(useSource);
+      setIsNew(false);
     }
 
     const res = await apiFetch(
       "/api/citations",
       jsonBody("POST", {
-        sourceId: useSource,
+        sourceId: useSource!.id,
         ...(target === "person"
           ? { personId }
           : target.startsWith("event:")
@@ -266,12 +272,11 @@ export function CitationSection({
     setBusy(false);
     if (!res.ok) {
       setError(
-        sourceId === "__new"
-          ? `${res.message} (Die neue Quelle wurde angelegt und steht jetzt in der Auswahl.)`
+        isNew
+          ? `${res.message} (Die neue Quelle wurde angelegt und ist jetzt gewählt.)`
           : res.message,
       );
       setFields(res.fields);
-      if (sourceId === "__new") setSourceId(useSource);
       router.refresh();
       return;
     }
@@ -279,7 +284,6 @@ export function CitationSection({
     setDetail("");
     setConfidence("");
     setNewTitle("");
-    if (sourceId === "__new") setSourceId(useSource);
     router.refresh();
   }
 
@@ -472,31 +476,48 @@ export function CitationSection({
               {fields.fact && <span className="field-error">{fields.fact}</span>}
             </div>
             <div>
-              <label htmlFor={`${formId}-source`} className="field-label">
+              <span id={`${formId}-source`} className="field-label">
                 Quelle
-              </label>
-              <select
-                id={`${formId}-source`}
-                className={`field w-full ${fields.sourceId ? "field-invalid" : ""}`}
-                value={sourceId}
-                onChange={(e) => {
-                  setSourceId(e.target.value);
-                  setFields({});
-                }}
-              >
-                <option value="">Bitte wählen…</option>
-                {canCreateSource && <option value="__new">+ Neue Quelle anlegen…</option>}
-                {sources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} ({SOURCE_KIND_LABEL[s.kind]})
-                  </option>
-                ))}
-              </select>
+              </span>
+              {isNew ? (
+                <div className="field flex items-center gap-2" role="group" aria-labelledby={`${formId}-source`}>
+                  <span className="truncate font-medium">Neue Quelle</span>
+                  <button
+                    type="button"
+                    className="btn-link ml-auto shrink-0"
+                    onClick={() => {
+                      setIsNew(false);
+                      setFields({});
+                    }}
+                  >
+                    vorhandene wählen
+                  </button>
+                </div>
+              ) : (
+                <SourcePicker
+                  value={source}
+                  onChange={(s) => {
+                    setSource(s);
+                    setFields({});
+                  }}
+                  onNew={
+                    canCreateSource
+                      ? (q) => {
+                          setIsNew(true);
+                          if (q) setNewTitle(q);
+                          setFields({});
+                        }
+                      : undefined
+                  }
+                  labelledBy={`${formId}-source`}
+                  invalid={Boolean(fields.sourceId)}
+                />
+              )}
               {fields.sourceId && <span className="field-error">{fields.sourceId}</span>}
             </div>
           </div>
 
-          {sourceId === "__new" && (
+          {isNew && (
             <div className="grid gap-3 rounded-lg bg-stone-100/60 p-3 sm:grid-cols-[1fr_auto] dark:bg-stone-900/40">
               <div>
                 <label htmlFor={`${formId}-title`} className="field-label">

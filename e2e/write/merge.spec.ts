@@ -54,7 +54,7 @@ test("Personenseite → Vergleich → Zusammenführen: Wahl, Zweitangabe, Ergebn
   await page.getByTestId("merge-open").click();
   await expect(page.getByTestId("merge-dialog")).toBeVisible();
   await page.getByPlaceholder("Name der doppelten Person…").fill(`E2E Anna ${surname} 1802`);
-  await page.getByRole("button", { name: new RegExp(`E2E Anna ${surname}`) }).first().click();
+  await page.getByRole("option", { name: new RegExp(`E2E Anna ${surname}`) }).first().click();
   await page.getByTestId("merge-compare").click();
   await expect(page).toHaveURL(new RegExp(`/people/merge\\?keep=${keep.id}&other=${other.id}`));
 

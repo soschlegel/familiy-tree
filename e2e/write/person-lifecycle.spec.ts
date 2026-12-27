@@ -118,7 +118,7 @@ async function addRelation(page: Page, kind: string, who: string, subtype: strin
   await form.getByLabel("Art").selectOption({ label: kind });
   const picker = form.getByRole("combobox", { name: "Person" });
   await picker.fill(who);
-  await form.getByRole("button", { name: new RegExp(`^${who}`) }).first().click();
+  await form.getByRole("option", { name: new RegExp(`^${who}`) }).first().click();
   await expect(form.getByRole("group", { name: "Person" })).toContainText(who);
   await form.getByLabel("Näheres").selectOption({ label: subtype });
   for (const [label, value] of Object.entries(dates)) await form.getByLabel(label).fill(value);
@@ -147,7 +147,7 @@ test("Beziehungen: Eltern, Grenze für leibliche Eltern, Adoption, Partner, Kind
   await expect(parents).not.toContainText(nameOf(helpers.third));
 
   // … ein Adoptivelternteil dagegen angenommen.
-  await page.getByRole("form", { name: "Beziehung hinzufügen" }).getByRole("button", { name: /^Auswahl .* aufheben$/ }).click();
+  await page.getByRole("form", { name: "Beziehung hinzufügen" }).getByRole("button", { name: /Auswahl .* aufheben/ }).click();
   await addRelation(page, "Elternteil", nameOf(helpers.third), "adoptiert", { "Adoption am": "05.1955" });
   await expect(editor.getByText(`Beziehung zu ${nameOf(helpers.third)} hinzugefügt.`)).toBeVisible();
   const adoptive = parents.getByRole("listitem").filter({ hasText: nameOf(helpers.third) });
@@ -165,7 +165,7 @@ test("Beziehungen: Eltern, Grenze für leibliche Eltern, Adoption, Partner, Kind
   const form = page.getByRole("form", { name: "Beziehung hinzufügen" });
   await form.getByLabel("Art").selectOption({ label: "Kind" });
   await form.getByRole("combobox", { name: "Person" }).fill(`E2E Neu${tag}`);
-  await form.getByRole("button", { name: new RegExp(`Neu anlegen: E2E Neu${tag}`) }).click();
+  await form.getByRole("option", { name: new RegExp(`Neu anlegen: E2E Neu${tag}`) }).click();
   await expect(form.getByRole("group", { name: "Person" })).toContainText(`E2E Neu${tag}`);
   await form.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(page.getByTestId("relatives-children")).toContainText(`E2E Neu${tag}`);
@@ -241,7 +241,7 @@ test.describe("als Administrator", () => {
     await form.getByLabel("Art").selectOption({ label: "Kind" });
     await form.getByRole("combobox", { name: "Person" }).fill(`E2E Neu${tag}admin`);
     await expect(form.getByTestId("picker-create-note")).toHaveText(`in ${familyName("A")}`);
-    await form.getByRole("button", { name: new RegExp(`Neu anlegen: E2E Neu${tag}admin`) }).click();
+    await form.getByRole("option", { name: new RegExp(`Neu anlegen: E2E Neu${tag}admin`) }).click();
     await expect(form.getByRole("group", { name: "Person" })).toContainText(`E2E Neu${tag}admin`);
 
     const api = await apiAs("admin");
