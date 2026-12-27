@@ -137,6 +137,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
 | `exchange-export.ts` | Export (JSON/ZIP) des sichtbaren Bestands |
+| `exchange-import.ts` | Austauschformat (JSON/ZIP) einspielen: Auswertung, Vorschau, Ausführung in einer Transaktion |
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
@@ -163,7 +164,7 @@ Grundsätze der Schicht (reine async-Funktionen, Scope, kein `next/*`,
 `loadGraph` und die Graph-Typen.
 
 **Regeln und Entscheidungen:** Nicht über den Sammel-Export erreichbar sind
-`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `gedcom-export`,
+`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `exchange-import`, `gedcom-export`,
 `gedcom-import`, `gedcom-photos`, `import-jobs`, `import-linking`,
 `import-suggestions`, `import-cleanup`, `place-identity` und `media`;
 sie werden mit ihrem Pfad importiert (z.B. `@/lib/services/map`). Warum
@@ -1471,7 +1472,8 @@ sonst, dass es eine verborgene Person gibt.
 **Benutzt von:** `merge.ts`; `changes.ts` (Vorgänger im Personenverlauf);
 `app/people/[id]/page.tsx`,
 `app/people/[id]/edit/page.tsx`, `app/tree/page.tsx`,
-`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`.
+`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`;
+`exchange-import.ts` (alte Kennungen einer Sicherung).
 
 **Tests:** `tests/person-redirect.db.test.ts` (Anlegen, Kette, Sichtbarkeit,
 gelöschtes Ziel, Rückfüllung gegen einzelne, gesammelte, verkettete und
@@ -1732,7 +1734,7 @@ Schlüssel-ID. Im Changelog heißt die Herkunft `AI` „KI-Vorschlag“.
 
 **Benutzt von:** `app/admin/places/page.tsx`, `app/api/places/route.ts`,
 `app/api/places/search/route.ts`, `app/api/places/auto/route.ts`,
-`app/api/places/suggest/route.ts`, `app/api/import/route.ts`; Dienste
+`app/api/places/suggest/route.ts`; Dienste `exchange-import`,
 `persons`, `relationships`, `events`, `gedcom-import` (Anstoß nach dem
 Speichern); `mcp/tools.ts` (`suggest_place`, `list_places`, `assign_place`);
 Typen in `components/PlaceAdmin.tsx`, `components/PlaceHint.tsx`.
@@ -1809,7 +1811,7 @@ Originaltext zurück (`originalPlaceText`). Das Austauschformat behält den
 Freitext und nimmt die Zuordnungen der exportierten Texte zusätzlich mit
 (`places`, Version 5; Begründungen nur, wenn ein Admin exportiert); beim
 Einspielen werden nur Texte ohne vorhandene Zuordnung übernommen
-(`app/api/import/route.ts`, protokolliert als „Place“).
+(`exchange-import.ts`, protokolliert als „Place“).
 
 **Benutzt von:** `lib/services/gedcom-export.ts`,
 `lib/services/exchange-export.ts`.
@@ -2967,7 +2969,7 @@ Zweitangaben/Namen; der Changelog zeigt „Beim Import mit einer Person aus
 der Datei verknüpft“.
 
 **Benutzt von:** `gedcom-import.ts`; `lib/gedcom-import/mapping.ts` (Typbezug).
-Der Austausch-Import (`app/api/import/route.ts`, „Daten einspielen“) benutzt
+Der Austausch-Import (`exchange-import.ts`, „Daten einspielen“) benutzt
 diesen Dienst **nicht**, sondern schreibt selbst.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/genealogy.test.ts`
@@ -3527,6 +3529,68 @@ Familienauswahl verengt nur zusätzlich.
 
 **Tests:** `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
+
+### lib/services/exchange-import.ts
+
+**Zweck:** Austauschformat (JSON/ZIP, `lib/exchange.ts`) einspielen —
+Sicherung und Umzug. Fachliche Regeln:
+[austauschformat.md](../fachlich/austauschformat.md#regeln-beim-einspielen).
+
+**Wichtige Funktionen:**
+- `readExchangeUpload(buffer)` — JSON oder ZIP lesen und gegen das Schema prüfen.
+- `previewExchangeImport(scope, upload)` — Plan (`ExchangeImportPlan`: je Art
+  neu/wiedererkannt, `merged`, `warnings`), schreibt nichts.
+- `applyExchangeImport(scope, upload, dateiname)` — führt aus, liefert
+  denselben Plan (dazu Hinweise auf unlesbare Bilder).
+
+**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie vergleicht
+die Datei mit dem Bestand (`Table` je Art: Bestand, neue Zeilen, Änderungen)
+und liefert die Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln
+gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+
+**Regeln und Entscheidungen:**
+- Nie leeren: Fehlendes und ausdrücklich Leeres lassen Vorhandenes stehen,
+  `deceased` nie zurück (`columns`, für Daten `dateUpdate`, `urlColumn`);
+  geschrieben wird nur Geändertes. Nur ein anderes Datum löst Bereichsende
+  und ausdrücklich leeren Wortlaut des alten mit ab. Neue Felder gehören in
+  `SPEC`, dann gilt die Regel von selbst.
+- Zusammengeführte Personen über `resolvePersonRedirects`: Nennt die Datei
+  irgendwo eine alte Kennung, ist die bleibende Person ein „survivor“ und
+  bekommt nur Leeres gefüllt (`fillEmpty`). Dasselbe gilt für Beziehungen, die
+  durch das Zusammenführen eine geworden sind, und (ganz ohne Änderung) für
+  zusammengefallene Namensvarianten. Andere vorhandene Untereinträge der
+  bleibenden Person werden wie üblich aktualisiert.
+- Fehlende Untereinträge eines zusammengeführten Trägers werden erst mit
+  dessen Einträgen verglichen — nach denselben Regeln wie beim
+  Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
+- Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
+  abgelegten Dateien wieder entfernt.
+- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM). Ändert sich
+  der Bestand zwischen Auswertung und Schreiben so, dass ein Schritt nicht
+  mehr passt, bricht der Import ab (`CONFLICT`, nichts geändert).
+- Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
+  `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
+  das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
+  12 000 Personen und rund 109 000 weiteren Einträgen (20 MB JSON, ohne
+  Bilder): neu 34–42 s, alles geändert 21 s, unverändert 5–6 s, Vorschau 3–23 s,
+  Prozess bis rund 940 MB. Auf einem NAS ist es ungemessen langsamer.
+- Der Suchindex wartet während des Imports (`withSearchHold`, `markImportInTx`).
+
+**Rechte/Datenschutz:** nur Administratoren (Route `data:import` und Dienst).
+Der Plan enthält Namen zusammengeführter Personen; ins Protokoll kommen nur
+deren Kennungen.
+
+**Protokoll:** Paket „Daten eingespielt („Datei“)“ (Art IMPORT) mit einem
+Eintrag `CREATE ImportBatch` (`exchange`, Plan, alle Personen der Datei nach
+Umleitung) und je neuer Ortszuordnung einem `CREATE Place` — in derselben
+Transaktion.
+
+**Benutzt von:** `app/api/import/route.ts`.
+
+**Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
+Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
+abgelehnte Dateien, Rechte),
+`e2e/write/import.spec.ts`.
 
 ### lib/services/gedcom-export.ts
 

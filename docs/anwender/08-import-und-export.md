@@ -130,4 +130,12 @@ Quellen werden beim Import eingeordnet: Kirchenbuch, Standesamt, Volkszählung u
 
 Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unter „Import“ wieder ein. Auch hier zuerst die Vorschau; vorhandene Einträge werden erkannt und aktualisiert, unbekannte ergänzt. **Gelöscht wird nichts.**
 
+- **Was in der Datei fehlt oder leer ist, bleibt, wie es ist.** Ältere Dateien kennen manche Felder noch nicht, zum Beispiel Rufname oder Todesursache — dort ändert sich nichts.
+- **Eine Sicherung entfernt nie eine Angabe.** Was du erst nach der Sicherung eingetragen hast, bleibt stehen, wenn das Feld in der Datei leer ist. Auch das Häkchen „verstorben“ nimmt ein Import nie zurück. Möchtest du ein Feld leeren, mach das von Hand beim jeweiligen Eintrag.
+- **Steht in der Datei etwas anderes, gilt die Datei.** Eine alte Sicherung kann also eine Angabe, die du später berichtigt hast, wieder auf den alten Stand setzen. Bei einem anderen Datum wird das ganze Datum ersetzt, auch das Ende eines Zeitraums.
+- **Zusammengeführte Personen kommen nicht zurück.** Hast du nach der Sicherung zwei Einträge zusammengeführt, bleibt es bei einem. Die Vorschau nennt diese Personen: Leere Felder werden aus der Datei ergänzt, abweichende Angaben bleiben, wie sie in der App stehen.
+- **Ganz oder gar nicht:** Bricht der Import ab, ist nichts geändert.
+
+Personen, die du nach der Sicherung **gelöscht** hast, legt der Import wieder an.
+
 Mehrfach vorhandene Personen aus verschiedenen Importen führst du danach zusammen — siehe [Dubletten](07-dubletten.md).

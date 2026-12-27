@@ -513,7 +513,7 @@ Stunden), `CHANGE_SET_TITLE_MAX` (200).
   geändert ist. Der Titel steht dann fest.
 
 **Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools.ts`, Dienste für
-Import, Zusammenführen, Importe verbinden, Orte; `app/api/import/route.ts`.
+Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
 
@@ -881,7 +881,7 @@ Host- und Textmuster), `findUrls`, `detectProvider`, `plainText`,
   ändern; nur Arten `OTHER`/`WEBSITE` werden umgedeutet.
 
 **Benutzt von:** `gedcom-import/mapping`, `validation`, Dienste für Quellen
-und Import, `app/api/import/route.ts`, `components/CitationLink.tsx`.
+und Import (`exchange-import`), `components/CitationLink.tsx`.
 
 **Tests:** `tests/source-classify.test.ts`.
 
@@ -2122,7 +2122,8 @@ Datei, damit beide Richtungen nicht auseinanderlaufen.
 Medien, Personen, Beziehungen, Quellen, Belege, Ereignisse, Namen,
 Fremdkennungen, Rohdaten und die ganze Datei (`exchangeSchema`), Typen
 `Exchange…`, `exchangeDateColumns` (Datumsspalten aus der Datei; ältere
-Dateien = tagesgenau, genau, ohne Ende), `exportDateFields` (Gegenstück),
+Dateien = tagesgenau, genau, ohne Ende; mit dem vorhandenen Eintrag als
+drittem Argument bleibt, was die Datei nicht nennt), `exportDateFields` (Gegenstück),
 `mediaFileName` (eindeutiger Dateiname im ZIP, Endung immer `.webp`, bei
 Kollision mit ID-Endung).
 
@@ -2131,14 +2132,18 @@ Wortlaut, Namensteile, Ereignisse, Namen, Fremdkennungen, Rohdaten; 4
 Bilder an Quellen, Ereignissen und Belegen; 5 Ortszuordnungen (`places`:
 je Ortstext Herkunft, Koordinaten, Bezeichnung, Verzeichniskennung; der
 Freitext an Personen, Beziehungen und Ereignissen bleibt); 6 Häkchen
-„verstorben“ an Personen (`deceased`, fehlt = nicht angehakt). Neue Felder sind optional —
-ältere Dateien bleiben importierbar. Importläufe und Herkunftsangaben
+„verstorben“ an Personen (`deceased`, wird nie zurückgenommen). Neue Felder sind optional —
+ältere Dateien bleiben importierbar. Fehlend oder leer heißt beim Einspielen
+„unverändert“ (ein Import leert nie, Regel in `exchange-import.ts`): Die
+Schemata setzen bei Fachfeldern deshalb **keine** Vorgaben (`.optional()`,
+nicht `.default(…)`) — sonst sähe der Import eine Vorgabe wie eine Angabe
+der Datei. Vorgaben für neue Einträge stehen in `exchange-import.ts`. Importläufe und Herkunftsangaben
 (`ImportLink`) gehören zur Instanz und werden nicht exportiert.
 
-**Benutzt von:** `app/api/import/route.ts`,
+**Benutzt von:** `lib/services/exchange-import.ts`,
 `lib/services/exchange-export.ts`.
 
-**Tests:** `tests/genealogy.test.ts`.
+**Tests:** `tests/genealogy.test.ts`, `tests/json-import.db.test.ts`.
 
 ### lib/export-selection.ts
 **Zweck:** Auswahl für den GEDCOM-Export — „Nach Familien“ und „Ab einer
@@ -2579,7 +2584,7 @@ anhand einer Angabe), `IMAGE_MIME_FORMAT`, `processAndStoreImage`,
 Entfernen der Metadaten angewendet; das Entfernen der übrigen EXIF-Daten
 (u.a. GPS) ist beabsichtigt.
 
-**Benutzt von:** `app/api/import/route.ts`, Dienste `gedcom-photos`,
+**Benutzt von:** Dienste `exchange-import`, `gedcom-photos`,
 `media-links`; `prisma/seed-mock.ts` (dynamischer Import).
 
 **Tests:** keine direkten.

@@ -1344,14 +1344,13 @@ Fehlercodes aus den Grundregeln.
 - **`POST /api/import`** (`data:import`; Formular `file` = JSON oder ZIP
   mit `stammbaum.json` und `media/`; Suchparameter `apply=true`): liest und
   prüft die Datei gegen das Austauschschema (Fehler → 400), berechnet einen
-  Plan (anlegen/aktualisieren je Art, übersprungene Bilder, Warnungen;
-  ungültige Beziehungen, Belege und Ereignisse werden nicht übernommen).
-  Ohne `apply` nur Vorschau `{ preview: true, plan }`. Mit `apply` werden
-  Personen, Beziehungen, Bilder, Quellen, Ereignisse, Namen, Belege,
-  externe Kennungen und Rohdaten nacheinander per Upsert über ihre
-  Kennungen eingespielt; Paket „Daten eingespielt („Datei“)“ und ein
-  Sammel-Audit mit allen Personen der Datei. Eine umschließende
-  Transaktion ist im Code nicht erkennbar (unklar, ob gewollt).
+  Plan (anlegen/aktualisieren je Art, übersprungene Bilder, inzwischen
+  zusammengeführte Personen `merged`, Warnungen; ungültige Beziehungen,
+  Belege und Ereignisse werden nicht übernommen). Ohne `apply` nur Vorschau
+  `{ preview: true, plan }`. Mit `apply` wird derselbe Plan in einer
+  Transaktion ausgeführt — bei einem Fehler 409, nichts geändert. Die Route
+  ist dünn; Regeln, Protokoll und Tests:
+  [exchange-import.ts](dienste.md#libservicesexchange-importts).
 - **`POST /api/import/gedcom`** (Formular `file`, `.ged` oder `.zip` mit
   einer `.ged`): `startGedcomImport` — legt einen Lauf an, bewahrt das
   Original auf und berechnet die Vorschau; ändert keine Stammbaumdaten.
