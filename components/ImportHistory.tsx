@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { batchTime, fetchImportBatches, isExecutedBatch, RAW_DATA_ANCHOR, RAW_PRUNED_EVENT, type ImportBatchEntry } from "./import-batches";
 import { followUpText, waitForImportJob } from "./import-job";
 import { plural } from "@/lib/plural";
@@ -33,6 +34,7 @@ const openRawData = () => {
  * unterbrochener Lauf lässt sich hier fortsetzen. Nur Admins.
  */
 export function ImportHistory() {
+  const confirm = useConfirm();
   const [entries, setEntries] = useState<ImportBatchEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -71,8 +73,23 @@ export function ImportHistory() {
   /** Nach einem Neustart offen gebliebene Löschungen und Fotos nachholen (der Lauf hat sich die Wahl gemerkt). */
   async function resume(e: ImportBatchEntry) {
     if (!e.followUp || resuming) return;
-    const del = e.followUp.deletions;
-    if (!confirm(`Nacharbeiten von „${e.fileName}“ fortsetzen (${followUpText(e.followUp)})?${del ? "\n\nAchtung: Die beim Import zum Löschen gewählten Einträge werden endgültig gelöscht." : ""}`)) return;
+    const del = e.followUp.deletions > 0;
+    const ok = await confirm({
+      title: `Nacharbeiten von „${e.fileName}“ fortsetzen?`,
+      text: (
+        <>
+          <p>Noch offen: {followUpText(e.followUp)}.</p>
+          {del && (
+            <p className="font-medium text-red-700 dark:text-red-300">
+              Achtung: Die beim Import zum Löschen gewählten Einträge werden endgültig gelöscht.
+            </p>
+          )}
+        </>
+      ),
+      confirmLabel: "Fortsetzen",
+      danger: del,
+    });
+    if (!ok) return;
     setError(null);
     setResuming(e.id);
     setMessage("Nacharbeiten laufen …");
@@ -94,7 +111,13 @@ export function ImportHistory() {
   }
 
   async function discard(e: ImportBatchEntry) {
-    if (!confirm(`Vorschau „${e.fileName}“ verwerfen? Die aufbewahrte Kopie der Datei wird gelöscht.`)) return;
+    const ok = await confirm({
+      title: `Vorschau „${e.fileName}“ verwerfen?`,
+      text: "Die aufbewahrte Kopie der Datei wird gelöscht.",
+      confirmLabel: "Verwerfen",
+      danger: true,
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/import/gedcom/${e.id}`, { method: "DELETE" });
     if (!res.ok) return setError(res.message);
     setMessage("Vorschau verworfen.");

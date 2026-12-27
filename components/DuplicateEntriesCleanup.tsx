@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { FoldedCard } from "./DataSection";
 import { HelpLink } from "./HelpLink";
 import { plural } from "@/lib/plural";
@@ -23,6 +24,7 @@ const KINDS: { kind: Kind; label: string; one: string; many: string }[] = [
  * zusammenlegen — vorausgewählt ist nichts. Nur Admins (Seite /admin/data).
  */
 export function DuplicateEntriesCleanup() {
+  const confirm = useConfirm();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [chosen, setChosen] = useState<Record<Kind, boolean>>({ sources: false, events: false, citations: false });
   const [busy, setBusy] = useState<"search" | "apply" | null>(null);
@@ -44,7 +46,14 @@ export function DuplicateEntriesCleanup() {
 
   async function apply() {
     const what = KINDS.filter((k) => chosen[k.kind]).map((k) => k.label).join(", ");
-    if (!what || !confirm(`${what}: doppelte Einträge jetzt zusammenlegen? Von jeder Gruppe bleibt ein Eintrag.`)) return;
+    if (!what) return;
+    const ok = await confirm({
+      title: `${what}: doppelte Einträge jetzt zusammenlegen?`,
+      text: "Von jeder Gruppe bleibt ein Eintrag.",
+      confirmLabel: "Zusammenlegen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy("apply");
     setError(null);
     const res = await apiFetch<Result>("/api/import/duplicates", jsonBody("POST", chosen));

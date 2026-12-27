@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { plural } from "@/lib/plural";
 import type { ImportSourceDto } from "@/lib/services/origin";
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { FoldedCard } from "./DataSection";
 import { batchTime, fetchImportBatches, IMPORT_RENAMED_EVENT, isExecutedBatch, RAW_DATA_ANCHOR, RAW_PRUNED_EVENT, type ImportBatchEntry } from "./import-batches";
 
@@ -33,6 +34,7 @@ export function ImportRawData() {
 }
 
 function RawDataList() {
+  const confirm = useConfirm();
   const [entries, setEntries] = useState<ImportBatchEntry[] | null>(null);
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,13 @@ function RawDataList() {
 
   async function prune(e: ImportBatchEntry) {
     const what = plural(e.supersededRawRecords, "überholten Rohdatensatz", "überholte Rohdatensätze");
-    if (!confirm(`${what} dieses Laufs endgültig entfernen? Die Originaldatei bleibt.`)) return;
+    const ok = await confirm({
+      title: `${what} dieses Laufs endgültig entfernen?`,
+      text: "Die Originaldatei bleibt.",
+      confirmLabel: "Endgültig entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     setError(null);
     const res = await apiFetch<{ count: number }>("/api/import/batches/prune", jsonBody("POST", { batchId: e.id }));
     if (!res.ok) return setError(res.message);
