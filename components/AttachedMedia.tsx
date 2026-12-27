@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { DisclosureIcon } from "./DisclosureIcon";
 
 /** Bild an einem Ereignis, Beleg oder einer Quelle (lib/services/attached-media.ts). */
@@ -60,6 +61,7 @@ export function AttachedMedia({
   testId?: string;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,7 +115,13 @@ export function AttachedMedia({
 
   async function remove(item: AttachedItem, from: AttachTarget = target) {
     if (busy) return;
-    if (!confirm("Bild hier entfernen? Hängt es sonst nirgends, wird es gelöscht.")) return;
+    const ok = await confirm({
+      title: "Bild hier entfernen?",
+      text: "Hängt es sonst nirgends, wird es gelöscht.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     setNotice(null);

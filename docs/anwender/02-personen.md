@@ -144,4 +144,6 @@ Dieselben Buchstaben und Farben verwendet der [Stammbaum](04-stammbaum.md#herkun
 
 **Person löschen** steht ebenfalls in der aufgeklappten „Verwaltung“. Ist eine Person nur doppelt erfasst, lösch sie nicht, sondern führ die beiden Einträge zusammen — siehe [Dubletten](07-dubletten.md).
 
+Vor dem Löschen [fragt die App nach](01-erste-schritte.md#wenn-die-app-noch-einmal-nachfragt). Hat die Person noch Beziehungen, fragt sie ein zweites Mal und nennt deren Zahl: Mit **Trotzdem löschen** gehen diese Verbindungen verloren, Eltern und Kinder sind im Stammbaum dann getrennt.
+
 Jede Änderung wird festgehalten, siehe [Änderungsgeschichte](09-aenderungen.md).

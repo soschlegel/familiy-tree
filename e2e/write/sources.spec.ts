@@ -1,4 +1,5 @@
-import { test, expect, authFile, acceptDialogs, httpError } from "../support/fixtures";
+import { test, expect, authFile, httpError } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import {
   apiAs,
   createPerson,
@@ -185,10 +186,10 @@ test("Scan aus einem vorhandenen Bild wählen", async ({ page }) => {
 });
 
 test("Beleg entfernen", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
   const section = page.getByTestId("person-sources");
   await section.getByRole("button", { name: `Beleg ${title} entfernen` }).first().click();
+  await acceptConfirm(page, "Entfernen", "Die Quelle selbst bleibt erhalten.");
   await expect(section.getByText("Beleg entfernt.")).toBeVisible();
   await expect(section.getByTestId("citation-row")).toHaveCount(1);
   await expect(page.getByTestId("citations-birth")).toHaveCount(0);
@@ -219,16 +220,10 @@ test("neue Quelle direkt beim Zitieren anlegen", async ({ page }) => {
 });
 
 test("Quelle löschen", async ({ page }) => {
-  const dialogs: string[] = [];
-  page.on("dialog", (d) => {
-    dialogs.push(d.message());
-    void d.accept();
-  });
   await page.goto(`/sources/${sourceId}`);
   await page.getByRole("button", { name: "Quelle löschen" }).click();
+  await acceptConfirm(page, "Löschen", `Quelle „${title}“ wirklich löschen?`, "der Beleg");
   await page.waitForURL(/\/sources\?deleted=/);
-  expect(dialogs[0]).toContain(`Quelle „${title}“ wirklich löschen?`);
-  expect(dialogs[0]).toContain("der Beleg");
   await expect(page.getByRole("status")).toHaveText(`„${title}“ wurde gelöscht.`);
 
   const api = await apiAs("editor");

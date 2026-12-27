@@ -4,13 +4,13 @@ import {
   test,
   expect,
   authFile,
-  acceptDialogs,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   httpError,
   waitForHydration,
   waitForTree,
 } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, BASE_URL } from "../support/api";
 import { mock } from "../support/mock";
 import { mainNav, openAdminMenu } from "../support/nav";
@@ -175,9 +175,9 @@ test("Telefon (390 px): ohne Seitwärts-Scrollen, Tippflächen mindestens 44 px"
 });
 
 test("löschen", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto("/admin/history");
   await custom(page).getByRole("button", { name: `${CHANGED} löschen` }).click();
+  await acceptConfirm(page, "Löschen", `„${CHANGED}“`);
   await expect(page.locator(".alert-success")).toHaveText(`„${CHANGED}“ gelöscht.`);
   await expect(custom(page)).toHaveCount(0);
   await expect(page.getByTestId("history-custom-empty")).toBeVisible();
@@ -361,7 +361,6 @@ test.describe("Einträge der KI", () => {
   });
 
   test("einzeln bestätigen, dann „alle sichtbaren bestätigen“ mit Rückfrage", async ({ page }) => {
-    acceptDialogs(page);
     await page.goto("/admin/history");
     await waitForHydration(page, '[data-testid="history-filter-unconfirmed"]');
     await card(page, FLOOD.title).getByRole("button", { name: `${FLOOD.title} bestätigen` }).click();
@@ -375,6 +374,7 @@ test.describe("Einträge der KI", () => {
     await expect(card(page, FLOOD.title)).toHaveCount(0);
     await expect(card(page, FIRE.title)).toBeVisible();
     await page.getByTestId("history-confirm-all").click();
+    await acceptConfirm(page, "Bestätigen", "als geprüft bestätigen?");
     await expect(page.locator(".alert-success")).toHaveText(/^(1 Eintrag|\d+ Einträge) bestätigt\.$/);
     await expect(card(page, FIRE.title)).toHaveCount(0);
     await expect(page.getByTestId("history-unconfirmed-count")).toHaveCount(0);
@@ -516,7 +516,6 @@ test.describe("Geltungsbereich", () => {
   });
 
   test("Ändern: zurück auf „Überall“", async ({ page }) => {
-    acceptDialogs(page);
     await page.goto("/admin/history");
     await waitForHydration(page, '[data-testid="history-areas-some"]');
     await areaCard(page, AREA_FAR).getByRole("button", { name: `${AREA_FAR} ändern` }).click();

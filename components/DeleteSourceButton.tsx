@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 
 /** Quelle samt aller Belege löschen — mit Bestätigung, die die Folgen nennt. */
 export function DeleteSourceButton({
@@ -16,16 +17,22 @@ export function DeleteSourceButton({
   citationCount: number;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function remove() {
     if (busy) return;
-    const consequence =
-      citationCount > 0
-        ? `\n\nDamit verschwinden auch ${citationCount === 1 ? "der Beleg" : `alle ${citationCount} Belege`} bei den Personen.`
-        : "";
-    if (!confirm(`Quelle „${title}“ wirklich löschen?${consequence}`)) return;
+    const ok = await confirm({
+      title: `Quelle „${title}“ wirklich löschen?`,
+      text:
+        citationCount > 0
+          ? `Damit ${citationCount === 1 ? "verschwindet auch der Beleg" : `verschwinden auch alle ${citationCount} Belege`} bei den Personen.`
+          : "Kein Beleg verweist auf sie.",
+      confirmLabel: "Löschen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     const res = await apiFetch(`/api/sources/${sourceId}`, { method: "DELETE" });

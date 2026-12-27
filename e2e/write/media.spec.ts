@@ -1,7 +1,8 @@
 import JSZip from "jszip";
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs, waitForTree } from "../support/fixtures";
+import { test, expect, authFile, waitForTree } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, createPerson, deletePerson, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
 import { openFold } from "../support/data-page";
 import { openPersonManage } from "../support/person";
@@ -91,12 +92,12 @@ test("Porträt erscheint auf der Baumkarte und in der Personenliste", async ({ p
 });
 
 test("Bild löschen", async ({ page }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
   const gallery = page.getByTestId("gallery-person");
   const firstItem = gallery.getByRole("listitem").filter({ has: page.locator(`img[src="/api/media/${assets[0].id}?variant=thumb"]`) });
   await firstItem.hover();
   await firstItem.getByRole("button", { name: "Bild löschen" }).click();
+  await acceptConfirm(page, "Löschen", "Bild wirklich löschen?");
   await expect(gallery.getByText("Bild gelöscht.")).toBeVisible();
   await expect(gallery.getByRole("heading")).toHaveText("Bilder (1)");
   expect((await page.request.get(`/api/media/${assets[0].id}`)).status()).toBe(404);
@@ -120,10 +121,10 @@ test("ZIP-Export enthält das Porträt", async () => {
 });
 
 test("Person löschen entfernt ihr Bild, der Import stellt beides wieder her", async ({ page, loginAs }) => {
-  acceptDialogs(page);
   await page.goto(`/people/${p.id}`);
   await openPersonManage(page);
   await page.getByRole("button", { name: "Person löschen" }).click();
+  await acceptConfirm(page, "Löschen", "wirklich löschen?");
   await page.waitForURL(/\/people\?deleted=/);
 
   const admin = await apiAs("admin");
@@ -149,7 +150,6 @@ test("Person löschen entfernt ihr Bild, der Import stellt beides wieder her", a
   const buffer = await zip.generateAsync({ type: "nodebuffer" });
 
   const { page: adminPage } = await loginAs("admin");
-  adminPage.on("dialog", (d) => void d.accept());
   await adminPage.goto("/admin/data");
   await openFold(adminPage.getByTestId("backup-import"));
   await adminPage.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({ name: "backup.zip", mimeType: "application/zip", buffer });
@@ -159,6 +159,7 @@ test("Person löschen entfernt ihr Bild, der Import stellt beides wieder her", a
   await expect(status).toContainText("Personen: 1 neu, 0 aktualisiert");
   await expect(status).toContainText("Bilder: 1 neu, 0 bereits vorhanden");
   await adminPage.getByRole("button", { name: "Import ausführen", exact: true }).click();
+  await acceptConfirm(adminPage, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
   await expect(adminPage.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
   await adminPage.goto(`/people/${p.id}`);

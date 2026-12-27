@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { FoldedCard } from "./DataSection";
 
 type Plan = {
@@ -27,6 +28,7 @@ type Plan = {
  */
 export function BackupImport() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [file, setFile] = useState<File | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [applied, setApplied] = useState(false);
@@ -35,7 +37,15 @@ export function BackupImport() {
 
   async function send(apply: boolean) {
     if (!file || busy) return;
-    if (apply && !confirm("Import jetzt ausführen? Bestehende Einträge mit gleicher ID bekommen die Angaben aus der Datei; was dort fehlt oder leer ist, bleibt.")) return;
+    if (apply) {
+      const ok = await confirm({
+        title: "Import jetzt ausführen?",
+        text: "Bestehende Einträge mit gleicher ID bekommen die Angaben aus der Datei; was dort fehlt oder leer ist, bleibt.",
+        confirmLabel: "Import ausführen",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setError(null);
 

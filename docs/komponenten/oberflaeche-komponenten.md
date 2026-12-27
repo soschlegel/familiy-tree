@@ -667,7 +667,9 @@ Personenseite:
   (Gesamtmeldung mit `role="alert"`), `fields` (Feldfehler vom Server,
   Rückgabe `res.fields`), `notice` (Erfolgsmeldung). Meldungen stehen in einem
   `aria-live="polite"`-Bereich.
-- Löschen immer mit `confirm()`-Rückfrage, die die Folgen nennt.
+- Löschen immer mit Rückfrage über `useConfirm()` ([ConfirmDialog](#componentsconfirmdialogtsx)),
+  die die Folgen nennt; Rückfragen des Browsers (`window.confirm`) sind nicht
+  erlaubt.
 - Rechte entscheidet der Server; die Komponenten blenden Bedienelemente nur
   anhand übergebener Flags (`canEdit` u. ä.) aus.
 - Telefonbreite: Tippziele per `max-md:min-h-11` bzw. `max-md:py-3`,
@@ -1521,7 +1523,10 @@ keinen eigenen UI-Test.
 **Verhalten:** Erste Rückfrage („nicht rückgängig“). Antwortet der Server mit
 409 (Person hat noch Beziehungen, Anzahl im Antwortkörper), folgt eine zweite
 Rückfrage, die die getrennten Verbindungen im Baum benennt; erst dann Löschen
-mit `?force=true`. Danach Weiterleitung auf `/people?deleted=<Name>`.
+mit `?force=true` („Trotzdem löschen“). Danach Weiterleitung auf
+`/people?deleted=<Name>`. „Abbrechen“ bei der zweiten Rückfrage löscht nichts
+und gibt den Fokus an den Knopf zurück (dafür wird er vorher wieder
+freigegeben).
 Fehler als `role="alert"`.
 
 **Server oder Client:** Client.
@@ -1913,7 +1918,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ## Import, Export, Dubletten und Zusammenführen
 
-**Ergänzung (22.11.):** `HISTORY_PARAM`, `isHistoryToken`, `canDeleteToken` (Spiegel von `apiTokenDeletable`), `deleteTokenQuestion(t, owner?)` (Rückfrage mit Folgen je Status, „Änderungsgeschichte bleibt“, „nicht rückgängig“).
+**Ergänzung (22.11.):** `HISTORY_PARAM`, `isHistoryToken`, `canDeleteToken` (Spiegel von `apiTokenDeletable`), `deleteTokenQuestion(t, owner?)` (fertige Rückfrage für `useConfirm`: Überschrift, Folgen je Status, „Änderungsgeschichte bleibt“, „nicht rückgängig“, „Endgültig löschen“).
 
 ### components/GedcomImport.tsx
 
@@ -1940,7 +1945,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Hinweise:** Vollständigkeit (wie viele Zeilen gedeutet, als Rohdaten erhalten oder verloren sind), Prüfmeldungen, Übernahmehinweise, Lesewarnungen und nicht gedeutete Tags.
   - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Zweifelsfällen deren Stand, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
   - **Ausführen:**
-    - Zuerst kommt eine Rückfrage. Sie nennt die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind oder Fotos heruntergeladen werden.
+    - Zuerst kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind (dann als gefährlich gekennzeichnet) oder Fotos heruntergeladen werden.
     - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“ bzw. bei Zweifelsfällen unter „Bitte entscheiden“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
     - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).
@@ -2285,8 +2290,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Einladen:** Knopf „Benutzer einladen“ klappt ein Formular auf: E-Mail, Anzeigename (freiwillig), Rolle, je Familie „kein Zugriff“/„lesen“/„bearbeiten“ (nur mit `canManageFamilies`; bei Rolle Administrator ausgeblendet, es wird dann nichts mitgeschickt) und optional die Person im Stammbaum. Ein Aufruf `POST /api/users` legt alles in einer Transaktion an. Nach Erfolg schließt das Formular und wird geleert.
   - **Rolle:** per Auswahlfeld, das sofort speichert. Beim eigenen Zugang ist es gesperrt.
   - **Aktionen am Kartenende:** links „E-Mail ändern“ (nur nie angemeldet) und „Sperren“/„Entsperren“ als Knöpfe, rechts abgesetzt „Löschen …“ (`btn-danger`) — nie zwei Textlinks nebeneinander. Tippflächen auf dem Telefon mindestens 44 px (`.btn`).
-  - **Sperren:** Rückfrage im `ConfirmDialog` („Zugang sperren?“: Anmeldung endet sofort, Rolle, Familien, Person und Schlüssel bleiben, Entsperren macht es rückgängig). Entsperren ohne Rückfrage.
-  - **Löschen:** Rückfrage im `ConfirmDialog` mit den Listen „Gelöscht werden“ (Zugang, Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten, Favoriten und Geräte für Benachrichtigungen — `onDelete: Cascade`) und „Erhalten bleiben“ (Personen samt zugeordneter Person; Protokoll, Bilder, Quellen, Importläufe ohne Verweis — `SetNull`) sowie dem Hinweis, lieber zu sperren. Bestätigen mit „Endgültig löschen“, der Fokus liegt zuerst auf „Abbrechen“. Für den eigenen Zugang und den letzten aktiven Admin ist der Knopf gesperrt; der sichtbare Grund ist mit `aria-describedby` verbunden.
+  - **Sperren:** Rückfrage („Zugang sperren?“: Anmeldung endet sofort, Rolle, Familien, Person und Schlüssel bleiben, Entsperren macht es rückgängig). Entsperren ohne Rückfrage.
+  - **Löschen:** Rückfrage mit den Listen „Gelöscht werden“ (Zugang, Familienzuordnungen, KI-Schlüssel, Sitzungen und verknüpfte Konten, Favoriten und Geräte für Benachrichtigungen — `onDelete: Cascade`) und „Erhalten bleiben“ (Personen samt zugeordneter Person; Protokoll, Bilder, Quellen, Importläufe ohne Verweis — `SetNull`) sowie dem Hinweis, lieber zu sperren. Bestätigen mit „Endgültig löschen“, der Fokus liegt zuerst auf „Abbrechen“. Für den eigenen Zugang und den letzten aktiven Admin ist der Knopf gesperrt; der sichtbare Grund ist mit `aria-describedby` verbunden.
   - **E-Mail ändern:** nur, solange sich der Benutzer nie angemeldet hat. Öffnet ein Formular in der Karte.
   - **Person zuordnen, ändern oder aufheben:** setzt die Bezugsperson für den Verwandtschaftsgrad.
   - **KI-Zugang:** Auswahl „kein Zugang“, „lesen“ oder „lesen und schreiben“. Entziehen fragt nach und nennt dabei die Zahl der betroffenen Schlüssel. Die Erfolgsmeldung erklärt, wie ein Herabsetzen auf vorhandene Schlüssel wirkt.
@@ -2313,7 +2318,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Gibt es Personen ohne Familie, erscheint eine Warnung mit Link zur Recherche. Der Link ist ein einfaches `<a>`, kein `Link`.
   - Familie anlegen über ein Formular mit Pflichtname.
-  - Löschen fragt im `ConfirmDialog` nach: hängen Personen oder Benutzer daran, nennt die Rückfrage die Zahlen, dass die Personen bleiben und dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
+  - Löschen fragt nach: hängen Personen oder Benutzer daran, nennt die Rückfrage die Zahlen, dass die Personen bleiben und dass Personen ohne Familie dann nur noch für Administratoren sichtbar sind. Gelöscht wird immer mit `force=true`.
   - Zugriff je Benutzer und Familie: „kein Zugriff“, „lesen“, „bearbeiten“; jede Änderung speichert sofort. Administratoren haben keine Auswahl („Sieht und ändert alle Familien.“).
   - Meldungen stehen in einem `aria-live`-Bereich. Die Auswahlfelder haben sprechende `aria-label` (`Zugriff von {Name oder E-Mail} auf {Familie}`). Kontexthilfe `HELP_LINKS.zugriffe`.
 - **Server oder Client:** Client.
@@ -2328,11 +2333,19 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/ConfirmDialog.tsx
 
-- **Zweck:** Rückfrage als echtes `<dialog>` (`showModal`) statt `confirm()` — mit Platz für Aufzählungen „was geht, was bleibt“ und einem klar benannten Knopf.
-- **Props:** `request` (`ConfirmRequest`: `title`, `body`, `confirmLabel`, `danger`, `onConfirm`; `null` = geschlossen), `onClose`, `testId`.
-- **Verhalten:** Fokus zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich); Escape und Klick auf den Hintergrund schließen; danach Fokus zurück zum auslösenden Element. `danger` färbt den Bestätigungsknopf rot (`btn-danger`). Bestätigen schließt den Dialog und startet `onConfirm`.
-- **Wo eingesetzt:** `UserAdmin` (sperren, löschen; `user-confirm`), `FamilyAdmin` (Familie löschen; `family-confirm`).
-- **Server oder Client:** Client.
+- **Zweck:** die eine Stelle für alle Rückfragen an Anwender — ein eigenes `<dialog>` (`showModal`) statt `window.confirm()`, das fremd aussieht, auf dem Telefon die Adresse der Seite zeigt und in der installierten App teils unterdrückt wird.
+- **Exporte:** `ConfirmProvider` (einmal in `app/layout.tsx` um den Seiteninhalt, hält die einzige Dialog-Instanz), `useConfirm()`, Typ `ConfirmQuestion`.
+- **Benutzung:** `const confirm = useConfirm();`, dann `if (!(await confirm({ title, text, confirmLabel, danger }))) return;` — das Versprechen liefert `true` nur nach einem Klick auf den benannten Knopf.
+- **Aufbau (für neue Rückfragen verbindlich):**
+  - `title`: die Frage als Überschrift.
+  - `text`: die Folge in einem Satz; mehrere Punkte als eigene Absätze oder Listen, Warnungen („Achtung: …“) rot.
+  - `confirmLabel`: das Verb der Aktion („Löschen“, „Zusammenführen“), nie „OK“; daneben steht immer „Abbrechen“.
+  - `danger`: alles, was Daten löscht, entfernt, überschreibt oder zusammenlegt oder sich nicht zurücknehmen lässt — Warnzeichen vor der Überschrift und roter Knopf (`btn-danger`), `data-danger` für Tests. Wieder Umkehrbares (sperren, KI-Zugang entziehen, Gerät abmelden, vormerken, bestätigen) bleibt ohne.
+- **Verhalten:** Fokus zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich) und im Fenster gehalten; Escape und Klick auf den Hintergrund gelten als „Abbrechen“. Geantwortet wird, wenn das Fenster zu ist; der Fokus kehrt zum auslösenden Element zurück. Hat das beim Fragen den Fokus nicht (zweite Rückfrage in `DeletePersonButton`), nennt `returnFocus` das Ziel.
+- **Grenzfälle:** Höchstens eine Rückfrage ist offen, eine zweite gilt sofort als abgebrochen. Verschwindet die fragende Komponente oder geht der Anwender im Browser zurück, ist die Rückfrage abgebrochen — sie bleibt nie über einer anderen Seite stehen. Lange Namen und Adressen brechen um; bei wenig Höhe rollt das Fenster, die Knöpfe bleiben unten sichtbar. `useConfirm` außerhalb des Providers wirft einen Fehler.
+- **Wo eingesetzt:** `UserAdmin`, `FamilyAdmin`, `AiAccessManager`, `SettingsAdmin`, `SearchIndexAdmin`, `HistoryAdmin`, `PushSettings`; `DeletePersonButton`, `PersonFamilies`, `RelationshipEditor`, `EventSection`, `NameVariants`, `SelfPersonButton`, `MediaGallery`, `AttachedMedia`, `CitationSection`, `DeleteSourceButton`; `GedcomImport`, `ImportHistory`, `ImportRawData`, `BackupImport`, `DuplicateEntriesCleanup`, `ConnectImports`, `MergeView`.
+- **Server oder Client:** Client. Testkennungen `confirm-dialog`, `confirm-text`.
+- **Tests:** `tests/confirm-dialog.test.ts` (keine Rückfrage des Browsers in `app/` und `components/`), `e2e/read/confirm-dialog.spec.ts` (Tastatur, Fokus, Zurück im Browser, Telefon, hell und dunkel, axe); Helfer `acceptConfirm`, `cancelConfirm`, `shootConfirm` in `e2e/support/confirm.ts`.
 
 ### components/SettingsAdmin.tsx
 

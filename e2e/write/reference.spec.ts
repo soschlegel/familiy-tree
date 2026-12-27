@@ -1,4 +1,4 @@
-import { test, expect, authFile, acceptDialogs, httpError, waitForTree } from "../support/fixtures";
+import { test, expect, authFile, httpError, waitForTree } from "../support/fixtures";
 import { apiAs } from "../support/api";
 import { L, fullName, mock } from "../support/mock";
 
@@ -63,7 +63,6 @@ test.describe("Administrator", () => {
   test.use({ storageState: authFile("admin") });
 
   test("ordnet dem Betrachter in der Benutzerverwaltung eine Person zu und hebt sie wieder auf", async ({ page, loginAs }) => {
-    acceptDialogs(page);
     await page.goto("/admin/users");
     const row = page.getByTestId("user-row").filter({ hasText: "viewer@example.test" });
     await expect(row.getByTestId("user-person")).toContainText("keine");

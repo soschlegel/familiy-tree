@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { test, expect, authFile } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 
 /**
  * Benachrichtigungen einschalten, Gerät in der Liste, Testmitteilung,
@@ -107,9 +108,8 @@ test("Gerät aus der Liste entfernen schaltet dieses Gerät aus", async ({ page 
   await page.goto("/benachrichtigungen");
   await page.getByTestId("push-toggle").click();
   await expect(page.getByTestId("push-device-row")).toHaveCount(1);
-
-  page.once("dialog", (d) => void d.accept());
   await page.getByTestId("push-device-row").getByRole("button", { name: "Entfernen" }).click();
+  await acceptConfirm(page, "Entfernen", "keine Mitteilungen mehr");
   await expect(page.getByTestId("push-notice")).toContainText("entfernt");
   await expect(page.getByTestId("push-devices-empty")).toBeVisible();
   await expect(page.getByTestId("push-device")).toHaveAttribute("data-state", "off");

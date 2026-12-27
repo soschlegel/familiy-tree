@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { PERSON_NAME_TYPES, PERSON_NAME_TYPE_LABEL, type PersonNameTypeName } from "@/lib/events";
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
@@ -159,6 +160,7 @@ export function NameVariants({
   origin?: OriginChipMap | null;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const headingId = useId();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -185,6 +187,16 @@ export function NameVariants({
     setNotice(done);
     router.refresh();
     return true;
+  }
+
+  async function remove(n: NameRow) {
+    const ok = await confirm({
+      title: `Namen „${n.display}“ (${n.typeLabel}) wirklich entfernen?`,
+      text: "Alle anderen Namen bleiben erhalten.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (ok) void send(`/api/names/${n.id}`, { method: "DELETE" }, "Name entfernt.");
   }
 
   return (
@@ -244,11 +256,7 @@ export function NameVariants({
                       className="btn-link-danger"
                       disabled={busy}
                       aria-label={`Namen ${n.display} entfernen`}
-                      onClick={() => {
-                        if (confirm(`Namen „${n.display}“ (${n.typeLabel}) wirklich entfernen?`)) {
-                          void send(`/api/names/${n.id}`, { method: "DELETE" }, "Name entfernt.");
-                        }
-                      }}
+                      onClick={() => void remove(n)}
                     >
                       entfernen
                     </button>
