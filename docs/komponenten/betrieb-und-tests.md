@@ -1023,6 +1023,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   und Massenimport.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
+- **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
+  Plan mit den Kanten der eigenen Linien wie mit allen, je Paar nie der ganze
+  Bestand, ein erst durch das vorige Paar entstehender Zyklus sperrt.
 - **`merge-safety.db.test.ts`** — sicheres Zusammenführen: exakt Gleiches nach
   den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt;
   inhaltsgleiche Quellen bleiben zwei samt Belegen; keine Notiz und keine

@@ -1222,11 +1222,13 @@ Hauptangaben in `lib/merge-rules.ts`.
   `loadImportDirectory`, Herkunft), Feldvergleich mit Wahl,
   wählbare Art zusammenfallender Beziehungen, Zusammenfassung in ganzen
   Sätzen, Blocker, `canMerge` und ein Stand-Kennzeichen (`token`).
-- `mergePersons(scope, input, {tx, now, parentEdges})` — führt aus; mit
+- `mergePersons(scope, input, {tx, now})` — führt aus; mit
   `parentsFirst` zuerst die doppelt erfassten Eltern (siehe unten); mit
   `expectedToken` aus der Vorschau.
 - `loadMergeSnapshot`, `planMerge`, `summarizePlan` — Bausteine, auch für
   Sammel-Zusammenführen und „Importe verbinden“.
+- `lineageEdges(db, ids)` — Eltern-Kind-Kanten über den Vorfahren und unter
+  den Nachfahren der Personen, eine rekursive Abfrage (für die Zyklusprüfung).
 - `lockPersons(db, ids)` — Advisory-Lock je Person (sortiert), damit zwei
   Zusammenführungen derselben Person aufeinander warten.
 - `entryTag`, `mergeInputSchema` — Hilfen.
@@ -1279,8 +1281,16 @@ Hauptangaben in `lib/merge-rules.ts`.
   sollten); Zyklus (`CYCLE`, Vorfahre der einen und Nachfahre der anderen bzw.
   über Dritte); jemand wäre zugleich Partner und Elternteil
   (`PARTNER_AND_PARENT`); Tod vor Geburt durch die Wahl (`DATES`). Zyklen
-  werden über **alle** Eltern-Kind-Kanten geprüft, auch über unsichtbare
+  werden über **alle** Vorfahren und Nachfahren geprüft, auch über unsichtbare
   Personen.
+- **Kanten für die Zyklusprüfung:** Einzelvorschau und Ausführen lesen je Paar
+  nur die Linien der beiden (`lineageEdges`), immer frisch — nie über mehrere
+  Paare gemerkt, weil jedes Zusammenführen und jede gleichzeitige Bearbeitung
+  sie ändert. Die Sammel-Vorschauen (`previewBulkMerge`, „Importe verbinden“)
+  schreiben nichts und geben `loadMergeSnapshot` den einmal geladenen ganzen
+  Bestand mit. Gemessen mit 12 000 erzeugten Personen, 22 000 Kanten und
+  dichten Linien (rund 6 000 Kanten über jedem Paar): 50 Paare in 5,8 s statt
+  15,5 s, je Paar rund 40 ms statt 155 ms für den Stand.
 - **Doppeltes Absenden:** Gibt es `mergeId` nicht mehr, aber ein
   Zusammenführen genau dieses Paars im Audit, kommt dessen Ergebnis zurück
   (`alreadyMerged`). Geänderter Stand seit der Vorschau → `CONFLICT` statt
@@ -1334,7 +1344,8 @@ Typen in `components/MergeView.tsx`.
 **Tests:** `tests/merge.db.test.ts`, `tests/changelog.db.test.ts`, `tests/favorites.db.test.ts` (Favoriten ziehen mit),
 `tests/reference.db.test.ts` (Regeln: `tests/merge-rules.test.ts`), `tests/merge-followups.db.test.ts`
 (Eltern zuerst), `tests/merge-safety.db.test.ts` (Gleichheitsregeln, Quellen,
-Notizen, Webadressen, „kein Duplikat“), `tests/person-redirect.db.test.ts` (Umleitung);
+Notizen, Webadressen, „kein Duplikat“), `tests/merge-edges.db.test.ts` (Kanten der
+Zyklusprüfung), `tests/person-redirect.db.test.ts` (Umleitung);
 `e2e/write/merge.spec.ts`, `e2e/write/merge-comfort.spec.ts`.
 
 ### lib/services/merge-bulk.ts
