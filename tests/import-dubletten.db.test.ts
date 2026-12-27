@@ -24,6 +24,7 @@ import { parseExportRequest } from "@/lib/services/export-selection";
 import { isPersonSelection, personSelectionParams } from "@/lib/export-selection";
 import { DEFAULT_LINEAGE_OPTIONS } from "@/lib/export-lineage";
 import { placeKey } from "@/lib/places/normalize";
+import { importFingerprint } from "@/lib/import-fingerprint";
 import { applyDuplicateCleanup, previewDuplicateCleanup } from "@/lib/services/import-cleanup";
 import { newTreeIds, randomSurname, type TreeIds } from "./merge-fixtures";
 
@@ -317,7 +318,7 @@ describe.skipIf(Boolean(skipReason))("Zweiter Import an vorhandenen Personen (Te
     await prisma.importLink.create({ data: { entityType: "EVENT", eventId: ev2.id, sourceTreeId: "ALT-TEST", importHash: "x" } });
     trees.push("ALT-TEST");
     for (const c of s0.citations) {
-      await prisma.citation.create({
+      const c2 = await prisma.citation.create({
         data: {
           sourceId: src2.id,
           personId: c.personId,
@@ -327,6 +328,8 @@ describe.skipIf(Boolean(skipReason))("Zweiter Import an vorhandenen Personen (Te
           detail: c.detail,
         },
       });
+      // Aus einem älteren Import, seither unverändert (sonst bliebe er als „von Hand angelegt“).
+      await prisma.importLink.create({ data: { entityType: "CITATION", citationId: c2.id, sourceTreeId: "ALT-TEST", importHash: importFingerprint("CITATION", c2) } });
     }
     // Bild am wegfallenden Ereignis.
     const media = await prisma.mediaAsset.create({ data: { storageKey: `test-dubletten-${sn}.webp`, mimeType: "image/webp", sizeBytes: 1 } });
@@ -363,5 +366,40 @@ describe.skipIf(Boolean(skipReason))("Zweiter Import an vorhandenen Personen (Te
     const entries = await prisma.auditLog.findMany({ where: { action: "MERGE", entityType: { in: ["Event", "Source", "Citation"] }, createdAt: { gte: startedAt } } });
     expect(entries.some((e) => e.entityType === "Event" && e.entityId === s.burials[0].id)).toBe(true);
     await prisma.mediaAsset.delete({ where: { id: media.id } });
+  });
+
+  it("Bereinigung: erneuter Import derselben Datei zeigt umgehängte Belege nicht als „in der App geändert“", async () => {
+    const sn = randomSurname();
+    const ids = newTreeIds();
+    const text = file(ids, sn, { place: "Probstadt, Landschaft" });
+    await importText(`A-${sn}`, text);
+    const again = async () => {
+      const plan = await startGedcomImport(admin, { fileName: `test-dubletten-A2-${sn}.ged`, bytes: Buffer.from(text, "utf8") });
+      return (await getGedcomPlan(admin, plan.batchId)).counts.citations;
+    };
+    expect(await again()).toMatchObject({ unchanged: 3, edited: 0, changed: 0 });
+
+    // Von Hand angelegte gleiche Quelle und Beerdigung — sie bleiben, die importierten Belege ziehen um.
+    const erna = (await prisma.externalId.findFirstOrThrow({ where: { system: "UID", value: `${ids.uid}I1`, personId: { not: null } } })).personId!;
+    const src = await prisma.source.findFirstOrThrow({ where: { title: `Grabstein ${sn} auf dem Waldfriedhof` } });
+    const { id: _s, createdAt: _sc, updatedAt: _su, ...srcData } = src;
+    const src2 = await prisma.source.create({ data: srcData });
+    const burial = await prisma.event.findFirstOrThrow({ where: { personId: erna, type: "BURIAL" } });
+    const { id: _e, createdAt: _ec, updatedAt: _eu, ...eventData } = burial;
+    const ev2 = await prisma.event.create({ data: eventData });
+    await prisma.citation.create({ data: { sourceId: src2.id, personId: erna, fact: "DEATH", detail: "Reihe 4" } });
+    // Ein Beleg wurde wirklich in der App geändert — das muss sichtbar bleiben.
+    const marriage = await prisma.citation.findFirstOrThrow({ where: { sourceId: src.id, relationshipId: { not: null } } });
+    await prisma.citation.update({ where: { id: marriage.id }, data: { detail: "Reihe 5" } });
+
+    await applyDuplicateCleanup(admin, { sources: true, events: true });
+    expect(await prisma.source.count({ where: { id: src.id } })).toBe(0);
+    expect(await prisma.event.count({ where: { id: burial.id } })).toBe(0);
+    expect(await prisma.citation.count({ where: { sourceId: src2.id, eventId: ev2.id } })).toBe(1);
+    expect(await again()).toMatchObject({ unchanged: 2, edited: 1, changed: 0 });
+
+    // Auch nachdem der gleiche Beleg zum von Hand angelegten zusammengelegt ist.
+    await applyDuplicateCleanup(admin, { citations: true });
+    expect(await again()).toMatchObject({ unchanged: 2, edited: 1, changed: 0 });
   });
 });

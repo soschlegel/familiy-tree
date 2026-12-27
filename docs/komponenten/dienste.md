@@ -3266,6 +3266,11 @@ Belege nur auf ausdrückliches Ankreuzen.
   Fremdkennungen (gleiche fallen weg), Rohdaten und Herkunftsvermerke
   (`mergedFromId`, `mergedAt`) ziehen um; dann wird gelöscht. Beide
   Herkünfte bleiben so sichtbar.
+- Fingerabdrücke umgehängter Belege werden auf die neue Quelle bzw. das neue
+  Ereignis umgerechnet (`rebaseLinks` aus `merge.ts`, wie beim
+  Zusammenführen von Personen): Ein erneuter Import derselben Datei zeigt sie
+  als unverändert. In der App wirklich geänderte Belege behalten den alten
+  Fingerabdruck und gelten weiter als geändert.
 - Vorfilter in SQL (Fensterfunktion über die groben Merkmale), Abfragen in
   Stücken zu 2 000, Schleifen mit `pace()`, Schreiben in Transaktionen zu
   höchstens 100 Gruppen mit Advisory-Lock; eine inzwischen geänderte Gruppe

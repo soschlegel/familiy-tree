@@ -9,6 +9,7 @@ import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
 import { forbiddenError } from "./errors";
+import { rebaseLinks } from "./merge";
 import { placeRefsFor } from "./place-identity";
 
 /**
@@ -278,6 +279,18 @@ async function moveLinks(tx: Tx, col: "eventId" | "sourceId" | "citationId", g: 
   await tx.importLink.updateMany({ where: { [col]: g.keep, mergedAt: null }, data: { mergedAt: now } });
 }
 
+/**
+ * Belege der Entfallenden zum bleibenden hängen. Quelle bzw. Ereignis gehen in
+ * den Fingerabdruck des Belegs ein: Er wird mitgerechnet, sonst gälte jeder
+ * umgehängte Beleg beim nächsten Import derselben Datei als „in der App
+ * geändert“. Wirklich geänderte Belege behalten ihren alten Fingerabdruck.
+ */
+async function moveCitations(tx: Tx, col: "eventId" | "sourceId", g: Group) {
+  const rows = await tx.citation.findMany({ where: { [col]: { in: g.remove } }, include: { importLinks: { select: { id: true, importHash: true } } } });
+  await tx.citation.updateMany({ where: { [col]: { in: g.remove } }, data: { [col]: g.keep } });
+  for (const { importLinks, ...c } of rows) await rebaseLinks(tx, "CITATION", c, { ...c, [col]: g.keep }, importLinks);
+}
+
 /** Fremdkennungen umhängen; gleiche (System, Wert, Lauf) am bleibenden fallen weg. */
 async function moveExternalIds(tx: Tx, col: "eventId" | "sourceId", g: Group) {
   const rows = await tx.externalId.findMany({ where: { [col]: { in: [g.keep, ...g.remove] } }, select: { id: true, system: true, value: true, batchId: true, eventId: true, sourceId: true } });
@@ -297,7 +310,7 @@ async function moveExternalIds(tx: Tx, col: "eventId" | "sourceId", g: Group) {
 }
 
 async function mergeSource(tx: Tx, g: Group, now: Date) {
-  await tx.citation.updateMany({ where: { sourceId: { in: g.remove } }, data: { sourceId: g.keep } });
+  await moveCitations(tx, "sourceId", g);
   const media = await tx.sourceMedia.findMany({ where: { sourceId: { in: g.remove } } });
   if (media.length) await tx.sourceMedia.createMany({ data: media.map((m) => ({ ...m, sourceId: g.keep })), skipDuplicates: true });
   const keep = await tx.source.findUniqueOrThrow({ where: { id: g.keep }, select: { mediaId: true } });
@@ -312,7 +325,7 @@ async function mergeSource(tx: Tx, g: Group, now: Date) {
 }
 
 async function mergeEvent(tx: Tx, g: Group, now: Date) {
-  await tx.citation.updateMany({ where: { eventId: { in: g.remove } }, data: { eventId: g.keep } });
+  await moveCitations(tx, "eventId", g);
   const media = await tx.eventMedia.findMany({ where: { eventId: { in: g.remove } } });
   if (media.length) await tx.eventMedia.createMany({ data: media.map((m) => ({ ...m, eventId: g.keep })), skipDuplicates: true });
   await moveExternalIds(tx, "eventId", g);

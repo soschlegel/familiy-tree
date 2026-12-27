@@ -921,8 +921,9 @@ type Link = { id: string; importHash: string };
 /**
  * Datensatz umhängen (neue Träger-IDs) und den Fingerabdruck seiner Links
  * auf die neuen IDs umrechnen, wenn er seit dem Import unverändert war.
+ * Auch für „Doppelte Einträge zusammenlegen“ (import-cleanup.ts).
  */
-async function rebaseLinks(db: Db, entity: ImportEntity, before: Record<string, unknown>, after: Record<string, unknown>, links: Link[]) {
+export async function rebaseLinks(db: Db, entity: ImportEntity, before: Record<string, unknown>, after: Record<string, unknown>, links: Link[]) {
   if (!links.length) return;
   const old = importFingerprint(entity, before);
   const next = importFingerprint(entity, after);

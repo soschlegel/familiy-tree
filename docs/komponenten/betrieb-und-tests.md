@@ -1089,7 +1089,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleichem Titel in anderer Familie; Vorschau mit umnummeriertem Ereignis;
   Rundreise eigener Export → (fremdes Programm) → Import; Admin-Aktion
   „Doppelte Einträge zusammenlegen“ (Vorschau, nur Angekreuztes, Bilder,
-  Herkunft, Änderungsgeschichte).
+  Herkunft, Änderungsgeschichte; umgehängte Belege gelten beim erneuten
+  Import nicht als geändert).
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
