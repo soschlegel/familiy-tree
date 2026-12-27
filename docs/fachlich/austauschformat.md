@@ -16,13 +16,55 @@ Der Import zeigt zuerst eine Vorschau (wie viel neu, wie viel aktualisiert) und
 wird nie**. Importieren dürfen nur Administratoren; exportieren darf jeder, der
 die Daten ohnehin sehen kann.
 
+## Regeln beim Einspielen
+
+Gelten für alle Einträge der Datei (Personen, Beziehungen, Ereignisse,
+weitere Namen, Quellen, Belege, Bildzuordnungen, Fremdkennungen, Rohdaten).
+
+- **Fehlt ein Feld in der Datei, bleibt der vorhandene Wert.** Ältere Dateien
+  kennen viele Felder noch nicht (Rufname, Titel, Todesursache …); sie setzen
+  dort nichts zurück. Vorgaben („Geschlecht unbekannt“, „leiblich“ …) gelten
+  nur für neu angelegte Einträge.
+- **Ein ausdrücklich leerer Wert (`null`) leert.** Die Vorschau nennt, bei wie
+  vielen vorhandenen Einträgen das geschieht. Eigene Exporte schreiben leere
+  Felder immer aus: Eine alte Sicherung leert also, was erst danach erfasst
+  wurde. Ausnahmen: Ein Verweis auf ein Bild, das es nicht gibt, und eine
+  unbrauchbare Internetadresse leeren nichts.
+- **„Verstorben“ (`deceased`) wird nie zurückgenommen**, auch nicht durch ein
+  ausdrückliches `false`.
+- **Datum:** Fehlen Genauigkeit, Zusatz oder Bereichsende und steht dasselbe
+  Datum schon da, bleiben die vorhandenen; ein anderes Datum gilt dann als
+  tagesgenau. Der Wortlaut bleibt, solange die Datei ihn nicht nennt.
+- **Unverändertes wird nicht geschrieben.** Export und Einspielen ohne
+  Änderung dazwischen ändern nichts, auch keine Zeitstempel. Die Zahl
+  „aktualisiert“ nennt die wiedererkannten Einträge, nicht die geänderten.
+- **Zusammengeführte Personen kommen nicht zurück.** Ist eine Person der Datei
+  inzwischen in einer anderen aufgegangen, wird sie nicht angelegt. Die Datei
+  ist dann älter als das Zusammenführen; deshalb gilt für die bleibende Person
+  — auch für ihren eigenen Datensatz in der Datei — nur: Leeres füllen, wenn
+  die Datei dafür genau eine Angabe hat. Abweichendes bleibt, wie es ist, und
+  steht in der Vorschau. Beziehungen, Ereignisse, Namen, Belege, Bilder,
+  Fremdkennungen und Rohdaten folgen der Umleitung; was beim Zusammenführen
+  mit einem gleichen Eintrag zusammengefallen ist, entsteht nicht noch einmal.
+  Übersprungen (mit Hinweis) werden Beziehungen, deren beide Seiten jetzt
+  dieselbe Person sind oder die dem Kind einen dritten leiblichen Elternteil
+  gäben.
+- **Alles oder nichts.** Der Import läuft in einer Transaktion mit einem
+  Paket in der Änderungsgeschichte. Bricht er ab, ist nichts geändert.
+
+Nicht erkannt werden **gelöschte** Personen und Einträge: Eine alte Sicherung
+legt sie wieder an (dafür ist sie da). Auch zusammengelegte doppelte
+**Quellen** haben keine Umleitung und entstehen neu.
+
+## Versionen
+
 Formatversion 2 enthält zusätzlich je Datum Genauigkeit und Zusatz
 (`birthDatePrecision`, `birthDateQualifier`, …) sowie `sources` und
 `citations`. Belege werden nur für exportierte Personen und Beziehungen
 mitgenommen, Quellen nur, soweit sie dafür zitiert sind (Administratoren:
 alle; sonst zusätzlich die eigenen unbelegten). Ältere Exporte (Version 1)
-ohne diese Felder lassen sich unverändert importieren; ihre Daten gelten als
-tagesgenau.
+ohne diese Felder lassen sich unverändert importieren; neue Daten daraus
+gelten als tagesgenau.
 
 Formatversion 3 enthält zusätzlich Datumsbereiche und Wortlaut (`…To`,
 `…ToPrecision`, `…Phrase`), die neuen Zusätze, Rufname, Titel,
@@ -41,6 +83,6 @@ Familienauswahl also nur an Exportiertem); der Import hängt sie ergänzend
 wieder an. Dateien der Versionen 1–3 lassen sich weiter importieren.
 
 Formatversion 6 enthält zusätzlich je Person `deceased` (Häkchen
-„verstorben“ ohne Sterbedaten; nur `true` wird geschrieben). Beim Einspielen
-setzt `true` das Häkchen; ein fehlender Wert nimmt es nie zurück. Dateien
+„verstorben“ ohne Sterbedaten). Beim Einspielen
+setzt `true` das Häkchen; `false` oder ein fehlender Wert nimmt es nie zurück. Dateien
 älterer Versionen lassen sich weiter importieren.
