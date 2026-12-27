@@ -28,8 +28,8 @@ import { EVENT_TYPES, PERSON_NAME_TYPES } from "./events";
  * unverändert importieren (Daten gelten dann als tagesgenau, fehlende
  * Abschnitte als leer).
  *
- * Ein fehlendes Feld heißt beim Einspielen „unverändert“, nicht „leer“.
- * Deshalb setzen die Schemata hier keine Vorgaben (`.optional()` statt
+ * Ein fehlendes oder leeres Feld heißt beim Einspielen „unverändert“: Ein
+ * Import leert nie eine vorhandene Angabe. Deshalb setzen die Schemata hier keine Vorgaben (`.optional()` statt
  * `.default(…)`): Die gelten nur für neu angelegte Einträge
  * (lib/services/exchange-import.ts).
  *
@@ -292,7 +292,9 @@ export type ExchangeRawRecord = z.infer<typeof rawRecordSchema>;
  * Datum, bleiben seine Spalten; steht in der Datei dasselbe Datum ohne
  * Genauigkeit, Zusatz oder Ende, bleiben die vorhandenen. Zu einem anderen
  * Datum gehören sie nicht — dann gelten die Vorgaben oben. Der Wortlaut
- * bleibt, solange die Datei ihn nicht ausdrücklich nennt.
+ * bleibt, solange die Datei ihn nicht ausdrücklich nennt. Dass ein
+ * ausdrücklich leeres Datum nichts leert, regelt der Import davor
+ * (`dateUpdate` in lib/services/exchange-import.ts).
  */
 export function exchangeDateColumns<K extends string>(
   key: K,

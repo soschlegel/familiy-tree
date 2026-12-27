@@ -25,16 +25,26 @@ weitere Namen, Quellen, Belege, Bildzuordnungen, Fremdkennungen, Rohdaten).
   kennen viele Felder noch nicht (Rufname, Titel, Todesursache …); sie setzen
   dort nichts zurück. Vorgaben („Geschlecht unbekannt“, „leiblich“ …) gelten
   nur für neu angelegte Einträge.
-- **Ein ausdrücklich leerer Wert (`null`) leert.** Die Vorschau nennt, bei wie
-  vielen vorhandenen Einträgen das geschieht. Eigene Exporte schreiben leere
-  Felder immer aus: Eine alte Sicherung leert also, was erst danach erfasst
-  wurde. Ausnahmen: Ein Verweis auf ein Bild, das es nicht gibt, und eine
-  unbrauchbare Internetadresse leeren nichts.
+- **Ein Import leert nie eine Angabe.** Ein ausdrücklich leerer Wert (`null`,
+  leerer Text) wirkt wie ein fehlender. Grund: Eigene Exporte schreiben leere
+  Felder immer aus; eine alte Sicherung nähme sonst still zurück, was erst
+  danach erfasst wurde. Geschlecht „unbekannt“ zählt als leer; auch ein
+  Verweis auf ein Bild, das es nicht gibt, und eine unbrauchbare
+  Internetadresse lassen den vorhandenen Wert stehen. Geleert wird von Hand.
+- **Ein anderer, nicht leerer Wert ersetzt den vorhandenen.** `false` und `0`
+  (Zweitangabe, Reihenfolge, Porträt, überholte Rohdaten) sind Werte, keine
+  leeren Angaben.
 - **„Verstorben“ (`deceased`) wird nie zurückgenommen**, auch nicht durch ein
   ausdrückliches `false`.
-- **Datum:** Fehlen Genauigkeit, Zusatz oder Bereichsende und steht dasselbe
-  Datum schon da, bleiben die vorhandenen; ein anderes Datum gilt dann als
-  tagesgenau. Der Wortlaut bleibt, solange die Datei ihn nicht nennt.
+- **Datum:** Ohne Datum in der Datei bleibt das vorhandene ganz stehen, samt
+  Genauigkeit, Zusatz, Bereichsende und Wortlaut — auch wenn die Datei dazu
+  Genauigkeit, Zusatz oder einen Wortlaut nennt. Fehlen Genauigkeit, Zusatz
+  oder Bereichsende und steht dasselbe Datum schon da, bleiben die
+  vorhandenen; ein anderes Datum gilt dann als tagesgenau. Ein anderes Datum
+  (auch: andere Genauigkeit, anderer Zusatz oder anderes Ende) löst das
+  vorhandene als Ganzes ab: Das alte Bereichsende entfällt, und ebenso der
+  alte Wortlaut, wenn die Datei ihn ausdrücklich leer nennt — er beschrieb
+  das abgelöste Datum. Fehlt der Wortlaut in der Datei, bleibt er.
 - **Unverändertes wird nicht geschrieben.** Export und Einspielen ohne
   Änderung dazwischen ändern nichts, auch keine Zeitstempel. Die Zahl
   „aktualisiert“ nennt die wiedererkannten Einträge, nicht die geänderten.

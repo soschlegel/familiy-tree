@@ -46,7 +46,7 @@ export function DataTransfer({
 
   async function send(apply: boolean) {
     if (!file || busy) return;
-    if (apply && !confirm("Import jetzt ausführen? Bestehende Einträge mit gleicher ID bekommen die Angaben aus der Datei.")) return;
+    if (apply && !confirm("Import jetzt ausführen? Bestehende Einträge mit gleicher ID bekommen die Angaben aus der Datei; was dort fehlt oder leer ist, bleibt.")) return;
     setBusy(true);
     setError(null);
 
@@ -128,7 +128,7 @@ export function DataTransfer({
             <p className="mt-1 text-sm muted">
               JSON oder ZIP aus einem Export. Bestehende Einträge werden anhand
               ihrer ID erkannt und aktualisiert, unbekannte ergänzt. Was in der
-              Datei fehlt, bleibt unverändert.{" "}
+              Datei fehlt oder leer ist, bleibt unverändert.{" "}
               <strong className="font-medium">Nichts wird gelöscht.</strong>
             </p>
 

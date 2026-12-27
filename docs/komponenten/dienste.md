@@ -3517,8 +3517,11 @@ und liefert die Schreibschritte; `write` führt sie nur noch aus. Neue Fachregel
 gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
 
 **Regeln und Entscheidungen:**
-- Fehlendes bleibt, ausdrücklich Leeres leert, `deceased` nie zurück
-  (`columns`, `exchangeDateColumns`); geschrieben wird nur Geändertes.
+- Nie leeren: Fehlendes und ausdrücklich Leeres lassen Vorhandenes stehen,
+  `deceased` nie zurück (`columns`, für Daten `dateUpdate`, `urlColumn`);
+  geschrieben wird nur Geändertes. Nur ein anderes Datum löst Bereichsende
+  und ausdrücklich leeren Wortlaut des alten mit ab. Neue Felder gehören in
+  `SPEC`, dann gilt die Regel von selbst.
 - Zusammengeführte Personen über `resolvePersonRedirects`: Nennt die Datei
   irgendwo eine alte Kennung, ist die bleibende Person ein „survivor“ und
   bekommt nur Leeres gefüllt (`fillEmpty`). Dasselbe gilt für Beziehungen, die

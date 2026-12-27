@@ -32,8 +32,9 @@ import { resolvePersonRedirects } from "./redirects";
  * Transaktion samt Protokoll — alles oder nichts.
  *
  * Regeln (docs/fachlich/austauschformat.md):
- * - Fehlendes Feld = unverändert; ausdrücklich leer = leeren (mit Hinweis);
- *   „verstorben“ wird nie zurückgenommen. Geschrieben wird nur, was sich
+ * - Ein Import leert nie: Fehlt ein Feld oder ist es ausdrücklich leer, bleibt
+ *   der vorhandene Wert (eigene Exporte schreiben leere Felder immer mit).
+ *   „Verstorben“ wird nie zurückgenommen. Geschrieben wird nur, was sich
  *   wirklich ändert.
  * - Zusammengeführte Personen (PersonRedirect) werden nicht neu angelegt.
  *   Nennt die Datei eine alte Kennung, ist sie älter als das Zusammenführen:
@@ -151,30 +152,49 @@ const FIELD_LABEL: Record<string, string> = {
   endPlace: "Ort des Endes",
 };
 
+const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
+/** Keine Angabe? Geschlecht „unbekannt“ zählt als leer (wie lib/merge-rules.ts); `false` und `0` nicht. */
+const blankField = (f: string, v: unknown) => blank(v) || (f === "gender" && v === "UNKNOWN");
+
 /**
  * Spaltenwerte aus einem Datensatz der Datei. Neuer Eintrag: alle Spalten,
- * Fehlendes mit Vorgabe bzw. leer. Vorhandener: nur, was die Datei nennt.
+ * Fehlendes mit Vorgabe bzw. leer. Vorhandener: nur, wozu die Datei etwas
+ * sagt — Leeres in der Datei leert nie.
  */
 function columns(spec: Spec, r: Row, existing: Row | null): Row {
   const out: Row = {};
   for (const f of spec.fields) {
-    if (r[f] !== undefined) out[f] = r[f];
-    else if (!existing) out[f] = spec.defaults?.[f] ?? null;
+    if (!existing) out[f] = r[f] !== undefined ? r[f] : (spec.defaults?.[f] ?? null);
+    else if (!blankField(f, r[f])) out[f] = r[f];
   }
-  for (const d of spec.dates) Object.assign(out, exchangeDateColumns(d, r, existing));
+  for (const d of spec.dates) Object.assign(out, existing ? dateUpdate(d, r, existing) : exchangeDateColumns(d, r));
   return out;
 }
 
 /**
- * Internetadresse: nur http/https. Eine unbrauchbare Angabe leert keine
- * vorhandene; dieselbe Schreibweise wie gespeichert bleibt unangetastet.
+ * Datum an einem vorhandenen Eintrag. Ohne Datum in der Datei bleibt das
+ * vorhandene ganz (auch der Wortlaut; Exporte schreiben Genauigkeit und Zusatz
+ * selbst zu einem leeren Datum mit). Ein anderes Datum löst das alte samt
+ * Bereichsende ab — und den alten Wortlaut, wenn die Datei ihn ausdrücklich
+ * leer nennt: Er beschrieb das abgelöste Datum.
+ */
+function dateUpdate(d: FuzzyKey, r: Row, existing: Row): Row {
+  const phrase = `${d}Phrase`;
+  if (blank(r[d])) return existing[d] || blank(r[phrase]) ? {} : { [phrase]: r[phrase] };
+  // Leeres Bereichsende wie fehlendes: bleibt beim selben Datum stehen.
+  const next: Row = exchangeDateColumns(d, { ...r, [`${d}To`]: r[`${d}To`] ?? undefined }, existing);
+  const replaced = existing[d] && !sameFuzzyDate(fuzzyField(next, d), fuzzyField(existing, d));
+  if (blank(r[phrase]) && !replaced) delete next[phrase];
+  return next;
+}
+
+/**
+ * Internetadresse: nur http/https. Eine leere oder unbrauchbare Angabe leert
+ * keine vorhandene; dieselbe Schreibweise wie gespeichert bleibt unangetastet.
  */
 function urlColumn(r: Row, existing: Row | null): Row {
-  const raw = r.url as string | null | undefined;
-  if (raw === undefined) return existing ? {} : { url: null };
-  if (existing && raw === existing.url) return {};
-  const url = safeHttpUrl(raw);
-  return !url && raw?.trim() && existing ? {} : { url };
+  const url = safeHttpUrl(r.url as string | null | undefined);
+  return existing && (!url || r.url === existing.url) ? {} : { url };
 }
 
 /** Kanonische Form für den Vergleich (Datum, JSON unabhängig von der Schlüsselreihenfolge). */
@@ -186,7 +206,6 @@ function canon(v: unknown): unknown {
   return v;
 }
 const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
-const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
 
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
 
@@ -195,8 +214,6 @@ class Table {
   readonly rows = new Map<string, Row>();
   readonly created = new Map<string, Row>();
   readonly patches = new Map<string, Row>();
-  /** Vorhandene Einträge, an denen die Datei etwas ausdrücklich leert. */
-  readonly emptied = new Set<string>();
 
   constructor(existing: object[]) {
     for (const r of existing as Row[]) this.rows.set(r.id as string, r);
@@ -221,10 +238,7 @@ class Table {
     const row = this.rows.get(id)!;
     const changed = Object.entries(values).filter(([k, v]) => v !== undefined && !sameValue(row[k], v));
     if (!changed.length) return;
-    if (!this.created.has(id)) {
-      if (changed.some(([k, v]) => blank(v) && !blank(row[k]) && !/To$/.test(k))) this.emptied.add(id);
-      this.patches.set(id, { ...this.patches.get(id), ...Object.fromEntries(changed) });
-    }
+    if (!this.created.has(id)) this.patches.set(id, { ...this.patches.get(id), ...Object.fromEntries(changed) });
     const next = { ...row, ...Object.fromEntries(changed) };
     this.rows.set(id, next);
     if (this.created.has(id)) this.created.set(id, next);
@@ -245,7 +259,7 @@ function fillEmpty(spec: Spec, existing: Row, records: Row[]): { patch: Row; fil
   const filled: string[] = [];
   const kept: string[] = [];
   const isDate = (f: string) => (spec.dates as string[]).includes(f);
-  const empty = (r: Row, f: string) => (isDate(f) ? !r[f] && blank(r[`${f}Phrase`]) : blank(r[f]) || (f === "gender" && r[f] === "UNKNOWN"));
+  const empty = (r: Row, f: string) => (isDate(f) ? !r[f] && blank(r[`${f}Phrase`]) : blankField(f, r[f]));
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : v);
   const equal = (a: Row, b: Row, f: string) =>
     isDate(f)
@@ -539,8 +553,8 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     const existing = sources.get(s.id);
     plan.sources[sources.stored(s.id) ? "update" : "create"]++;
     const row: Row = { ...columns(SPEC.source, s, existing), ...urlColumn(s, existing) };
-    // Ein Verweis auf ein Bild, das es hier nicht gibt, leert den vorhandenen nicht.
-    if (s.mediaId ? mediaIds.has(s.mediaId) : s.mediaId === null) row.mediaId = s.mediaId;
+    // Kein Verweis oder einer auf ein Bild, das es hier nicht gibt, leert den vorhandenen nicht.
+    if (s.mediaId && mediaIds.has(s.mediaId)) row.mediaId = s.mediaId;
     if (existing) sources.patch(s.id, row);
     else sources.create(s.id, { mediaId: null, ...row, createdById: scope.userId });
   }
@@ -705,7 +719,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
       warnings.push(`Fremdkennung ${x.id} übersprungen: Bezug fehlt.`);
       continue;
     }
-    const row = { system: x.system, value: x.value, ...refs };
+    const row = { system: x.system, value: blank(x.value) ? ((externalIds.get(x.id)?.value as string | undefined) ?? x.value) : x.value, ...refs };
     const merged = survivors.has(refs.personId ?? "") || mergedRels.has(refs.relationshipId ?? "") || mergedEvents.has(refs.eventId ?? "");
     if (externalIds.has(x.id)) {
       plan.externalIds[externalIds.stored(x.id) ? "update" : "create"]++;
@@ -728,9 +742,9 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     }
     const existing = rawRecords.get(r.id);
     const row: Row = { recordType: r.recordType, personId: refs.personId, relationshipId: refs.relationshipId, sourceId: refs.sourceId };
-    for (const f of ["xref", "reason"] as const) if (r[f] !== undefined || !existing) row[f] = r[f] ?? null;
+    for (const f of ["xref", "reason"] as const) if (!existing || !blank(r[f])) row[f] = r[f] ?? null;
     if (r.superseded !== undefined || !existing) row.supersededAt = r.superseded ? (existing?.supersededAt ?? now) : null;
-    if ((r.content !== undefined || !existing) && !(existing && sameValue(existing.content, r.content))) {
+    if (!existing || !(blank(r.content) || sameValue(existing.content, r.content))) {
       row.content = r.content ?? null;
       row.sizeBytes = Buffer.byteLength(JSON.stringify(row.content), "utf8");
     }
@@ -785,14 +799,6 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
   }
 
   const tables: Tables = { persons, relationships, sources, events, personNames, citations, externalIds, rawRecords };
-  const emptied = Object.values(tables).reduce((n, t) => n + t.emptied.size, 0);
-  if (emptied) {
-    warnings.push(
-      emptied === 1
-        ? "Bei einem vorhandenen Eintrag ist eine Angabe in der Datei ausdrücklich leer — sie wird dort geleert."
-        : `Bei ${emptied} vorhandenen Einträgen sind Angaben in der Datei ausdrücklich leer — sie werden dort geleert.`,
-    );
-  }
   if (plan.media.withoutFile > 0) {
     warnings.push(`${plan.media.withoutFile} Bild(er) sind nur als Verweis enthalten — ohne Bilddatei im Archiv können sie nicht angelegt werden.`);
   }
@@ -930,8 +936,7 @@ async function updateRows(tx: Prisma.TransactionClient, model: Prisma.ModelName,
   }
   const name = (v: string) => Prisma.raw(`"${v}"`);
   for (const [cols, rows] of groups) {
-    // JSON-Spalte ausdrücklich leer: als JSON-null, nicht als fehlender Wert.
-    const set = cols.split(",").map((c) => (c === "content" ? Prisma.sql`"content" = COALESCE(v."content", 'null'::jsonb)` : Prisma.sql`${name(c)} = v.${name(c)}`));
+    const set = cols.split(",").map((c) => Prisma.sql`${name(c)} = v.${name(c)}`);
     for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
       const part = rows.slice(i, i + WRITE_CHUNK);
       const count = await tx.$executeRaw`

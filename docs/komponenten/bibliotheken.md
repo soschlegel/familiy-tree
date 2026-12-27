@@ -2111,7 +2111,8 @@ Bilder an Quellen, Ereignissen und Belegen; 5 Ortszuordnungen (`places`:
 je Ortstext Herkunft, Koordinaten, Bezeichnung, Verzeichniskennung; der
 Freitext an Personen, Beziehungen und Ereignissen bleibt); 6 Häkchen
 „verstorben“ an Personen (`deceased`, wird nie zurückgenommen). Neue Felder sind optional —
-ältere Dateien bleiben importierbar. Fehlend heißt „unverändert“: Die
+ältere Dateien bleiben importierbar. Fehlend oder leer heißt beim Einspielen
+„unverändert“ (ein Import leert nie, Regel in `exchange-import.ts`): Die
 Schemata setzen bei Fachfeldern deshalb **keine** Vorgaben (`.optional()`,
 nicht `.default(…)`) — sonst sähe der Import eine Vorgabe wie eine Angabe
 der Datei. Vorgaben für neue Einträge stehen in `exchange-import.ts`. Importläufe und Herkunftsangaben

@@ -1,7 +1,7 @@
 /**
  * Einspielen des Austauschformats (POST /api/import, lib/services/exchange-import.ts)
  * gegen die Testdatenbank, aufgerufen wie von Next.js (Anmeldung als Attrappe):
- * - fehlendes Feld = unverändert, ausdrücklich leer = leeren, „verstorben“ nie zurück;
+ * - fehlendes oder leeres Feld = unverändert (ein Import leert nie), „verstorben“ nie zurück;
  * - Datei einer älteren Formatversion; Rundlauf Export → Import ändert nichts;
  * - zusammengeführte Personen werden nicht wiederbelebt, ihre Angaben und
  *   Untereinträge folgen der Umleitung;
@@ -187,14 +187,58 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
     });
   });
 
-  it("ausdrücklich leer leert (mit Hinweis), „verstorben“ wird nie zurückgenommen, true setzt es", async () => {
+  it.each([["null", null], ["leerer Text", " "]])("ausdrücklich leer (%s) lässt alles stehen — bei jeder Art von Eintrag, ohne Hinweis", async (_, empty) => {
     const f = await richFamily();
-    const plan = await run({ version: 6, persons: [{ id: f.a.id, givenName: "Anna", nickname: null, birthDate: null, birthDatePhrase: null, deceased: false }, { id: f.b.id, givenName: "Bernd", deceased: true }], relationships: [] });
-    expect(await prisma.person.findUnique({ where: { id: f.a.id } })).toMatchObject({
-      nickname: null, birthDate: null, birthDatePrecision: "DAY", birthDateQualifier: "EXACT", birthDateTo: null, birthDatePhrase: null, namePrefix: "Dr.", deceased: true,
+    const before = await state(f);
+    const none = (...fields: string[]) => Object.fromEntries(fields.map((k) => [k, empty]));
+    // Wie ein Export ein leeres Datum schreibt: Genauigkeit und Zusatz stehen trotzdem da.
+    const noDate = (k: string) => ({ [k]: null, [`${k}Precision`]: "DAY", [`${k}Qualifier`]: "EXACT", [`${k}To`]: null, [`${k}ToPrecision`]: "DAY", [`${k}Phrase`]: empty });
+    const plan = await run({
+      version: 6,
+      persons: [{ id: f.a.id, givenName: "Anna", gender: "UNKNOWN", ...none("familyName", "birthName", "nickname", "namePrefix", "nameSuffix", "birthPlace", "deathPlace", "deathCause", "notes"), ...noDate("birthDate"), ...noDate("deathDate"), deceased: false }],
+      relationships: [{ id: f.r.id, type: "PARTNER_OF", fromPersonId: f.r.fromPersonId, toPersonId: f.r.toPersonId, ...none("startPlace", "endPlace", "notes"), ...noDate("startDate"), ...noDate("endDate") }],
+      sources: [{ id: f.s.id, title: "Kirchenbuch", ...none("kindLabel", "provider", "author", "repository", "callNumber", "url", "notes"), mediaId: null, ...noDate("date") }],
+      events: [{ id: f.e.id, personId: f.a.id, type: "CUSTOM", ...none("label", "place", "address", "value", "cause", "age", "agency", "notes"), ...noDate("date") }],
+      personNames: [{ id: f.pn.id, personId: f.a.id, ...none("givenName", "familyName", "prefix", "suffix", "nickname", "label", "notes") }],
+      citations: [{ id: f.c.id, sourceId: f.s.id, personId: f.a.id, ...none("detail", "url", "text"), confidence: null }],
+      externalIds: [{ id: f.x.id, system: "RIN", value: "", personId: f.a.id }],
+      rawRecords: [{ id: f.raw.id, personId: f.a.id, recordType: "INDI", content: null, ...none("xref", "reason") }],
     });
+    expect(await state(f)).toEqual(before);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it("Datum: leere Nebenangaben bleiben beim selben Datum, ein anderes löst Bereichsende und leeren Wortlaut ab", async () => {
+    const f = await richFamily();
+    const birth = async (over: Row) => {
+      await run({ version: 6, persons: [{ id: f.a.id, givenName: "Anna", ...over }], relationships: [] });
+      return prisma.person.findUnique({ where: { id: f.a.id } });
+    };
+    // Dasselbe Datum, Ende und Wortlaut leer.
+    expect(await birth({ birthDate: iso("1850-01-01"), birthDatePrecision: "YEAR", birthDateQualifier: "BETWEEN", birthDateTo: null, birthDatePhrase: null })).toEqual(f.a);
+    // Nur ein Wortlaut, kein Datum: Das vorhandene Datum bleibt samt Wortlaut …
+    expect(await birth({ birthDate: null, birthDatePhrase: "Ostern" })).toEqual(f.a);
+    // … ohne vorhandenes Datum wird der andere Wortlaut übernommen; ein Datum dazu lässt ihn stehen.
+    expect(await birth({ deathDate: null, deathDatePhrase: "Ostern" })).toMatchObject({ deathDate: null, deathDatePhrase: "Ostern" });
+    expect(await birth({ deathDate: iso("1890-04-06"), deathDatePhrase: null })).toMatchObject({ deathDate: D("1890-04-06"), deathDatePhrase: "Ostern" });
+    // Ein anderes Datum ersetzt das alte als Ganzes.
+    expect(await birth({ birthDate: iso("1852-01-01"), birthDatePrecision: "YEAR", birthDateQualifier: "ABOUT", birthDateTo: null, birthDatePhrase: null })).toMatchObject({
+      birthDate: D("1852-01-01"), birthDatePrecision: "YEAR", birthDateQualifier: "ABOUT", birthDateTo: null, birthDatePhrase: null,
+    });
+  });
+
+  it("„verstorben“ wird nie zurückgenommen, true setzt es; false und 0 sind Angaben", async () => {
+    const f = await richFamily();
+    const e = await prisma.event.create({ data: { id: id("e"), personId: f.a.id, type: "BURIAL", isAlternative: true, sortOrder: 5 } });
+    await run({
+      version: 6,
+      persons: [{ id: f.a.id, givenName: "Anna", deceased: false }, { id: f.b.id, givenName: "Bernd", deceased: true }],
+      relationships: [],
+      events: [{ id: e.id, personId: f.a.id, type: "BURIAL", isAlternative: false, sortOrder: 0 }],
+    });
+    expect((await prisma.person.findUnique({ where: { id: f.a.id } }))!.deceased).toBe(true);
     expect((await prisma.person.findUnique({ where: { id: f.b.id } }))!.deceased).toBe(true);
-    expect(plan.warnings.some((w: string) => w.includes("leer"))).toBe(true);
+    expect(await prisma.event.findUnique({ where: { id: e.id } })).toMatchObject({ isAlternative: false, sortOrder: 0 });
   });
 
   it("geänderte Angaben kommen bei jeder Art an; anderes am Eintrag bleibt", async () => {
@@ -207,10 +251,10 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
       media: [{ id: f.m.id, fileName: "a.webp" }],
       sources: [{ id: f.s.id, title: "Neuer Titel", kind: "CENSUS", url: "keine Adresse", mediaId: "gibt-es-nicht" }],
       events: [{ id: f.e.id, personId: f.a.id, type: "BURIAL", isAlternative: true, sortOrder: 9 }],
-      personNames: [{ id: f.pn.id, personId: f.a.id, type: "ALIAS", notes: null }],
+      personNames: [{ id: f.pn.id, personId: f.a.id, type: "ALIAS", notes: "neu" }],
       citations: [{ id: f.c.id, sourceId: f.s.id, personId: f.a.id, fact: "DEATH", confidence: "LOW", url: "https://example.test/neu" }],
       externalIds: [{ id: f.x.id, system: "RIN", value: "2", personId: f.b.id }],
-      rawRecords: [{ id: f.raw.id, personId: f.a.id, recordType: "FAM", content: null, superseded: false }],
+      rawRecords: [{ id: f.raw.id, personId: f.a.id, recordType: "FAM", content: { c: 3 }, superseded: false }],
     });
     const now = await state(f);
     expect({ ...now.a, updatedAt: null }).toEqual({
@@ -221,10 +265,10 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
     expect(now.r).toEqual({ ...before.r, subtype: "DIVORCED", endDate: D("1880-05-06") });
     expect({ ...now.s, updatedAt: null }).toEqual({ ...before.s, updatedAt: null, title: "Neuer Titel", kind: "CENSUS" });
     expect({ ...now.e, updatedAt: null }).toEqual({ ...before.e, updatedAt: null, type: "BURIAL", isAlternative: true, sortOrder: 9 });
-    expect(now.pn).toEqual({ ...before.pn, type: "ALIAS", notes: null });
+    expect(now.pn).toEqual({ ...before.pn, type: "ALIAS", notes: "neu" });
     expect(now.c).toEqual({ ...before.c, fact: "DEATH", confidence: "LOW", url: "https://example.test/neu" });
     expect(now.x).toEqual({ ...before.x, value: "2", personId: f.b.id });
-    expect(now.raw).toEqual({ ...before.raw, recordType: "FAM", content: null, sizeBytes: 4, supersededAt: null });
+    expect(now.raw).toEqual({ ...before.raw, recordType: "FAM", content: { c: 3 }, sizeBytes: 7, supersededAt: null });
   });
 
   it("neuer Eintrag ohne diese Felder: Vorgaben wie bisher", async () => {
