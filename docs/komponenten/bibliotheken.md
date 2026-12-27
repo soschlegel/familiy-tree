@@ -518,15 +518,23 @@ Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
 
 ### lib/change-time.ts
-**Zweck:** Zeitpunkt einer Änderung in deutscher Zeit, fest auf
-`Europe/Berlin`, damit Server und Browser dasselbe zeigen.
+**Zweck:** Gemeinsame Schreibweise für Zeitpunkte (letzte Anmeldung,
+Änderungsverlauf, KI-Schlüssel …). Angezeigt werden sie über
+`components/LocalTime.tsx` in der Zeitzone des Betrachters.
 
-**Wichtige Funktionen:** `formatChangeTime(iso)`.
+**Wichtige Funktionen:**
+- `formatTimestamp(iso, {dateOnly, timeZone})` — gemeinsame Schreibweise
+  „24.12.2026, 18:05“ bzw. nur der Tag „1.2.2026“; ohne `timeZone` die des Rechners.
+- `APP_TIME_ZONE` — `Europe/Berlin`, Zeitzone der Server-Darstellung.
+
+**Regeln und Entscheidungen:** Zeitpunkte in Client-Komponenten nie direkt mit
+`toLocaleString` ausgeben: Der Server rechnet im Container in UTC, der Browser
+in seiner Zeitzone. Stattdessen `components/LocalTime.tsx`.
 
 **Benutzt von:** `app/admin/changes/page.tsx`,
-`components/ChangeEntryList.tsx`.
+`components/ChangeEntryList.tsx`, `components/LocalTime.tsx`.
 
-**Tests:** keine.
+**Tests:** `tests/change-time.test.ts`.
 
 ---
 

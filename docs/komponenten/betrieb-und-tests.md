@@ -808,6 +808,7 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleicher Text.
 - **`build-info.test.ts`** — Build-Angabe der Fußzeile, Rückfall „Build
   lokal“, ohne Anmeldung kein Commit.
+- **`change-time.test.ts`** — Zeitpunkte je Zeitzone, nur der Tag, Sommerzeit.
 - **`changelog.test.ts`** — Feldänderungen und Paket-Titel des Changelogs.
 - **`mock-port.test.ts`** — Port der Mock-Umgebung: Shell vor `.env` vor
   3100, leerer Wert, ungültiger Wert.
@@ -1048,6 +1049,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Tiefe 3…7, Obergrenze, unsichtbare Mitte, Startperson (nur lesend).
 - **`focus.db.test.ts`** — Fokus-Ausschnitt mit Sichtbarkeit und Rückfall auf
   die Startperson (nur lesend).
+- **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
+  Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
+  lesend).
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.
@@ -1062,6 +1066,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   und Massenimport.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
+- **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
+  Plan mit den Kanten der eigenen Linien wie mit allen, je Paar nie der ganze
+  Bestand, ein erst durch das vorige Paar entstehender Zyklus sperrt.
 - **`merge-safety.db.test.ts`** — sicheres Zusammenführen: exakt Gleiches nach
   den Regeln des Imports wird ein Eintrag, Ähnliches bleibt getrennt;
   inhaltsgleiche Quellen bleiben zwei samt Belegen; keine Notiz und keine
@@ -1396,6 +1403,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Betrachter sieht kleinere Zahlen (fremde Familie in der Adresse gibt
   nichts frei), ohne Familie nur Hinweis, 390 px hell/dunkel ohne
   Querscrollen, axe.
+- **`timestamps.spec.ts`** — letzte Anmeldung in der Benutzerverwaltung in zwei
+  fremden Zeitzonen, ohne Hydration-Fehler.
 - **`today.spec.ts`** — Startseite „Heute in der Familie“, unabhängig vom
   echten Datum (Tag per `?datum=`, Erwartung mit `lib/today.ts` über den
   Mock-Datensatz): Karte „Geburtstage“ zuerst (Reihenfolge der Karten,

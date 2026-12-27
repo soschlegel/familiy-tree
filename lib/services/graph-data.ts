@@ -43,7 +43,6 @@ export type GraphPerson = {
   birthDateToPrecision: DatePrecision;
   deathDateTo: Date | null;
   deathDateToPrecision: DatePrecision;
-  hasNotes: boolean;
   familyIds: string[];
   primaryMediaId: string | null;
   visible: boolean;
@@ -97,7 +96,6 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
         birthDateToPrecision: true,
         deathDateTo: true,
         deathDateToPrecision: true,
-        notes: true,
         media: { where: { isPrimary: true }, take: 1, select: { mediaId: true } },
         families: { select: { familyId: true } },
       },
@@ -151,7 +149,6 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
       birthDateToPrecision: p.birthDateToPrecision,
       deathDateTo: p.deathDateTo,
       deathDateToPrecision: p.deathDateToPrecision,
-      hasNotes: Boolean(p.notes),
       familyIds,
       primaryMediaId: p.media[0]?.mediaId ?? null,
       visible: canViewPerson(scope, familyIds),

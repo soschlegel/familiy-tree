@@ -8,7 +8,7 @@ import { apiFetch, jsonBody } from "./api-client";
 import { lifeSpan } from "@/lib/tree-layout";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
 import { bulkMergedText, bulkMergeText, bulkPreviewText } from "@/lib/merge-labels";
-import { formatDateTime } from "./ai-access-labels";
+import { LocalTime } from "./LocalTime";
 import type { DuplicateCandidate } from "@/lib/services/duplicates";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
 import type { PersonBrief } from "@/lib/services/dto";
@@ -192,9 +192,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
                       .filter(Boolean)
                       .join(", ")}
                     {(d.review.userName || d.review.tokenName) && " · "}
-                    <time dateTime={d.review.reviewedAt} suppressHydrationWarning>
-                      {formatDateTime(d.review.reviewedAt)}
-                    </time>
+                    <LocalTime iso={d.review.reviewedAt} />
                   </span>
                 </p>
                 <p className="mt-1 whitespace-pre-line text-xs">{d.review.reason}</p>

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { requirePage, requireScope } from "@/lib/session";
 import { changeFilterFrom, changeFilterOptions, listChangeSets } from "@/lib/services";
 import { ChangeSetList } from "@/components/ChangeSetList";
-import { formatChangeTime } from "@/lib/change-time";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Änderungen" };
@@ -127,7 +126,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
         </p>
       ) : (
         <ChangeSetList
-          sets={result.items.map((s) => ({ ...s, lastText: formatChangeTime(s.last) }))}
+          sets={result.items}
           filterQuery={query.toString()}
         />
       )}

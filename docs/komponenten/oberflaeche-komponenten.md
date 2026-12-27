@@ -28,7 +28,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `SearchPicker`, `PersonPicker`, `SourcePicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
-  `AutoSubmit`, `api-client`, `useDismiss`, `ai-access-labels`,
+  `AutoSubmit`, `api-client`, `useDismiss`, `LocalTime`, `ai-access-labels`,
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
@@ -1859,6 +1859,16 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Ruft auf:** nichts.
 - **Tests:** indirekt über `e2e/read/navigation.spec.ts` und `e2e/read/mobile.spec.ts` (Escape mit Fokusrückgabe), `e2e/read/tree-whole.spec.ts` (Menü im Baum). Kein Unit-Test.
 
+### components/LocalTime.tsx
+
+- **Zweck:** Zeitpunkt in der Zeitzone des Betrachters, als `<time dateTime=…>` mit dem eindeutigen Zeitpunkt.
+- **Wo eingesetzt:** `UserAdmin` (letzte Anmeldung), `ApiTokenList`, `PushSettings`, `DuplicateList` (KI-Einschätzung), `SearchIndexAdmin` (letzter Abgleich), `ChangeSetList` und `ChangeEntryList` (Änderungsverlauf).
+- **Props:** `iso`; `dateOnly` (nur der Tag).
+- **Verhalten:** Server und Hydration zeigen deutsche Zeit (`APP_TIME_ZONE`), gleich danach gilt die Zeitzone des Browsers (`useSyncExternalStore`) — keine Abweichung zwischen Server- und Browser-Darstellung, für Betrachter in Deutschland kein sichtbarer Wechsel. Der Änderungsverlauf bleibt bewusst bei deutscher Zeit (`formatChangeTime`).
+- **Server oder Client:** Client.
+- **Ruft auf:** nichts; Schreibweise aus `lib/change-time.ts`.
+- **Tests:** `e2e/read/timestamps.spec.ts` (zwei Zeitzonen), `tests/change-time.test.ts`.
+
 ### components/ai-access-labels.ts
 
 - **Zweck:** Gemeinsame deutsche Bezeichnungen und kleine Hilfen rund um den KI-Zugang. Nur Darstellung; die Regeln stehen in `lib/services/ai-access.ts`.
@@ -1867,7 +1877,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Typen: `AiAccessLevel` (NONE, READ, WRITE), `ApiTokenLevelName`, `ApiTokenStatusName` und `TokenRow` (eine Zeile der Schlüsselliste ohne Besitzer).
   - Beschriftungen: `AI_ACCESS_LABEL` und `TOKEN_LEVEL_LABEL` („kein Zugang“, „lesen“, „lesen und schreiben“), `TOKEN_STATUS_LABEL` („aktiv“, „widerrufen“, „abgelaufen“), `TOKEN_STATUS_CLASS` (Abzeichen-Klassen).
   - Stufen: `aiRank` (Rangfolge der Stufen) und `effectiveLevel` (wirksame Stufe = die kleinere von Schlüssel und Benutzerrecht).
-  - Formatierung: `formatDay`, `formatDateTime` (fehlt der Wert, erscheint „—“ bzw. „nie“) und `countKeys` (zum Beispiel „1 aktiver Schlüssel“ bzw. „3 aktive Schlüssel“).
+  - Formatierung: `countKeys` (zum Beispiel „1 aktiver Schlüssel“ bzw. „3 aktive Schlüssel“).
 - **Server oder Client:** neutral (kein `"use client"`).
 - **Ruft auf:** nichts.
 - **Tests:** keine eigenen. `tests/ai-access.test.ts` prüft die Serverregel `effectiveAiLevel`, nicht diese Datei. `e2e/write/ai-access.spec.ts` deckt die angezeigten Texte ab (`ai-token-effective`, Status).
@@ -2155,7 +2165,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Übersicht der Änderungspakete. Jede Zeile lässt sich bis zum einzelnen Feld aufklappen.
 - **Wo eingesetzt:** `app/admin/changes/page.tsx`.
 - **Exporte / Props:**
-  - `ChangeSetList({ sets, filterQuery })`: `sets` sind Pakete mit einem auf dem Server vorformatierten Zeitpunkt `lastText`, damit die Ausgabe beim Hydrieren gleich bleibt. `filterQuery` ist der Suchteil der aktiven Filter.
+  - `ChangeSetList({ sets, filterQuery })`: `sets` sind die Pakete; den Zeitpunkt zeigt `LocalTime` in der Zeitzone des Betrachters. `filterQuery` ist der Suchteil der aktiven Filter.
   - Typ `ChangeSetRowData`.
 - **Verhalten:**
   - Je Paket: Titel, Zeitpunkt (`<time>`), Benutzer, Kanal-Abzeichen, Zusammenfassung bzw. Zahl der Änderungen.
@@ -2178,7 +2188,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Lange Werte brechen um; auf dem Telefon gibt es keinen waagerechten Überlauf.
   - Einträge mit `fromMerged` (nur im Personenverlauf: Eintrag einer Person, die in dieser aufgegangen ist) tragen das Abzeichen „aus zusammengeführtem Eintrag“ (`change-entry-merged`).
 - **Server oder Client:** Client (`"use client"`; enthält aber keine Zustände oder Effekte).
-- **Ruft auf:** nichts. Die Zeit formatiert `formatChangeTime`.
+- **Ruft auf:** `LocalTime` für den Zeitpunkt (Zeitzone des Betrachters).
 - **Tests:** `e2e/write/changelog.spec.ts` (`change-entry`, Kanal „KI über MCP“).
 
 ## Verwaltung und KI-Zugang
@@ -2191,7 +2201,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `users`: je Benutzer E-Mail, Name, Rolle, Status, letzte Anmeldung, KI-Recht, Zahl aktiver Schlüssel, Familienrechte (`families`: Name und Rolle), `neverSignedIn`, `lastAdmin` und eigene Person (`PickerPerson` mit Lebensdaten, für die Anzeige im Auswahlfeld).
   - `currentUserId`.
   - `families` (alle Familien, für das Einladen), `canManageFamilies`.
-- **Darstellung:** je Benutzer eine Karte (`data-testid="user-row"`, `data-email`) im fließenden Raster `cols-user` (Spalten ab 24rem, `auto-fit`: wenige Karten füllen die Zeile) — keine Tabelle, auch auf dem Telefon kein seitliches Verschieben. Kopf: `UserIdentity` (Anzeigename, E-Mail darunter, „(du)“) und Status-Abzeichen. Darunter Rolle und KI-Zugang als beschriftete Auswahlfelder (`cols-field`), dann eine Liste „Familien“ (Kurzübersicht mit Link „ändern“ nach `/admin/families#zugriff-<id>`; Administratoren „alle“), „Person“, „Anmeldung“, „Schlüssel“. Aufgeklappte Formulare (Person, E-Mail) und die Schlüsselliste stehen in der Karte; mit offener Schlüsselliste spannt die Karte die ganze Zeile (`col-span-full`), damit die Tabelle Platz hat.
+- **Darstellung:** je Benutzer eine Karte (`data-testid="user-row"`, `data-email`) im fließenden Raster `cols-user` (Spalten ab 24rem, `auto-fit`: wenige Karten füllen die Zeile) — keine Tabelle, auch auf dem Telefon kein seitliches Verschieben. Kopf: `UserIdentity` (Anzeigename, E-Mail darunter, „(du)“) und Status-Abzeichen. Darunter Rolle und KI-Zugang als beschriftete Auswahlfelder (`cols-field`), dann eine Liste „Familien“ (Kurzübersicht mit Link „ändern“ nach `/admin/families#zugriff-<id>`; Administratoren „alle“), „Person“, „Anmeldung“ (letzte Anmeldung über `LocalTime`), „Schlüssel“. Aufgeklappte Formulare (Person, E-Mail) und die Schlüsselliste stehen in der Karte; mit offener Schlüsselliste spannt die Karte die ganze Zeile (`col-span-full`), damit die Tabelle Platz hat.
 - **Verhalten:**
   - **Einladen:** Knopf „Benutzer einladen“ klappt ein Formular auf: E-Mail, Anzeigename (freiwillig), Rolle, je Familie „kein Zugriff“/„lesen“/„bearbeiten“ (nur mit `canManageFamilies`; bei Rolle Administrator ausgeblendet, es wird dann nichts mitgeschickt) und optional die Person im Stammbaum. Ein Aufruf `POST /api/users` legt alles in einer Transaktion an. Nach Erfolg schließt das Formular und wird geleert.
   - **Rolle:** per Auswahlfeld, das sofort speichert. Beim eigenen Zugang ist es gesperrt.
