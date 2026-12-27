@@ -13,7 +13,7 @@ Die Seite ist nach dem gegliedert, was du vorhast:
 
 ### Der Abschnitt „Für Fachleute“
 
-Im Alltag kannst du ihn überspringen. Alles darin ist eingeklappt: Ein Klick auf die Zeile mit dem Pfeil öffnet es.
+Im Alltag kannst du ihn überspringen. Alles darin ist eingeklappt: Ein Klick auf die Zeile mit dem Pfeil öffnet es. Was du auf der Seite „Daten“ aufklappst, merkt sich dieser Browser: Beim nächsten Besuch ist es wieder offen, bis du es zuklappst. Auf einem anderen Gerät ist zuerst alles zu.
 
 - **Aufbau der GEDCOM-Datei** — was in der Datei für andere Stammbaumprogramme steht. Das sehen alle.
 - **Rohdaten der Importe** — was die App nicht deuten konnte und unverändert aufbewahrt (nur Administratoren, siehe [Rohdaten der Importe](#rohdaten-der-importe)).

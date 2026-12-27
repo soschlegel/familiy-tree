@@ -1320,7 +1320,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`data-page.spec.ts`** — Seite „Daten“: Gliederung und Überschriften,
   alle Bedienelemente erreichbar (Importverlauf vorgetäuscht), Einklappen per
   Tastatur, Zielgrößen, Barrierefreiheit hell und dunkel, Ansicht je Rolle;
-  Rohdaten je Import (Name, Verweis aus dem Verlauf, Entfernen mit Rückfrage).
+  Rohdaten je Import (Name, Verweis aus dem Verlauf, Entfernen mit Rückfrage);
+  Aufgeklapptes bleibt nach Neuladen und „Zurück“ offen, ohne Cookies kein
+  Fehler.
 - **`gedcom-export-dialog.spec.ts`** — GEDCOM-Export-Dialog mit
   Familienauswahl, Tastatur, Telefon und Rechten.
 - **`history.spec.ts`** — Zeitgeschichte an den drei Anzeigestellen:

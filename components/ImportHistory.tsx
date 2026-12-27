@@ -7,6 +7,7 @@ import { batchTime, fetchImportBatches, isExecutedBatch, RAW_DATA_ANCHOR, RAW_PR
 import { followUpText, waitForImportJob } from "./import-job";
 import { plural } from "@/lib/plural";
 import { ImportSources } from "./ImportSources";
+import { RememberedFold } from "./RememberedFold";
 import { DisclosureIcon } from "./DisclosureIcon";
 
 type FollowUpResult = {
@@ -180,7 +181,7 @@ export function ImportHistory() {
         </ul>
       )}
       {previews.length > 0 && (
-        <details className="mt-3 text-sm">
+        <RememberedFold fold="import-previews" className="mt-3 text-sm">
           <summary className="disclosure max-md:min-h-11">
             <DisclosureIcon />
             <span className="min-w-0">
@@ -199,7 +200,7 @@ export function ImportHistory() {
               </li>
             ))}
           </ul>
-        </details>
+        </RememberedFold>
       )}
       <ImportSources />
     </section>

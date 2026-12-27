@@ -32,7 +32,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -2015,9 +2015,22 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Bausteine der Seite „Daten“: `DataSection` (Abschnitt mit `h2` und einleitendem Satz, `data-testid="data-section-<id>"`) und `FoldedCard` (eingeklappte Karte für selten Gebrauchtes).
 - **Wo eingesetzt:** `DataSection` in `app/admin/data/page.tsx`; `FoldedCard` in `GedcomFormatInfo`, `ImportRawData`, `DuplicateEntriesCleanup` und `BackupImport`.
 - **Props:** `DataSection`: `id`, `title`, `intro`, `children`. `FoldedCard`: `title`, `hint` (sagt schon zugeklappt, wann man sie braucht), `testId`, `children`, optional `id` (Sprungziel) und `onOpen` (bei jedem Aufklappen).
-- **Verhalten:** `FoldedCard` ist ein `<details>` mit `DisclosureIcon` und `h3` in der Zeile, anfangs zu; der Zustand wird nicht gemerkt. Links und Knöpfe gehören in den Inhalt, nicht in die Zeile.
+- **Verhalten:** `FoldedCard` ist ein `<details>` mit `DisclosureIcon` und `h3` in der Zeile, beim ersten Besuch zu; der Zustand wird auf dem Gerät gemerkt (`RememberedFold`, Schlüssel ist die `testId`, erlaubte Werte in `DATA_FOLDS`). Links und Knöpfe gehören in den Inhalt, nicht in die Zeile.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
 - **Tests:** `e2e/read/data-page.spec.ts`; Helfer `openFold` in `e2e/support/data-page.ts`.
+
+### components/RememberedFold.tsx
+
+- **Zweck:** `RememberedFold` ist ein `<details>`, das sich auf diesem Gerät merkt, ob es offen ist; `RememberedFolds` reicht ihm den vom Server gelesenen Anfangszustand weiter.
+- **Wo eingesetzt:** nur Seite „Daten“: `RememberedFolds` in `app/admin/data/page.tsx`, `RememberedFold` in `FoldedCard` und für die Liste nicht ausgeführter Vorschauen in `ImportHistory`. Aufklappbares innerhalb einer Import-Vorschau oder eines Ergebnisses wird nicht gemerkt, es gehört zu genau diesem Lauf.
+- **Verhalten:**
+  - Cookie `daten-offen` (`lib/open-folds.ts`), wie die übrigen gemerkten Einstellungen im Browser: Der Server liefert offene Bereiche gleich offen aus, deshalb kein Flackern und keine Abweichung beim Hydrieren.
+  - React setzt `open` nur einmal; danach führt der Browser den Zustand, `toggle` schreibt ihn ins Cookie.
+  - Beim Einhängen gleicht es vor dem Zeichnen mit dem Cookie ab (beim Zurückblättern kann der Stand vom Server älter sein). Ein Klick vor dem Hydrieren gilt und wird gemerkt.
+  - `onOpen` läuft beim Aufklappen und, wenn der Bereich schon offen erscheint.
+  - Ohne Cookies klappt alles auf und zu, nur bleibt es nicht gemerkt.
+- **Server oder Client:** Client.
+- **Tests:** `tests/open-folds.test.ts`, `e2e/read/data-page.spec.ts`.
 
 ### components/DataExport.tsx
 

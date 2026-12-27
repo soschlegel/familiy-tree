@@ -3428,6 +3428,19 @@ Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
 **Benutzt von:** `components/NavBar.tsx`. **Tests:**
 `tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
 
+### lib/open-folds.ts
+**Zweck:** Welche Bereiche der Seite „Daten“ auf diesem Gerät aufgeklappt
+sind: Cookie `daten-offen` (`OPEN_FOLDS_COOKIE`) mit den Namen der offenen
+Bereiche, durch Punkte getrennt.
+
+**Wichtige Funktionen/Typen:** `DATA_FOLDS` (erlaubte Namen, `DataFold`),
+`parseOpenFolds` (Unbekanntes fällt weg), `openFoldsFromCookies`
+(`document.cookie`), `openFoldsCookie` (ein Jahr, nur Pfad `/admin/data`;
+ohne offene Bereiche wird es gelöscht).
+
+**Benutzt von:** `app/admin/data/page.tsx`, `components/RememberedFold.tsx`,
+`components/DataSection.tsx`. **Tests:** `tests/open-folds.test.ts`.
+
 ### lib/plural.ts
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.

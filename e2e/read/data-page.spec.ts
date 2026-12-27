@@ -189,6 +189,64 @@ test.describe("Rohdaten der Importe", () => {
   });
 });
 
+test.describe("Aufgeklapptes merkt sich das Gerät", () => {
+  test.use({ storageState: authFile("admin") });
+  const open = (page: Page) =>
+    page.locator("main details[open]").evaluateAll((all) => all.map((d) => (d as HTMLElement).dataset.testid ?? "vorschauen"));
+
+  test("nach Neuladen und Wiederkommen offen, Zugeklapptes wieder zu; schon die Antwort des Servers stimmt", async ({ page }) => {
+    await fakeImports(page);
+    await page.goto("/admin/data");
+    await expect(page.getByTestId("import-entry")).toHaveCount(2);
+    expect(await open(page)).toEqual([]);
+    const previews = page.locator("#importe details");
+    for (const d of [previews, page.getByTestId("import-raw"), page.getByTestId("backup-import")]) await openFold(d);
+
+    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "daten-offen")?.value).toBe("import-raw.backup-import.import-previews");
+    const html = await (await page.request.get("/admin/data")).text();
+    expect(html).toMatch(/<details[^>]*data-testid="backup-import"[^>]* open=""|<details[^>]* open=""[^>]*data-testid="backup-import"/);
+    expect(html).not.toMatch(/<details[^>]*data-testid="duplicate-cleanup"[^>]* open=""|<details[^>]* open=""[^>]*data-testid="duplicate-cleanup"/);
+
+    await page.reload();
+    await expect(previews).toBeVisible();
+    expect(await open(page)).toEqual(["vorschauen", "import-raw", "backup-import"]);
+    // Offen erschienen: die Zeilen werden auch ohne Klick geladen.
+    await expect(page.getByTestId("import-raw-entry")).toHaveCount(2);
+
+    // Zuklappen, innerhalb der App weggehen und mit „Zurück“ wiederkommen.
+    await page.getByTestId("backup-import").locator("summary").click();
+    await expect(page.getByTestId("backup-import")).not.toHaveAttribute("open", "");
+    await page.getByTestId("data-places-link").getByRole("link", { name: "Orte zuordnen", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/places/);
+    await page.goBack();
+    await expect(previews).toBeVisible();
+    expect(await open(page)).toEqual(["vorschauen", "import-raw"]);
+  });
+
+  for (const [name, broken] of [
+    ["wirft Fehler", true],
+    ["verwirft alles", false],
+  ] as const) {
+    test(`Speicher ${name}: Aufklappen geht, nach Neuladen ist alles zu`, async ({ page }) => {
+      await page.addInitScript((broken) => {
+        const fail = () => {
+          if (broken) throw new DOMException("gesperrt", "SecurityError");
+          return "";
+        };
+        Object.defineProperty(document, "cookie", { configurable: true, get: fail, set: fail });
+      }, broken);
+      await fakeImports(page);
+      await page.goto("/admin/data");
+      await expect(page.getByTestId("import-entry")).toHaveCount(2);
+      await openFold(page.getByTestId("import-raw"));
+      await expect(page.getByTestId("import-raw-entry")).toHaveCount(2);
+      await page.reload();
+      await expect(page.getByTestId("import-entry")).toHaveCount(2);
+      expect(await open(page)).toEqual([]);
+    });
+  }
+});
+
 for (const role of ["editor", "viewer"] as const) {
   test(`Seite „Daten“ als ${role}: Herunterladen und Aufbau der Datei, Hinweis statt Import, kein Aufräumen`, async ({ loginAs }, info) => {
     const { page } = await loginAs(role);
