@@ -915,13 +915,15 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   ein Satz in Anwendersprache; darunter Karten mit `h3`):
   1. „Sichern und weitergeben“ (alle): `DataExport` — Sicherung und GEDCOM.
   2. „Daten einspielen“: `GedcomImport`, `ImportHistory` (darin
-     `ImportSources`: Importe benennen), eingeklappt `BackupImport`. Ohne
-     `data:import` steht dort nur „Nur Administratoren können Daten
-     einspielen.“
-  3. „Aufräumen“ (nur mit Recht): „Orte für die Karte“ mit Link nach
-     `/admin/places`, eingeklappt `DuplicateEntriesCleanup`.
+     `ImportSources`: Importe benennen). Ohne `data:import` steht dort nur
+     „Nur Administratoren können Daten einspielen.“
+  3. „Aufräumen“ (nur mit `place:manage`): „Orte für die Karte“ mit Link
+     nach `/admin/places`.
+  4. „Für Fachleute“ (alle), je eine eingeklappte Karte (`FoldedCard`):
+     `GedcomFormatInfo` für alle; mit `data:import` dazu `ImportRawData`,
+     `DuplicateEntriesCleanup`, `BackupImport`.
 - **Regeln:** Fachbegriffe erst nach der Erklärung oder unter „Für
-  Fachleute“; selten Gebrauchtes und Riskantes eingeklappt und hinten. Der
+  Fachleute“; selten Gebrauchtes und Riskantes eingeklappt am Ende. Der
   Importverlauf bleibt offen, weil dort unterbrochene Importe gemeldet werden
   und `GedcomImport` auf `#importe` verweist.
 - **Tests:** `e2e/read/data-page.spec.ts` (Gliederung, alle Bedienelemente

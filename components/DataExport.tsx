@@ -1,6 +1,6 @@
 import type { ExportFamilyOverview, ExportPersonCard } from "@/lib/export-selection";
 
-import { DisclosureIcon } from "./DisclosureIcon";
+import { FoldedCard } from "./DataSection";
 import { GedcomExportDialog } from "./GedcomExportDialog";
 
 /**
@@ -48,18 +48,24 @@ export function DataExport({
           GEDCOM. Vor dem Herunterladen wählst du, welche Familien hineinkommen — oder eine Person mit ihren Vorfahren.
         </p>
         <GedcomExportDialog overview={gedcomOverview} self={gedcomSelf} initialPerson={gedcomPerson} />
-        <details className="mt-3 text-sm">
-          <summary className="disclosure max-md:min-h-11">
-            <DisclosureIcon />
-            <span className="min-w-0">Für Fachleute: Was steht in der Datei?</span>
-          </summary>
-          <p className="mt-1 muted">
-            GEDCOM 5.5.1 mit Ereignissen, Namen, Quellen und Belegen; beim Import aufbewahrte Zusatzangaben (z.B. von
-            MyHeritage) werden zurückgeschrieben. Ob MyHeritage, Gramps oder Ancestry die Datei vollständig übernehmen,
-            ist noch nicht ausprobiert.
-          </p>
-        </details>
       </div>
     </div>
+  );
+}
+
+/** Karte im Abschnitt „Für Fachleute“: was die GEDCOM-Datei enthält. Für alle, die exportieren. */
+export function GedcomFormatInfo() {
+  return (
+    <FoldedCard
+      title="Aufbau der GEDCOM-Datei"
+      hint="Was in der Datei für andere Stammbaumprogramme steht."
+      testId="gedcom-format"
+    >
+      <p className="text-sm muted">
+        GEDCOM 5.5.1 mit Ereignissen, Namen, Quellen und Belegen; beim Import aufbewahrte Zusatzangaben (z.B. von
+        MyHeritage) werden zurückgeschrieben. Ob MyHeritage, Gramps oder Ancestry die Datei vollständig übernehmen, ist
+        noch nicht ausprobiert.
+      </p>
+    </FoldedCard>
   );
 }

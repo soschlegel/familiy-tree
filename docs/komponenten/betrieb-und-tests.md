@@ -1292,7 +1292,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Familien, Benutzer je Rolle sowie die Listen sichtbarer bzw. verbotener
   Namen je Familienrecht.
 - **`data-page.ts`** — `openFold`: eingeklappten Bereich der Seite „Daten“
-  öffnen (`backup-import`, `duplicate-cleanup`, `import-raw`).
+  öffnen (`gedcom-format`, `import-raw`, `duplicate-cleanup`,
+  `backup-import`, alle im Abschnitt „Für Fachleute“).
 - **`nav.ts`** — Hauptnavigation finden und das Untermenü „Verwaltung“
   aufklappen (wiederholt, bis die Hydration greift).
 - **`person.ts`** — `openPersonManage`: den eingeklappten Block
@@ -1318,7 +1319,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`export.spec.ts`** — Export-Downloads über die Daten-Seite je Rolle.
 - **`data-page.spec.ts`** — Seite „Daten“: Gliederung und Überschriften,
   alle Bedienelemente erreichbar (Importverlauf vorgetäuscht), Einklappen per
-  Tastatur, Zielgrößen, Barrierefreiheit hell und dunkel, Ansicht je Rolle.
+  Tastatur, Zielgrößen, Barrierefreiheit hell und dunkel, Ansicht je Rolle;
+  Rohdaten je Import (Name, Verweis aus dem Verlauf, Entfernen mit Rückfrage).
 - **`gedcom-export-dialog.spec.ts`** — GEDCOM-Export-Dialog mit
   Familienauswahl, Tastatur, Telefon und Rechten.
 - **`history.spec.ts`** — Zeitgeschichte an den drei Anzeigestellen:

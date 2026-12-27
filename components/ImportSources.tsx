@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { plural } from "@/lib/plural";
 import type { ImportSourceDto } from "@/lib/services/origin";
 import { apiFetch, jsonBody } from "./api-client";
+import { IMPORT_RENAMED_EVENT } from "./import-batches";
 import { OriginChip } from "./OriginChips";
 
 const NAME_MAX = 60;
@@ -47,6 +48,7 @@ export function ImportSources() {
     if (!res.ok) return setError(res.message);
     setEditing(null);
     setMessage(res.data.displayName ? `Import ${res.data.letter} heißt jetzt „${res.data.displayName}“.` : `Import ${res.data.letter} trägt wieder den Standardnamen.`);
+    window.dispatchEvent(new Event(IMPORT_RENAMED_EVENT));
     void load();
   }
 

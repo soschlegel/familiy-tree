@@ -3,27 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
-import { followUpText, waitForImportJob, type OpenFollowUp } from "./import-job";
+import { batchTime, fetchImportBatches, isExecutedBatch, RAW_DATA_ANCHOR, RAW_PRUNED_EVENT, type ImportBatchEntry } from "./import-batches";
+import { followUpText, waitForImportJob } from "./import-job";
 import { plural } from "@/lib/plural";
 import { ImportSources } from "./ImportSources";
 import { DisclosureIcon } from "./DisclosureIcon";
-
-type Entry = {
-  id: string;
-  createdAt: string;
-  status: string;
-  format: string;
-  fileName: string;
-  fileSizeBytes: number;
-  hasFile: boolean;
-  userName: string | null;
-  sourceSystemName: string | null;
-  summary: { created: number; updated: number; unchanged: number; skippedEdited: number; invalid: number } | null;
-  rawRecords: number;
-  supersededRawRecords: number;
-  /** Daten übernommen, gewählte Löschungen bzw. Fotos noch offen. */
-  followUp: (OpenFollowUp & { running: boolean }) | null;
-};
 
 type FollowUpResult = {
   deleted: { count: number }[];
@@ -32,23 +16,29 @@ type FollowUpResult = {
 };
 
 const STATUS: Record<string, string> = { PENDING: "Vorschau, nicht ausgeführt", COMPLETED: "ausgeführt", FAILED: "fehlgeschlagen" };
-const when = (iso: string) => new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+
+/** Sprung zu „Für Fachleute“: die Karte gleich aufklappen, das Scrollen macht der Browser. */
+const openRawData = () => {
+  const card = document.getElementById(RAW_DATA_ANCHOR);
+  if (card instanceof HTMLDetailsElement) card.open = true;
+};
 
 /**
- * Importverlauf: ausgeführte Läufe mit Ergebnis, Originaldatei und dem
- * Entfernen überholter Rohdaten. Nie ausgeführte Vorschauen stehen
- * zugeklappt darunter und lassen sich verwerfen (samt aufbewahrter Datei);
- * nach 7 Tagen verschwinden sie von selbst. Ein nach dem Schreiben der Daten
+ * Importverlauf: ausgeführte Läufe mit Ergebnis und Originaldatei; die
+ * Rohdaten stehen gesammelt unter „Für Fachleute“ (ImportRawData), hier nur
+ * ein Sprunglink dorthin. Nie ausgeführte Vorschauen stehen zugeklappt
+ * darunter und lassen sich verwerfen (samt aufbewahrter Datei); nach 7 Tagen
+ * verschwinden sie von selbst. Ein nach dem Schreiben der Daten
  * unterbrochener Lauf lässt sich hier fortsetzen. Nur Admins.
  */
 export function ImportHistory() {
-  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [entries, setEntries] = useState<ImportBatchEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await apiFetch<Entry[]>("/api/import/batches?limit=50");
+    const res = await fetchImportBatches();
     if (res.ok) setEntries(res.data);
     else setError(res.message);
   }, []);
@@ -56,20 +46,14 @@ export function ImportHistory() {
   useEffect(() => {
     void load();
     const on = () => void load();
-    window.addEventListener("import-finished", on);
-    return () => window.removeEventListener("import-finished", on);
+    const events = ["import-finished", RAW_PRUNED_EVENT];
+    for (const e of events) window.addEventListener(e, on);
+    return () => {
+      for (const e of events) window.removeEventListener(e, on);
+    };
   }, [load]);
 
-  async function prune(e: Entry) {
-    const what = plural(e.supersededRawRecords, "überholten Rohdatensatz", "überholte Rohdatensätze");
-    if (!confirm(`${what} dieses Laufs endgültig entfernen? Die Originaldatei bleibt.`)) return;
-    const res = await apiFetch<{ count: number }>("/api/import/batches/prune", jsonBody("POST", { batchId: e.id }));
-    if (!res.ok) return setError(res.message);
-    setMessage(`${plural(res.data.count, "überholter Rohdatensatz", "überholte Rohdatensätze")} entfernt.`);
-    void load();
-  }
-
-  async function reread(e: Entry) {
+  async function reread(e: ImportBatchEntry) {
     setError(null);
     setMessage("Originaldatei wird neu eingelesen …");
     const res = await apiFetch<unknown>(`/api/import/gedcom/${e.id}/reread`, { method: "POST" });
@@ -84,7 +68,7 @@ export function ImportHistory() {
   }
 
   /** Nach einem Neustart offen gebliebene Löschungen und Fotos nachholen (der Lauf hat sich die Wahl gemerkt). */
-  async function resume(e: Entry) {
+  async function resume(e: ImportBatchEntry) {
     if (!e.followUp || resuming) return;
     const del = e.followUp.deletions;
     if (!confirm(`Nacharbeiten von „${e.fileName}“ fortsetzen (${followUpText(e.followUp)})?${del ? "\n\nAchtung: Die beim Import zum Löschen gewählten Einträge werden endgültig gelöscht." : ""}`)) return;
@@ -108,7 +92,7 @@ export function ImportHistory() {
     if (r.deleteErrors.length) setError(`Nicht gelöscht: ${r.deleteErrors.join("; ")}`);
   }
 
-  async function discard(e: Entry) {
+  async function discard(e: ImportBatchEntry) {
     if (!confirm(`Vorschau „${e.fileName}“ verwerfen? Die aufbewahrte Kopie der Datei wird gelöscht.`)) return;
     const res = await apiFetch(`/api/import/gedcom/${e.id}`, { method: "DELETE" });
     if (!res.ok) return setError(res.message);
@@ -116,7 +100,7 @@ export function ImportHistory() {
     void load();
   }
 
-  const done = entries?.filter((e) => e.status !== "PENDING" && !(e.format === "GEDCOM" && e.status === "FAILED")) ?? [];
+  const done = entries?.filter(isExecutedBatch) ?? [];
   const previews = entries?.filter((e) => e.format === "GEDCOM" && e.status !== "COMPLETED") ?? [];
 
   return (
@@ -149,7 +133,7 @@ export function ImportHistory() {
               <div className="min-w-0">
                 <p className="break-all font-medium">{e.fileName}</p>
                 <p className="muted">
-                  {when(e.createdAt)} · {e.format}
+                  {batchTime(e.createdAt)} · {e.format}
                   {e.sourceSystemName ? ` (${e.sourceSystemName})` : ""} · {e.userName ?? "unbekannt"} · {STATUS[e.status] ?? e.status}
                 </p>
                 {e.summary && (
@@ -166,27 +150,13 @@ export function ImportHistory() {
                       : `Daten übernommen, aber danach unterbrochen. Noch offen: ${followUpText(e.followUp)}.`}
                   </p>
                 )}
-                <details data-testid="import-raw">
-                  <summary className="disclosure max-md:min-h-11">
-                    <DisclosureIcon />
-                    <span className="min-w-0">Für Fachleute: Rohdaten</span>
-                  </summary>
-                  <div className="space-y-2 pb-1 pl-7">
-                    <p>
-                      {plural(e.rawRecords, "Rohdatensatz", "Rohdatensätze")}
-                      {e.supersededRawRecords ? `, davon ${e.supersededRawRecords} überholt` : ""}
-                    </p>
-                    <p className="muted">
-                      Angaben der Datei, die die App nicht deuten kann und unverändert aufbewahrt. Ein erneuter Import
-                      ersetzt sie durch den neuen Stand; die überholten bleiben, bis du sie entfernst.
-                    </p>
-                    {e.supersededRawRecords > 0 && (
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => void prune(e)}>
-                        Überholte Rohdaten entfernen
-                      </button>
-                    )}
-                  </div>
-                </details>
+                {e.rawRecords > 0 && (
+                  <p className="mt-1">
+                    <a href={`#${RAW_DATA_ANCHOR}`} className="btn-link inline-flex min-h-6 items-center" data-testid="import-raw-link" onClick={openRawData}>
+                      Rohdaten: unten unter „Für Fachleute“
+                    </a>
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 {e.followUp && !e.followUp.running && (
@@ -221,7 +191,7 @@ export function ImportHistory() {
             {previews.map((e) => (
               <li key={e.id} data-testid="import-preview-entry" data-batch-id={e.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                 <span className="min-w-0 break-all">
-                  {e.fileName} <span className="muted">· {when(e.createdAt)} · {STATUS[e.status] ?? e.status}</span>
+                  {e.fileName} <span className="muted">· {batchTime(e.createdAt)} · {STATUS[e.status] ?? e.status}</span>
                 </span>
                 <button type="button" className="btn-secondary btn-sm" onClick={() => void discard(e)}>
                   Verwerfen

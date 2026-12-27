@@ -21,10 +21,28 @@ export function DataSection({ id, title, intro, children }: { id: string; title:
   );
 }
 
-/** Eingeklappte Karte für selten Gebrauchtes; `hint` sagt schon zugeklappt, wann man sie braucht. */
-export function FoldedCard({ title, hint, testId, children }: { title: string; hint: string; testId: string; children: ReactNode }) {
+/**
+ * Eingeklappte Karte für selten Gebrauchtes; `hint` sagt schon zugeklappt,
+ * wann man sie braucht. `id` ist ein Sprungziel, `onOpen` läuft bei jedem
+ * Aufklappen (nur aus Client-Komponenten).
+ */
+export function FoldedCard({
+  title,
+  hint,
+  testId,
+  id,
+  onOpen,
+  children,
+}: {
+  title: string;
+  hint: string;
+  testId: string;
+  id?: string;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
   return (
-    <details className="card" data-testid={testId}>
+    <details id={id} className="card scroll-mt-4" data-testid={testId} onToggle={onOpen && ((e) => e.currentTarget.open && onOpen())}>
       <summary className="disclosure rounded-xl px-5 py-3.5 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40 max-md:min-h-11 dark:hover:bg-stone-900/70">
         <DisclosureIcon />
         <span className="min-w-0">

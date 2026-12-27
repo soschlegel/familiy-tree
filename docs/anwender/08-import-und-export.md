@@ -7,10 +7,18 @@ Die Seite ist nach dem gegliedert, was du vorhast:
 | Abschnitt | Wofür |
 |---|---|
 | **Sichern und weitergeben** | den Stammbaum herunterladen — als Sicherung oder für ein anderes Stammbaumprogramm |
-| **Daten einspielen** | einen Stammbaum aus einem anderen Programm oder eine frühere Sicherung in die App holen (nur Administratoren) |
-| **Aufräumen** | nach einem Import: Orte für die Karte zuordnen, doppelte Einträge zusammenlegen (nur Administratoren, nur für sie zu sehen) |
+| **Daten einspielen** | einen Stammbaum aus einem anderen Programm in die App holen und sehen, was schon eingespielt wurde (nur Administratoren) |
+| **Aufräumen** | nach einem Import: Orte für die Karte zuordnen (nur für Administratoren zu sehen) |
+| **Für Fachleute** | selten nötig: technische Einzelheiten und Werkzeuge für besondere Fälle |
 
-Was man selten braucht, ist eingeklappt: Ein Klick auf die Zeile mit dem Pfeil öffnet es. Unter „Für Fachleute“ stehen technische Einzelheiten — die kannst du überspringen.
+### Der Abschnitt „Für Fachleute“
+
+Im Alltag kannst du ihn überspringen. Alles darin ist eingeklappt: Ein Klick auf die Zeile mit dem Pfeil öffnet es.
+
+- **Aufbau der GEDCOM-Datei** — was in der Datei für andere Stammbaumprogramme steht. Das sehen alle.
+- **Rohdaten der Importe** — was die App nicht deuten konnte und unverändert aufbewahrt (nur Administratoren, siehe [Rohdaten der Importe](#rohdaten-der-importe)).
+- **Doppelte Einträge zusammenlegen** — nur Administratoren, siehe [Doppelte Einträge zusammenlegen](#doppelte-eintraege-zusammenlegen).
+- **Sicherung einspielen** — nur Administratoren, siehe [Sicherung einspielen](#sicherung-einspielen-json-zip).
 
 ## Exportieren (alle Benutzer)
 
@@ -105,7 +113,7 @@ Eine Beschreibung zu einem Ereignis (etwa „auf dem Waldfriedhof beigesetzt“)
 
 ### Doppelte Einträge zusammenlegen
 
-Ältere Importe haben manchmal Ereignisse, Quellen oder Belege doppelt angelegt. Unter **Daten**, Abschnitt **Aufräumen**, findest du sie nach denselben Regeln wie oben:
+Ältere Importe haben manchmal Ereignisse, Quellen oder Belege doppelt angelegt. Unter **Daten**, Abschnitt **Für Fachleute**, findest du sie nach denselben Regeln wie oben:
 
 1. Öffne **Doppelte Einträge zusammenlegen** mit einem Klick auf die Zeile. **Doppelte Einträge suchen** zeigt je Art (Quellen, Ereignisse, Belege), wie viele es gibt und einige Beispiele. Dabei ändert sich noch nichts.
 2. Kreuze an, welche Arten zusammengelegt werden sollen — vorausgewählt ist nichts. Doppelte Belege werden nur entfernt, wenn du **Belege** ausdrücklich ankreuzt.
@@ -123,7 +131,13 @@ Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspie
 - **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben.
 - **Fehlt in der Datei** bleibt erhalten. Gelöscht wird nur, was du einzeln ankreuzt und beim Ausführen noch einmal bestätigst.
 
-Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen. Wie viele solcher aufbewahrten Angaben („Rohdaten“) ein Import hat, steht dort eingeklappt unter **Für Fachleute: Rohdaten**; überholte lassen sich da auch entfernen.
+Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen.
+
+### Rohdaten der Importe
+
+Die unverändert aufbewahrten Angaben heißen in der App „Rohdaten“. Unter **Daten**, Abschnitt **Für Fachleute**, zeigt **Rohdaten der Importe** je Import eine Zeile: seinen Namen, die Datei, den Zeitpunkt und wie viele Rohdatensätze er hat. Unter **Importe** führt beim jeweiligen Import der Link **Rohdaten: unten unter „Für Fachleute“** direkt dorthin.
+
+Ein erneuter Import ersetzt Rohdaten durch den neuen Stand. Die alten gelten dann als überholt und bleiben, bis du sie mit **Überholte Rohdaten entfernen** löschst; die App fragt vorher nach. Die Originaldatei bleibt dabei erhalten.
 
 ### Wenn die Datei nicht zum Baum passt
 
@@ -177,7 +191,7 @@ Quellen werden beim Import eingeordnet: Kirchenbuch, Standesamt, Volkszählung u
 
 ## Sicherung einspielen (JSON/ZIP)
 
-Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unter **Daten → Daten einspielen** wieder ein: Öffne dort **Sicherung einspielen** mit einem Klick auf die Zeile (der Bereich ist eingeklappt, weil man ihn selten braucht). Auch hier zuerst die Vorschau; vorhandene Einträge werden erkannt und aktualisiert, unbekannte ergänzt. **Gelöscht wird nichts.**
+Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unter **Daten → Für Fachleute** wieder ein: Öffne dort **Sicherung einspielen** mit einem Klick auf die Zeile (der Bereich ist eingeklappt, weil man ihn selten braucht). Auch hier zuerst die Vorschau; vorhandene Einträge werden erkannt und aktualisiert, unbekannte ergänzt. **Gelöscht wird nichts.**
 
 - **Was in der Datei fehlt oder leer ist, bleibt, wie es ist.** Ältere Dateien kennen manche Felder noch nicht, zum Beispiel Rufname oder Todesursache — dort ändert sich nichts.
 - **Eine Sicherung entfernt nie eine Angabe.** Was du erst nach der Sicherung eingetragen hast, bleibt stehen, wenn das Feld in der Datei leer ist. Auch „unbekannt“ oder „Sonstige“ in der Datei (zum Beispiel beim Geschlecht, beim Ehestand oder bei der Art einer Quelle) ersetzt keine genauere Angabe. Das Häkchen „verstorben“ nimmt ein Import nie zurück. Möchtest du ein Feld leeren, mach das von Hand beim jeweiligen Eintrag.

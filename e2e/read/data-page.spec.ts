@@ -30,6 +30,7 @@ async function fakeImports(page: Page) {
       json: [
         { ...entry, id: "e2e-offen", status: "PENDING", fileName: "probe-offen.ged", supersededRawRecords: 0 },
         { ...entry, id: "e2e-fertig", status: "COMPLETED", fileName: "probe.ged", supersededRawRecords: 4 },
+        { ...entry, id: "e2e-json", status: "COMPLETED", format: "JSON", fileName: "sicherung.zip", sourceTreeId: null, rawRecords: 0, supersededRawRecords: 0 },
       ],
     }),
   );
@@ -40,7 +41,7 @@ async function fakeImports(page: Page) {
           sourceTreeId: "E2E",
           letter: "A",
           color: 0,
-          displayName: null,
+          displayName: "Stammbaum Tante Erika",
           defaultName: "Import vom 12.03.2026",
           fileName: "probe.ged",
           persons: 12,
@@ -70,10 +71,13 @@ test.describe("Seite „Daten“ als Administrator", () => {
       "H3 GEDCOM importieren",
       "H3 Importe",
       "H4 Namen der Importe",
-      "H3 Sicherung einspielen",
       "H2 Aufräumen",
       "H3 Orte für die Karte",
+      "H2 Für Fachleute",
+      "H3 Aufbau der GEDCOM-Datei",
+      "H3 Rohdaten der Importe",
       "H3 Doppelte Einträge zusammenlegen",
+      "H3 Sicherung einspielen",
     ]);
   });
 
@@ -94,7 +98,8 @@ test.describe("Seite „Daten“ als Administrator", () => {
         button("GEDCOM mit Bildern (ZIP)"),
         page.getByLabel("GEDCOM-Datei"),
         button("Vorschau der GEDCOM-Datei"),
-        importe.getByRole("link", { name: "Originaldatei" }),
+        importe.getByRole("link", { name: "Originaldatei" }).first(),
+        importe.getByTestId("import-raw-link"),
         importe.getByTestId("import-reread"),
         page.getByTestId("import-source-rename"),
         page.getByTestId("data-places-link").getByRole("link", { name: "Orte zuordnen", exact: true }),
@@ -105,7 +110,7 @@ test.describe("Seite „Daten“ als Administrator", () => {
       // Eingeklappt: zuerst verborgen, nach dem Öffnen da.
       const backup = page.getByTestId("backup-import");
       const cleanup = page.getByTestId("duplicate-cleanup");
-      const raw = importe.getByTestId("import-raw");
+      const raw = page.getByTestId("data-section-experts").getByTestId("import-raw");
       const previews = importe.locator("details").filter({ hasText: "nicht ausgeführte Vorschau" });
       const folded = [
         page.getByLabel("Exportdatei (JSON oder ZIP)"),
@@ -113,7 +118,7 @@ test.describe("Seite „Daten“ als Administrator", () => {
         button("Import ausführen"),
         cleanup.getByTestId("duplicate-cleanup-search"),
         cleanup.getByTestId("help-link"),
-        importe.getByRole("button", { name: "Überholte Rohdaten entfernen" }),
+        raw.getByRole("button", { name: "Überholte Rohdaten entfernen" }),
         importe.getByRole("button", { name: "Verwerfen" }),
         page.getByText("GEDCOM 5.5.1 mit Ereignissen"),
       ];
@@ -121,7 +126,7 @@ test.describe("Seite „Daten“ als Administrator", () => {
       await backup.locator("summary").focus();
       await page.keyboard.press("Enter");
       await expect(backup).toHaveAttribute("open", "");
-      const format = page.locator("details").filter({ hasText: "Was steht in der Datei?" });
+      const format = page.getByTestId("gedcom-format");
       for (const d of [backup, cleanup, raw, previews, format]) await openFold(d);
       for (const el of folded) await expect(el).toBeVisible();
 
@@ -143,14 +148,59 @@ test.describe("Seite „Daten“ als Administrator", () => {
   }
 });
 
+test.describe("Rohdaten der Importe", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("je Import eine Zeile mit Namen; der Verweis im Verlauf öffnet die Karte; Entfernen fragt nach", async ({ page }) => {
+    await fakeImports(page);
+    const pruned: unknown[] = [];
+    await page.route("**/api/import/batches/prune", (route) => {
+      pruned.push(route.request().postDataJSON());
+      return route.fulfill({ json: { count: 4 } });
+    });
+    const questions: string[] = [];
+    page.on("dialog", (d) => {
+      questions.push(d.message());
+      void d.accept();
+    });
+    await page.goto("/admin/data");
+
+    // Verweis nur bei Importen mit Rohdaten.
+    const links = page.getByTestId("import-raw-link");
+    await expect(page.getByTestId("import-entry")).toHaveCount(2);
+    await expect(links).toHaveCount(1);
+    await links.click();
+    const card = page.getByTestId("import-raw");
+    await expect(card).toHaveAttribute("open", "");
+    await expect(card).toBeInViewport();
+
+    const rows = card.getByTestId("import-raw-entry");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("Stammbaum Tante Erika");
+    await expect(rows.nth(0)).toContainText("Datei probe.ged");
+    await expect(rows.nth(0)).toContainText("20 Rohdatensätze, davon 4 überholt");
+    await expect(rows.nth(1)).toContainText("sicherung.zip");
+    await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
+
+    await rows.nth(0).getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
+    await expect(card.getByRole("status")).toHaveText("4 überholte Rohdatensätze entfernt.");
+    expect(questions).toEqual(["4 überholte Rohdatensätze dieses Laufs endgültig entfernen? Die Originaldatei bleibt."]);
+    expect(pruned).toEqual([{ batchId: "e2e-fertig" }]);
+  });
+});
+
 for (const role of ["editor", "viewer"] as const) {
-  test(`Seite „Daten“ als ${role}: nur Herunterladen, Hinweis statt Import, kein Aufräumen`, async ({ loginAs }, info) => {
+  test(`Seite „Daten“ als ${role}: Herunterladen und Aufbau der Datei, Hinweis statt Import, kein Aufräumen`, async ({ loginAs }, info) => {
     const { page } = await loginAs(role);
     await page.goto("/admin/data");
     await expect(page.getByRole("link", { name: "ZIP mit Bildern" })).toBeVisible();
     await expect(page.getByTestId("data-section-import")).toContainText("Nur Administratoren können Daten einspielen.");
     await expect(page.getByTestId("data-section-cleanup")).toHaveCount(0);
-    await expect(page.getByTestId("backup-import")).toHaveCount(0);
+    const experts = page.getByTestId("data-section-experts");
+    await expect(experts.locator("details")).toHaveCount(1);
+    await openFold(experts.getByTestId("gedcom-format"));
+    await expect(experts).toContainText("GEDCOM 5.5.1");
+    for (const id of ["backup-import", "duplicate-cleanup", "import-raw",]) await expect(page.getByTestId(id)).toHaveCount(0);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoHorizontalOverflow(page);

@@ -32,7 +32,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `DataExport`, `BackupImport`, `ImportHistory`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -2013,15 +2013,15 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/DataSection.tsx
 
 - **Zweck:** Bausteine der Seite „Daten“: `DataSection` (Abschnitt mit `h2` und einleitendem Satz, `data-testid="data-section-<id>"`) und `FoldedCard` (eingeklappte Karte für selten Gebrauchtes).
-- **Wo eingesetzt:** `DataSection` in `app/admin/data/page.tsx`; `FoldedCard` in `BackupImport` und `DuplicateEntriesCleanup`.
-- **Props:** `DataSection`: `id`, `title`, `intro`, `children`. `FoldedCard`: `title`, `hint` (sagt schon zugeklappt, wann man sie braucht), `testId`, `children`.
+- **Wo eingesetzt:** `DataSection` in `app/admin/data/page.tsx`; `FoldedCard` in `GedcomFormatInfo`, `ImportRawData`, `DuplicateEntriesCleanup` und `BackupImport`.
+- **Props:** `DataSection`: `id`, `title`, `intro`, `children`. `FoldedCard`: `title`, `hint` (sagt schon zugeklappt, wann man sie braucht), `testId`, `children`, optional `id` (Sprungziel) und `onOpen` (bei jedem Aufklappen).
 - **Verhalten:** `FoldedCard` ist ein `<details>` mit `DisclosureIcon` und `h3` in der Zeile, anfangs zu; der Zustand wird nicht gemerkt. Links und Knöpfe gehören in den Inhalt, nicht in die Zeile.
 - **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
 - **Tests:** `e2e/read/data-page.spec.ts`; Helfer `openFold` in `e2e/support/data-page.ts`.
 
 ### components/DataExport.tsx
 
-- **Zweck:** Karten „Sicherung herunterladen“ (eigenes Format: „ZIP mit Bildern“, „Nur JSON“) und „Für andere Stammbaumprogramme“ (GEDCOM-Dialog, eingeklappt „Für Fachleute: Was steht in der Datei?“).
+- **Zweck:** Karten „Sicherung herunterladen“ (eigenes Format: „ZIP mit Bildern“, „Nur JSON“) und „Für andere Stammbaumprogramme“ (GEDCOM-Dialog). Exportiert außerdem `GedcomFormatInfo`: eingeklappte Karte „Aufbau der GEDCOM-Datei“ (`gedcom-format`) im Abschnitt „Für Fachleute“.
 - **Wo eingesetzt:** `app/admin/data/page.tsx`, für alle Benutzer.
 - **Props:** `gedcomOverview`, `gedcomSelf`, `gedcomPerson` (werden an `GedcomExportDialog` als `overview`, `self`, `initialPerson` weitergereicht).
 - **Verhalten:** Auf dem Telefon stehen die Karten untereinander, ab `md` nebeneinander.
@@ -2032,7 +2032,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/BackupImport.tsx
 
 - **Zweck:** Eingeklappte Karte „Sicherung einspielen“ (`data-testid="backup-import"`): eigene JSON- oder ZIP-Exportdatei wieder einlesen.
-- **Wo eingesetzt:** `app/admin/data/page.tsx`, nur bei Recht `data:import`.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
 - **Props:** keine.
 - **Verhalten:**
   - Eingeklappt, weil selten gebraucht und eine alte Datei neuere Angaben ersetzen kann; der Text sagt das.
@@ -2046,33 +2046,48 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/ImportHistory.tsx
 
-- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis, Originaldatei und dem Entfernen überholter Rohdaten. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
+- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis und Originaldatei. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
 - **Wo eingesetzt:** `app/admin/data/page.tsx`, nur bei Recht `data:import`. Abschnitts-Anker `#importe`.
 - **Props:** keine. Die Komponente lädt selbst bis zu 50 Läufe.
 - **Verhalten:**
-  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen; Rohdatensätze (davon überholte) eingeklappt unter „Für Fachleute: Rohdaten“ (`import-raw`) mit einer Erklärung.
+  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen. Hat der Lauf Rohdaten, führt ein Sprunglink (`import-raw-link`) zur Karte „Rohdaten der Importe“ (`ImportRawData`) und klappt sie auf.
   - Aktionen je Lauf:
     - „Nacharbeiten fortsetzen“ (`import-resume`), nur wenn der Lauf nach dem Schreiben der Daten unterbrochen wurde; darüber steht, wie viele Löschungen und Fotos offen sind (`import-follow-up`). Mit Rückfrage; danach Meldung mit Zahlen. Laufen sie gerade noch, steht das statt des Knopfs.
     - „Originaldatei“ herunterladen.
     - „Aus der aufbewahrten Datei neu einlesen“, nur bei ausgeführtem GEDCOM-Lauf. Erzeugt eine neue Vorschau, reicht sie per Fensterereignis an `GedcomImport` weiter und scrollt nach oben.
-    - „Überholte Rohdaten entfernen“ (in „Für Fachleute: Rohdaten“), mit Rückfrage.
   - Vorschauen: „Verwerfen“, mit Rückfrage; die aufbewahrte Datei wird dabei gelöscht. Nach 7 Tagen verfallen Vorschauen von selbst (laut Text, die Umsetzung liegt im Server).
-  - Lädt neu, sobald das Ereignis `import-finished` kommt.
+  - Lädt neu, sobald das Ereignis `import-finished` oder `import-raw-pruned` kommt.
   - Am Ende des Abschnitts `ImportSources` („Namen der Importe“).
 - **Server oder Client:** Client.
 - **Ruft auf:**
   - `GET /api/import/batches?limit=50` (Verlauf laden)
   - `POST` und `GET /api/import/gedcom/[id]/apply` (Nacharbeiten fortsetzen, Stand)
-  - `POST /api/import/batches/prune` (überholte Rohdaten entfernen)
   - `POST /api/import/gedcom/[id]/reread` (aus der aufbewahrten Datei neu einlesen)
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
-- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. `e2e/read/data-page.spec.ts` prüft nur, dass alle Knöpfe da sind.
+- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. `e2e/read/data-page.spec.ts` prüft nur, dass alle Knöpfe da sind.
+
+### components/ImportRawData.tsx
+
+- **Zweck:** Eingeklappte Karte „Rohdaten der Importe“ (`import-raw`, Sprungziel `#rohdaten`): Rohdaten aller ausgeführten Läufe gesammelt.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - Je Lauf eine Zeile (`import-raw-entry`): vergebener Name des Imports (ohne eigenen Namen der Dateiname), Datei, Zeitpunkt, Zahl der Rohdatensätze, davon überholte.
+  - „Überholte Rohdaten entfernen“ nur bei Läufen mit überholten, mit Rückfrage; danach Meldung mit der Zahl und Ereignis `import-raw-pruned`.
+  - Lädt erst, wenn die Karte zum ersten Mal offen ist, und neu bei `import-finished` und `import-renamed` (von `ImportSources`).
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/import/batches?limit=50`, `GET /api/import/sources` (Namen; scheitert das, bleibt der Dateiname), `POST /api/import/batches/prune`.
+- **Tests:** `e2e/read/data-page.spec.ts`, `e2e/write/gedcom-import.spec.ts` (überholte Rohdaten entfernen).
+
+### components/import-batches.ts
+
+- **Zweck:** Gemeinsames von `ImportHistory` und `ImportRawData`: Typ `ImportBatchEntry`, Laden der letzten 50 Läufe (`fetchImportBatches`), `isExecutedBatch` (welche Läufe zählen, ohne offene und gescheiterte GEDCOM-Vorschauen), `batchTime`, Namen der Fensterereignisse und das Sprungziel.
 
 ### components/DuplicateEntriesCleanup.tsx
 
 - **Zweck:** Admin-Aktion „Doppelte Einträge zusammenlegen“: Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben, finden und — nur angekreuzt — zusammenlegen (Dienst `lib/services/import-cleanup.ts`, Regeln `lib/import-equality.ts`).
-- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Aufräumen“, nur bei Recht `data:import`; eingeklappte Karte (`FoldedCard`).
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`; eingeklappte Karte (`FoldedCard`).
 - **Props:** keine.
 - **Verhalten:**
   - „Doppelte Einträge suchen“ lädt die Vorschau: je Art Zahl der doppelten Einträge und Gruppen, bis zu 10 Beispiele („Bezeichnung (n×)“). Ohne Fund: „Keine doppelten Einträge gefunden.“
@@ -2087,7 +2102,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** „Namen der Importe“: je Import (Quell-Baum; mehrere Läufe zählen als einer) Chip mit Buchstabe und Farbe, Anzeigename bzw. Standardname „(noch kein eigener Name)“, Datei, Zahl der Personen und Läufe, erster/letzter Import — und „Umbenennen“.
 - **Wo eingesetzt:** in `ImportHistory` (`app/admin/data/page.tsx`, nur Administratoren). Ohne Importe erscheint nichts.
 - **Props:** keine; lädt selbst, neu beim Ereignis `import-finished`.
-- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie.
+- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie. Nach dem Umbenennen meldet das Ereignis `import-renamed` den neuen Namen an `ImportRawData`.
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `PATCH /api/import/sources`.
 - **Tests:** `e2e/write/origin.spec.ts` (Umbenennen, Buchstabe und Farbe bleiben, Bearbeiter → 403). Dienst: `tests/origin.db.test.ts`.

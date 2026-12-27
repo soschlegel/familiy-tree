@@ -405,11 +405,13 @@ test("Importverlauf: offene Vorschau zugeklappt und verwerfbar, überholte Rohda
 
   // Der erste Lauf hat durch Stand 2 überholte Rohdaten: Antons nicht gedeutete Angabe „_E2E“ hat sich geändert.
   const first = page.getByTestId("import-entry").filter({ hasText: `e2e-${tag}.ged` });
-  await expect(first).toContainText("überholt");
-  await openFold(first.getByTestId("import-raw"));
-  await first.getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
+  const batch = await first.getAttribute("data-batch-id");
+  await openFold(page.getByTestId("import-raw"));
+  const raw = page.locator(`[data-testid="import-raw-entry"][data-batch-id="${batch}"]`);
+  await expect(raw).toContainText("überholt");
+  await raw.getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
   await expect(page.getByRole("status").filter({ hasText: /überholter? Rohdatens(atz|ätze) entfernt/ })).toBeVisible();
-  await expect(first.getByRole("button", { name: "Überholte Rohdaten entfernen" })).toHaveCount(0);
+  await expect(raw.getByRole("button", { name: "Überholte Rohdaten entfernen" })).toHaveCount(0);
 });
 
 test("zweiter Baum: ohne Familie nur für Admins sichtbar, dann in eine vorhandene Familie", async ({ page, loginAs }) => {
