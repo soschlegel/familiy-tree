@@ -3402,11 +3402,16 @@ Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.
 
-Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl.
+Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl und
+nie mit Klammer („Person(en)“) — `tests/plural.test.ts` durchsucht `app/`,
+`components/` und `lib/` danach.
 
 **Benutzt von:** vielen Komponenten und Seiten (u.a. `GedcomImport`,
 `ConnectImports`, `MapExplorer`, `PersonNode`, `app/tree`, `app/research`),
-`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`.
+`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`,
+den Meldungen beim Löschen von Personen und Familien und beim Sichern und
+Einspielen (`lib/services/persons.ts`, `app/api/families/[id]`,
+`app/api/export`, `lib/services/exchange-import.ts`).
 
 ### lib/merge-labels.ts
 **Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von

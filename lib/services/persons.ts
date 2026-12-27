@@ -1,6 +1,7 @@
 import type { Person, Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import { plural } from "../plural";
 import { prisma } from "../prisma";
 import { audit, auditActor, fieldChanges } from "../audit";
 import {
@@ -956,7 +957,7 @@ export async function deletePerson(
 
   if (relationCount > 0 && !options.force) {
     throw conflictError(
-      `Person hat ${relationCount} Beziehung(en). Zum Löschen ?force=true anhängen.`,
+      `Person hat ${plural(relationCount, "Beziehung", "Beziehungen")}. Zum Löschen ?force=true anhängen.`,
       { relationCount },
     );
   }

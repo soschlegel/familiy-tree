@@ -11,6 +11,7 @@ import { isRecordedDeceased, type DeathFacts } from "../life-status";
 import { processAndStoreImage, type StoredImage } from "../media-processing";
 import { MERGE_FIELD_LABEL, personNameKey } from "../merge-rules";
 import { placeKey } from "../places/normalize";
+import { plural } from "../plural";
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { markImportInTx, withSearchHold } from "../search/hold";
@@ -808,7 +809,10 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
 
   const tables: Tables = { persons, relationships, sources, events, personNames, citations, externalIds, rawRecords };
   if (plan.media.withoutFile > 0) {
-    warnings.push(`${plan.media.withoutFile} Bild(er) sind nur als Verweis enthalten — ohne Bilddatei im Archiv können sie nicht angelegt werden.`);
+    const n = plan.media.withoutFile;
+    warnings.push(
+      `${plural(n, "Bild ist", "Bilder sind")} nur als Verweis enthalten — ohne Bilddatei im Archiv ${n === 1 ? "kann es" : "können sie"} nicht angelegt werden.`,
+    );
   }
 
   return {
