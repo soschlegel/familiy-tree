@@ -71,6 +71,7 @@ import type { HistoryEvent } from "@/lib/history/events";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { TimelineHistory } from "./TimelineHistory";
 import { HelpLink } from "./HelpLink";
+import { DisclosureIcon } from "./DisclosureIcon";
 
 // Außerhalb der Komponente: React Flow warnt (und rendert neu), wenn sich die
 // Objekte bei jedem Render ändern.
@@ -1627,8 +1628,8 @@ function Legend({
         aria-controls="tree-legend"
         className="flex w-full items-center gap-2 px-3 py-1.5 font-medium max-md:min-h-11"
       >
+        <DisclosureIcon className="!h-4 !w-4" />
         Legende
-        <span aria-hidden className="text-[10px]">{open ? "▾" : "▸"}</span>
       </button>
       {open && origin && (
         <div className="max-h-[32vh] overflow-y-auto border-b border-stone-200 px-3 pb-2 dark:border-stone-800">

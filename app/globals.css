@@ -404,7 +404,8 @@ h3 {
   .disclosure-icon {
     @apply h-5 w-5 shrink-0 text-accent-700 transition-transform motion-reduce:transition-none dark:text-accent-300;
   }
-  details[open] > summary .disclosure-icon {
+  details[open] > summary .disclosure-icon,
+  button[aria-expanded="true"] > .disclosure-icon {
     transform: rotate(90deg);
   }
 

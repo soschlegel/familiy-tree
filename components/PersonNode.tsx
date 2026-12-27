@@ -292,6 +292,8 @@ function Card({
         {span && (
           // Auf getönter Karte (Linien) eine Stufe dunkler — sonst reicht der Kontrast nicht.
           <div
+            // Ein Wortlaut kann länger sein als die Karte.
+            title={person.birthDatePhrase || person.deathDatePhrase ? span : undefined}
             className={`mt-0.5 truncate text-[11px] tabular-nums ${
               lines.length > 0 ? "text-stone-600 dark:text-stone-300" : "text-stone-500 dark:text-stone-400"
             }`}

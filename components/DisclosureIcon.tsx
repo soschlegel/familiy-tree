@@ -5,6 +5,9 @@
  * darüber, nicht an `group` — so dreht ein äußerer Bereich keine inneren
  * Pfeile mit). Das `<summary>` trägt die Klasse `.disclosure`.
  *
+ * Ohne `<details>` geht auch ein `<button aria-expanded>` mit dem Pfeil als
+ * direktem Kind — er dreht sich dann mit `aria-expanded` (Legende im Baum).
+ *
  * Reiner Schmuck: Den Zustand „auf/zu“ sagt der Browser selbst an.
  */
 export function DisclosureIcon({ className = "" }: { className?: string }) {

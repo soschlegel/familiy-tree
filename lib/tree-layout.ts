@@ -28,6 +28,9 @@ export type TreePerson = {
   birthDateToPrecision?: DatePrecision;
   deathDateTo?: string | null;
   deathDateToPrecision?: DatePrecision;
+  /** Wortlaut der Lebensdaten („Palmsonntag 1864“) — `lifeSpan` zeigt ihn, wenn das Datum fehlt. */
+  birthDatePhrase?: string | null;
+  deathDatePhrase?: string | null;
   /** Als verstorben erfasst (lib/life-status.ts) — auch ohne Sterbedatum. */
   deceased?: boolean;
   primaryMediaId: string | null;

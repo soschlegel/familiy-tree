@@ -11,6 +11,8 @@ Oben im Baum wählst du die Ansicht:
 - **Zeitstrahl**: der ganze Baum an einer Jahresachse — wer früher geboren ist, steht weiter oben; Hochzeiten stehen als eigene Ereignisse an ihrem Jahr.
 - **Ringe**: die Vorfahren oder die Nachfahren einer Person als Kreis, von innen nach außen — mehr dazu unter [Ringe](04-stammbaum.md#ringe).
 
+Auf jeder Karte stehen Name und Lebensdaten. Ist ein Datum nur in Worten erfasst (etwa „Palmsonntag 1864“), stehen dort diese Worte; ein „?“ heißt: verstorben, Sterbedatum unbekannt.
+
 Karten am Rand zeigen, dass es weitergeht: „▲ Vorfahren“ oder „▼ +3 Kinder“. Ein Klick darauf holt sie in den Ausschnitt.
 
 Weitere Werkzeuge: **Suche** (stellt den Treffer in die Mitte), **Ehen zeigen** (aus = nur die reine Abstammung; auf dem Handy steht dort kurz **Ehen**), der **Familienfilter** im ganzen Baum und unten links die **Legende** mit allen Linienarten (leiblich, Adoption, Stief- und Pflegekind, Ehe, geschieden, Ehestand unbekannt, nicht freigegeben). Ziehen verschiebt, Mausrad bzw. zwei Finger zoomen.
