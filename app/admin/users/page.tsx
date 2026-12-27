@@ -4,7 +4,7 @@ import { can } from "@/lib/authz";
 import { emailLoginMode } from "@/lib/email-login";
 import { prisma } from "@/lib/prisma";
 import { loadScope } from "@/lib/scope";
-import { listPickablePersons } from "@/lib/services";
+import { pickablePersonsByIds } from "@/lib/services";
 import { requirePage } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { UserAdmin } from "@/components/UserAdmin";
@@ -33,7 +33,7 @@ export default async function UsersPage({
         lastLoginAt: true,
         aiAccess: true,
         // Eigene Person („das bin ich“, docs/fachlich/bezugsperson.md).
-        person: { select: { id: true, givenName: true, familyName: true } },
+        personId: true,
         // Familienrechte — als Kurzübersicht je Benutzer und für die Rückfrage beim Löschen.
         families: { select: { role: true, family: { select: { id: true, name: true } } } },
         _count: {
@@ -51,8 +51,12 @@ export default async function UsersPage({
     prisma.family.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
-  // Auswahl für „Person zuordnen“ — Administratoren sehen alle Personen.
-  const people = await listPickablePersons(await loadScope(session.user.id, session.user.role));
+  // Nur die schon zugeordneten Personen; gesucht wird im Auswahlfeld selbst.
+  const people = await pickablePersonsByIds(
+    await loadScope(session.user.id, session.user.role),
+    users.flatMap((u) => u.personId ?? []),
+  );
+  const personById = new Map(people.map((p) => [p.id, p]));
 
   // Wie in app/api/users/[id]/route.ts: zählt nur, wer sich schon angemeldet hat.
   const activeAdmins = users.filter((u) => u.role === "ADMIN" && u.status === "ACTIVE").length;
@@ -87,12 +91,11 @@ export default async function UsersPage({
 
       <UserAdmin
         initialShowHistory={(await searchParams)[HISTORY_PARAM] === "1"}
-        people={people}
         families={families}
         canManageFamilies={can(session.user.role, "family:manage")}
-        users={users.map(({ _count, person, families: memberships, ...u }) => ({
+        users={users.map(({ _count, personId, families: memberships, ...u }) => ({
           ...u,
-          person: person ? { id: person.id, name: [person.givenName, person.familyName].filter(Boolean).join(" ") } : null,
+          person: (personId && personById.get(personId)) || null,
           lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
           activeTokens: _count.apiTokens,
           families: memberships

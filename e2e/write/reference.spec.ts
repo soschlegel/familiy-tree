@@ -71,7 +71,7 @@ test.describe("Administrator", () => {
 
     const form = page.getByTestId("user-person-form");
     await form.getByRole("combobox").fill(fullName(FOUNDER));
-    await form.getByRole("button", { name: new RegExp(fullName(FOUNDER)) }).first().click();
+    await form.getByRole("option", { name: new RegExp(fullName(FOUNDER)) }).first().click();
     await form.getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByText(`viewer@example.test ist jetzt ${fullName(FOUNDER)}.`)).toBeVisible();
     await expect(row.getByTestId("user-person")).toContainText(fullName(FOUNDER));

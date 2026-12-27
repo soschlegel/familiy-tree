@@ -2,7 +2,7 @@ import { test, expect, authFile, acceptDialogs, expectNoA11yViolations } from ".
 import { apiAs, createPerson, createRelationship, deletePerson, deleteSource, uniq } from "../support/api";
 import { FAMILY } from "../support/mock";
 import type { Page } from "@playwright/test";
-import { openPersonManage } from "../support/person";
+import { openPersonManage, pickSource } from "../support/person";
 
 /**
  * Lebensereignisse, weitere Namen, Orte und Ehestand auf der Personenseite:
@@ -182,7 +182,7 @@ test("Beleg an einem Ereignis", async ({ page }) => {
   await row(page, "Schützenkönig").getByTestId("event-cite").click();
   const form = page.getByRole("form", { name: "Beleg hinzufügen" });
   await expect(form.getByLabel("Was wird belegt?")).toHaveValue(/^event:.+\|EVENT$/);
-  await form.getByLabel("Quelle", { exact: true }).selectOption({ label: `${sourceTitle} (Kirchenbuch)` });
+  await pickSource(form, sourceTitle);
   await form.getByLabel("Fundstelle").fill("S. 12");
   await form.getByRole("button", { name: "Beleg speichern" }).click();
   await expect(page.getByTestId("person-sources").getByText("Beleg gespeichert.")).toBeVisible();

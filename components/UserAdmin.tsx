@@ -8,7 +8,8 @@ import { apiFetch, jsonBody } from "./api-client";
 import { ApiTokenList, useHistoryToggle } from "./ApiTokenList";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { HelpLink } from "./HelpLink";
-import { PersonPicker, type PickerPerson } from "./PersonPicker";
+import { PersonPicker } from "./PersonPicker";
+import { pickerName, type PickerPerson } from "@/lib/picker";
 import { UserIdentity } from "./UserIdentity";
 import {
   AI_ACCESS_LABEL,
@@ -38,7 +39,7 @@ type Row = {
   /** Einziger aktiver Admin — darf weder gelöscht noch herabgestuft werden. */
   lastAdmin: boolean;
   /** Eigene Person („das bin ich“, docs/fachlich/bezugsperson.md). */
-  person: { id: string; name: string } | null;
+  person: PickerPerson | null;
 };
 
 /** Was eine Änderung des KI-Rechts für vorhandene Schlüssel bedeutet. */
@@ -109,7 +110,7 @@ function deleteRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
         <div>
           <p className="font-medium">Erhalten bleiben:</p>
           <ul className="ml-5 list-disc" data-testid="user-delete-kept">
-            <li>alle Personen im Stammbaum{u.person ? `, auch ${u.person.name}` : ""}</li>
+            <li>alle Personen im Stammbaum{u.person ? `, auch ${pickerName(u.person)}` : ""}</li>
             <li>Protokolleinträge, hochgeladene Bilder, angelegte Quellen und Importläufe — nur ohne Verweis auf diesen Benutzer</li>
           </ul>
         </div>
@@ -144,15 +145,12 @@ function blockRequest(u: Row, run: () => Promise<unknown>): ConfirmRequest {
 export function UserAdmin({
   users,
   currentUserId,
-  people = [],
   families = [],
   canManageFamilies = false,
   initialShowHistory = false,
 }: {
   users: Row[];
   currentUserId: string;
-  /** Auswahl für „Person zuordnen“. */
-  people?: PickerPerson[];
   /** Alle Familien — für die Familienrechte beim Einladen. */
   families?: { id: string; name: string }[];
   /** Darf Familienrechte vergeben (`family:manage`). */
@@ -189,14 +187,14 @@ export function UserAdmin({
   const [name, setName] = useState("");
   const [role, setRole] = useState<Row["role"]>("VIEWER");
   const [inviteFamilies, setInviteFamilies] = useState<Record<string, FamilyRole | "">>({});
-  const [invitePerson, setInvitePerson] = useState("");
+  const [invitePerson, setInvitePerson] = useState<PickerPerson | null>(null);
 
   function resetInvite() {
     setEmail("");
     setName("");
     setRole("VIEWER");
     setInviteFamilies({});
-    setInvitePerson("");
+    setInvitePerson(null);
   }
 
   async function invite(e: React.FormEvent) {
@@ -210,7 +208,7 @@ export function UserAdmin({
             .map(([familyId, r]) => ({ familyId, role: r }));
     const ok = await call(
       "/api/users",
-      jsonBody("POST", { email, name, role, families: chosen, personId: invitePerson || null }),
+      jsonBody("POST", { email, name, role, families: chosen, personId: invitePerson?.id ?? null }),
       `${email.trim().toLowerCase()} eingeladen.`,
     );
     if (ok) {
@@ -250,15 +248,14 @@ export function UserAdmin({
 
   // --- Eigene Person („das bin ich“) ---------------------------------------
   const [editingPerson, setEditingPerson] = useState<string | null>(null);
-  const [pickedPerson, setPickedPerson] = useState("");
+  const [pickedPerson, setPickedPerson] = useState<PickerPerson | null>(null);
 
-  async function savePerson(u: Row, personId: string | null) {
-    const picked = personId ? (people.find((p) => p.id === personId) ?? null) : null;
+  async function savePerson(u: Row, picked: PickerPerson | null) {
     const ok = await call(
       `/api/users/${u.id}`,
-      jsonBody("PATCH", { personId }),
-      personId
-        ? `${u.email} ist jetzt ${picked ? [picked.givenName, picked.familyName].filter(Boolean).join(" ") : "zugeordnet"}.`
+      jsonBody("PATCH", { personId: picked?.id ?? null }),
+      picked
+        ? `${u.email} ist jetzt ${pickerName(picked)}.`
         : `Zuordnung von ${u.email} aufgehoben.`,
     );
     if (ok) setEditingPerson(null);
@@ -451,7 +448,6 @@ export function UserAdmin({
               Person im Stammbaum (freiwillig)
             </span>
             <PersonPicker
-              people={people}
               value={invitePerson}
               onChange={setInvitePerson}
               labelledBy={`${ids}-person`}
@@ -583,7 +579,7 @@ export function UserAdmin({
                 <dd className="min-w-0" data-testid="user-person">
                   {u.person ? (
                     <Link href={`/people/${u.person.id}`} className="underline underline-offset-2">
-                      {u.person.name}
+                      {pickerName(u.person)}
                     </Link>
                   ) : (
                     <span className="muted">keine</span>
@@ -597,7 +593,7 @@ export function UserAdmin({
                     data-testid="user-person-edit"
                     onClick={() => {
                       setEditingPerson(editingPerson === u.id ? null : u.id);
-                      setPickedPerson(u.person?.id ?? "");
+                      setPickedPerson(u.person);
                     }}
                   >
                     {u.person ? "ändern" : "zuordnen"}
@@ -644,7 +640,6 @@ export function UserAdmin({
                       Das ist {displayName(u)}
                     </span>
                     <PersonPicker
-                      people={people}
                       value={pickedPerson}
                       onChange={setPickedPerson}
                       labelledBy={`person-label-${u.id}`}

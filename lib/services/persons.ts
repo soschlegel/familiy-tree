@@ -21,6 +21,15 @@ import {
 import { buildGraphIndex, siblingsOf } from "../graph";
 import { hasDeathDetails, isRecordedDeceased } from "../life-status";
 import {
+  foundByName,
+  PICKER_LIMIT,
+  pickerTerms,
+  searchWords,
+  type PickerPerson,
+  type PickerResult,
+  type PickerTerm,
+} from "../picker";
+import {
   fuzzyColumns,
   fuzzyField,
   phraseAfterUpdate,
@@ -95,6 +104,18 @@ export type PersonListItem = PersonSummary & { relationCount: number };
 
 export const MAX_PAGE_SIZE = 1000;
 
+/** Ein Suchwort in Vor-, Nach-, Geburts-, Rufname oder einem weiteren Namen. */
+function nameMatches(word: string): Prisma.PersonWhereInput[] {
+  const like = { contains: word, mode: "insensitive" as const };
+  return [
+    { givenName: like },
+    { familyName: like },
+    { birthName: like },
+    { nickname: like },
+    { names: { some: { OR: [{ givenName: like }, { familyName: like }, { nickname: like }] } } },
+  ];
+}
+
 function searchWhere(
   scope: Scope,
   {
@@ -108,30 +129,10 @@ function searchWhere(
     onlyFavorites,
   }: Omit<SearchPersonsOptions, "limit" | "offset" | "sort">,
 ): Prisma.PersonWhereInput {
-  const words = (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const words = searchWords(q);
   const and: Prisma.PersonWhereInput[] = [personVisibilityFilter(scope)];
 
-  for (const word of words) {
-    and.push({
-      OR: [
-        { givenName: { contains: word, mode: "insensitive" } },
-        { familyName: { contains: word, mode: "insensitive" } },
-        { birthName: { contains: word, mode: "insensitive" } },
-        { nickname: { contains: word, mode: "insensitive" } },
-        {
-          names: {
-            some: {
-              OR: [
-                { givenName: { contains: word, mode: "insensitive" } },
-                { familyName: { contains: word, mode: "insensitive" } },
-                { nickname: { contains: word, mode: "insensitive" } },
-              ],
-            },
-          },
-        },
-      ],
-    });
-  }
+  for (const word of words) and.push({ OR: nameMatches(word) });
 
   if (familyId) {
     // Eine fremde Familie führt zu einem leeren Ergebnis, nicht zu einem
@@ -574,76 +575,106 @@ export async function getPersonDetail(
   };
 }
 
+const pickerSelect = {
+  id: true,
+  givenName: true,
+  familyName: true,
+  birthDate: true,
+  deathDate: true,
+  birthDatePrecision: true,
+  birthDateQualifier: true,
+  deathDatePrecision: true,
+  deathDateQualifier: true,
+  birthDateTo: true,
+  birthDateToPrecision: true,
+  deathDateTo: true,
+  deathDateToPrecision: true,
+  birthDatePhrase: true,
+  deathDatePhrase: true,
+  deceased: true,
+  deathPlace: true,
+  deathCause: true,
+} as const satisfies Prisma.PersonSelect;
+
 /**
- * Sichtbare Personen als Auswahlliste (Suchfeld beim Zuordnen). Liefert nur
- * Personen, die der Benutzer sehen darf — die Suchhilfe darf keine Namen aus
- * fremden Familien preisgeben.
+ * Zeile der Auswahl: Name und alles für die Lebensspanne. `deceased` ist der
+ * wirksame Wert (Häkchen oder Sterbeangabe, lib/life-status.ts); Sterbeort
+ * und Todesursache selbst gehen nicht mit.
  */
-export async function listPickablePersons(
-  scope: Scope,
-  options: { excludeId?: string } = {},
-): Promise<
-  {
-    id: string;
-    givenName: string;
-    familyName: string | null;
-    birthDate: string | null;
-    deathDate: string | null;
-    birthDatePrecision: DatePrecision;
-    birthDateQualifier: DateQualifier;
-    deathDatePrecision: DatePrecision;
-    deathDateQualifier: DateQualifier;
-    birthDateTo: string | null;
-    birthDateToPrecision: DatePrecision;
-    deathDateTo: string | null;
-    deathDateToPrecision: DatePrecision;
-    /** Wortlaut („Palmsonntag 1864“), steht in der Lebensspanne, wenn das Datum fehlt. */
-    birthDatePhrase: string | null;
-    deathDatePhrase: string | null;
-    /**
-     * Als verstorben erfasst (Häkchen oder Sterbeangabe, lib/life-status.ts) —
-     * Lebensspanne „1850 – ?“. Sterbeort und Todesursache selbst gehen nicht mit.
-     */
-    deceased: boolean;
-  }[]
-> {
-  const rows = await prisma.person.findMany({
-    where: {
-      AND: [
-        options.excludeId ? { id: { not: options.excludeId } } : {},
-        personVisibilityFilter(scope),
-      ],
-    },
-    orderBy: [{ familyName: "asc" }, { givenName: "asc" }, { id: "asc" }],
-    select: {
-      id: true,
-      givenName: true,
-      familyName: true,
-      birthDate: true,
-      deathDate: true,
-      birthDatePrecision: true,
-      birthDateQualifier: true,
-      deathDatePrecision: true,
-      deathDateQualifier: true,
-      birthDateTo: true,
-      birthDateToPrecision: true,
-      deathDateTo: true,
-      deathDateToPrecision: true,
-      birthDatePhrase: true,
-      deathDatePhrase: true,
-      deceased: true,
-      deathPlace: true,
-      deathCause: true,
-    },
-  });
-  return rows.map(({ deathPlace, deathCause, ...p }) => ({
+function toPickerPerson({
+  deathPlace,
+  deathCause,
+  ...p
+}: Prisma.PersonGetPayload<{ select: typeof pickerSelect }>): PickerPerson {
+  return {
     ...p,
     deceased: isRecordedDeceased({ ...p, deathPlace, deathCause }),
     birthDate: iso(p.birthDate),
     deathDate: iso(p.deathDate),
     birthDateTo: iso(p.birthDateTo),
     deathDateTo: iso(p.deathDateTo),
-  }));
+  };
+}
+
+/** Geburtsdatum bzw. dessen Wortlaut passt zum Suchwort. */
+function birthMatches({ text, date }: PickerTerm): Prisma.PersonWhereInput[] {
+  const phrase = { birthDatePhrase: { contains: text, mode: "insensitive" as const } };
+  if (!date) return [phrase];
+  const within = { gte: date.from, lt: date.to };
+  // „03.1850“ passt nicht auf ein bloßes „1850“ (Anker 1. Januar).
+  const precision =
+    date.needs === "YEAR" ? undefined : date.needs === "MONTH" ? { not: "YEAR" as const } : ("DAY" as const);
+  return [
+    phrase,
+    { birthDate: within, birthDatePrecision: precision },
+    { birthDateTo: within, birthDateToPrecision: precision },
+  ];
+}
+
+/**
+ * Suche der Personenauswahl (components/PersonPicker.tsx): Namen wie in
+ * `searchPersons`, dazu das Geburtsdatum („Anna Becker 1850“). Liefert nur
+ * Personen, die der Benutzer sehen darf — auch `more` zählt nur solche.
+ */
+export async function searchPickablePersons(
+  scope: Scope,
+  options: { q?: string; excludeId?: string } = {},
+): Promise<PickerResult<PickerPerson>> {
+  const terms = pickerTerms(options.q);
+  const rows = await prisma.person.findMany({
+    where: {
+      AND: [
+        personVisibilityFilter(scope),
+        options.excludeId ? { id: { not: options.excludeId } } : {},
+        ...terms.map((t) => ({ OR: [...nameMatches(t.text), ...birthMatches(t)] })),
+      ],
+    },
+    orderBy: sortOrder("name"),
+    take: PICKER_LIMIT + 1,
+    select: {
+      ...pickerSelect,
+      birthName: true,
+      nickname: true,
+      names: { select: { givenName: true, familyName: true, nickname: true } },
+    },
+  });
+  return {
+    items: rows.slice(0, PICKER_LIMIT).map(({ birthName, nickname, names, ...p }) => ({
+      ...toPickerPerson(p),
+      foundBy: foundByName({ ...p, birthName, nickname, names }, terms),
+    })),
+    more: rows.length > PICKER_LIMIT,
+  };
+}
+
+/** Bestimmte (sichtbare) Personen in der Form der Auswahl — für schon Gewähltes. */
+export async function pickablePersonsByIds(scope: Scope, ids: string[]): Promise<PickerPerson[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.person.findMany({
+    where: { AND: [{ id: { in: ids } }, personVisibilityFilter(scope)] },
+    select: pickerSelect,
+  });
+  return rows.map(toPickerPerson);
 }
 
 // ---------------------------------------------------------------------------

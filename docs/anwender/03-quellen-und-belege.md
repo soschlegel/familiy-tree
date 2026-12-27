@@ -16,7 +16,7 @@ Auf der Personenseite im Abschnitt **Quellen**:
 
 1. **Beleg hinzufügen**.
 2. Bei „Was wird belegt?“ die Angabe wählen — auch die Ehen und Eltern-Kind-Beziehungen der Person oder eines ihrer Ereignisse.
-3. Eine vorhandene Quelle wählen oder gleich eine neue anlegen (Titel und Art genügen).
+3. Ins Feld **Quelle** tippen und eine vorhandene wählen — gesucht wird in Titel, Verfasser, Archiv und Signatur. Gibt es sehr viele Treffer, zeigt die Liste nur die ersten; schreib dann einfach mehr dazu. Fehlt die Quelle noch, legst du sie mit **+ Neue Quelle anlegen…** gleich hier an (Titel und Art genügen).
 4. Fundstelle und Verlässlichkeit ergänzen, speichern.
 
 Einen Beleg zu einem Lebensereignis erreichst du auch direkt aus der Zeile des Ereignisses („Beleg hinzufügen“).

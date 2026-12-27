@@ -14,8 +14,7 @@ import {
   getPersonDetail,
   listDuplicatesOfPerson,
   listFamilies,
-  listPickablePersons,
-  listSourceOptions,
+  hasSources,
   resolvePersonRedirect,
   type EventDto,
   type PersonCitation,
@@ -333,18 +332,17 @@ export default async function PersonPage({
   );
   const portraitOf = (p: PersonRef) => (p.restricted ? null : (portraits.get(p.id) ?? null));
 
-  // Auswahl und Familienliste brauchen nur Bearbeiter. Nur sichtbare Personen
-  // anbieten — die Suchhilfe darf keine Namen aus fremden Familien preisgeben.
+  // Die Familienliste brauchen nur Bearbeiter. Personen und Quellen lädt die
+  // Seite nicht vorab: Die Auswahlfelder suchen selbst auf dem Server.
   // Mögliche Dubletten ebenfalls nur für Bearbeiter; der Dienst prüft das Recht
   // an beiden Einträgen selbst noch einmal.
-  const [allPersons, allFamilies, sourceOptions, duplicates] = canEdit
+  const [allFamilies, anySource, duplicates] = canEdit
     ? await Promise.all([
-        listPickablePersons(scope, { excludeId: id }),
         listFamilies(scope).then((list) => list.map(({ id, name }) => ({ id, name }))),
-        listSourceOptions(scope),
+        hasSources(scope),
         listDuplicatesOfPerson(scope, id),
       ])
-    : [[], [], [], null];
+    : [[], false, null];
 
   // Herkunft (Importe, Zusammenführungen, Chips an den Einträgen) — nur für
   // Bearbeiter; der Dienst prüft das Recht selbst noch einmal.
@@ -764,7 +762,7 @@ export default async function PersonPage({
                   Lebensweg auf der Karte
                 </Link>
               )}
-              {canEdit && <MergeDialog personId={person.id} personName={name(person)} people={allPersons} />}
+              {canEdit && <MergeDialog personId={person.id} personName={name(person)} />}
             </div>
           </header>
 
@@ -810,7 +808,7 @@ export default async function PersonPage({
             personId={person.id}
             citations={citationRows}
             targets={citationTargets}
-            sources={sourceOptions}
+            hasSources={anySource}
             canEdit={canEdit}
             canCreateSource={canCreateSources(scope)}
             mediaCandidates={mediaCandidates}
@@ -850,7 +848,6 @@ export default async function PersonPage({
               <RelationshipEditor
                 personId={person.id}
                 relations={relations}
-                people={allPersons}
                 canEdit={canEdit}
                 origin={origin?.chips}
                 newPersonFamilies={detail.families.filter(

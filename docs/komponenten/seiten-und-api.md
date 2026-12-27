@@ -550,8 +550,9 @@ Die Personenseite.
   `ReferencePanel` weitergereicht).
 - **Daten:** `getPersonDetail` (einmal je Anfrage, auch für den Titel),
   Porträts der sichtbaren Verwandten (Platzhalter bekommen keines). Nur für
-  Bearbeiter: `listPickablePersons` (nur sichtbare), `listFamilies`,
-  `listSourceOptions`, `listDuplicatesOfPerson`, `getPersonOrigin` (Block
+  Bearbeiter: `listFamilies`, `hasSources` (Personen und Quellen zur Auswahl
+  lädt die Seite nicht vorab, die Felder suchen über `/api/persons/pick` und
+  `/api/sources/pick`), `listDuplicatesOfPerson`, `getPersonOrigin` (Block
   „Herkunft“ und Chips an Ereignissen, weiteren Namen, Beziehungen und
   Belegen). Für alle: `getPersonRoots` (Standard 4. Generation, nach Land;
   parallel zu `getPersonOrigin`), `lifePathEntry` (lohnt sich ein
@@ -951,8 +952,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 - **Daten:** direkt aus der Datenbank: alle Benutzer mit Rolle, Status,
   letzter Anmeldung, KI-Recht, eigener Person, Familienrechten (Name und
   Rolle je Familie), Zahl aktiver Schlüssel und verknüpfter Anmeldekonten;
-  alle Familien (für das Einladen); `listPickablePersons` für „Person
-  zuordnen“. Daraus: „nie angemeldet“ (E-Mail korrigierbar) und „letzter
+  alle Familien (für das Einladen); `pickablePersonsByIds` nur für
+  die schon zugeordneten Personen (gesucht wird im Auswahlfeld). Daraus: „nie angemeldet“ (E-Mail korrigierbar) und „letzter
   aktiver Admin“. `canManageFamilies` = `can(role, "family:manage")`.
 - **Anzeige:** Einleitung mit Link zu „Familien und Zugriffe“ und
   Kontexthilfe `HELP_LINKS.benutzer`. `UserAdmin` (nutzt `/api/users…`, `/api/ai-tokens`). Ist
@@ -1116,6 +1117,9 @@ Fehlercodes aus den Grundregeln.
   `limit`, `offset`, `sort`. Antwort ist ein Array (ohne
   `relationCount`), Gesamtzahl im Kopf `X-Total-Count`. Den Ortsfilter der
   Personenliste bietet diese Route nicht an.
+- **`GET /api/persons/pick`**: `searchPickablePersons` für das Auswahlfeld;
+  Suchparameter `q`, `exclude` (Kennung, die fehlen soll). Antwort
+  `{ items, more }`, höchstens 20 Treffer, keine Gesamtzahl.
 - **`POST /api/persons`**: `createPerson` — Felder der Person, optional
   Familien; ohne Angabe landet die Person bei Nicht-Admins in einer
   bearbeitbaren Familie (Regeln im Dienst). 201.
@@ -1192,6 +1196,8 @@ Fehlercodes aus den Grundregeln.
 
 - **`GET /api/sources`**: `listSources`; Suchparameter `q`, `kind`,
   `limit`, `offset`. Array, Gesamtzahl in `X-Total-Count`.
+- **`GET /api/sources/pick`**: `searchSourceOptions` für die Quellenauswahl
+  beim Belegen; Suchparameter `q`. Antwort `{ items, more }`, höchstens 20.
 - **`POST /api/sources`**: `createSource` — nur mit Bearbeitungsrecht in
   mindestens einer Familie. 201.
 - **`GET /api/sources/[id]`** (unsichtbar → 404), **`PATCH`**

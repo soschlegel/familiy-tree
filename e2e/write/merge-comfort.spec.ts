@@ -103,7 +103,7 @@ test("Dialog „Zusammenführen …“: Kandidaten mit Klasse und Begründung, d
   // Freie Suche: eine Person, die kein Kandidat ist
   await expect(dialog.getByTestId("merge-compare")).toBeDisabled();
   await dialog.getByPlaceholder("Name der doppelten Person…").fill(`E2E Wendelin ${surname}`);
-  await dialog.getByRole("button", { name: new RegExp(`E2E Wendelin ${surname}`) }).first().click();
+  await dialog.getByRole("option", { name: new RegExp(`E2E Wendelin ${surname}`) }).first().click();
   await expect(dialog.getByTestId("merge-compare")).toBeEnabled();
 
   // Escape schließt; der Fokus kehrt zum Knopf zurück

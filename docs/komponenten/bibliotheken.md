@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -626,6 +626,26 @@ Formular steht.
 `lib/services/persons.ts`.
 
 **Tests:** `tests/person-form.test.ts`.
+
+### lib/picker.ts
+**Zweck:** Regeln der Auswahlfelder für Person und Quelle, gemeinsam für
+Dienst und Browser.
+
+**Wichtige Funktionen/Typen:** `PICKER_LIMIT` (20), `PickerResult`
+(`items`, `more`), `PickerPerson`, `pickerName`, `searchWords` (Suchtext →
+höchstens 8 Wörter, auch für `searchPersons` und `listSources`), `dateTerm`,
+`pickerTerms`, `foundByName`.
+
+**Regeln:** Ein Suchwort kann auch ein Geburtsdatum sein: „1850“ (Jahr),
+„185“ (1850–1859, beim Tippen), „03.1850“, „12.03.1850“. Zusätze wie „um“
+zählen direkt vor einem Datum nicht mit. `foundByName` nennt den Geburts-,
+Ruf- oder weiteren Namen, wenn der angezeigte Name die Suche nicht erklärt.
+
+**Benutzt von:** `lib/services/persons.ts`, `lib/services/sources.ts`,
+`components/SearchPicker.tsx`, `PersonPicker`, `RelationshipEditor`,
+`MergeDialog`, `UserAdmin`.
+
+**Tests:** `tests/picker.test.ts`, `tests/picker.db.test.ts`.
 
 ### lib/events.ts
 **Zweck:** Lebensereignisse und Namensvarianten — Arten, deutsche

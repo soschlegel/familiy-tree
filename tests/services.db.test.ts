@@ -24,7 +24,7 @@ import {
   getDescendants,
   getPersonDetail,
   getStatistics,
-  listPickablePersons,
+  searchPickablePersons,
   loadTree,
   scopeForEmail,
   searchPersons,
@@ -68,7 +68,7 @@ describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
     await prisma.person.create({ data: { id, givenName: "Testa", familyName: "Auswahl", ...birth, deathCause: "Fieber", families: { create: [{ familyId: FAMILY_B }] } } });
     try {
       const admin = await scope("admin@example.test");
-      const find = async (s: Scope) => (await listPickablePersons(s)).find((p) => p.id === id);
+      const find = async (s: Scope) => (await searchPickablePersons(s, { q: "Testa Auswahl" })).items.find((p) => p.id === id);
       const row = (await find(admin))!;
       expect(lifeSpan(row)).toBe("1925 – ?");
       expect(row).not.toHaveProperty("deathCause");

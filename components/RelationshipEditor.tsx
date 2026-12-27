@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
-import { PersonPicker, type PickerPerson } from "./PersonPicker";
+import { PersonPicker } from "./PersonPicker";
 import { apiFetch, jsonBody } from "./api-client";
 import { DateInput, dateFieldFrom, dateInputError, datePayload } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
+import { pickerName, type PickerPerson } from "@/lib/picker";
 import { formatDateOf } from "@/lib/tree-layout";
 import { toDateInput, toFuzzyDate } from "@/lib/dates";
 import { PARTNER_SUBTYPE_LABEL, since } from "@/lib/partner-labels";
@@ -255,7 +256,6 @@ function RelationDateEditor({
 export function RelationshipEditor({
   personId,
   relations,
-  people,
   canEdit,
   newPersonFamilies = [],
   origin,
@@ -264,7 +264,6 @@ export function RelationshipEditor({
   origin?: OriginChipMap | null;
   personId: string;
   relations: RelationRow[];
-  people: PickerPerson[];
   canEdit: boolean;
   /**
    * Familien, in die eine im Wähler neu angelegte Person kommt: die
@@ -275,7 +274,7 @@ export function RelationshipEditor({
 }) {
   const router = useRouter();
   const [kind, setKind] = useState<"PARENT" | "CHILD" | "PARTNER">("CHILD");
-  const [otherId, setOtherId] = useState("");
+  const [other, setOther] = useState<PickerPerson | null>(null);
   const [subtype, setSubtype] = useState("BIOLOGICAL");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -290,11 +289,6 @@ export function RelationshipEditor({
   const [editing, setEditing] = useState<string | null>(null);
   const pickerLabel = useId();
 
-  // Neu angelegte Personen sofort auswählbar machen, ohne die Seite neu zu
-  // laden — sonst ginge die halbfertige Zuordnung verloren.
-  const [extraPeople, setExtraPeople] = useState<PickerPerson[]>([]);
-  const options = [...people, ...extraPeople];
-
   const dateLabels = DATE_FIELDS[subtype] ?? NO_FIELDS;
 
   function begin() {
@@ -305,7 +299,7 @@ export function RelationshipEditor({
   }
 
   function resetForm() {
-    setOtherId("");
+    setOther(null);
     setStartDate("");
     setEndDate("");
     setStartPlace("");
@@ -317,7 +311,7 @@ export function RelationshipEditor({
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!otherId) {
+    if (!other) {
       setError("Bitte zuerst eine Person auswählen.");
       return;
     }
@@ -330,10 +324,10 @@ export function RelationshipEditor({
     // Richtung auflösen: PARENT_OF zeigt immer vom Elternteil zum Kind.
     const body =
       kind === "PARENT"
-        ? { type: "PARENT_OF", fromPersonId: otherId, toPersonId: personId }
+        ? { type: "PARENT_OF", fromPersonId: other.id, toPersonId: personId }
         : kind === "CHILD"
-          ? { type: "PARENT_OF", fromPersonId: personId, toPersonId: otherId }
-          : { type: "PARTNER_OF", fromPersonId: personId, toPersonId: otherId };
+          ? { type: "PARENT_OF", fromPersonId: personId, toPersonId: other.id }
+          : { type: "PARTNER_OF", fromPersonId: personId, toPersonId: other.id };
 
     const res = await apiFetch<{ id: string }>(
       "/api/relationships",
@@ -359,10 +353,7 @@ export function RelationshipEditor({
     setBusy(false);
     if (choiceErrors.length) setError(choiceErrors.join(" "));
 
-    const other = options.find((p) => p.id === otherId);
-    setNotice(
-      `Beziehung zu ${other ? [other.givenName, other.familyName].filter(Boolean).join(" ") : "der Person"} hinzugefügt.`,
-    );
+    setNotice(`Beziehung zu ${pickerName(other)} hinzugefügt.`);
     resetForm();
     router.refresh();
   }
@@ -506,10 +497,10 @@ export function RelationshipEditor({
               Person
             </span>
             <PersonPicker
-              people={options.filter((p) => p.id !== personId)}
-              value={otherId}
-              onChange={setOtherId}
-              onCreated={(p) => setExtraPeople((prev) => [...prev, p])}
+              excludeId={personId}
+              value={other}
+              onChange={setOther}
+              allowCreate
               createFamilyIds={newPersonFamilies.map((f) => f.id)}
               createNote={
                 newPersonFamilies.length > 0
