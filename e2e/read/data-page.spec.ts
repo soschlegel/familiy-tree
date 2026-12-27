@@ -202,7 +202,7 @@ test.describe("Aufgeklapptes merkt sich das Gerät", () => {
     const previews = page.locator("#importe details");
     for (const d of [previews, page.getByTestId("import-raw"), page.getByTestId("backup-import")]) await openFold(d);
 
-    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "daten-offen")?.value).toBe("import-raw.backup-import.import-previews");
+    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "daten-offen")?.value ?? "").toMatch(/^[A-Za-z0-9_-]+~import-raw\.backup-import\.import-previews$/);
     const html = await (await page.request.get("/admin/data")).text();
     expect(html).toMatch(/<details[^>]*data-testid="backup-import"[^>]* open=""|<details[^>]* open=""[^>]*data-testid="backup-import"/);
     expect(html).not.toMatch(/<details[^>]*data-testid="duplicate-cleanup"[^>]* open=""|<details[^>]* open=""[^>]*data-testid="duplicate-cleanup"/);

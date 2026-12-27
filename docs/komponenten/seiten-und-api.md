@@ -924,7 +924,7 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
      `DuplicateEntriesCleanup`, `BackupImport`.
 - **Regeln:** Fachbegriffe erst nach der Erklärung oder unter „Für
   Fachleute“; selten Gebrauchtes und Riskantes eingeklappt am Ende. Welche
-  Karten offen sind, merkt sich der Browser im Cookie `daten-offen`; der
+  Karten offen sind, merkt sich der Browser je angemeldeter Person im Cookie `daten-offen`; der
   Server liest es und liefert sie gleich offen aus (`RememberedFold`). Der
   Importverlauf bleibt offen, weil dort unterbrochene Importe gemeldet werden
   und `GedcomImport` auf `#importe` verweist.

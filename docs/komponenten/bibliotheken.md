@@ -3429,14 +3429,19 @@ Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
 `tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
 
 ### lib/open-folds.ts
-**Zweck:** Welche Bereiche der Seite „Daten“ auf diesem Gerät aufgeklappt
-sind: Cookie `daten-offen` (`OPEN_FOLDS_COOKIE`) mit den Namen der offenen
-Bereiche, durch Punkte getrennt.
+**Zweck:** Welche Bereiche der Seite „Daten“ auf diesem Gerät für die
+angemeldete Person aufgeklappt sind: Cookie `daten-offen`
+(`OPEN_FOLDS_COOKIE`) mit einem Eintrag je Benutzer („Kennung~bereich.bereich“,
+Einträge durch `|` getrennt, höchstens fünf, der zuletzt aktive zuerst).
+Ein anderer Benutzer am selben Gerät findet alles zu; der Stand des ersten
+bleibt erhalten.
 
 **Wichtige Funktionen/Typen:** `DATA_FOLDS` (erlaubte Namen, `DataFold`),
-`parseOpenFolds` (Unbekanntes fällt weg), `openFoldsFromCookies`
-(`document.cookie`), `openFoldsCookie` (ein Jahr, nur Pfad `/admin/data`;
-ohne offene Bereiche wird es gelöscht).
+`parseOpenFolds(value, userId)` (Unbekanntes und Werte ohne Kennung fallen
+weg), `openFoldsValue` und `openFoldsFromCookies` (`document.cookie`),
+`openFoldsCookie(open, userId, current)` (ein Jahr, nur Pfad `/admin/data`;
+Einträge anderer Benutzer aus `current` bleiben; ist bei niemandem etwas
+offen, wird es gelöscht).
 
 **Benutzt von:** `app/admin/data/page.tsx`, `components/RememberedFold.tsx`,
 `components/DataSection.tsx`. **Tests:** `tests/open-folds.test.ts`.

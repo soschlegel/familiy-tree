@@ -2021,10 +2021,10 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/RememberedFold.tsx
 
-- **Zweck:** `RememberedFold` ist ein `<details>`, das sich auf diesem Gerät merkt, ob es offen ist; `RememberedFolds` reicht ihm den vom Server gelesenen Anfangszustand weiter.
+- **Zweck:** `RememberedFold` ist ein `<details>`, das sich auf diesem Gerät je angemeldeter Person merkt, ob es offen ist; `RememberedFolds` reicht ihm den vom Server gelesenen Anfangszustand und die Kennung des Benutzers weiter.
 - **Wo eingesetzt:** nur Seite „Daten“: `RememberedFolds` in `app/admin/data/page.tsx`, `RememberedFold` in `FoldedCard` und für die Liste nicht ausgeführter Vorschauen in `ImportHistory`. Aufklappbares innerhalb einer Import-Vorschau oder eines Ergebnisses wird nicht gemerkt, es gehört zu genau diesem Lauf.
 - **Verhalten:**
-  - Cookie `daten-offen` (`lib/open-folds.ts`), wie die übrigen gemerkten Einstellungen im Browser: Der Server liefert offene Bereiche gleich offen aus, deshalb kein Flackern und keine Abweichung beim Hydrieren.
+  - Cookie `daten-offen` (`lib/open-folds.ts`) mit einem Eintrag je Benutzer, sonst wie die übrigen gemerkten Einstellungen im Browser: Der Server liefert offene Bereiche gleich offen aus, deshalb kein Flackern und keine Abweichung beim Hydrieren.
   - React setzt `open` nur einmal; danach führt der Browser den Zustand, `toggle` schreibt ihn ins Cookie.
   - Beim Einhängen gleicht es vor dem Zeichnen mit dem Cookie ab (beim Zurückblättern kann der Stand vom Server älter sein). Ein Klick vor dem Hydrieren gilt und wird gemerkt.
   - `onOpen` läuft beim Aufklappen und, wenn der Bereich schon offen erscheint.

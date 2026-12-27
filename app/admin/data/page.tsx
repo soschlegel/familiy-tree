@@ -41,11 +41,11 @@ export default async function DataPage({
     exportStartPersonCard(scope, fromPerson),
   ]);
 
-  // Was auf diesem Gerät zuletzt aufgeklappt war, kommt gleich offen vom Server.
-  const openFolds = parseOpenFolds((await cookies()).get(OPEN_FOLDS_COOKIE)?.value);
+  // Was diese Person auf diesem Gerät zuletzt aufgeklappt hatte, kommt gleich offen vom Server.
+  const openFolds = parseOpenFolds((await cookies()).get(OPEN_FOLDS_COOKIE)?.value, scope.userId);
 
   return (
-    <RememberedFolds open={openFolds}>
+    <RememberedFolds open={openFolds} userId={scope.userId}>
       <div className="space-y-8">
         <div>
           <p className="eyebrow">Daten</p>
