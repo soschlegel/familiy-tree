@@ -769,8 +769,7 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   gleicher Text.
 - **`build-info.test.ts`** — Build-Angabe der Fußzeile, Rückfall „Build
   lokal“, ohne Anmeldung kein Commit.
-- **`change-time.test.ts`** — Zeitpunkte je Zeitzone, nur der Tag, Änderungsverlauf
-  in deutscher Zeit.
+- **`change-time.test.ts`** — Zeitpunkte je Zeitzone, nur der Tag, Sommerzeit.
 - **`changelog.test.ts`** — Feldänderungen und Paket-Titel des Changelogs.
 - **`mock-port.test.ts`** — Port der Mock-Umgebung: Shell vor `.env` vor
   3100, leerer Wert, ungültiger Wert.

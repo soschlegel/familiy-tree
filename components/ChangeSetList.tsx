@@ -5,11 +5,9 @@ import { useId, useState } from "react";
 import type { ChangeEntryDto, ChangePage, ChangeSetSummaryDto } from "@/lib/services/changes";
 import { apiFetch } from "./api-client";
 import { ChangeEntryList, ChannelBadge } from "./ChangeEntryList";
+import { LocalTime } from "./LocalTime";
 
-/** Zeile mit vorformatiertem Zeitpunkt (auf dem Server — gleiche Ausgabe beim Hydrieren). */
-export type ChangeSetRowData = ChangeSetSummaryDto & { lastText: string };
-
-function ChangeSetRow({ set, filterQuery }: { set: ChangeSetRowData; filterQuery: string }) {
+function ChangeSetRow({ set, filterQuery }: { set: ChangeSetSummaryDto; filterQuery: string }) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<ChangeEntryDto[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -41,7 +39,7 @@ function ChangeSetRow({ set, filterQuery }: { set: ChangeSetRowData; filterQuery
         <div className="min-w-0 flex-1">
           <h2 className="break-words font-medium">{set.title}</h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs muted">
-            <time dateTime={set.last}>{set.lastText}</time>
+            <LocalTime iso={set.last} />
             <span aria-hidden>·</span>
             <span>{set.user ?? "unbekannter Benutzer"}</span>
             <ChannelBadge channel={set.channel} tokenName={set.tokenName} tokenDeleted={set.tokenDeleted} />
@@ -84,7 +82,7 @@ function ChangeSetRow({ set, filterQuery }: { set: ChangeSetRowData; filterQuery
 }
 
 /** Pakete der Änderungsübersicht, je Zeile aufklappbar bis zum einzelnen Feld. */
-export function ChangeSetList({ sets, filterQuery }: { sets: ChangeSetRowData[]; filterQuery: string }) {
+export function ChangeSetList({ sets, filterQuery }: { sets: ChangeSetSummaryDto[]; filterQuery: string }) {
   return (
     <ol className="space-y-3" data-testid="change-sets">
       {sets.map((s) => (

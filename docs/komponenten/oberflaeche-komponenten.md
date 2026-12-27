@@ -1862,7 +1862,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/LocalTime.tsx
 
 - **Zweck:** Zeitpunkt in der Zeitzone des Betrachters, als `<time dateTime=…>` mit dem eindeutigen Zeitpunkt.
-- **Wo eingesetzt:** `UserAdmin` (letzte Anmeldung), `ApiTokenList`, `PushSettings`, `DuplicateList` (KI-Einschätzung), `SearchIndexAdmin` (letzter Abgleich).
+- **Wo eingesetzt:** `UserAdmin` (letzte Anmeldung), `ApiTokenList`, `PushSettings`, `DuplicateList` (KI-Einschätzung), `SearchIndexAdmin` (letzter Abgleich), `ChangeSetList` und `ChangeEntryList` (Änderungsverlauf).
 - **Props:** `iso`; `dateOnly` (nur der Tag).
 - **Verhalten:** Server und Hydration zeigen deutsche Zeit (`APP_TIME_ZONE`), gleich danach gilt die Zeitzone des Browsers (`useSyncExternalStore`) — keine Abweichung zwischen Server- und Browser-Darstellung, für Betrachter in Deutschland kein sichtbarer Wechsel. Der Änderungsverlauf bleibt bewusst bei deutscher Zeit (`formatChangeTime`).
 - **Server oder Client:** Client.
@@ -2165,7 +2165,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Zweck:** Übersicht der Änderungspakete. Jede Zeile lässt sich bis zum einzelnen Feld aufklappen.
 - **Wo eingesetzt:** `app/admin/changes/page.tsx`.
 - **Exporte / Props:**
-  - `ChangeSetList({ sets, filterQuery })`: `sets` sind Pakete mit einem auf dem Server vorformatierten Zeitpunkt `lastText`, damit die Ausgabe beim Hydrieren gleich bleibt. `filterQuery` ist der Suchteil der aktiven Filter.
+  - `ChangeSetList({ sets, filterQuery })`: `sets` sind die Pakete; den Zeitpunkt zeigt `LocalTime` in der Zeitzone des Betrachters. `filterQuery` ist der Suchteil der aktiven Filter.
   - Typ `ChangeSetRowData`.
 - **Verhalten:**
   - Je Paket: Titel, Zeitpunkt (`<time>`), Benutzer, Kanal-Abzeichen, Zusammenfassung bzw. Zahl der Änderungen.
@@ -2188,7 +2188,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Lange Werte brechen um; auf dem Telefon gibt es keinen waagerechten Überlauf.
   - Einträge mit `fromMerged` (nur im Personenverlauf: Eintrag einer Person, die in dieser aufgegangen ist) tragen das Abzeichen „aus zusammengeführtem Eintrag“ (`change-entry-merged`).
 - **Server oder Client:** Client (`"use client"`; enthält aber keine Zustände oder Effekte).
-- **Ruft auf:** nichts. Die Zeit formatiert `formatChangeTime`.
+- **Ruft auf:** `LocalTime` für den Zeitpunkt (Zeitzone des Betrachters).
 - **Tests:** `e2e/write/changelog.spec.ts` (`change-entry`, Kanal „KI über MCP“).
 
 ## Verwaltung und KI-Zugang

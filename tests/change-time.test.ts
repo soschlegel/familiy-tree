@@ -1,7 +1,7 @@
 /** Zeitpunkte anzeigen (lib/change-time.ts): Schreibweise und Zeitzonen. */
 import { describe, expect, it } from "vitest";
 
-import { formatChangeTime, formatTimestamp } from "@/lib/change-time";
+import { formatTimestamp } from "@/lib/change-time";
 
 describe("formatTimestamp", () => {
   const iso = "2026-12-31T23:30:00.000Z";
@@ -17,8 +17,7 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp(iso, { dateOnly: true, timeZone: "Europe/Berlin" })).toBe("1.1.2027");
   });
 
-  it("Änderungsverlauf immer in deutscher Zeit, auch im Sommer", () => {
-    expect(formatChangeTime(iso)).toBe("01.01.2027, 00:30");
-    expect(formatChangeTime("2026-07-01T10:00:00.000Z")).toBe("01.07.2026, 12:00");
+  it("Sommerzeit", () => {
+    expect(formatTimestamp("2026-07-01T10:00:00.000Z", { timeZone: "Europe/Berlin" })).toBe("01.07.2026, 12:00");
   });
 });

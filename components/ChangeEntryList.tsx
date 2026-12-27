@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChangeEntryDto } from "@/lib/services/changes";
-import { formatChangeTime } from "@/lib/change-time";
+import { LocalTime } from "./LocalTime";
 
 /**
  * Kanal einer Änderung: App oder KI über MCP (mit Schlüsselname). Ein
@@ -56,7 +56,7 @@ export function ChangeEntryList({
           className="min-w-0 rounded-lg border border-stone-200 p-3 text-sm dark:border-stone-800"
         >
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs muted">
-            <time dateTime={e.at}>{formatChangeTime(e.at)}</time>
+            <LocalTime iso={e.at} />
             <span aria-hidden>·</span>
             <span>{e.user ?? "unbekannter Benutzer"}</span>
             <ChannelBadge channel={e.channel} tokenName={e.tokenName} tokenDeleted={e.tokenDeleted} />

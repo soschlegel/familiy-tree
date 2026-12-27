@@ -10,9 +10,3 @@ export const formatTimestamp = (iso: string, { dateOnly = false, timeZone }: { d
   dateOnly
     ? new Date(iso).toLocaleDateString("de-DE", { timeZone })
     : new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone });
-
-/**
- * Zeitpunkt einer Änderung in deutscher Zeit. Fest auf Europe/Berlin, damit
- * Server (Übersicht) und Browser (nachgeladene Einträge) dasselbe zeigen.
- */
-export const formatChangeTime = (iso: string) => formatTimestamp(iso, { timeZone: APP_TIME_ZONE });
