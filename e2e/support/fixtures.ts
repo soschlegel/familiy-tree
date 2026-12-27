@@ -72,6 +72,11 @@ export async function watchPage(page: Page, guard: Guard, extraAllow: RegExp[]) 
   page.on("pageerror", (err) => {
     guard.problems.push(`[pageerror @ ${label()}] ${err.message}`);
   });
+  // Rückfragen stellt die App nur über den eigenen Dialog (e2e/support/confirm.ts).
+  page.on("dialog", (d) => {
+    if (d.type() === "confirm") guard.problems.push(`[Dialog des Browsers @ ${label()}] ${d.message()}`);
+    void (d.type() === "beforeunload" ? d.accept() : d.dismiss());
+  });
   page.on("console", (msg) => {
     const text = msg.text();
     if (CSP_CONSOLE.test(text)) {
@@ -140,11 +145,6 @@ export async function newRoleContext(browser: Browser, role: Role) {
 }
 
 export { USERS };
-
-/** Bestätigungsdialoge (confirm) automatisch annehmen. */
-export function acceptDialogs(page: Page) {
-  page.on("dialog", (d) => void d.accept());
-}
 
 /**
  * Automatische Barrierefreiheitsprüfung (axe, WCAG 2.1 A/AA).
