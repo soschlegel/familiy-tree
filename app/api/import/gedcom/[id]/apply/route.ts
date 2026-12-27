@@ -10,7 +10,8 @@ type Params = { id: string };
  * Import ausführen (läuft im Hintergrund; Stand per GET). Body: die
  * Entscheidungen aus der Vorschau (siehe applyDecisionsSchema). Doppeltes
  * Absenden startet keinen zweiten Lauf. Gewählte Verknüpfungen werden vorab
- * nachgeprüft — Abweichung → 409 mit `linkIssues`, nichts importiert.
+ * nachgeprüft — Abweichung → 409 mit `linkIssues`, nichts importiert; offene
+ * Zweifelsfälle → 409 mit `undecided` (Anzahl).
  */
 export const POST = route<Params>("data:import", async (ctx, req, { id }) => {
   const decisions = await req.json().catch(() => ({}));

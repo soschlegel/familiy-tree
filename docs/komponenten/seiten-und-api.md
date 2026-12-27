@@ -1369,14 +1369,22 @@ Fehlercodes aus den Grundregeln.
   Suchparameter `kind`, `group`, `offset`, `limit` (Standard 50), `q`;
   `suggest` (`high`, `veryLikely`, `medium`, `low`) liefert die neuen
   Personen, deren bester Vorschlag in dieser Klasse liegt (Abschnitt
-  „Zusammenhang mit vorhandenen Daten“).
+  „Zusammenhang mit vorhandenen Daten“); `doubtful=1` die Zweifelsfälle mit
+  Angaben beider Seiten (Abschnitt „Bitte entscheiden“).
 - **`POST /api/import/gedcom/[id]/apply`** (Entscheidungen aus der
   Vorschau, Verknüpfungen als `suggestions: { ref: { personId } }`): prüft
   gewählte Verknüpfungen nach — bei einer Abweichung **409** mit
   `linkIssues` (je Eintrag `ref`, `personId`, `file`, `existing`,
   `reason`), nichts wird geschrieben; sonst Import im Hintergrund starten,
-  202; doppeltes Absenden startet keinen zweiten Lauf. **`GET`**: Stand des
-  Laufs (`error` ggf. mit `linkIssues`).
+  202; doppeltes Absenden startet keinen zweiten Lauf. Passt die Datei
+  vermutlich nicht zum gewählten Baum, ohne `confirmTreeMismatch: true`
+  ebenfalls **409**. Jeder Zweifelsfall braucht eine Entscheidung:
+  dieselbe Person in `suggestions`, eine andere in
+  `different: { ref: [personId, …] }` (die gezeigten vorhandenen Personen) —
+  sonst **409** mit `undecided` (Anzahl). Bei einem nach dem Schreiben der Daten unterbrochenen
+  Lauf holt derselbe Aufruf (Körper `{}`) die offenen Löschungen und Fotos
+  nach. **`GET`**: Stand des Laufs (`error` ggf. mit `linkIssues`;
+  `interrupted` mit `open: { deletions, photos }`).
 - **`POST /api/import/gedcom/[id]/reread`**: ausgeführten Import aus dem
   aufbewahrten Original erneut einlesen (neuer Lauf mit Vorschau).
 - **`GET /api/import/batches`**: Importverlauf aller Formate, neueste

@@ -899,6 +899,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   zugeordnet, andere Datumsschärfe, Zweitangabe, value/notes, Quellen,
   Belege (PARTNERSHIP = OTHER an der Partnerschaft); GEDCOM-Abbildung legt
   Beschreibung immer in notes und Familien-Belege als PARTNERSHIP ab.
+- **`import-xref-check.test.ts`** — kann der Eintrag unter derselben Nummer
+  dieselbe Person sein (Heirat, Schreibweise, Geschwister, Berichtigungen)?
+  Schwelle der Warnung „falscher Baum“.
 - **`import-suggestions.test.ts`** — Vorschläge beim GEDCOM-Import: derselbe
   Abgleich mit `focus` (letzter Import = Datei, übrige = Bestand), Treffer
   je Klasse („sicher“ und „sehr wahrscheinlich“ fehlerfrei), `focus` nie
@@ -1092,6 +1095,16 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Herkunft, Änderungsgeschichte; umgehängte Belege gelten beim erneuten
   Import nicht als geändert; zwischen Berechnung und Schreiben Geändertes
   bleibt, wird ausgelassen und genannt).
+- **`import-falscher-baum.db.test.ts`** — Dateien ohne feste Kennung in den
+  falschen Baum bzw. neu nummeriert: niemand wird überschrieben, Warnung und
+  Sperre, danach erkennt jede Datei ihre eigenen Personen; richtiger Baum mit
+  echten Änderungen ohne Fehlalarm; Zweifelsfälle: ohne Entscheidung nichts
+  importiert, dieselbe/andere/gemischt, Entscheidungen zu falschen Paaren
+  abgelehnt, Neuberechnung beim Ausführen.
+- **`import-nacharbeiten.db.test.ts`** — Abbruch nach dem Schreiben der Daten
+  (vor, zwischen und nach Löschungen und Fotos): erneutes Ausführen holt nach,
+  nichts doppelt, richtige Zahlen; gleichzeitig, Verlauf, inzwischen wieder
+  Importiertes bleibt.
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
@@ -1470,6 +1483,13 @@ zum nächsten Setup).
   außen ohne Foto-Haken.
 - **`genealogy.spec.ts`** — Ereignisse, weitere Namen, Orte, Ehestand auf der
   Personenseite.
+- **`import-falscher-baum.spec.ts`** — Vorschau mit falsch gewähltem Baum:
+  Warnung mit Beispielen, Ausführen gesperrt bis zur Bestätigung (auch 409 vom
+  Server), anderer Baum hebt sie auf; Zweifelsfälle entscheiden (Sperre,
+  Sprung, Tastatur, „Alle als andere Person“, Ausführen, lange Liste);
+  390 und 1440 px, axe.
+- **`import-nacharbeiten.spec.ts`** — unterbrochener Import im Verlauf:
+  offene Löschungen, „Nacharbeiten fortsetzen“, Ergebnis; 390 und 1440 px, axe.
 - **`import-sources.spec.ts`** — Online-Stammbaum-Quellen mit Anbieter und
   Beleg-Link.
 - **`import-suggestions.spec.ts`** — Vorschläge beim GEDCOM-Import gegen

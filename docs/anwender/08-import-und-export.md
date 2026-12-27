@@ -44,7 +44,7 @@ Bearbeiter und Betrachter sehen den Import nicht. Ein Import ändert erst etwas,
 1. Exportiere den Stammbaum im anderen Programm als GEDCOM-Datei (`.ged`, oder ein `.zip`, das eine `.ged` enthält).
 2. Unter **Daten** die Datei wählen und **Vorschau der GEDCOM-Datei**. An den Daten ändert sich dabei nichts.
 3. Die Vorschau erkennt, ob dieser Baum schon einmal importiert wurde („Automatisch erkennen“), und sortiert alles in Gruppen: **Neu**, **In der Datei geändert**, **In der App geändert**, **Fehlt in der Datei**, **Nicht übernehmbar**, **Schon vorhanden**, **Unverändert**.
-4. Sieht eine neue Person einer schon vorhandenen ähnlich — von Hand erfasst oder aus einem anderen Import —, steht das oben in der Vorschau: **„Dieser Import hängt über … Personen mit vorhandenen Daten zusammen“**. Standard ist immer **Neu anlegen**; verbunden wird nur, was du einzeln auswählst (siehe [Vorschläge](#vorschlaege-personen-die-es-schon-gibt)).
+4. Sieht eine neue Person einer schon vorhandenen ähnlich — von Hand erfasst oder aus einem anderen Import —, steht das oben in der Vorschau: **„Dieser Import hängt über … Personen mit vorhandenen Daten zusammen“**. Standard ist immer **Neu anlegen**; verbunden wird nur, was du einzeln auswählst (siehe [Vorschläge](#vorschlaege-personen-die-es-schon-gibt)). Steht dort **„Bitte entscheiden“**, musst du diese Personen vor dem Ausführen klären (siehe [Zweifelsfälle entscheiden](#zweifelsfaelle-entscheiden)).
 5. Wähle, zu welchen **Familien** die neuen Personen gehören sollen (siehe unten).
 6. „Was der Import tut“ fasst alles in Sätzen zusammen. **GEDCOM-Import ausführen** fragt noch einmal nach und läuft dann im Hintergrund.
 
@@ -109,6 +109,38 @@ Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspie
 - **Fehlt in der Datei** bleibt erhalten. Gelöscht wird nur, was du einzeln ankreuzt und beim Ausführen noch einmal bestätigst.
 
 Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du im Importverlauf wieder herunterladen.
+
+### Wenn die Datei nicht zum Baum passt
+
+Manche Programme geben Personen in der Datei nur eine laufende Nummer statt einer festen Kennung. Dann erkennt die App eine Person an dieser Nummer wieder — und prüft, ob Name, Geburtsjahr und Geschlecht dazu passen. Steht unter der Nummer in der App jemand anderes, wird diese Person **nie überschrieben**.
+
+- **Jede solche Person entscheidest du selbst:** Oben in der Vorschau steht dann **„Bitte entscheiden“** (siehe [Zweifelsfälle entscheiden](#zweifelsfaelle-entscheiden)).
+- **Viele passen nicht:** Zusätzlich steht darüber **„Diese Datei passt vermutlich nicht zum gewählten Baum“** mit Anzahl und Beispielen. Meistens ist unter „Welcher Baum ist das?“ der falsche Baum gewählt — wähle den richtigen oder „Neuer, unabhängiger Baum“. Vielleicht hat auch das andere Programm alles neu nummeriert. Willst du bei diesem Baum bleiben, kreuze **„Ich habe den gewählten Baum geprüft und möchte trotzdem importieren“** an. Das Kästchen bestätigt nur den Baum; über die Personen entscheidest du trotzdem noch.
+
+Übliche Änderungen fragen nicht nach: ein neuer Nachname nach der Heirat, ein weiterer Vorname, eine andere Schreibweise oder ein ergänztes Datum, solange die übrigen Angaben passen.
+
+### Zweifelsfälle entscheiden
+
+Der Abschnitt **„Bitte entscheiden“** zeigt je Person nebeneinander, was in der Datei und was in der App steht: Name, Lebensdaten und Geschlecht. Was nicht übereinstimmt, trägt den Hinweis „weicht ab“. Ein Klick auf den Namen öffnet die vorhandene Person in einem neuen Tab. Vorausgewählt ist nichts; du wählst:
+
+- **Dieselbe Person — aktualisieren:** zum Beispiel, wenn du im anderen Programm den Vornamen berichtigt hast. Es entsteht keine neue Person. Name und Lebensdaten in der App bleiben stehen, Fehlendes wird ergänzt, und was abweicht, kommt als weiterer Name bzw. **Zweitangabe** dazu. Ereignisse aus einem früheren Import (etwa der Beruf) bekommen den Stand der Datei — außer du hast sie in der App geändert.
+- **Andere Person — neu anlegen:** Die Person der Datei kommt neu dazu. Die vorhandene bleibt unverändert und steht unter **Fehlt in der Datei**.
+- **Eine andere vorhandene Person — verknüpfen:** erscheint nur, wenn die Person der Datei jemand anderem in der App ähnelt, etwa weil das andere Programm neu nummeriert hat.
+
+Solange etwas offen ist, bleibt **GEDCOM-Import ausführen** gesperrt. Darunter steht, wie viele Personen noch fehlen; **Zur nächsten offenen Entscheidung** springt dorthin.
+
+Sind es viele, setzt **Alle als andere Person** alle noch offenen in einem Schritt auf „neu anlegen“. Was du schon entschieden hast, bleibt. Für „dieselbe Person“ gibt es absichtlich keinen Sammelknopf: Zwei verschiedene Menschen in einem Eintrag lassen sich später nur mühsam trennen. **Entscheidungen zurücksetzen** macht alle wieder offen.
+
+Beim Ausführen prüft die App noch einmal. Hat sich seit der Vorschau etwas geändert, wird nichts importiert, und die App nennt dir die betroffene Person.
+
+### Wenn ein Import unterbrochen wurde
+
+Startet der Server mitten im Import neu, gibt es zwei Fälle:
+
+- **Die Daten waren noch nicht übernommen:** Dann ist nichts geändert. Führe den Import einfach noch einmal aus.
+- **Die Daten waren schon übernommen, aber Löschungen oder Fotos fehlen noch:** Unter **Importe** steht beim betroffenen Import „Daten übernommen, aber danach unterbrochen“ mit der Zahl der offenen Löschungen und Fotos. **Nacharbeiten fortsetzen** holt genau das nach, was du beim Import gewählt hattest. Schon Gelöschtes und schon gespeicherte Fotos werden dabei nicht noch einmal angefasst, aber mitgezählt.
+
+Kam ein zum Löschen gewählter Eintrag seitdem in einem neueren Import wieder vor oder wurde er zusammengeführt, bleibt er erhalten; die App nennt ihn dir.
 
 ### Importe benennen
 

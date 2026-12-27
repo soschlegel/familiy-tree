@@ -165,7 +165,8 @@ behandelt beide an einer Partnerschaft als gleich.
 `HIGH` (gesichert), `MEDIUM` (wahrscheinlich), `LOW` (unsicher); optional.
 
 ### `ImportStatus`
-`PENDING` (Lauf angelegt, Datei gespeichert; Standard), `COMPLETED`,
+`PENDING` (Lauf angelegt, Datei gespeichert; Standard), `COMPLETED` (Daten
+geschrieben; ob noch Nacharbeiten offen sind, sagt `ImportBatch.followUp`),
 `FAILED`.
 
 ### `AuditChannel`
@@ -476,7 +477,11 @@ Quelle — Läufe mit derselben Kennung sind Stände desselben Baums, nur
 innerhalb davon wird abgeglichen), Dateikopf (`sourceSystem`,
 `sourceSystemName`, `sourceVersion`, `gedcomVersion`, `charset`, `header`
 als JSON), `counts` und `warnings` (JSON), `status`, `notes`, `createdAt`,
-`finishedAt`.
+`finishedAt`, `followUp` (JSON, meist `NULL`): offene Nacharbeiten eines
+GEDCOM-Imports — gewählte Löschungen (Art, ID, Bezeichnung) und Fotos
+(Adresse, Person). Geschrieben in derselben Transaktion wie die Daten, geleert
+mit dem fertigen Ergebnis. `COMPLETED` **mit** `followUp` heißt: Daten
+übernommen, Nacharbeiten offen (`lib/services/gedcom-followup.ts`).
 
 **Löschverhalten:** Benutzer gelöscht → `userId` `NULL`. Ein gelöschter
 Lauf setzt `ImportLink.firstBatchId/lastBatchId`, `ExternalId.batchId` und
@@ -892,6 +897,7 @@ alter Einträge (wenige Zeilen je Jahr und Benutzer).
 | `20261202000300_verstorben` | Spalte `Person.deceased` (`BOOLEAN NOT NULL DEFAULT false`, Häkchen „verstorben“ ohne Sterbedaten) — nur `ADD COLUMN` mit Standardwert, keine Datennachführung. |
 | `20261226000100_bild_upload_adressen` | Tabelle `MediaUploadTicket` (einmalige Upload-Adressen für Bilder) mit eindeutigem `tokenHash`, drei Indizes und zwei Fremdschlüsseln (Benutzer und Schlüssel, beide Cascade) — nur `CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, keine Daten. |
 | `20261227000100_quelle_bild_index` | Index auf `Source.mediaId` (Hauptscan) — nur `CREATE INDEX`, keine Daten. |
+| `20261227000200_import_nacharbeiten` | Spalte `ImportBatch.followUp` (offene Nacharbeiten) — nur `ADD COLUMN`, ohne Standardwert, keine Daten. |
 
 `migration_lock.toml` legt den Anbieter (PostgreSQL) fest.
 

@@ -10,7 +10,8 @@ type Params = { id: string };
 /**
  * Einträge der Vorschau: ?kind=persons&group=changed&offset=0&limit=50&q=…;
  * `suggest=high|veryLikely|medium|low` liefert die neuen Personen, deren
- * bester Vorschlag in dieser Klasse liegt.
+ * bester Vorschlag in dieser Klasse liegt; `doubtful=1` die Zweifelsfälle,
+ * die eine Entscheidung verlangen.
  */
 export const GET = route<Params>("data:import", async (ctx, req, { id }) => {
   const sp = new URL(req.url).searchParams;
@@ -24,6 +25,7 @@ export const GET = route<Params>("data:import", async (ctx, req, { id }) => {
       offset: Number(sp.get("offset") ?? 0) || 0,
       limit: Number(sp.get("limit") ?? 50) || 50,
       q: sp.get("q") ?? undefined,
+      doubtful: sp.get("doubtful") === "1",
       suggest: suggest && Object.hasOwn(SUGGESTION_CLASS_RANK, suggest) ? (suggest as SuggestionClass) : undefined,
     }),
   );

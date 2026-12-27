@@ -1913,6 +1913,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Datei:** Erlaubt sind `.ged`, `.gedcom` und `.zip`. Knopf „Vorschau der GEDCOM-Datei“.
   - **Kopf der Vorschau:** Dateiname, Herkunftsprogramm, Version, Zeichensatz und Zahl der Datensätze.
   - **Quell-Baum:** zeigt, ob die Datei als Aktualisierung eines früheren Imports oder als neuer, unabhängiger Baum erkannt wurde. Tragen Personen Kennungen, die schon in einem anderen importierten Baum vorkommen, erscheint eine Warnung. Ein Auswahlfeld legt fest: automatisch erkennen, neuer Baum oder Aktualisierung eines bestimmten Baums. Nach dieser Wahl berechnet der Server die Vorschau neu, und die Einzelentscheidungen werden zurückgesetzt.
+  - **Datei passt nicht zum Baum** (`gedcom-mismatch`, Plan-Feld `treeMismatch`, nur bei `warn`): direkt unter der Baumwahl, rot mit `role="alert"`, mit Zahlen, Beispielen (Datei ↔ App), Hilfe-Link `importFalscherBaum` und Pflicht-Kästchen. Es bestätigt nur den Baum, nicht die Personen. Eine neue Baumwahl nimmt das Häkchen zurück.
+  - **Bitte entscheiden:** `ImportDoubtful` darunter, sobald es Zweifelsfälle gibt (Plan-Feld `doubtful`). „GEDCOM-Import ausführen“ bleibt gesperrt, bis der Baum bestätigt **und** jede Person entschieden ist; die Gründe stehen unter dem Knopf (`gedcom-blocked`), mit Sprung zur nächsten offenen Entscheidung. Zustand: `suggestions` (verknüpfen) und `different` (andere Person), nie beides für dieselbe Person (`decide`).
   - **Übersicht:** Kacheln je Gruppe (neu, in der Datei geändert, in der App geändert, fehlt in der Datei, nicht übernehmbar, unverändert) und eine Tabelle Art × Gruppe. Die Tabelle steht in einem waagerecht verschiebbaren Bereich mit Fokus und Beschriftung.
   - **Gruppenlisten:** je Gruppe ein `<details>`. „In der App geändert“, „Fehlt in der Datei“ und „Nicht übernehmbar“ sind anfangs offen.
     - Reiter je Art (`role="tablist"`); ab mehr als 20 Einträgen ein Suchfeld.
@@ -1924,12 +1926,13 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Familienzuordnung neuer Personen:** keine Familie (dann nur für Administratoren sichtbar), vorhandene Familien (Mehrfachauswahl) oder neue Familie mit Name. Ein Haken lässt Personen ohne Familie, die in der Datei als privat bzw. lebend markiert sind; er ist voreingestellt. Hinweis auf Personen ohne Sterbeangabe, die vor weniger als 100 Jahren geboren sind.
   - **Fotos:** optional jetzt von fremden Servern herunterladen. Lokale Bildpfade werden nie gelesen.
   - **Hinweise:** Vollständigkeit (wie viele Zeilen gedeutet, als Rohdaten erhalten oder verloren sind), Prüfmeldungen, Übernahmehinweise, Lesewarnungen und nicht gedeutete Tags.
-  - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
+  - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Zweifelsfällen deren Stand, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
   - **Ausführen:**
     - Zuerst kommt eine Rückfrage. Sie nennt die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind oder Fotos heruntergeladen werden.
-    - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
+    - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“ bzw. bei Zweifelsfällen unter „Bitte entscheiden“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
-    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt.
+    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).
+    - Wurde der Lauf nach dem Schreiben der Daten unterbrochen (`interrupted`), nennt eine Meldung die offenen Löschungen und Fotos und verweist auf „Nacharbeiten fortsetzen“ im Importverlauf.
   - **Vorschau, Zusatz:** Gibt es Einträge, die an wiedererkannten Personen schon genau gleich vorhanden sind (Plan-Feld `reused`), steht unter der Zahlentabelle „Schon genau gleich an vorhandenen Personen, wird wiederverwendet …“ (`gedcom-reused`); sie zählen in der Gruppe „Schon vorhanden“.
 - **Ergebnis:** Zahlen je Art (auch „mit vorhandenen Personen verknüpft“ und „schon vorhanden (wiederverwendet)“), gelöschte Einträge, Fotos; Links „Zum Importverlauf“ (Anker `#importe`) und „Weitere Datei importieren“.
   - **Abbrechen:** verwirft die Vorschau auf dem Server.
@@ -1941,19 +1944,35 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `POST` und `DELETE /api/import/gedcom/[id]` (Baumwahl neu berechnen bzw. Vorschau verwerfen)
   - `GET /api/import/gedcom/[id]/items` (Einträge einer Gruppe, seitenweise)
   - `POST` und `GET /api/import/gedcom/[id]/apply` (Import starten bzw. Stand abfragen)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
+- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf), `e2e/write/import-falscher-baum.spec.ts` (Warnung, Zweifelsfälle, Sperre). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
+
+### components/ImportDoubtful.tsx
+
+- **Zweck:** Abschnitt „Bitte entscheiden“ der GEDCOM-Vorschau: Personen der Datei, unter deren Nummer in der App jemand anderes steht. Jede verlangt eine ausdrückliche Wahl.
+- **Wo eingesetzt:** `components/GedcomImport.tsx`, zwischen Baum-Warnung und „Zusammenhang mit vorhandenen Daten“.
+- **Props / Exporte:** `ImportDoubtful` (Fälle, Entscheidungen `choices`/`different`, `decide`, `decideRestNew`, `reset`, Abweichungen, `jump` als Zähler für den Sprung); Typen `DoubtfulCases`, `Decide`.
+- **Verhalten:**
+  - Je Fall eine Tabelle Datei ↔ App (Name mit Link, Geburtsname falls vorhanden, Lebensdaten, Geschlecht); Abweichendes trägt den Text „weicht ab“, nicht nur Farbe. Darunter Auswahlknöpfe: „Dieselbe Person — aktualisieren“ (bei mehreren Personen unter der Nummer je eine), ggf. „Eine andere vorhandene Person — verknüpfen“ (Vorschläge), „Andere Person — neu anlegen“.
+  - Nichts ist vorausgewählt. Einziger Sammelknopf ist „Alle als andere Person“; er ändert nur offene Fälle. „Entscheidungen zurücksetzen“ macht alle wieder offen.
+  - Nicht wählbar mit Begründung: vorhandene Person gehört schon zu einer anderen Person der Datei oder ist für eine andere gewählt.
+  - Statuszeile (`role="status"`) mit entschieden/offen. Ähneln Fälle einer weiteren vorhandenen Person, rät ein Hinweis, diese zuerst zu entscheiden.
+  - Seitenweise je 50. Ab sechs Fällen scrollt die Liste in sich (beschrifteter, fokussierbarer Bereich). Der Sprung lädt bei Bedarf nach und setzt den Fokus auf die erste Wahl des Falls.
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/import/gedcom/[id]/items` mit `doubtful=1`.
+- **Tests:** `e2e/write/import-falscher-baum.spec.ts` (390 und 1440 px, axe, Tastatur).
 
 ### components/ImportLinkSuggestions.tsx
 
 - **Zweck:** Abschnitt „Zusammenhang mit vorhandenen Daten“ der GEDCOM-Vorschau: neue Personen der Datei, die vorhandenen Personen ähneln (von Hand erfasst oder aus anderen Importen), mit der Wahl „Neu anlegen“ oder „Mit vorhandener Person verknüpfen“.
 - **Wo eingesetzt:** nur in `GedcomImport` (Vorschau), unter der Baumwahl.
-- **Props / Exporte:** `ImportLinkSuggestions({ batchId, links, choices, setChoices, issues, disabled })` — `links` ist die Zusammenfassung des Servers (Personen je Klasse, verglichene Personen, ggf. `skipped`), `choices` ref → vorhandene Person (ohne Eintrag: neu anlegen), `issues` die gemeldeten Abweichungen der Nachprüfung. Typen `SuggestionClass`, `LinkSuggestion`, `LinkSummary`, `LinkIssue`, `CLASSES`, `CLASS_INFO`.
+- **Props / Exporte:** `ImportLinkSuggestions({ batchId, links, choices, setChoices, doubtful, different, decide, issues, disabled })` — `links` ist die Zusammenfassung des Servers (Personen je Klasse, verglichene Personen, ggf. `skipped`), `choices` ref → vorhandene Person (ohne Eintrag: neu anlegen), `issues` die gemeldeten Abweichungen der Nachprüfung. Typen `SuggestionClass`, `LinkSuggestion`, `LinkSummary`, `LinkIssue`, `CLASSES`, `CLASS_INFO`.
 - **Verhalten:**
   - Überschrift prominent „Dieser Import hängt über N Personen mit vorhandenen Daten zusammen“, darunter die Zahlen je Klasse (sicher, sehr wahrscheinlich, wahrscheinlich, unklar), der Hinweis „Standard ist immer „Neu anlegen““ und was Verknüpfen bewirkt; Kontexthilfe `importVorschlaege`. Ohne Treffer: „hängt mit keiner vorhandenen Person zusammen“ mit der Zahl der verglichenen Personen; ausgelassener Abgleich als Warnung mit Grund. Ohne neue Personen erscheint der Abschnitt nicht.
   - Zähler der gewählten Verknüpfungen (`role="status"`) und „Alle Auswahlen aufheben“.
   - Je Klasse ein `<details>`; „sicher“ ist offen, die übrigen eingeklappt. Einträge seitenweise zu 50 (`suggest=<Klasse>`), „Weitere laden“.
   - Je Person ein `<fieldset>` mit Radioknöpfen: „Neu anlegen“ (Standard, auch bei „sicher“) und je Vorschlag „Mit vorhandener Person verknüpfen: Name *Jahr †Jahr“ (Link zur Person in neuem Tab), Klasse, „einzige Verbindung zweier Familien“, Herkunft, Übereinstimmung, Widerspruch, Abweichungen. Eine vorhandene Person, die schon für eine andere Person der Datei gewählt ist, ist dort gesperrt.
   - „Alle sicheren auswählen (N)“ in der Gruppe „sicher“: lädt alle Personen dieser Klasse und wählt je Person ihren sicheren Vorschlag (keine vorhandene Person doppelt, Bestehendes bleibt); jede Wahl bleibt einzeln sichtbar und abwählbar.
+  - Ist eine Person zugleich ein Zweifelsfall (`ImportDoubtful`), teilen sich beide Abschnitte die Wahl: „Neu anlegen“ ist hier dann nicht vorausgewählt („noch zu entscheiden“), die Person unter derselben Nummer steht nur dort, und „dieselbe Person“ zählt hier nicht mit.
   - Abweichungen der Nachprüfung als `role="alert"`: Datei-Person ↔ vorhandene Person: Grund.
   - Tippflächen auf dem Telefon mindestens 44 px (Radiozeilen, Knöpfe, Gruppenköpfe).
 - **Server oder Client:** Client.
@@ -2003,6 +2022,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen, Rohdatensätze (davon überholte).
   - Aktionen je Lauf:
+    - „Nacharbeiten fortsetzen“ (`import-resume`), nur wenn der Lauf nach dem Schreiben der Daten unterbrochen wurde; darüber steht, wie viele Löschungen und Fotos offen sind (`import-follow-up`). Mit Rückfrage; danach Meldung mit Zahlen. Laufen sie gerade noch, steht das statt des Knopfs.
     - „Originaldatei“ herunterladen.
     - „Aus der aufbewahrten Datei neu einlesen“, nur bei ausgeführtem GEDCOM-Lauf. Erzeugt eine neue Vorschau, reicht sie per Fensterereignis an `GedcomImport` weiter und scrollt nach oben.
     - „Überholte Rohdaten entfernen“, mit Rückfrage.
@@ -2012,11 +2032,12 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Server oder Client:** Client.
 - **Ruft auf:**
   - `GET /api/import/batches?limit=50` (Verlauf laden)
+  - `POST` und `GET /api/import/gedcom/[id]/apply` (Nacharbeiten fortsetzen, Stand)
   - `POST /api/import/batches/prune` (überholte Rohdaten entfernen)
   - `POST /api/import/gedcom/[id]/reread` (aus der aufbewahrten Datei neu einlesen)
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
+- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
 
 ### components/DuplicateEntriesCleanup.tsx
 

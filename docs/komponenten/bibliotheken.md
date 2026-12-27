@@ -1962,6 +1962,18 @@ gespeicherte Läufe) nur die Texte weiter (`reasonTexts`).
 Paare. Vorfahrenmengen werden nur für echte Kandidaten gebildet und
 gemerkt. Ergebnis sortiert nach Klasse, Punkten, IDs.
 
+**`plausiblySameEntry(datei, app)`** beantwortet eine andere Frage: Beim
+erneuten Import behauptet die laufende Nummer schon, es sei dieselbe Person —
+widersprechen Name, Geburt, Geschlecht? Gleiche Bausteine wie oben, aber
+nachsichtig bei **einer** gestützten Änderung: Nachname anders (Heirat), wenn
+die Geburt vereinbar ist oder Eltern, Partner bzw. Kinder gleich heißen;
+Geburt mehr als zwei Jahre anders, wenn Nachname und Partner oder Kind passen
+(Eltern genügen nicht: Geschwister tragen oft den Namen eines verstorbenen);
+Geschlecht anders, wenn Name und Geburt passen. Ein anderer Vorname passt nie
+(nur ein weiterer Vorname oder, bei vereinbarer Geburt, eine ähnliche
+Schreibweise); „N.N.“ ist kein Widerspruch. Benutzt von
+`lib/services/import-xref-check.ts`, Tests `tests/import-xref-check.test.ts`.
+
 **Benutzt von:** `import-linking`, Dienste `duplicates`, `import-linking`,
 `merge`, `merge-bulk`, `research`, `index`; `components/DuplicateBanner.tsx`
 (nur Typen/Bezeichnungen).
@@ -2499,7 +2511,9 @@ Namen, Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen, Rohdaten,
 Personen-/Quellen-Metadaten, Fotos, Hinweise, Eigentümer), `resolveNames`,
 `pickMain`, `pickPrimaryName`, `sourceKind`, `personKey`, `pairKey`,
 `parentKey`, `eventKeys`, `recentWithoutDeath`, `indexOriginalPerson`,
-`indexOriginalFamily`, `UNKNOWN_GIVEN_NAME` („N.N.“), `RAW_TYPES`,
+`indexOriginalFamily`, `originalPersonIdentity` und `originalSourceTitle`
+(Name/Geburt bzw. Titel aus einem aufbewahrten Originaldatensatz — wie der
+Eintrag beim letzten Import hieß), `UNKNOWN_GIVEN_NAME` („N.N.“), `RAW_TYPES`,
 `RAW_FORMAT`, `jsonClean`, `originalPlaceText`.
 **Regeln:**
 - Ortstexte: Steht unter einem PLAC eine NOTE „Originaltext: …“ (so schreibt

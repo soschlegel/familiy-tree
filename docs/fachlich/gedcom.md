@@ -32,6 +32,9 @@ unberührt. Bibliothek dahinter: [lib/gedcom](../../lib/gedcom/README.md).
    übersteuern: „Automatisch erkennen“, „Neuer, unabhängiger Baum“ oder
    „Aktualisierung von …“ (frühere Bäume mit Datum und Zahl gleicher
    Kennungen). Abgeglichen wird immer nur innerhalb des gewählten Baums.
+   Passt die Datei nicht dazu, warnt die Vorschau („Diese Datei passt
+   vermutlich nicht zum gewählten Baum“) und sperrt das Ausführen bis zur
+   ausdrücklichen Bestätigung (siehe [Wiederholte Importe](#wiederholte-importe)).
 3. **Übersicht und Gruppen.** Kacheln und Tabelle zählen je Art (Personen,
    Beziehungen, Ereignisse, weitere Namen, Quellen, Belege); die Gruppen
    lassen sich aufklappen, durchsuchen und seitenweise nachladen:
@@ -89,7 +92,9 @@ unberührt. Bibliothek dahinter: [lib/gedcom](../../lib/gedcom/README.md).
 7. **„Was der Import tut“** fasst alles in Sätzen zusammen (wie viel neu,
    aktualisiert, behalten, gelöscht, ausgelassen). „GEDCOM-Import ausführen“
    fragt noch einmal nach (mit Hinweis, falls etwas gelöscht oder Fotos
-   geladen werden) und läuft im Hintergrund; danach zeigt die Seite das
+   geladen werden) und läuft im Hintergrund. Gewählte Löschungen und Fotos
+   folgen erst nach den Daten; bricht der Server dazwischen ab, holt
+   „Nacharbeiten fortsetzen“ im Importverlauf sie nach. Danach zeigt die Seite das
    Ergebnis je Art. „Abbrechen“ verwirft die Vorschau samt aufbewahrter
    Datei.
 
@@ -110,6 +115,16 @@ und sieht, ob er seither in der Datei, in der App oder in beiden geändert
 wurde. Beziehungen werden über das Personenpaar erkannt, Quellen ohne
 Kennung über Xref und Titel bzw. Titel und Verfasser. Ein zweiter Import
 derselben Datei ergibt „alles unverändert“ und schreibt nichts Neues.
+
+**Dateien ohne feste Kennung:** Ohne `_UID` und RIN bleibt nur die Xref, eine
+laufende Nummer, die in jeder Datei bei 1 beginnt. Die App glaubt ihr nur,
+wenn Name, Geburt und Geschlecht passen (mit Nachsicht für Heirat,
+Schreibweise und einzelne Berichtigungen, die andere Angaben stützen).
+Unpassende Personen werden nie still überschrieben und nie still doppelt
+angelegt: Der Administrator entscheidet jede einzeln (dieselbe oder eine
+andere Person), vorher läuft der Import nicht. Ab zwei Personen und 20 % der
+geprüften (oder ab 20 Personen) gilt zusätzlich der Baum als vermutlich
+falsch und muss bestätigt werden.
 
 **In der App Geändertes** wird nie still überschrieben: Standard ist, die
 App-Version zu behalten; ersetzt wird nur, was du ausdrücklich auf

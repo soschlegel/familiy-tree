@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import type { ImportBatch, ImportStatus, Prisma } from "@prisma/client";
+import { Prisma, type ImportBatch, type ImportStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "../prisma";
@@ -175,11 +175,11 @@ export async function createImportBatch(
   }
 }
 
-/** Lauf abschließen: Status, Zählungen, Warnungen. */
+/** Lauf abschließen: Status, Zählungen, Warnungen; `followUpDone` leert im selben Schritt die offenen Nacharbeiten. */
 export async function finishImportBatch(
   scope: Scope,
   id: string,
-  result: { status: "COMPLETED" | "FAILED"; counts?: unknown; warnings?: unknown; notes?: string | null },
+  result: { status: "COMPLETED" | "FAILED"; counts?: unknown; warnings?: unknown; notes?: string | null; followUpDone?: boolean },
 ): Promise<ImportBatchDto> {
   assertAdmin(scope, "Importläufe zu ändern");
   const before = await prisma.importBatch.findUnique({ where: { id }, select: { status: true } });
@@ -191,6 +191,7 @@ export async function finishImportBatch(
       counts: (result.counts ?? undefined) as Prisma.InputJsonValue | undefined,
       warnings: (result.warnings ?? undefined) as Prisma.InputJsonValue | undefined,
       ...(result.notes !== undefined ? { notes: result.notes } : {}),
+      ...(result.followUpDone ? { followUp: Prisma.DbNull } : {}),
       finishedAt: new Date(),
     },
   });
