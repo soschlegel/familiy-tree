@@ -60,6 +60,7 @@ import {
   type TreePerson,
 } from "@/lib/tree-layout";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { densestView } from "@/lib/tree-viewport";
 import {
   FOCUS_DEPTH,
   layoutFocus,
@@ -93,6 +94,8 @@ const FOCUS_MIN_FIT = 0.55;
 /** Dauer des Übergangs beim Wechsel der Fokusperson. */
 const TWEEN_MS = 380;
 const CONNECTOR = 56;
+/** Breite der Jahresachse links im Zeitstrahl (TimelineAxis, w-14). */
+const AXIS_WIDTH = 56;
 
 /** Anschluss an der richtigen Kartenhälfte, sonst am Kasten selbst. */
 const handleFor = (base: string, side?: "left" | "right" | "center") =>
@@ -921,7 +924,8 @@ function TreeCanvas({
    * Anfangsausschnitt. Der ganze Baum passt bei vielen Personen nur in einer
    * Zoomstufe ins Bild, in der niemand mehr lesbar ist — dann lieber lesbar
    * oben beginnen; die Übersichtskarte und „Alles zeigen" bleiben für den
-   * Gesamtüberblick.
+   * Gesamtüberblick. Im Zeitstrahl steht oben oft nur eine einzelne Person —
+   * dort beginnt er an der Stelle mit den meisten Karten (densestView).
    */
   const initialView = useCallback(() => {
     const el = containerRef.current;
@@ -946,6 +950,26 @@ function TreeCanvas({
       (n) => !n.person.restricted || (n.partner && !n.partner.restricted),
     );
     const candidates = visibleNodes.length > 0 ? visibleNodes : display.nodes;
+    if (display.timeline) {
+      // Freie Fläche: rechts der Jahresachse, unter dem Knopf „Vollbild“ und
+      // über Legende bzw. Zoom-Knöpfen.
+      const TOP = 56;
+      const BOTTOM = 64;
+      const w = el.clientWidth - AXIS_WIDTH;
+      const h = el.clientHeight - TOP - BOTTOM;
+      const start = densestView(
+        candidates.map((n) => ({ x: n.x, y: n.y, w: unitWidth(n), h: NODE_HEIGHT })),
+        { w: w / READABLE_ZOOM, h: h / READABLE_ZOOM },
+      );
+      if (start) {
+        flow.setViewport({
+          x: AXIS_WIDTH + w / 2 - start.x * READABLE_ZOOM,
+          y: TOP + h / 2 - start.y * READABLE_ZOOM,
+          zoom: READABLE_ZOOM,
+        });
+        return;
+      }
+    }
     const topY = Math.min(...candidates.map((n) => n.y));
     const topRow = candidates.filter((n) => n.y === topY).sort((a, b) => a.x - b.x);
     const home = topRow[Math.floor((topRow.length - 1) / 2)];

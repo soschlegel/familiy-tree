@@ -1600,6 +1600,20 @@ Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw
 **Tests:** `tests/layout.test.ts`, `tests/focus.test.ts`,
 `tests/dates.test.ts`.
 
+### lib/tree-viewport.ts
+**Zweck:** Startausschnitt des Zeitstrahls — die Stelle mit den meisten
+Karten.
+
+**Wichtige Funktionen/Typen:** `densestView(cards, view)` (Mitte des Fensters
+in Weltkoordinaten, in das die meisten Karten ganz passen, auf diese Karten
+ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Verglichen
+werden höchstens 400 gleichmäßig verteilte Stellen, damit sehr große Bäume
+nicht bremsen.
+
+**Benutzt von:** `components/FamilyTree.tsx`.
+
+**Tests:** `tests/tree-viewport.test.ts`.
+
 ### lib/layout-generations.ts
 **Zweck:** Layout der Generationenansicht und des Zeitstrahls.
 
