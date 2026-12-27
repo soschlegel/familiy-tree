@@ -2801,6 +2801,22 @@ abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 
 **Tests:** `tests/map.test.ts`.
 
+### lib/map/start-view.ts
+**Zweck:** Startausschnitt der Karte „Wurzeln nach Jahr“.
+
+**Wichtige Funktionen/Typen:** `boxAround` (Ausschnitt um Punkte mit Rand,
+mindestens etwa 13° Länge), `mainRegion` (Orte der Hauptregion eines Jahres),
+`startBox` (Startausschnitt oder `null`, dann gilt „Orte“).
+
+**Regeln:** Mitte ist der gewichtete Median der Personen des Startjahres; der
+Umkreis reicht so weit, dass mindestens 80 % von ihnen dabei sind, mal 1,5,
+mindestens etwa 10° Länge. Nahe Orte anderer Jahre gehören dazu, damit sie
+beim Abspielen im Bild sind.
+
+**Benutzt von:** `components/MapExplorer.tsx`.
+
+**Tests:** `tests/map-start-view.test.ts`.
+
 ### lib/map/countries.ts
 **Zweck:** Ländergrenzen für die Karten im Browser laden
 (`public/geo/countries.json`), einmal je Seite, im Modul zwischengespeichert;

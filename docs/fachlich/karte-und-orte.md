@@ -61,11 +61,15 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   Schlüssel wie „Wurzeln“) — siehe Abschnitt „Zeitgeschichte und Orte“.
 - **Bedienung** — Ziehen verschiebt (auch mit dem Finger), Mausrad bzw. zwei
   Finger zoomen, Knöpfe „+“/„−“ und die Ausschnitte „Orte“ (alle Orte der
-  Auswahl, Standard), „Europa“, „Welt“; auf der fokussierten Karte
+  Auswahl über alle Jahre), „Europa“, „Welt“; auf der fokussierten Karte
   Pfeiltasten und +/−. Der Jahresregler ist ein normales Schiebefeld. Für
   Screenreader und Tastatur stehen dieselben Angaben in der Liste „Orte im
   Jahr …“ unter der Karte. Hinweis „heutige Grenzen“ und eine ungefähre
   Maßstabsleiste auf der Karte.
+- **Start** — Jahr: das mit den meisten Personen auf der Karte. Ausschnitt:
+  die Gegend, in der in diesem Jahr mindestens 80 % der Personen leben,
+  samt naher Orte anderer Jahre; weit entfernte Orte (etwa einzelner
+  Auswanderer) zeigt „Orte“. Reiner Blick — gezählt wird unverändert.
 - **Darstellung** — gemeinsamer Kartengrund für alle Karten (große Karte,
   Lebensweg, Ortsseite): Meer mit Tiefe zum Rand, heller Küstensaum und feine
   Küstenlinie, ruhige Ländergrenzen (je Zoomstufe feiner bzw. kräftiger),

@@ -12,7 +12,7 @@ Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeits
 - Ein Klick auf einen Kreis listet die Personen dort, mit Link zur Personenseite.
 - Neben den Kreisen steht der Ortsname, wo Platz ist — liegen Orte dicht beieinander, fehlt er bei den kleineren; dann zeigt ihn der Kreis beim Darauf-Zeigen. Der gewählte Kreis bekommt einen dunklen Ring.
 - Auf der Karte stehen die Namen der Länder (wenn sie hineinpassen), feine Linien der Längen- und Breitengrade und unten rechts ein ungefährer **Maßstab**.
-- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** oben rechts. „Orte“, „Europa“ und „Welt“ oben links wählen den Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
+- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** oben rechts. Beim Öffnen steht die Karte auf dem Jahr mit den meisten Personen und zeigt die Gegend, in der die meisten von ihnen lebten. Weit entfernte Orte — etwa von Auswanderern — können dabei außerhalb des Bildes liegen; gezählt werden sie trotzdem. **Orte** oben links zeigt alle Orte aller Jahre auf einmal, **Europa** und **Welt** den jeweiligen Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
 
 ## Wie wird gezählt?
 

@@ -254,6 +254,47 @@ test.describe("Karte als Bearbeiter", () => {
   });
 });
 
+test.describe("Karte: Startausschnitt", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("öffnet auf der Hauptregion, „Orte“ zeigt alles; das Jahr ändert den Ausschnitt nicht", async ({ page }) => {
+    await page.goto("/map?mode=alle");
+    await expect(page.getByTestId("map-circle").first()).toBeAttached();
+    const svg = page.getByTestId("map-svg");
+    const width = async () => Number((await svg.getAttribute("viewBox"))!.split(" ")[2]);
+    for (const v of ["data", "europe", "world"]) {
+      await expect(page.getByTestId(`map-view-${v}`)).toHaveAttribute("aria-pressed", "false");
+    }
+    // Mindestens vier von fünf Personen auf der Karte sind im Bild.
+    const share = await page.evaluate(() => {
+      const frame = document.querySelector('[data-testid="map-svg"]')!.getBoundingClientRect();
+      let all = 0;
+      let seen = 0;
+      for (const c of document.querySelectorAll<SVGGElement>('[data-testid="map-circle"]')) {
+        const n = Number(c.dataset.count);
+        const r = c.getBoundingClientRect();
+        const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+        all += n;
+        if (x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom) seen += n;
+      }
+      return seen / all;
+    });
+    expect(share).toBeGreaterThanOrEqual(0.8);
+
+    const start = await svg.getAttribute("viewBox");
+    await waitForHydration(page, '[data-testid="map-step-minus10"]');
+    const year = Number(await page.getByTestId("map-year").textContent());
+    await page.getByTestId("map-step-minus10").click();
+    await expect(page.getByTestId("map-year")).toHaveText(String(year - 10));
+    expect(await svg.getAttribute("viewBox")).toBe(start);
+
+    const before = await width();
+    await page.getByTestId("map-view-data").click();
+    await expect(page.getByTestId("map-view-data")).toHaveAttribute("aria-pressed", "true");
+    expect(await width()).toBeGreaterThan(before * 1.5);
+  });
+});
+
 test.describe("Karte: weitere Rollen", () => {
   test("Betrachter ohne eigene Person: alle sichtbaren, ohne Linien", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: authFile("viewer") });

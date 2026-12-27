@@ -6,6 +6,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { LINE_CODE, LINE_KEYS, LINE_LABEL, type LineKey } from "@/lib/reference";
 import { linesFromBits, type MapPayload, type MapPerson } from "@/lib/map/build";
 import { fitViewBox, project, VIEWS, zoomAt, type ViewBox, type ViewName } from "@/lib/map/projection";
+import { boxAround, startBox } from "@/lib/map/start-view";
 import {
   aliveByYear,
   clampYear,
@@ -86,6 +87,9 @@ const SPEEDS = [
   { label: "schnell", ms: 60 },
 ];
 
+/** Ausschnitt: Start (Hauptregion, ohne eigenen Knopf), „Orte“, „Europa“, „Welt“. */
+type MapView = "start" | "data" | ViewName;
+
 type Selection = { kind: "place"; place: number } | { kind: "noPlace" } | { kind: "unmapped" } | null;
 
 export function MapExplorer({
@@ -128,24 +132,21 @@ export function MapExplorer({
   const countries = useCountries();
   const [size, setSize] = useState({ w: 960, h: 600 });
   // Ausschnitt „Orte“: alle Orte der Auswahl (über alle Jahre), mit Rand.
-  const dataBox = useMemo<ViewBox | null>(() => {
-    if (payload.places.length === 0) return null;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const p of payload.places) {
-      const [x, y] = project(p.lon, p.lat);
-      xs.push(x);
-      ys.push(y);
-    }
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    // Mindestens etwa 13° Länge: etwas Umgebung, auch wenn alle Orte nah beieinander liegen.
-    const w = Math.max(x1 - x0, 35);
-    const h = Math.max(y1 - y0, 35);
-    return { x: (x0 + x1) / 2 - w * 0.65, y: (y0 + y1) / 2 - h * 0.65, w: w * 1.3, h: h * 1.3 };
-  }, [payload.places]);
-  const boxOfView = useCallback((v: ViewName | "data") => (v === "data" ? (dataBox ?? VIEWS.europe) : VIEWS[v]), [dataBox]);
-  const [box, setBox] = useState<ViewBox>(() => fitViewBox(dataBox ?? VIEWS.europe, 960, 600));
-  const [viewName, setViewName] = useState<ViewName | "data" | null>(dataBox ? "data" : "europe");
+  const dataBox = useMemo<ViewBox | null>(() => boxAround(payload.places), [payload.places]);
+  // Start: dort, wo im Startjahr die meisten Personen leben (lib/map/start-view.ts).
+  // Folgt nur den Daten, nicht dem Jahr — beim Abspielen bleibt der Ausschnitt stehen.
+  const startView = useMemo<ViewBox | null>(
+    () => startBox(payload.places, snapshot(payload, year).groups.map((g) => ({ ...payload.places[g.place], n: g.persons.length }))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [payload],
+  );
+  const boxOfView = useCallback(
+    (v: MapView) => (v === "start" ? (startView ?? dataBox ?? VIEWS.europe) : v === "data" ? (dataBox ?? VIEWS.europe) : VIEWS[v]),
+    [dataBox, startView],
+  );
+  const homeView: MapView = startView ? "start" : dataBox ? "data" : "europe";
+  const [box, setBox] = useState<ViewBox>(() => fitViewBox(boxOfView(homeView), 960, 600));
+  const [viewName, setViewName] = useState<MapView | null>(homeView);
   const [showAllRows, setShowAllRows] = useState(false);
   // Kreise erst im Browser zeichnen: Gleitkommazahlen der Projektion können
   // sich zwischen Server und Browser in der letzten Stelle unterscheiden.
@@ -173,6 +174,18 @@ export function MapExplorer({
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewName, boxOfView]);
+
+  // Andere Auswahl (Vorfahren/alle, andere Bezugsperson): solange der Start-
+  // ausschnitt steht, zum Startausschnitt der neuen Daten — ein selbst
+  // gewählter Ausschnitt bleibt.
+  const payloadRef = useRef(payload);
+  useEffect(() => {
+    if (payloadRef.current === payload) return;
+    payloadRef.current = payload;
+    if (viewName !== "start" && viewName !== "data") return;
+    setViewName(homeView);
+    setBox(fitViewBox(boxOfView(homeView), size.w, size.h));
+  }, [payload, viewName, homeView, boxOfView, size]);
 
   // Abspielen: ein Jahr je Takt, am Ende anhalten.
   useEffect(() => {
@@ -322,7 +335,7 @@ export function MapExplorer({
     setBox((b) => zoomAt(b, f, b.x + b.w / 2, b.y + b.h / 2));
     setViewName(null);
   };
-  const showView = (v: ViewName | "data") => {
+  const showView = (v: MapView) => {
     setViewName(v);
     setBox(fitViewBox(boxOfView(v), size.w, size.h));
   };
