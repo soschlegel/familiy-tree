@@ -191,7 +191,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           <span className="muted" id="progress-depth-label">
             Generationen:
           </span>
-          <div role="group" aria-labelledby="progress-depth-label" className="flex flex-wrap gap-1" data-testid="progress-depth">
+          <div role="group" aria-labelledby="progress-depth-label" className="segmented" data-testid="progress-depth">
             {depths.map((d) => (
               <Link
                 key={d}
@@ -200,11 +200,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                 aria-current={d === n ? "true" : undefined}
                 aria-label={plural(d, "Generation", "Generationen")}
                 data-testid={`progress-depth-${d}`}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border text-sm tabular-nums transition sm:min-h-9 sm:min-w-9 ${
-                  d === n
-                    ? "border-accent-700 bg-accent-700 text-white dark:border-accent-300 dark:bg-accent-300 dark:text-stone-950"
-                    : "border-stone-300 bg-surface hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800"
-                }`}
+                className="segment min-w-11 px-0 tabular-nums sm:min-w-9 sm:px-0"
               >
                 {d}
               </Link>

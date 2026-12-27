@@ -97,7 +97,7 @@ export function PersonRoots({ personId, initial }: { personId: string; initial: 
           <div
             role="group"
             aria-label="Einteilung"
-            className="inline-flex overflow-hidden rounded-lg border border-stone-300 text-sm dark:border-stone-700"
+            className="segmented"
           >
             {LEVELS.map((l) => (
               <button
@@ -106,11 +106,7 @@ export function PersonRoots({ personId, initial }: { personId: string; initial: 
                 aria-pressed={level === l.value}
                 data-testid={`roots-level-${l.value}`}
                 onClick={() => level !== l.value && void load({ generations, level: l.value })}
-                className={`px-3 py-1.5 transition max-md:min-h-11 ${
-                  level === l.value
-                    ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-                    : "bg-surface hover:bg-stone-100 dark:hover:bg-stone-800"
-                }`}
+                className="segment"
               >
                 {l.label}
               </button>

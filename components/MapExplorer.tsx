@@ -563,7 +563,7 @@ export function MapExplorer({
               aria-label="Jahr"
               aria-valuetext={`${year}: ${snap.alive} ${snap.alive === 1 ? "Person lebte" : "Personen lebten"}`}
               aria-keyshortcuts="PageUp PageDown Home End"
-              className="block h-11 w-full min-w-0 cursor-pointer accent-accent-700 text-base dark:accent-accent-300"
+              className="block h-11 w-full min-w-0 cursor-pointer text-base"
               data-testid="map-year-slider"
               disabled={empty}
             />

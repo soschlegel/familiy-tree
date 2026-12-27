@@ -315,11 +315,6 @@ export function RingsPrintSheet({ data, settings, today }: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const seg = (active: boolean) =>
-    `px-2.5 py-1.5 transition max-md:min-h-11 ${
-      active ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950" : "hover:bg-stone-100 dark:hover:bg-stone-800"
-    }`;
-  const group = "flex overflow-hidden rounded-lg border border-stone-300 bg-surface text-sm dark:border-stone-700";
 
   return (
     <div data-print-page className="flex min-h-[100dvh] flex-col">
@@ -357,9 +352,9 @@ export function RingsPrintSheet({ data, settings, today }: Props) {
             ))}
           </select>
         </label>
-        <div role="group" aria-label="Ausrichtung" className={group}>
+        <div role="group" aria-label="Ausrichtung" className="segmented">
           {(["hoch", "quer"] as const).map((o) => (
-            <button key={o} type="button" aria-pressed={orientation === o} data-testid={`print-orientation-${o}`} onClick={() => setOrientation(o)} className={seg(orientation === o)}>
+            <button key={o} type="button" aria-pressed={orientation === o} data-testid={`print-orientation-${o}`} onClick={() => setOrientation(o)} className="segment">
               {o === "hoch" ? "Hochformat" : "Querformat"}
             </button>
           ))}
@@ -378,9 +373,9 @@ export function RingsPrintSheet({ data, settings, today }: Props) {
           />
         </label>
 
-        <div role="group" aria-label="Färbung" className={group}>
+        <div role="group" aria-label="Färbung" className="segmented">
           {(["linie", "wurzeln"] as const).map((c) => (
-            <button key={c} type="button" aria-pressed={coloring === c} data-testid={`print-coloring-${c}`} onClick={() => setColoring(c)} className={seg(coloring === c)}>
+            <button key={c} type="button" aria-pressed={coloring === c} data-testid={`print-coloring-${c}`} onClick={() => setColoring(c)} className="segment">
               {c === "linie" ? "nach Linie" : "nach Wurzeln"}
             </button>
           ))}

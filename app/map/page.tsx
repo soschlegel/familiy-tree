@@ -39,15 +39,14 @@ function ModeSwitch({ personParam, current }: { personParam: string; current: Ma
     { mode: "lifepath", href: `/map?${personParam}mode=lebensweg`, label: MODE_LABEL.lifepath, testId: "map-mode-lifepath" },
   ] as const;
   return (
-    <div role="group" aria-label="Auswahl" className="flex flex-wrap gap-1 sm:ml-auto">
+    <div role="group" aria-label="Auswahl" className="segmented sm:ml-auto">
       {items.map((i) => (
         <Link
           key={i.mode}
           href={i.href}
-          className="btn-secondary"
+          className="segment"
           aria-current={current === i.mode ? "true" : undefined}
           data-testid={i.testId}
-          style={current === i.mode ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
         >
           {i.label}
         </Link>
@@ -300,15 +299,14 @@ async function LifePathPage({
         needsPerson={!view.person}
       />
 
-      <div role="group" aria-label="Art des Wegs" className="flex flex-wrap gap-1" data-testid="lifepath-kinds">
+      <div role="group" aria-label="Art des Wegs" className="segmented" data-testid="lifepath-kinds">
         {kinds.map((k) => (
           <Link
             key={k.kind}
             href={`/map?${personParam}mode=lebensweg&art=${ART_OF[k.kind]}`}
-            className="btn-secondary"
+            className="segment"
             aria-current={kind === k.kind ? "true" : undefined}
             data-testid={`lifepath-kind-${ART_OF[k.kind]}`}
-            style={kind === k.kind ? { boxShadow: "inset 0 0 0 2px rgb(var(--accent-600))" } : undefined}
           >
             {k.label}
           </Link>

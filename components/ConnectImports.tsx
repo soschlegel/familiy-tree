@@ -280,7 +280,7 @@ export function ConnectImports() {
                     key={f.key}
                     type="button"
                     aria-pressed={filter === f.key}
-                    className={filter === f.key ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
+                    className="chip"
                     onClick={() => {
                       setFilter(f.key);
                       setOffset(0);

@@ -63,10 +63,9 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
               <Link
                 key={f}
                 href={href({ status: f, page: "1" })}
-                className="badge"
+                className="chip"
                 aria-current={status === f ? "true" : undefined}
                 data-testid={`places-filter-${f}`}
-                style={status === f ? { boxShadow: "inset 0 0 0 1.5px rgb(var(--accent-600))" } : undefined}
               >
                 {f === "all" ? "alle" : PLACE_STATUS_LABEL[f]} {n}
               </Link>

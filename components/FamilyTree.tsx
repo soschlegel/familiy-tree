@@ -1318,7 +1318,6 @@ function TreeCanvas({
             type="checkbox"
             checked={showMarriages}
             onChange={(e) => setShowMarriages(e.target.checked)}
-            className="accent-rose-500"
           />
           {/* Telefon: nur „Ehen“ sichtbar, damit mehr Schalter in eine Zeile
               passen; der Name bleibt vollständig. */}
@@ -1337,7 +1336,6 @@ function TreeCanvas({
               data-testid="tree-lines-toggle"
               checked={showLines}
               onChange={(e) => toggleLines(e.target.checked)}
-              className="accent-sky-600"
             />
             Linien
           </label>
@@ -1361,7 +1359,6 @@ function TreeCanvas({
                   true,
                 )
               }
-              className="accent-amber-600"
             />
             Herkunft
           </label>

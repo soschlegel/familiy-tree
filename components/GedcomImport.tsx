@@ -968,7 +968,7 @@ function GroupList(props: {
                     role="tab"
                     type="button"
                     aria-selected={k === kind}
-                    className={`btn-sm ${k === kind ? "btn-primary" : "btn-secondary"}`}
+                    className="chip"
                     onClick={() => setKind(k)}
                   >
                     {KIND_LABEL[k]} ({counts[k][group]})

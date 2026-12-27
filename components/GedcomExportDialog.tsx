@@ -224,7 +224,7 @@ export function GedcomExportDialog({
             </h2>
             <fieldset className="mt-3">
               <legend className="sr-only">Art der Auswahl</legend>
-              <div className="grid grid-cols-2 gap-1 rounded-lg border border-stone-300 p-1 dark:border-stone-700" data-testid="export-mode">
+              <div className="segmented grid grid-cols-2" data-testid="export-mode">
                 {(
                   [
                     ["families", "Nach Familien"],
@@ -233,11 +233,7 @@ export function GedcomExportDialog({
                 ).map(([value, label]) => (
                   <label
                     key={value}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-500 ${
-                      mode === value
-                        ? "bg-accent-700 text-white dark:bg-accent-300 dark:text-stone-950"
-                        : "text-stone-700 hover:bg-stone-900/5 dark:text-stone-200 dark:hover:bg-white/10"
-                    }`}
+                    className="segment min-h-11 text-center font-medium"
                   >
                     <input
                       type="radio"
@@ -276,7 +272,7 @@ export function GedcomExportDialog({
                           <label className={`flex min-h-11 items-start gap-3 py-2 text-sm ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
                             <input
                               type="checkbox"
-                              className="mt-0.5 h-5 w-5 shrink-0"
+                              className="mt-0.5"
                               checked={checked}
                               disabled={disabled}
                               // Name nur die Beschriftung, der Halbsatz als Beschreibung.
@@ -348,7 +344,7 @@ export function GedcomExportDialog({
                   {overview.families.map((f) => (
                     <li key={f.id}>
                       <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1 text-sm">
-                        <input type="checkbox" className="h-5 w-5 shrink-0" checked={chosen.has(f.id)} onChange={(e) => toggle(f.id, e.target.checked)} />
+                        <input type="checkbox" checked={chosen.has(f.id)} onChange={(e) => toggle(f.id, e.target.checked)} />
                         <span className="min-w-0 flex-1 break-words">{f.name}</span>
                         <span className="shrink-0 text-xs muted" aria-hidden="true">
                           {perFamily.get(f.id) ?? 0}
@@ -359,7 +355,7 @@ export function GedcomExportDialog({
                   {canWithout && (
                     <li>
                       <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1 text-sm">
-                        <input type="checkbox" className="h-5 w-5 shrink-0" checked={withoutFamily} onChange={(e) => setWithoutFamily(e.target.checked)} />
+                        <input type="checkbox" checked={withoutFamily} onChange={(e) => setWithoutFamily(e.target.checked)} />
                         <span className="min-w-0 flex-1">Personen ohne Familie</span>
                         <span className="shrink-0 text-xs muted" aria-hidden="true">
                           {overview.withoutFamily}

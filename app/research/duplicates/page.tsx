@@ -72,7 +72,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
           const n = c.key ? list.counts[c.key] : all;
           const active = (klasse ?? "") === c.key;
           return (
-            <Link key={c.key} href={href(c.key)} aria-current={active ? "page" : undefined} className={active ? "btn-primary btn-sm" : "btn-secondary btn-sm"}>
+            <Link key={c.key} href={href(c.key)} aria-current={active ? "page" : undefined} className="chip">
               {c.label} <span className="tabular-nums">({n})</span>
             </Link>
           );
@@ -89,7 +89,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
                 key={f.key}
                 href={href(klasse ?? "", 1, f.key)}
                 aria-current={active ? "page" : undefined}
-                className={active ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
+                className="chip"
                 data-testid={`dup-ki-${f.key || "alle"}`}
               >
                 {f.label} <span className="tabular-nums">({kiCount(f.review)})</span>

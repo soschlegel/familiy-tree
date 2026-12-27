@@ -618,6 +618,8 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 **Knopf- und Feldklassen (`@layer components`)**
 
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
+- **Auswählen — Regel:** eine Form je Art von Bedienelement, und „ausgewählt“ ist überall gefülltes Akzentgrün (hell `accent-700` mit weißer, dunkel `accent-300` mit dunkler Schrift). `.segmented` mit `.segment`: eines von wenigen, die zusammengehören, als verbundene Leiste (Baumansicht, Richtung und Färbung der Ringe, Druckansicht, Vorfahren/Alle/Lebensweg, Art des Wegs, „Orte/Europa/Welt“ über `MapToolButton`, „nach Land/Region“, Generationen im Fortschritt, Art der Auswahl im GEDCOM-Export). `.chip`: Filter und Mehrfachauswahl, rund, darf umbrechen (Klassen der Dubletten, KI-Prüfung, Status der Orte, Klassen in „Importe verbinden“, Arten in der Import-Vorschau, Familien einer Person). Kontrollkästchen: etwas an- oder ausschalten. Den Zustand liest das CSS aus `aria-pressed`, `aria-current`, `aria-selected` bzw. einem angekreuzten Feld darin — keine eigenen Klassen je Stelle. Fokusrahmen im Segment innen, weil die Leiste außen abschneidet.
+- Kontrollkästchen, Auswahlpunkte und Regler tragen überall `accent-color` in Akzentgrün und dieselbe Größe (1rem, Telefon 1,25rem); keine `accent-*`-Klassen an einzelnen Feldern. Nicht umgestellt: der Favoriten-Stern (Messing, eigenes Zeichen), gewählte Zeilen in Listen (heller Grund mit grünem Ring) und die Seitenzahlen (Knöpfe). Test: `tests/gestaltung.test.ts`.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
 - `.file-input`: Dateiauswahl (`BackupImport`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
@@ -628,7 +630,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 
 - `.btn` und `.field` mindestens 44 px hoch; `.field` 16 px Schrift (verhindert Zoom beim Antippen auf iOS).
 - `.btn-link` mit größerer Schrift und 44 px Tippfläche, die per negativem Außenabstand das Layout nicht verändert; `.btn-sm` etwas größer.
-- Kontrollkästchen und Auswahlpunkte 1,25 rem.
+- Kontrollkästchen und Auswahlpunkte 1,25 rem (sonst 1 rem); `.segment` und `.chip` mindestens 44 px hoch.
 - React-Flow-Zoomknöpfe 44 × 44 px nebeneinander am unteren Rand statt übereinander.
 
 **React Flow**
