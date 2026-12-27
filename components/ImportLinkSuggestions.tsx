@@ -93,13 +93,13 @@ export function ImportLinkSuggestions(props: {
   return (
     <section className="space-y-3 rounded-lg border border-accent-300 p-3 dark:border-accent-700" aria-labelledby="gedcom-links-title" data-testid="gedcom-links">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id="gedcom-links-title" className="font-medium">
+        <h4 id="gedcom-links-title" className="font-medium">
           {links.skipped
             ? "Zusammenhang mit vorhandenen Daten: nicht geprüft"
             : total === 0
               ? "Dieser Import hängt mit keiner vorhandenen Person zusammen"
               : `Dieser Import hängt über ${plural(total, "Person", "Personen")} mit vorhandenen Daten zusammen`}
-        </h3>
+        </h4>
         <HelpLink to="importVorschlaege" />
       </div>
       {links.skipped ? (

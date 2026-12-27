@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { plural } from "@/lib/plural";
 import type { ImportSourceDto } from "@/lib/services/origin";
 import { apiFetch, jsonBody } from "./api-client";
+import { IMPORT_RENAMED_EVENT } from "./import-batches";
 import { OriginChip } from "./OriginChips";
 
 const NAME_MAX = 60;
@@ -47,6 +48,7 @@ export function ImportSources() {
     if (!res.ok) return setError(res.message);
     setEditing(null);
     setMessage(res.data.displayName ? `Import ${res.data.letter} heißt jetzt „${res.data.displayName}“.` : `Import ${res.data.letter} trägt wieder den Standardnamen.`);
+    window.dispatchEvent(new Event(IMPORT_RENAMED_EVENT));
     void load();
   }
 
@@ -54,7 +56,7 @@ export function ImportSources() {
 
   return (
     <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800" data-testid="import-sources">
-      <h3 className="eyebrow">Namen der Importe</h3>
+      <h4 className="eyebrow">Namen der Importe</h4>
       <p className="mt-1 max-w-2xl text-sm muted">
         Jeder Import hat einen Buchstaben und eine Farbe (nach der Reihenfolge des ersten Imports). Gib ihm einen sprechenden
         Namen — er erscheint überall statt des Dateinamens, auch für Bearbeiter. Den Dateinamen sehen nur Administratoren.

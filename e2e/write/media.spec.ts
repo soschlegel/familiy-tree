@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { test, expect, authFile, acceptDialogs, waitForTree } from "../support/fixtures";
 import { apiAs, createPerson, deletePerson, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
+import { openFold } from "../support/data-page";
 import { openPersonManage } from "../support/person";
 
 /**
@@ -150,6 +151,7 @@ test("Person löschen entfernt ihr Bild, der Import stellt beides wieder her", a
   const { page: adminPage } = await loginAs("admin");
   adminPage.on("dialog", (d) => void d.accept());
   await adminPage.goto("/admin/data");
+  await openFold(adminPage.getByTestId("backup-import"));
   await adminPage.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({ name: "backup.zip", mimeType: "application/zip", buffer });
   await adminPage.getByRole("button", { name: "Vorschau der JSON/ZIP-Datei" }).click();
   const status = adminPage.getByRole("status").filter({ hasText: "Personen:" });

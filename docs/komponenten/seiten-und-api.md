@@ -477,7 +477,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Bezugsperson). Ohne Bezugsperson im Modus Vorfahren ein Hinweis statt
   Karte. Für Administratoren ein Hinweis auf Ortstexte ohne Koordinaten mit
   Link nach `/admin/places`. Aufklappbare Zählregeln (auch Alter und „In
-  diesem Jahr“), Quellenangabe der Geodaten, Rechenzeit.
+  diesem Jahr“), Quellenangabe der Geodaten (`MapAttribution`, auch beim
+  Lebensweg; „berechnet in … ms“ steht dort nur für Administratoren).
 - **Telefon** (unter 640 px): Leiste und Umschalter (`MapControls`) sind zu
   einer Zeile eingeklappt, die Auswahl und Bezugsperson nennt
   (`PhoneDisclosure`; nach einer Wahl wieder zu, offen, wenn die nötige
@@ -910,9 +911,25 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   einer Person“ (eigene Person über `storedSelfPersonId`; mit
   `?gedcomPerson=<id>` von der Personenseite öffnet der Dialog gleich mit
   dieser Person — nur, wenn sie sichtbar ist), für Admins `listFamilies`.
-- **Anzeige:** `DataTransfer` (Export, Austauschformat-Import),
-  `GedcomImport`, `ImportHistory` (darin `ImportSources`: Importe
-  benennen), `DuplicateEntriesCleanup` (doppelte Einträge zusammenlegen).
+- **Anzeige:** gegliedert nach dem, was man vorhat (`DataSection`: `h2` und
+  ein Satz in Anwendersprache; darunter Karten mit `h3`):
+  1. „Sichern und weitergeben“ (alle): `DataExport` — Sicherung und GEDCOM.
+  2. „Daten einspielen“: `GedcomImport`, `ImportHistory` (darin
+     `ImportSources`: Importe benennen). Ohne `data:import` steht dort nur
+     „Nur Administratoren können Daten einspielen.“
+  3. „Aufräumen“ (nur mit `place:manage`): „Orte für die Karte“ mit Link
+     nach `/admin/places`.
+  4. „Für Fachleute“ (alle), je eine eingeklappte Karte (`FoldedCard`):
+     `GedcomFormatInfo` für alle; mit `data:import` dazu `ImportRawData`,
+     `DuplicateEntriesCleanup`, `BackupImport`.
+- **Regeln:** Fachbegriffe erst nach der Erklärung oder unter „Für
+  Fachleute“; selten Gebrauchtes und Riskantes eingeklappt am Ende. Welche
+  Karten offen sind, merkt sich der Browser im Cookie `daten-offen`; der
+  Server liest es und liefert sie gleich offen aus (`RememberedFold`). Der
+  Importverlauf bleibt offen, weil dort unterbrochene Importe gemeldet werden
+  und `GedcomImport` auf `#importe` verweist.
+- **Tests:** `e2e/read/data-page.spec.ts` (Gliederung, alle Bedienelemente
+  erreichbar, Tastatur, 44 px, axe hell/dunkel, Rollen).
 
 ### `/ai-access` — `app/ai-access/page.tsx`
 

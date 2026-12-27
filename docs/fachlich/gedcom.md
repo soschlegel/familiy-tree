@@ -165,8 +165,9 @@ Bilder ([Sicherung](../betrieb/sicherung.md)). Rohdaten stehen in der Datenbank.
 **Importverlauf** („Importe“ auf derselben Seite): jeder ausgeführte Lauf mit
 Ergebnis, Benutzer und „Originaldatei“ zum Herunterladen. Ersetzt ein
 späterer Import Rohdaten durch einen neueren Stand, bleiben die alten als
-„überholt“ stehen, bis du sie mit „Überholte Rohdaten entfernen“ löschst (die
-Originaldatei des Laufs bleibt). Nie ausgeführte Vorschauen stehen
+„überholt“ stehen, bis du sie mit „Überholte Rohdaten entfernen“ löschst
+(Abschnitt „Für Fachleute“, eingeklappt „Rohdaten der Importe“, je Lauf eine
+Zeile; die Originaldatei des Laufs bleibt). Nie ausgeführte Vorschauen stehen
 zugeklappt darunter, lassen sich verwerfen und verschwinden nach 7 Tagen von
 selbst.
 

@@ -2234,7 +2234,7 @@ Auswahl schränkt nur ein. „Partner und Kinder der Geschwister“ gilt nur
 zusammen mit „Geschwister“ (beim Erzeugen und beim Lesen der Parameter);
 eine Generationenzahl muss eine ganze Zahl ab 1 sein, über 99 heißt „alle“.
 
-**Benutzt von:** `components/DataTransfer.tsx`,
+**Benutzt von:** `components/DataExport.tsx`,
 `components/GedcomExportDialog.tsx`, `app/admin/data/page.tsx`,
 `app/people/[id]/page.tsx`, Dienste `export-selection`, `exchange-export`,
 `gedcom-export`.
@@ -3427,6 +3427,19 @@ Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
 
 **Benutzt von:** `components/NavBar.tsx`. **Tests:**
 `tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
+
+### lib/open-folds.ts
+**Zweck:** Welche Bereiche der Seite „Daten“ auf diesem Gerät aufgeklappt
+sind: Cookie `daten-offen` (`OPEN_FOLDS_COOKIE`) mit den Namen der offenen
+Bereiche, durch Punkte getrennt.
+
+**Wichtige Funktionen/Typen:** `DATA_FOLDS` (erlaubte Namen, `DataFold`),
+`parseOpenFolds` (Unbekanntes fällt weg), `openFoldsFromCookies`
+(`document.cookie`), `openFoldsCookie` (ein Jahr, nur Pfad `/admin/data`;
+ohne offene Bereiche wird es gelöscht).
+
+**Benutzt von:** `app/admin/data/page.tsx`, `components/RememberedFold.tsx`,
+`components/DataSection.tsx`. **Tests:** `tests/open-folds.test.ts`.
 
 ### lib/plural.ts
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl

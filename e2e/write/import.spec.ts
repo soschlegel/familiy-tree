@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { test, expect, authFile, acceptDialogs } from "../support/fixtures";
 import { apiAs, createPerson, deletePerson, deleteSource, IMPORT_TIMEOUT, tinyPng, uniq, type CreatedPerson } from "../support/api";
+import { openFold } from "../support/data-page";
 import { mock } from "../support/mock";
 import { openPersonManage } from "../support/person";
 
@@ -94,6 +95,7 @@ async function exportFor(api: APIRequestContext): Promise<Exchange> {
 
 async function chooseFile(page: Page, name: string, mimeType: string, buffer: Buffer) {
   await page.goto("/admin/data");
+  await openFold(page.getByTestId("backup-import"));
   await page.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({ name, mimeType, buffer });
   await expect(page.getByRole("button", { name: "Import ausführen", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Vorschau der JSON/ZIP-Datei" }).click();
@@ -381,6 +383,7 @@ test("alte Sicherung nach dem Zusammenführen: Vorschau nennt die Person, nieman
 test("kaputte Datei wird mit Meldung abgelehnt", async ({ page, consoleGuard }) => {
   consoleGuard.allow(/status of 400/);
   await page.goto("/admin/data");
+  await openFold(page.getByTestId("backup-import"));
   await page.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({
     name: "kaputt.json",
     mimeType: "application/json",

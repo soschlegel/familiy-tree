@@ -32,7 +32,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataTransfer`, `ImportHistory`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -620,7 +620,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 - `.btn` (Basis), `.btn-primary` (Akzent gefüllt), `.btn-secondary` (Fläche mit Rand), `.btn-danger`, `.btn-sm`, `.btn-link` (Textknopf in Listen), `.btn-link-danger`. Deaktiviert: halbe Deckkraft, Sperrcursor.
 - `.field`, `.field-invalid`, `.field-label`, `.field-error`.
 - `.card`, `.badge`, `.badge-accent`, `.badge-alt` (abweichende Zweitangabe), `.alert` mit `-error`, `-warning`, `-success`, `-info`.
-- `.file-input`: Dateiauswahl (`DataTransfer`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
+- `.file-input`: Dateiauswahl (`BackupImport`, `GedcomImport`) samt Knopf des Browsers. Der Rahmenstil `solid` steht ausdrücklich da — Tailwinds Grundstile setzen ihn für `::file-selector-button` nicht, der Browser zeichnet sonst `outset` (zwei Seiten scheinen zu fehlen).
 - `.disclosure` (Zeile zum Aufklappen) und `.disclosure-icon`: siehe [`DisclosureIcon`](#componentsdisclosureicontsx).
 - Text: `.muted`, `.page-title`, `.section-title`, `.eyebrow`; `.keep-together` hält eine kurze Angabe zusammen (Lebensdaten in Klammern: `RecordCards`, `DuplicateBanner`, `FollowUpDuplicates`, Titel der Suchtreffer) — sie rückt als Ganzes in die nächste Zeile und bricht nur, wenn sie allein breiter als die Zeile ist.
 
@@ -1841,7 +1841,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/api-client.ts
 
 - **Zweck:** Einheitliche Aufrufe der eigenen API aus Client-Komponenten, mit deutschen Fehlermeldungen.
-- **Wo eingesetzt:** nur in Komponenten, aus diesem Abschnitt in `GedcomImport`, `ImportLinkSuggestions`, `DataTransfer`, `ImportHistory`, `ConnectImports`, `DuplicateList`, `MergeView`, `ChangeSetList`, `UserAdmin`, `FamilyAdmin`, `PlaceAdmin`, `SettingsAdmin` und `AiAccessManager`, dazu viele Komponenten zu Personen, Quellen und Medien. Keine Seite unter `app/` importiert die Datei direkt.
+- **Wo eingesetzt:** nur in Komponenten, aus diesem Abschnitt in `GedcomImport`, `ImportLinkSuggestions`, `BackupImport`, `ImportHistory`, `ConnectImports`, `DuplicateList`, `MergeView`, `ChangeSetList`, `UserAdmin`, `FamilyAdmin`, `PlaceAdmin`, `SettingsAdmin` und `AiAccessManager`, dazu viele Komponenten zu Personen, Quellen und Medien. Keine Seite unter `app/` importiert die Datei direkt.
 - **Exporte:**
   - `apiFetch(url, init)` gibt entweder `{ ok: true, status, data }` oder `ApiFailure` zurück. `ApiFailure` enthält `status`, `message`, `fields` und den rohen `body`.
   - `jsonBody(method, data)` baut Methode, JSON-Kopf und Inhalt zusammen.
@@ -1994,7 +1994,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/GedcomExportDialog.tsx
 
 - **Zweck:** Knöpfe „GEDCOM“ und „GEDCOM mit Bildern (ZIP)“ mit einem Dialog zur Auswahl vor dem Herunterladen — „Nach Familien“ oder „Ab einer Person“.
-- **Wo eingesetzt:** nur in `DataTransfer`, also auf `/admin/data`.
+- **Wo eingesetzt:** nur in `DataExport`, also auf `/admin/data`.
 - **Props:** `overview` (`ExportFamilyOverview` aus `lib/export-selection`): die Familien des Benutzers, Personen je Familienkombination und die Zahl der Personen ohne Familie. Ist dieser Wert `null`, ist die Option „Personen ohne Familie“ nicht möglich. `self` (eigene Person „Das bin ich“, falls gesetzt und sichtbar) belegt „Ab einer Person“ vor; `initialPerson` (Einstieg von der Personenseite über `/admin/data?gedcomPerson=<id>`) öffnet den Dialog gleich „Ab einer Person“ mit dieser Person (Format GEDCOM).
 - **Verhalten:**
   - Echtes `<dialog>` mit `showModal`: Der Fokus bleibt im Dialog, Escape schließt, danach kehrt der Fokus zum auslösenden Knopf zurück. Ein Klick auf den abgedunkelten Hintergrund schließt ebenfalls.
@@ -2010,51 +2010,97 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Ruft auf:** `GET /api/export?format=gedcom|gedzip`, bei Teilauswahl mit Auswahlparametern aus `selectionQuery` bzw. `personSelectionParams`; `GET /api/export/count`; `GET /api/persons?q=`.
 - **Tests:** `e2e/read/gedcom-export-dialog.spec.ts` (Tastatur, Escape, Fokus, Auswahl, Umschalter, Person, Kästchen, Download, 390 px, Einstieg von der Personenseite); `e2e/write/gedcom-import.spec.ts` (Export nach Import). Die Serverseite prüft `tests/gedcom-export-selection.db.test.ts` und `tests/gedcom-export-person.db.test.ts`.
 
-### components/DataTransfer.tsx
+### components/DataSection.tsx
 
-- **Zweck:** Kasten „Export“ (eigenes JSON/ZIP-Format und GEDCOM) und Kasten „Import“ für eigene JSON- oder ZIP-Exportdateien.
-- **Wo eingesetzt:** `app/admin/data/page.tsx`.
-- **Props:** `canImport` (Recht `data:import`), `gedcomOverview`, `gedcomSelf`, `gedcomPerson` (werden an `GedcomExportDialog` als `overview`, `self`, `initialPerson` weitergereicht).
+- **Zweck:** Bausteine der Seite „Daten“: `DataSection` (Abschnitt mit `h2` und einleitendem Satz, `data-testid="data-section-<id>"`) und `FoldedCard` (eingeklappte Karte für selten Gebrauchtes).
+- **Wo eingesetzt:** `DataSection` in `app/admin/data/page.tsx`; `FoldedCard` in `GedcomFormatInfo`, `ImportRawData`, `DuplicateEntriesCleanup` und `BackupImport`.
+- **Props:** `DataSection`: `id`, `title`, `intro`, `children`. `FoldedCard`: `title`, `hint` (sagt schon zugeklappt, wann man sie braucht), `testId`, `children`, optional `id` (Sprungziel) und `onOpen` (bei jedem Aufklappen).
+- **Verhalten:** `FoldedCard` ist ein `<details>` mit `DisclosureIcon` und `h3` in der Zeile, beim ersten Besuch zu; der Zustand wird auf dem Gerät gemerkt (`RememberedFold`, Schlüssel ist die `testId`, erlaubte Werte in `DATA_FOLDS`). Links und Knöpfe gehören in den Inhalt, nicht in die Zeile.
+- **Server oder Client:** kein `"use client"`, in beiden Welten nutzbar.
+- **Tests:** `e2e/read/data-page.spec.ts`; Helfer `openFold` in `e2e/support/data-page.ts`.
+
+### components/RememberedFold.tsx
+
+- **Zweck:** `RememberedFold` ist ein `<details>`, das sich auf diesem Gerät merkt, ob es offen ist; `RememberedFolds` reicht ihm den vom Server gelesenen Anfangszustand weiter.
+- **Wo eingesetzt:** nur Seite „Daten“: `RememberedFolds` in `app/admin/data/page.tsx`, `RememberedFold` in `FoldedCard` und für die Liste nicht ausgeführter Vorschauen in `ImportHistory`. Aufklappbares innerhalb einer Import-Vorschau oder eines Ergebnisses wird nicht gemerkt, es gehört zu genau diesem Lauf.
 - **Verhalten:**
-  - Export steht allen offen: Links „ZIP mit Bildern“ und „Nur JSON“, darunter der GEDCOM-Dialog.
-  - Import nur mit Recht, sonst steht dort ein Hinweis.
+  - Cookie `daten-offen` (`lib/open-folds.ts`), wie die übrigen gemerkten Einstellungen im Browser: Der Server liefert offene Bereiche gleich offen aus, deshalb kein Flackern und keine Abweichung beim Hydrieren.
+  - React setzt `open` nur einmal; danach führt der Browser den Zustand, `toggle` schreibt ihn ins Cookie.
+  - Beim Einhängen gleicht es vor dem Zeichnen mit dem Cookie ab (beim Zurückblättern kann der Stand vom Server älter sein). Ein Klick vor dem Hydrieren gilt und wird gemerkt.
+  - `onOpen` läuft beim Aufklappen und, wenn der Bereich schon offen erscheint.
+  - Ohne Cookies klappt alles auf und zu, nur bleibt es nicht gemerkt.
+- **Server oder Client:** Client.
+- **Tests:** `tests/open-folds.test.ts`, `e2e/read/data-page.spec.ts`.
+
+### components/DataExport.tsx
+
+- **Zweck:** Karten „Sicherung herunterladen“ (eigenes Format: „ZIP mit Bildern“, „Nur JSON“) und „Für andere Stammbaumprogramme“ (GEDCOM-Dialog). Exportiert außerdem `GedcomFormatInfo`: eingeklappte Karte „Aufbau der GEDCOM-Datei“ (`gedcom-format`) im Abschnitt „Für Fachleute“.
+- **Wo eingesetzt:** `app/admin/data/page.tsx`, für alle Benutzer.
+- **Props:** `gedcomOverview`, `gedcomSelf`, `gedcomPerson` (werden an `GedcomExportDialog` als `overview`, `self`, `initialPerson` weitergereicht).
+- **Verhalten:** Auf dem Telefon stehen die Karten untereinander, ab `md` nebeneinander.
+- **Server oder Client:** kein `"use client"`; der Dialog darin ist Client.
+- **Ruft auf:** die Links auf `/api/export`.
+- **Tests:** `e2e/read/export.spec.ts`, `e2e/read/data-page.spec.ts`, `e2e/read/navigation.spec.ts`, `e2e/write/gedcom-import.spec.ts`.
+
+### components/BackupImport.tsx
+
+- **Zweck:** Eingeklappte Karte „Sicherung einspielen“ (`data-testid="backup-import"`): eigene JSON- oder ZIP-Exportdatei wieder einlesen.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - Eingeklappt, weil selten gebraucht und eine alte Datei neuere Angaben ersetzen kann; der Text sagt das.
   - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Text und Rückfrage sagen, dass Fehlendes und Leeres in der Datei nichts ändert. Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
   - Das Ergebnis zeigt Personen, Beziehungen, Bilder sowie, wenn der Server sie liefert, Lebensereignisse, weitere Namen, Quellen und Belege. Dazu kommen bis zu 8 Warnungen.
   - Sind Personen der Datei inzwischen zusammengeführt, listet ein eigener Block (`data-testid="import-merged"`, scrollt ab 16 rem) alle auf: alter → bleibender Eintrag, was ergänzt wird und was abweicht und bleibt.
-  - Status und Fehler haben die Rollen `status` bzw. `alert`. Auf dem Telefon stehen die Kästen untereinander, ab `md` nebeneinander.
+  - Status und Fehler haben die Rollen `status` bzw. `alert`.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei); die Export-Links auf `/api/export`.
-- **Tests:** `e2e/read/export.spec.ts`, `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/navigation.spec.ts`, `e2e/write/gedcom-import.spec.ts`.
+- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei).
+- **Tests:** `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/data-page.spec.ts`.
 
 ### components/ImportHistory.tsx
 
-- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis, Originaldatei und dem Entfernen überholter Rohdaten. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
+- **Zweck:** Importverlauf. Zeigt ausgeführte Läufe mit Ergebnis und Originaldatei. Darunter stehen zugeklappt die nie ausgeführten GEDCOM-Vorschauen.
 - **Wo eingesetzt:** `app/admin/data/page.tsx`, nur bei Recht `data:import`. Abschnitts-Anker `#importe`.
 - **Props:** keine. Die Komponente lädt selbst bis zu 50 Läufe.
 - **Verhalten:**
-  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen, Rohdatensätze (davon überholte).
+  - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen. Hat der Lauf Rohdaten, führt ein Sprunglink (`import-raw-link`) zur Karte „Rohdaten der Importe“ (`ImportRawData`) und klappt sie auf.
   - Aktionen je Lauf:
     - „Nacharbeiten fortsetzen“ (`import-resume`), nur wenn der Lauf nach dem Schreiben der Daten unterbrochen wurde; darüber steht, wie viele Löschungen und Fotos offen sind (`import-follow-up`). Mit Rückfrage; danach Meldung mit Zahlen. Laufen sie gerade noch, steht das statt des Knopfs.
     - „Originaldatei“ herunterladen.
     - „Aus der aufbewahrten Datei neu einlesen“, nur bei ausgeführtem GEDCOM-Lauf. Erzeugt eine neue Vorschau, reicht sie per Fensterereignis an `GedcomImport` weiter und scrollt nach oben.
-    - „Überholte Rohdaten entfernen“, mit Rückfrage.
   - Vorschauen: „Verwerfen“, mit Rückfrage; die aufbewahrte Datei wird dabei gelöscht. Nach 7 Tagen verfallen Vorschauen von selbst (laut Text, die Umsetzung liegt im Server).
-  - Lädt neu, sobald das Ereignis `import-finished` kommt.
+  - Lädt neu, sobald das Ereignis `import-finished` oder `import-raw-pruned` kommt.
   - Am Ende des Abschnitts `ImportSources` („Namen der Importe“).
 - **Server oder Client:** Client.
 - **Ruft auf:**
   - `GET /api/import/batches?limit=50` (Verlauf laden)
   - `POST` und `GET /api/import/gedcom/[id]/apply` (Nacharbeiten fortsetzen, Stand)
-  - `POST /api/import/batches/prune` (überholte Rohdaten entfernen)
   - `POST /api/import/gedcom/[id]/reread` (aus der aufbewahrten Datei neu einlesen)
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
-- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
+- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. `e2e/read/data-page.spec.ts` prüft nur, dass alle Knöpfe da sind.
+
+### components/ImportRawData.tsx
+
+- **Zweck:** Eingeklappte Karte „Rohdaten der Importe“ (`import-raw`, Sprungziel `#rohdaten`): Rohdaten aller ausgeführten Läufe gesammelt.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`.
+- **Props:** keine.
+- **Verhalten:**
+  - Je Lauf eine Zeile (`import-raw-entry`): vergebener Name des Imports (ohne eigenen Namen der Dateiname), Datei, Zeitpunkt, Zahl der Rohdatensätze, davon überholte.
+  - „Überholte Rohdaten entfernen“ nur bei Läufen mit überholten, mit Rückfrage; danach Meldung mit der Zahl und Ereignis `import-raw-pruned`.
+  - Lädt erst, wenn die Karte zum ersten Mal offen ist, und neu bei `import-finished` und `import-renamed` (von `ImportSources`).
+- **Server oder Client:** Client.
+- **Ruft auf:** `GET /api/import/batches?limit=50`, `GET /api/import/sources` (Namen; scheitert das, bleibt der Dateiname), `POST /api/import/batches/prune`.
+- **Tests:** `e2e/read/data-page.spec.ts`, `e2e/write/gedcom-import.spec.ts` (überholte Rohdaten entfernen).
+
+### components/import-batches.ts
+
+- **Zweck:** Gemeinsames von `ImportHistory` und `ImportRawData`: Typ `ImportBatchEntry`, Laden der letzten 50 Läufe (`fetchImportBatches`), `isExecutedBatch` (welche Läufe zählen, ohne offene und gescheiterte GEDCOM-Vorschauen), `batchTime`, Namen der Fensterereignisse und das Sprungziel.
 
 ### components/DuplicateEntriesCleanup.tsx
 
 - **Zweck:** Admin-Aktion „Doppelte Einträge zusammenlegen“: Ereignisse, Quellen und Belege, die ältere Importe an derselben Person doppelt angelegt haben, finden und — nur angekreuzt — zusammenlegen (Dienst `lib/services/import-cleanup.ts`, Regeln `lib/import-equality.ts`).
-- **Wo eingesetzt:** `app/admin/data/page.tsx` unter dem Importverlauf, nur bei Recht `data:import`.
+- **Wo eingesetzt:** `app/admin/data/page.tsx` im Abschnitt „Für Fachleute“, nur bei Recht `data:import`; eingeklappte Karte (`FoldedCard`).
 - **Props:** keine.
 - **Verhalten:**
   - „Doppelte Einträge suchen“ lädt die Vorschau: je Art Zahl der doppelten Einträge und Gruppen, bis zu 10 Beispiele („Bezeichnung (n×)“). Ohne Fund: „Keine doppelten Einträge gefunden.“
@@ -2062,14 +2108,14 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Kontexthilfe „?“ → `/hilfe/import-und-export#doppelte-eintraege-zusammenlegen` (`doppelteEintraege`).
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `POST /api/import/duplicates`.
-- **Tests:** Dienst: `tests/import-dubletten.db.test.ts`. Kein e2e-Test (testIds `duplicate-cleanup`, `duplicate-cleanup-search`, `duplicate-cleanup-preview`, `duplicate-cleanup-<art>`, `duplicate-cleanup-apply`, `duplicate-cleanup-result`, `duplicate-cleanup-skipped`, `duplicate-cleanup-none`).
+- **Tests:** Dienst: `tests/import-dubletten.db.test.ts`. Oberfläche: `e2e/write/gedcom-import.spec.ts` (Suchen, nichts vorausgewählt), `e2e/read/data-page.spec.ts` (erreichbar) (testIds `duplicate-cleanup`, `duplicate-cleanup-search`, `duplicate-cleanup-preview`, `duplicate-cleanup-<art>`, `duplicate-cleanup-apply`, `duplicate-cleanup-result`, `duplicate-cleanup-skipped`, `duplicate-cleanup-none`).
 
 ### components/ImportSources.tsx
 
 - **Zweck:** „Namen der Importe“: je Import (Quell-Baum; mehrere Läufe zählen als einer) Chip mit Buchstabe und Farbe, Anzeigename bzw. Standardname „(noch kein eigener Name)“, Datei, Zahl der Personen und Läufe, erster/letzter Import — und „Umbenennen“.
 - **Wo eingesetzt:** in `ImportHistory` (`app/admin/data/page.tsx`, nur Administratoren). Ohne Importe erscheint nichts.
 - **Props:** keine; lädt selbst, neu beim Ereignis `import-finished`.
-- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie.
+- **Verhalten:** Umbenennen öffnet ein Eingabefeld in der Zeile (höchstens 60 Zeichen, Platzhalter = Standardname); leer speichern stellt den Standardnamen wieder her. Erfolg als `status` („Import A heißt jetzt „…“.“), Fehler (z.B. Name schon vergeben) als `alert`. Buchstabe und Farbe ändern sich nie. Nach dem Umbenennen meldet das Ereignis `import-renamed` den neuen Namen an `ImportRawData`.
 - **Server oder Client:** Client.
 - **Ruft auf:** `GET` und `PATCH /api/import/sources`.
 - **Tests:** `e2e/write/origin.spec.ts` (Umbenennen, Buchstabe und Farbe bleiben, Bearbeiter → 403). Dienst: `tests/origin.db.test.ts`.

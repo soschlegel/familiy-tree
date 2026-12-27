@@ -1291,6 +1291,9 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`mock.ts`** — derselbe Mock-Datensatz wie im Seed, Sonderfall-IDs,
   Familien, Benutzer je Rolle sowie die Listen sichtbarer bzw. verbotener
   Namen je Familienrecht.
+- **`data-page.ts`** — `openFold`: eingeklappten Bereich der Seite „Daten“
+  öffnen (`gedcom-format`, `import-raw`, `duplicate-cleanup`,
+  `backup-import`, alle im Abschnitt „Für Fachleute“).
 - **`nav.ts`** — Hauptnavigation finden und das Untermenü „Verwaltung“
   aufklappen (wiederholt, bis die Hydration greift).
 - **`person.ts`** — `openPersonManage`: den eingeklappten Block
@@ -1314,6 +1317,12 @@ Benutzer bekommt keinen gespeicherten Zustand.
 - **`duplicate-banner.spec.ts`** — Dubletten-Hinweis nur für Berechtigte,
   „Vergleichen“ führt zum richtigen Paar.
 - **`export.spec.ts`** — Export-Downloads über die Daten-Seite je Rolle.
+- **`data-page.spec.ts`** — Seite „Daten“: Gliederung und Überschriften,
+  alle Bedienelemente erreichbar (Importverlauf vorgetäuscht), Einklappen per
+  Tastatur, Zielgrößen, Barrierefreiheit hell und dunkel, Ansicht je Rolle;
+  Rohdaten je Import (Name, Verweis aus dem Verlauf, Entfernen mit Rückfrage);
+  Aufgeklapptes bleibt nach Neuladen und „Zurück“ offen, ohne Cookies kein
+  Fehler.
 - **`gedcom-export-dialog.spec.ts`** — GEDCOM-Export-Dialog mit
   Familienauswahl, Tastatur, Telefon und Rechten.
 - **`history.spec.ts`** — Zeitgeschichte an den drei Anzeigestellen:
@@ -1330,7 +1339,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
   Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
   Person …“ wechselt die Bezugsperson auch für den Baum, altes Lesezeichen
-  `?person=` als einmalige Ansicht.
+  `?person=` als einmalige Ansicht; Rechenzeit in der Fußzeile nur für
+  Administratoren.
 - **`mcp-http.spec.ts`** — `/api/mcp` nur über HTTP mit den festen
   Testschlüsseln (401/403/200, Werkzeuglisten, Sitzungs-Cookie meldet nicht
   an).
