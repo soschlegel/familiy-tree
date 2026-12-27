@@ -107,16 +107,30 @@ test.describe("Telefon (390 px)", () => {
   });
 
   test("Baum: Werkzeugleiste lässt die Fläche im sichtbaren Bereich", async ({ page }) => {
-    for (const url of ["/tree", "/tree?view=generations"]) {
+    for (const url of ["/tree", "/tree?view=generations", "/tree?view=timeline"]) {
       await settle(page, url);
       const box = (await page.getByTestId("family-tree").boundingBox())!;
       const viewport = page.viewportSize()!;
-      // Die Baumfläche beginnt in der oberen Bildschirmhälfte und endet
+      // Die Baumfläche beginnt im oberen Drittel (Werkzeuge hinter „Mehr“) und endet
       // innerhalb des Bildschirms — sonst muss man erst die Seite scrollen,
       // um den Baum zu sehen bzw. zu verschieben.
-      expect(box.y, `${url}: Oberkante der Baumfläche`).toBeLessThan(viewport.height * 0.4);
+      expect(box.y, `${url}: Oberkante der Baumfläche`).toBeLessThan(viewport.height * 0.3);
       expect(box.y + box.height, `${url}: Unterkante der Baumfläche`).toBeLessThanOrEqual(viewport.height + 1);
-      expect(box.height, `${url}: Höhe der Baumfläche`).toBeGreaterThan(viewport.height * 0.55);
+      expect(box.height, `${url}: Höhe der Baumfläche`).toBeGreaterThan(viewport.height * 0.65);
+      // … und zeigt mindestens eine Person.
+      await expect
+        .poll(
+          () =>
+            page.getByTestId("tree-person").evaluateAll((cards) => {
+              const tree = document.querySelector('[data-testid="family-tree"]')!.getBoundingClientRect();
+              return cards.some((c) => {
+                const r = c.getBoundingClientRect();
+                return r.left >= tree.left && r.right <= tree.right && r.top >= tree.top && r.bottom <= tree.bottom;
+              });
+            }),
+          { message: `${url}: eine Person ganz im Bild` },
+        )
+        .toBe(true);
     }
   });
 });

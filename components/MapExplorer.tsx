@@ -6,6 +6,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { LINE_CODE, LINE_KEYS, LINE_LABEL, type LineKey } from "@/lib/reference";
 import { linesFromBits, type MapPayload, type MapPerson } from "@/lib/map/build";
 import { fitViewBox, project, VIEWS, zoomAt, type ViewBox, type ViewName } from "@/lib/map/projection";
+import { boxAround, startBox } from "@/lib/map/start-view";
 import {
   aliveByYear,
   clampYear,
@@ -41,6 +42,7 @@ import {
 import { areaOfKey, bestMatch, type AreaOfPlace } from "@/lib/history/areas";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
+import { phoneToolsClass, PhoneToolsButton } from "./PhoneDisclosure";
 
 /**
  * Karte „Wurzeln nach Jahr“ (docs/fachlich/karte-und-orte.md): eigene SVG-Karte
@@ -86,6 +88,9 @@ const SPEEDS = [
   { label: "schnell", ms: 60 },
 ];
 
+/** Ausschnitt: Start (Hauptregion, ohne eigenen Knopf), „Orte“, „Europa“, „Welt“. */
+type MapView = "start" | "data" | ViewName;
+
 type Selection = { kind: "place"; place: number } | { kind: "noPlace" } | { kind: "unmapped" } | null;
 
 export function MapExplorer({
@@ -128,25 +133,24 @@ export function MapExplorer({
   const countries = useCountries();
   const [size, setSize] = useState({ w: 960, h: 600 });
   // Ausschnitt „Orte“: alle Orte der Auswahl (über alle Jahre), mit Rand.
-  const dataBox = useMemo<ViewBox | null>(() => {
-    if (payload.places.length === 0) return null;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const p of payload.places) {
-      const [x, y] = project(p.lon, p.lat);
-      xs.push(x);
-      ys.push(y);
-    }
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    // Mindestens etwa 13° Länge: etwas Umgebung, auch wenn alle Orte nah beieinander liegen.
-    const w = Math.max(x1 - x0, 35);
-    const h = Math.max(y1 - y0, 35);
-    return { x: (x0 + x1) / 2 - w * 0.65, y: (y0 + y1) / 2 - h * 0.65, w: w * 1.3, h: h * 1.3 };
-  }, [payload.places]);
-  const boxOfView = useCallback((v: ViewName | "data") => (v === "data" ? (dataBox ?? VIEWS.europe) : VIEWS[v]), [dataBox]);
-  const [box, setBox] = useState<ViewBox>(() => fitViewBox(dataBox ?? VIEWS.europe, 960, 600));
-  const [viewName, setViewName] = useState<ViewName | "data" | null>(dataBox ? "data" : "europe");
+  const dataBox = useMemo<ViewBox | null>(() => boxAround(payload.places), [payload.places]);
+  // Start: dort, wo im Startjahr die meisten Personen leben (lib/map/start-view.ts).
+  // Folgt nur den Daten, nicht dem Jahr — beim Abspielen bleibt der Ausschnitt stehen.
+  const startView = useMemo<ViewBox | null>(
+    () => startBox(payload.places, snapshot(payload, year).groups.map((g) => ({ ...payload.places[g.place], n: g.persons.length }))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [payload],
+  );
+  const boxOfView = useCallback(
+    (v: MapView) => (v === "start" ? (startView ?? dataBox ?? VIEWS.europe) : v === "data" ? (dataBox ?? VIEWS.europe) : VIEWS[v]),
+    [dataBox, startView],
+  );
+  const homeView: MapView = startView ? "start" : dataBox ? "data" : "europe";
+  const [box, setBox] = useState<ViewBox>(() => fitViewBox(boxOfView(homeView), 960, 600));
+  const [viewName, setViewName] = useState<MapView | null>(homeView);
   const [showAllRows, setShowAllRows] = useState(false);
+  // Telefon: Tempo, Zeitgeschichte, „Gehe zu“ und Schritt-Knöpfe hinter „Mehr“.
+  const [toolsOpen, setToolsOpen] = useState(false);
   // Kreise erst im Browser zeichnen: Gleitkommazahlen der Projektion können
   // sich zwischen Server und Browser in der letzten Stelle unterscheiden.
   const [mounted, setMounted] = useState(false);
@@ -173,6 +177,18 @@ export function MapExplorer({
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewName, boxOfView]);
+
+  // Andere Auswahl (Vorfahren/alle, andere Bezugsperson): solange der Start-
+  // ausschnitt steht, zum Startausschnitt der neuen Daten — ein selbst
+  // gewählter Ausschnitt bleibt.
+  const payloadRef = useRef(payload);
+  useEffect(() => {
+    if (payloadRef.current === payload) return;
+    payloadRef.current = payload;
+    if (viewName !== "start" && viewName !== "data") return;
+    setViewName(homeView);
+    setBox(fitViewBox(boxOfView(homeView), size.w, size.h));
+  }, [payload, viewName, homeView, boxOfView, size]);
 
   // Abspielen: ein Jahr je Takt, am Ende anhalten.
   useEffect(() => {
@@ -322,7 +338,7 @@ export function MapExplorer({
     setBox((b) => zoomAt(b, f, b.x + b.w / 2, b.y + b.h / 2));
     setViewName(null);
   };
-  const showView = (v: ViewName | "data") => {
+  const showView = (v: MapView) => {
     setViewName(v);
     setBox(fitViewBox(boxOfView(v), size.w, size.h));
   };
@@ -443,12 +459,13 @@ export function MapExplorer({
   const empty = payload.persons.length === 0;
 
   return (
-    <div className="space-y-3" data-testid="map-explorer">
+    // Telefon: erst Jahr und Karte, dann Zahlen und Listen (max-sm:order-*).
+    <div className="flex flex-col gap-3" data-testid="map-explorer">
       {/* Jahr */}
       <div className="card space-y-2 p-3" role="group" aria-label="Zeitreise: Jahr wählen" data-testid="map-timeline">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-baseline gap-2">
-            <span className="text-sm muted">Jahr</span>
+            <span className="text-sm muted max-sm:sr-only">Jahr</span>
             <output
               htmlFor={`${ids}-year`}
               className="min-w-[4ch] font-serif text-2xl font-semibold tabular-nums"
@@ -470,6 +487,17 @@ export function MapExplorer({
             <span aria-hidden>{playing ? "❚❚" : "▶"}</span>
             {playing ? "Pause" : paused ? "Weiter" : "Abspielen"}
           </button>
+          <PhoneToolsButton
+            open={toolsOpen}
+            onToggle={() => setToolsOpen((o) => !o)}
+            controls={`${ids}-tools ${ids}-steps`}
+            testId="map-tools-toggle"
+          >
+            <span>
+              Mehr<span className="sr-only">: Tempo, Jahr eingeben, schrittweise</span>
+            </span>
+          </PhoneToolsButton>
+          <div id={`${ids}-tools`} className={phoneToolsClass(toolsOpen)}>
           <label className="flex items-center gap-2 text-sm">
             <span className="muted">Tempo</span>
             <select className="field py-1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
@@ -512,6 +540,7 @@ export function MapExplorer({
               Jahr zwischen {yearMin} und {yearMax}, mit Eingabetaste übernehmen
             </span>
           </form>
+          </div>
         </div>
 
         {/* Zeitstrahl: Lebende je Jahr, darunter der Regler über die ganze Spanne */}
@@ -548,7 +577,12 @@ export function MapExplorer({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label="Jahr schrittweise">
+        <div
+          id={`${ids}-steps`}
+          className={`flex flex-wrap items-center justify-center gap-1 ${toolsOpen ? "" : "max-sm:hidden"}`}
+          role="group"
+          aria-label="Jahr schrittweise"
+        >
           {(
             [
               [-10, "−10", " Jahre zurück"],
@@ -573,6 +607,7 @@ export function MapExplorer({
       </div>
 
       {/* Zahlen für das Jahr */}
+      <div className="flex flex-col gap-3 max-sm:order-1">
       <p className="text-sm" aria-live={playing ? "off" : "polite"} data-testid="map-counts">
         <span className="font-medium">{snap.alive}</span> {snap.alive === 1 ? "Person lebte" : "Personen lebten"} {year}
         {snap.alive > 0 && (
@@ -599,8 +634,9 @@ export function MapExplorer({
       {historyOn && history.length > 0 && <HistoryYearLine year={listYear} events={historyYear.shown} foreign={historyYear.foreign} />}
 
       <YearEventsLine year={listYear} events={yearEvents} persons={payload.persons} />
+      </div>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid gap-3 max-sm:contents lg:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Karte: füllt die Breite, Höhe nach Seitenverhältnis (Telefon hochkant
             4:5, sonst 16:10), höchstens gut drei Viertel der Bildschirmhöhe. */}
         <div className="relative min-w-0">
@@ -742,7 +778,7 @@ export function MapExplorer({
         </div>
 
         {/* Personen am gewählten Ort */}
-        <aside className="card min-w-0 space-y-2 p-3" aria-labelledby={`${ids}-panel`} data-testid="map-panel">
+        <aside className="card min-w-0 space-y-2 p-3 max-sm:order-2" aria-labelledby={`${ids}-panel`} data-testid="map-panel">
           <h2 id={`${ids}-panel`} ref={panelHeadingRef} tabIndex={-1} className="font-serif text-lg font-semibold focus:outline-none">
             {panelTitle ?? `Wer lebte ${listYear}?`}
           </h2>
@@ -827,7 +863,7 @@ export function MapExplorer({
       </div>
 
       {/* Legende und Ortsliste: auf sehr breiten Seiten nebeneinander */}
-      <div className="grid items-start gap-3 2xl:grid-cols-2">
+      <div className="grid items-start gap-3 max-sm:order-3 2xl:grid-cols-2">
       <div className="card space-y-2 p-3 text-sm" data-testid="map-legend">
         <p className="font-medium">Legende</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-1">

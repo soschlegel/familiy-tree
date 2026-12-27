@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, waitForTree } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, waitForTree, openPhoneTools } from "../support/fixtures";
 import { L, mock, person } from "../support/mock";
 
 /**
@@ -102,6 +102,7 @@ test.describe("Bearbeiter", () => {
     await expect(page.getByTestId("tree-origin-toggle")).toBeChecked();
     await expect(card(page, SELF).getByTestId("origin-chip")).toHaveText("H");
     await expectNoHorizontalOverflow(page);
+    await openPhoneTools(page, "tree-tools-toggle");
     const box = await page.getByTestId("tree-origin-toggle").locator("xpath=..").boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   });

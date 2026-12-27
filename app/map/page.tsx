@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { requireScope } from "@/lib/session";
-import { oneOffPerson, REFERENCE_COOKIE } from "@/lib/reference";
+import { oneOffPerson, REFERENCE_COOKIE, type ReferenceSummary } from "@/lib/reference";
 import { loadMapView, type MapMode } from "@/lib/services/map";
 import { loadReferenceSummary } from "@/lib/services/reference";
 import { listHistoryEvents } from "@/lib/services/history";
@@ -10,6 +10,7 @@ import { HISTORY_COOKIE, historyEnabled } from "@/lib/history/events";
 import { MapExplorer } from "@/components/MapExplorer";
 import { ReferenceBar } from "@/components/ReferenceBar";
 import { HelpLink } from "@/components/HelpLink";
+import { PhoneDisclosure } from "@/components/PhoneDisclosure";
 import { LifePathMap } from "@/components/LifePathMap";
 import type { Scope } from "@/lib/scope";
 import { loadLifePathView, type LifePathKind } from "@/lib/services/life-path";
@@ -24,12 +25,18 @@ const ID_PATTERN = /^[\w-]{1,64}$/;
 const LIFE_PATH_ART: Record<string, LifePathKind> = { person: "person", vaterlinie: "father", mutterlinie: "mother" };
 const ART_OF: Record<LifePathKind, string> = { person: "person", father: "vaterlinie", mother: "mutterlinie" };
 
+const MODE_LABEL: Record<MapMode | "lifepath", string> = {
+  ancestors: "Vorfahren",
+  all: "Alle sichtbaren Personen",
+  lifepath: "Lebensweg",
+};
+
 /** Umschalter der Betriebsart (Vorfahren, alle, Lebensweg) — auf beiden Ansichten gleich. */
 function ModeSwitch({ personParam, current }: { personParam: string; current: MapMode | "lifepath" }) {
   const items = [
-    { mode: "ancestors", href: `/map?${personParam}mode=vorfahren`, label: "Vorfahren", testId: "map-mode-ancestors" },
-    { mode: "all", href: `/map?${personParam}mode=alle`, label: "Alle sichtbaren Personen", testId: "map-mode-all" },
-    { mode: "lifepath", href: `/map?${personParam}mode=lebensweg`, label: "Lebensweg", testId: "map-mode-lifepath" },
+    { mode: "ancestors", href: `/map?${personParam}mode=vorfahren`, label: MODE_LABEL.ancestors, testId: "map-mode-ancestors" },
+    { mode: "all", href: `/map?${personParam}mode=alle`, label: MODE_LABEL.all, testId: "map-mode-all" },
+    { mode: "lifepath", href: `/map?${personParam}mode=lebensweg`, label: MODE_LABEL.lifepath, testId: "map-mode-lifepath" },
   ] as const;
   return (
     <div role="group" aria-label="Auswahl" className="flex flex-wrap gap-1 sm:ml-auto">
@@ -45,6 +52,48 @@ function ModeSwitch({ personParam, current }: { personParam: string; current: Ma
           {i.label}
         </Link>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Bezugsperson und Betriebsart — auf dem Telefon eingeklappt zu einer Zeile,
+ * die beides nennt; nach einer Wahl klappt sie wieder zu. Fehlt eine nötige
+ * Bezugsperson, steht sie offen (`needsPerson`).
+ */
+function MapControls({
+  reference,
+  shown,
+  personParam,
+  current,
+  needsPerson,
+}: {
+  reference: ReferenceSummary | null;
+  shown: { id: string; name: string } | null;
+  personParam: string;
+  current: MapMode | "lifepath";
+  needsPerson: boolean;
+}) {
+  const who = shown ? `Nur hier: ${shown.name}` : `Bezugsperson: ${reference?.name ?? "keine"}`;
+  return (
+    <div
+      className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm max-sm:py-0.5 max-sm:has-[[aria-expanded=true]]:pb-3"
+      data-testid="map-controls"
+    >
+      <PhoneDisclosure
+        testId="map-controls-toggle"
+        resetKey={`${current} ${shown?.id ?? ""} ${reference?.id ?? ""}`}
+        defaultOpen={needsPerson}
+        summary={
+          <>
+            <span className="font-medium">{MODE_LABEL[current]}</span>
+            <span className="muted"> · {who}</span>
+          </>
+        }
+      >
+        <ReferenceBar reference={reference} shown={shown} />
+        <ModeSwitch personParam={personParam} current={current} />
+      </PhoneDisclosure>
     </div>
   );
 }
@@ -102,17 +151,20 @@ export default async function MapPage({
       <div>
         <p className="eyebrow">Karte</p>
         <h1 className="page-title">Wurzeln nach Jahr</h1>
-        <p className="mt-1 max-w-3xl text-sm muted">
+        <p className="mt-1 max-w-3xl text-sm muted max-sm:hidden">
           Wo lebten die Vorfahren in einem bestimmten Jahr? Jede Person steht am zuletzt bekannten Ort; mit dem
           Zeitstrahl oder „Abspielen“ reist du durch die Familiengeschichte — daneben steht, wer damals lebte und wie
           alt er war.
         </p>
       </div>
 
-      <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="map-controls">
-        <ReferenceBar reference={reference} shown={shown} />
-        <ModeSwitch personParam={personParam} current={view.mode} />
-      </div>
+      <MapControls
+        reference={reference}
+        shown={shown}
+        personParam={personParam}
+        current={view.mode}
+        needsPerson={view.mode === "ancestors" && !view.person}
+      />
 
       {view.mode === "ancestors" && !view.person ? (
         <p className="card p-4 text-sm" data-testid="map-empty">
@@ -226,17 +278,20 @@ async function LifePathPage({
       <div>
         <p className="eyebrow">Karte</p>
         <h1 className="page-title">Lebensweg</h1>
-        <p className="mt-1 max-w-3xl text-sm muted">
+        <p className="mt-1 max-w-3xl text-sm muted max-sm:hidden">
           {kind === "person"
             ? "Die Orte eines Lebens als Weg: Geburt, Taufe, Wohnorte, Heirat, Auswanderung, Tod — in zeitlicher Reihenfolge, mit Jahreszahlen."
             : `Die ${kind === "father" ? "Vaterlinie" : "Mutterlinie"} hinauf: je Generation der Geburtsort, von der ältesten bekannten bis zur Person — so siehst du, wie die Familie gewandert ist.`}
         </p>
       </div>
 
-      <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="map-controls">
-        <ReferenceBar reference={reference} shown={shown} />
-        <ModeSwitch personParam={personParam} current="lifepath" />
-      </div>
+      <MapControls
+        reference={reference}
+        shown={shown}
+        personParam={personParam}
+        current="lifepath"
+        needsPerson={!view.person}
+      />
 
       <div role="group" aria-label="Art des Wegs" className="flex flex-wrap gap-1" data-testid="lifepath-kinds">
         {kinds.map((k) => (

@@ -1600,6 +1600,20 @@ Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw
 **Tests:** `tests/layout.test.ts`, `tests/focus.test.ts`,
 `tests/dates.test.ts`.
 
+### lib/tree-viewport.ts
+**Zweck:** Startausschnitt des Zeitstrahls — die Stelle mit den meisten
+Karten.
+
+**Wichtige Funktionen/Typen:** `densestView(cards, view)` (Mitte des Fensters
+in Weltkoordinaten, in das die meisten Karten ganz passen, auf diese Karten
+ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Verglichen
+werden höchstens 400 gleichmäßig verteilte Stellen, damit sehr große Bäume
+nicht bremsen.
+
+**Benutzt von:** `components/FamilyTree.tsx`.
+
+**Tests:** `tests/tree-viewport.test.ts`.
+
 ### lib/layout-generations.ts
 **Zweck:** Layout der Generationenansicht und des Zeitstrahls.
 
@@ -2786,6 +2800,22 @@ abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 **Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 
 **Tests:** `tests/map.test.ts`.
+
+### lib/map/start-view.ts
+**Zweck:** Startausschnitt der Karte „Wurzeln nach Jahr“.
+
+**Wichtige Funktionen/Typen:** `boxAround` (Ausschnitt um Punkte mit Rand,
+mindestens etwa 13° Länge), `mainRegion` (Orte der Hauptregion eines Jahres),
+`startBox` (Startausschnitt oder `null`, dann gilt „Orte“).
+
+**Regeln:** Mitte ist der gewichtete Median der Personen des Startjahres; der
+Umkreis reicht so weit, dass mindestens 80 % von ihnen dabei sind, mal 1,5,
+mindestens etwa 10° Länge. Nahe Orte anderer Jahre gehören dazu, damit sie
+beim Abspielen im Bild sind.
+
+**Benutzt von:** `components/MapExplorer.tsx`.
+
+**Tests:** `tests/map-start-view.test.ts`.
 
 ### lib/map/countries.ts
 **Zweck:** Ländergrenzen für die Karten im Browser laden

@@ -75,6 +75,10 @@ describe.skipIf(Boolean(skipReason))("Dienste (Mock-Datenbank)", () => {
       expect(row).not.toHaveProperty("deathPlace");
       await prisma.person.update({ where: { id }, data: { deathCause: null, deathDatePhrase: "Palmsonntag 1964" } });
       expect(lifeSpan((await find(admin))!)).toBe("1925 – Palmsonntag 1964");
+      // Dieselbe Angabe an der Baumkarte; gesperrt geht auch der Wortlaut nicht mit.
+      const inTree = async (who: Scope) => (await loadTree(who)).persons.find((p) => p.id === id)!;
+      expect(lifeSpan(await inTree(admin))).toBe("1925 – Palmsonntag 1964");
+      expect(JSON.stringify(await inTree(await scope("viewer@example.test")))).not.toContain("Palmsonntag");
       // Betrachter der Familie A sieht die Person weiterhin gar nicht.
       expect(await find(await scope("viewer@example.test"))).toBeUndefined();
     } finally {

@@ -330,6 +330,8 @@ stehen, damit der Baum zusammenhängt und Kinder nicht ohne Eltern dastehen.
 Unbekannt und gesperrt sehen bei `loadFocusTree` gleich aus. Der Ausschnitt
 baut auf demselben maskierten Graphen auf wie `loadTree`, kann also nichts
 zeigen, was dort nicht steht.
+Der Wortlaut der Lebensdaten geht bei sichtbaren Personen mit (nur wenn
+vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt.
 
 **Rechte/Datenschutz:** Art, Datum und Bild einer Beziehung erscheinen nur,
 wenn wenigstens eine Seite sichtbar ist; sonst ein neutraler Platzhalter
