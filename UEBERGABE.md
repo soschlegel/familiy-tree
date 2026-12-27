@@ -1,4 +1,4 @@
-# Übergabe (Stand 26.12.2026)
+# Übergabe (Stand 27.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,7 +13,19 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-26.2** am selben Tag (Zusammenführen: Auswahl der
+- Release **2026-12-27.1** vorbereitet (Person bearbeiten erkennt
+  gleichzeitige Änderungen je Feld — `lib/person-form.ts`,
+  `lib/services/person-form.ts`, `updatePerson` mit `base`; JSON/ZIP-Import
+  als Dienst in einer Transaktion, leert nie, Auffangwerte zählen als leer,
+  Zusammengeführte kommen nicht zurück — `lib/services/exchange-import.ts`;
+  Personen- und Quellenauswahl suchen auf dem Server — `lib/picker.ts`,
+  `components/SearchPicker.tsx`, `/api/persons/pick`, `/api/sources/pick`.
+  Prüfstand: keine Migration, Typecheck, Lint, Vitest ohne übersprungene
+  Tests, `npm run test:e2e` 554 bestanden, 1 übersprungen. Nur an Mock-Daten
+  angesehen; dunkle Darstellung der neuen Auswahl und die geöffnete Auswahl
+  in der Benutzerverwaltung nicht im Bild geprüft. Entscheidungen dazu in
+  der Brain-Notiz „Stammbaum – Entscheidungen“).
+- Davor: Release **2026-12-26.2** (Zusammenführen: Auswahl der
   abweichenden Angaben vor dem Knopf — `components/MergeView.tsx`;
   Dublettenkarten je Person; Lebensdaten überall über `lifeSpan`, auch
   Ortsseite, Suchtitel, Karte und Trefferlisten; Reihenfolge bei gleichem
@@ -184,6 +196,11 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
 [docs/entwicklung/mock-daten.md](docs/entwicklung/mock-daten.md).
 
 ### Bekannte Fallen dieser Umgebung
+
+- **Vitest nach einem E2E-Lauf:** Der E2E-Lauf hinterlässt Testpersonen in
+  der Mock-Datenbank des Ordners; danach zählen einige Datenbanktests eine
+  Person zu viel (`services.db.test.ts`, `map.db.test.ts`). Vor dem
+  nächsten Vitest-Lauf `npm run mock:setup`, statt im Code zu suchen.
 
 - **PowerShell:** in Befehlen absolute Pfade des eigenen Worktrees
   verwenden — sonst landen Änderungen im Hauptordner. Das gilt auch für
