@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { toFuzzyDate } from "@/lib/dates";
 import { findDuplicatePairs, lineageFromParents, lineageOf, reasonTexts, scoreDuplicate, type DupPerson } from "@/lib/duplicates";
 
+import { expectTiming } from "./timing";
+
 const d = (iso: string, precision: "DAY" | "MONTH" | "YEAR" = "DAY", qualifier = "EXACT") => toFuzzyDate(iso, precision, qualifier)!;
 
 let n = 0;
@@ -120,7 +122,7 @@ describe("findDuplicatePairs", () => {
     }
     const t0 = performance.now();
     findDuplicatePairs(people);
-    expect(performance.now() - t0).toBeLessThan(3000);
+    expectTiming("4000 Personen", performance.now() - t0, 3000);
   });
 
   it("sortiert sicher zuerst; filtert über include", () => {

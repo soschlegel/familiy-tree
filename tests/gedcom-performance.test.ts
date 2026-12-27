@@ -6,6 +6,7 @@ import { parseGedcom } from "@/lib/gedcom/parse";
 import { writeGedcom } from "@/lib/gedcom/writer";
 
 import { generateLargeGedcom } from "./fixtures/gedcom/generate";
+import { expectTiming } from "./timing";
 
 /**
  * Kleine Größe im normalen Testlauf; die eigentliche Messung (100 000
@@ -31,8 +32,7 @@ describe(`Generierte Datei mit ${N} Personen`, () => {
     const w = writeGedcom(r.document);
     const writeMs = performance.now() - t1;
     expect(parseGedcom(w.bytes).document.persons).toHaveLength(N);
-    // großzügige Grenze, damit langsame CI-Rechner nicht scheitern
-    expect(parseMs).toBeLessThan(N * 2);
-    expect(writeMs).toBeLessThan(N * 2);
+    expectTiming("Lesen", parseMs, N * 2);
+    expectTiming("Schreiben", writeMs, N * 2);
   }, 600_000);
 });

@@ -49,6 +49,8 @@ const ALL = Object.values(P);
 const EP = "https://push.example.test/vitest-";
 // Sonst sind nur die Push-Dienste der Browser-Hersteller erlaubt.
 process.env.PUSH_ALLOWED_HOSTS = "push.example.test";
+// Zum Speichern des VAPID-Paars nötig; ohne .env (Image-Bau) fehlt es.
+process.env.AUTH_SECRET ||= "vitest-geheimnis-fuer-push-0123456789";
 
 /** Stichtag 1.6.2031, 12 Uhr in Berlin. */
 const NOW = new Date("2031-06-01T10:00:00Z");

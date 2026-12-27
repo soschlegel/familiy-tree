@@ -9,7 +9,7 @@ erreichbar sein; für den zweiten Fall gelten zusätzlich die Hinweise in
 ```
 git push (main)
    └─ GitHub Actions (.github/workflows/images.yml)
-        ├─ prüft: Typen, Lint, Unit-Tests
+        ├─ prüft: Typen, Lint, Migrationen, Tests (mit eigener Wegwerf-Datenbank)
         ├─ baut EIN Image und lädt es nach ghcr.io (öffentliches Paket):
         │    ghcr.io/soschlegel/familiy-tree   (App samt Migrationen)
         └─ setzt Branch "deploy" auf diesen Commit
@@ -83,7 +83,7 @@ Umgebungsvariablen und Docker Compose v2), ausgehender Internetzugang der NAS
 
 1. **Image bauen lassen.** Auf `main` pushen (oder unter *Actions → Images →
    Run workflow* von Hand starten) und warten, bis der Lauf grün ist (ca.
-   5–10 min). Danach gibt es den Branch `deploy` und das Paket
+   10–15 min). Danach gibt es den Branch `deploy` und das Paket
    `familiy-tree` (GitHub → Profil → *Packages*).
 2. **Paket öffentlich machen (einmalig).** Neue Pakete auf ghcr.io sind
    privat, auch bei öffentlichem Repository. GitHub → Profil → *Packages* →
@@ -150,7 +150,7 @@ Umgebungsvariablen und Docker Compose v2), ausgehender Internetzugang der NAS
 ## Updates
 
 Mit den Einstellungen aus Schritt 5 läuft ein Update ohne Handgriff:
-Push auf `main` → Actions baut und prüft (ca. 5–10 min) → Branch `deploy`
+Push auf `main` → Actions prüft und baut (ca. 10–15 min) → Branch `deploy`
 rückt nach → Portainer bemerkt das beim nächsten Abruf (≤ 5 min), lädt die
 Image neu (*Re-pull image*) und startet den Stack: `backup-db` → `app`
 (Migrationen, dann Server).

@@ -7,6 +7,7 @@ import { relationsFromReference } from "@/lib/reference";
 import type { GraphPerson, LoadedGraph } from "@/lib/services/graph-data";
 import { kinshipViewInGraph, parsePersonParam, type KinshipFound } from "@/lib/services/kinship-view";
 import { mockData, mockEdges } from "./helpers";
+import { expectTiming } from "./timing";
 
 /**
  * „Wie sind wir verwandt?“: Verbindungen als Personenketten (lib/kinship-chain.ts)
@@ -388,7 +389,7 @@ describe("Leistung und Übereinstimmung", () => {
       const r = kinshipViewInGraph(g, a, b);
       const ms = performance.now() - start;
       console.log(`[kinship-view] ${persons.length} Personen, ${edges.length} Kanten, ${a}–${b}: ${ms.toFixed(0)} ms`);
-      expect(ms).toBeLessThan(1000);
+      expectTiming(`${a}–${b}`, ms, 1000);
       const rel = findBloodRelation(g.index, a, b);
       if (r?.status === "found" && rel) {
         expect([r.connections[0].up, r.connections[0].down]).toEqual([rel.up, rel.down]);
