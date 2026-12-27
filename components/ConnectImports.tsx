@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import type { ConnectPair, ConnectRun } from "@/lib/services/import-linking";
 import { evidenceSentence } from "@/lib/import-linking";
 import { collapsedText, keptText } from "@/lib/merge-labels";
@@ -31,6 +32,7 @@ const pct = (d: number, t: number) => (t ? Math.round((d / t) * 100) : 0);
  * Vorschau → Zusammenführen (Hintergrund) → Ergebnis mit Folge-Abgleich.
  */
 export function ConnectImports() {
+  const confirm = useConfirm();
   const [groups, setGroups] = useState<Group[]>([]);
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [within, setWithin] = useState(false);
@@ -99,6 +101,16 @@ export function ConnectImports() {
     setBusy(false);
     if (!res.ok) return setError(res.message);
     void load();
+  }
+
+  async function applyMerge(persons: number) {
+    const ok = await confirm({
+      title: `${plural(persons, "Eintrag", "Einträge")} zusammenführen?`,
+      text: "Das lässt sich nicht mit einem Klick rückgängig machen.",
+      confirmLabel: "Zusammenführen",
+      danger: true,
+    });
+    if (ok) void act({ action: "apply" });
   }
 
   const pageKeys = (run?.pairs ?? []).map((p) => p.key);
@@ -248,9 +260,7 @@ export function ConnectImports() {
                 type="button"
                 className="btn-primary"
                 disabled={busy}
-                onClick={() => {
-                  if (confirm(`${plural(run.preview!.persons, "Eintrag", "Einträge")} zusammenführen? Das lässt sich nicht mit einem Klick rückgängig machen.`)) void act({ action: "apply" });
-                }}
+                onClick={() => void applyMerge(run.preview!.persons)}
                 data-testid="connect-apply"
               >
                 Jetzt zusammenführen

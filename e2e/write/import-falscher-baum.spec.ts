@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, deletePerson, IMPORT_TIMEOUT, uniq } from "../support/api";
 
 /**
@@ -57,9 +58,9 @@ test.afterAll(async () => {
 });
 
 test("falscher Baum: Warnung mit Beispielen, gesperrt bis zur Bestätigung, niemand überschrieben", async ({ page }, info) => {
-  page.on("dialog", (d) => void d.accept());
   await preview(page, `recht-${tag}.ged`, FILE_A);
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   await expect(page.getByTestId("gedcom-result")).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
   const batchId = await preview(page, `falsch-${tag}.ged`, FILE_B);
@@ -118,15 +119,16 @@ test("falscher Baum: Warnung mit Beispielen, gesperrt bis zur Bestätigung, niem
 
   await box.check();
   await run.click();
+  await acceptConfirm(page, "Import ausführen", "Zweifelsfälle: ");
   await expect(page.getByTestId("gedcom-result")).toContainText("Personen: 4 neu, 0 aktualisiert", { timeout: IMPORT_TIMEOUT });
 });
 
 test("Zweifelsfälle: gesperrt, bis jeder einzeln entschieden ist; dieselbe wird aktualisiert, andere neu angelegt", async ({ page }, info) => {
-  page.on("dialog", (d) => void d.accept());
   const letters = [..."abcdefghijkl"];
   const base: [string, "M" | "F", number][] = letters.map((l, i) => [`Person${l}`, "M", 1700 + i * 10]);
   await preview(page, `zweifel-${tag}.ged`, gedcom(C, base));
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   await expect(page.getByTestId("gedcom-result")).toBeVisible({ timeout: IMPORT_TIMEOUT });
 
   // Zwei von zwölf passen nicht: unter der Schwelle der Baum-Warnung.
@@ -183,6 +185,7 @@ test("Zweifelsfälle: gesperrt, bis jeder einzeln entschieden ist; dieselbe wird
   await expectNoA11yViolations(page);
 
   await run.click();
+  await acceptConfirm(page, "Import ausführen", "Zweifelsfälle: ");
   await expect(page.getByTestId("gedcom-result")).toContainText("Personen: 1 neu", { timeout: IMPORT_TIMEOUT });
   await expect(page.getByTestId("gedcom-result")).toContainText("1 mit vorhandenen Personen verknüpft");
   const api = await apiAs("admin");
@@ -197,9 +200,9 @@ test("Zweifelsfälle: gesperrt, bis jeder einzeln entschieden ist; dieselbe wird
 test("viele Zweifelsfälle: Liste scrollt in sich, spätere Seiten werden für den Sprung nachgeladen", async ({ page }, info) => {
   const many = (given: string, year: number, sex: "M" | "F"): [string, "M" | "F", number][] =>
     Array.from({ length: 60 }, (_, i) => [`${given}${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}`, sex, year]);
-  page.on("dialog", (d) => void d.accept());
   await preview(page, `viele-${tag}.ged`, gedcom(A, many("Alt", 1700, "M")));
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   await expect(page.getByTestId("gedcom-result")).toBeVisible({ timeout: IMPORT_TIMEOUT });
   await preview(page, `viele2-${tag}.ged`, gedcom(B, many("Neu", 1900, "F")));
   const select = page.getByLabel("Baum wählen");

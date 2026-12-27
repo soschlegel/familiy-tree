@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 
 /**
  * „Das bin ich“ auf der Personenseite (docs/fachlich/bezugsperson.md). Ersetzt eine
@@ -22,11 +23,19 @@ export function SelfPersonButton({
   currentSelfName: string | null;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save(next: string | null) {
-    if (next && currentSelfName && !confirm(`Bisher bist du ${currentSelfName}. Stattdessen ${personName}?`)) return;
+    if (next && currentSelfName) {
+      const ok = await confirm({
+        title: `Bist du ${personName}?`,
+        text: `Bisher bist du ${currentSelfName}. Die neue Wahl ersetzt die bisherige.`,
+        confirmLabel: "Das bin ich",
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setError(null);
     const res = await apiFetch("/api/me/person", jsonBody("PUT", { personId: next }));

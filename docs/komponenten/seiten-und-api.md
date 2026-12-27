@@ -228,6 +228,9 @@ Dienst über den `Scope`.
   hat jeder Angemeldete das Untermenü. Dazu Benutzername mit Rolle und
   Abmelde-Knopf (Server-Aktion `signOut`, danach `/login`).
 - Ohne Anmeldung keine Navigation.
+- Um den Seiteninhalt liegt der `ConfirmProvider`
+  (`components/ConfirmDialog.tsx`): die eine Dialog-Instanz für alle
+  Rückfragen.
 - **Seitenbreite:** Kopfzeile und Inhalt haben dieselbe Breite, gewählt je
   Pfad in `components/pageWidth.ts` (Stufen `schmal`, `standard`,
   `breit`, `voll`;

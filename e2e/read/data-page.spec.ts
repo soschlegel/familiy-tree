@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { openFold } from "../support/data-page";
 
 /**
@@ -158,11 +159,6 @@ test.describe("Rohdaten der Importe", () => {
       pruned.push(route.request().postDataJSON());
       return route.fulfill({ json: { count: 4 } });
     });
-    const questions: string[] = [];
-    page.on("dialog", (d) => {
-      questions.push(d.message());
-      void d.accept();
-    });
     await page.goto("/admin/data");
 
     // Verweis nur bei Importen mit Rohdaten.
@@ -183,8 +179,8 @@ test.describe("Rohdaten der Importe", () => {
     await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
 
     await rows.nth(0).getByRole("button", { name: "Überholte Rohdaten entfernen" }).click();
+    await acceptConfirm(page, "Endgültig entfernen", "4 überholte Rohdatensätze dieses Laufs endgültig entfernen?", "Die Originaldatei bleibt.");
     await expect(card.getByRole("status")).toHaveText("4 überholte Rohdatensätze entfernt.");
-    expect(questions).toEqual(["4 überholte Rohdatensätze dieses Laufs endgültig entfernen? Die Originaldatei bleibt."]);
     expect(pruned).toEqual([{ batchId: "e2e-fertig" }]);
   });
 });

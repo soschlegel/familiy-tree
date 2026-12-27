@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { DateInput, dateFieldFrom, dateInputError, datePayload } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { PlaceText } from "./PlaceText";
@@ -505,6 +506,7 @@ export function EventSection({
   placeLinks?: Record<string, PlaceLinkDto>;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const headingId = useId();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -574,8 +576,16 @@ export function EventSection({
 
   async function remove(e: EventRow) {
     if (busy) return;
-    const extra = e.citations.length > 0 ? ` ${plural(e.citations.length, "Beleg wird", "Belege werden")} mit entfernt; die Quellen bleiben erhalten.` : "";
-    if (!confirm(`Ereignis „${e.title}${e.dateText ? ` (${e.dateText})` : ""}“ wirklich entfernen?${extra}`)) return;
+    const ok = await confirm({
+      title: `Ereignis „${e.title}${e.dateText ? ` (${e.dateText})` : ""}“ wirklich entfernen?`,
+      text:
+        e.citations.length > 0
+          ? `${plural(e.citations.length, "Beleg wird", "Belege werden")} mit entfernt; die Quellen bleiben erhalten.`
+          : "Alle anderen Ereignisse bleiben erhalten.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     begin();
     const res = await apiFetch(`/api/events/${e.id}`, { method: "DELETE" });
     setBusy(false);

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs, httpError } from "../support/fixtures";
+import { test, expect, authFile, httpError } from "../support/fixtures";
+import { acceptConfirm, cancelConfirm } from "../support/confirm";
 import { apiAs, createPerson, deletePerson, uniq, type CreatedPerson } from "../support/api";
 import { FAMILY, familyName } from "../support/mock";
 import { openPersonManage } from "../support/person";
@@ -128,7 +129,6 @@ async function addRelation(page: Page, kind: string, who: string, subtype: strin
 test("Beziehungen: Eltern, Grenze für leibliche Eltern, Adoption, Partner, Kind", async ({ page, consoleGuard }) => {
   // Die abgelehnte Beziehung antwortet mit 409 — das meldet der Browser.
   consoleGuard.allow(httpError(409));
-  acceptDialogs(page);
   await page.goto(`/people/${main.id}`);
   await openPersonManage(page);
   const editor = page.getByTestId("relationship-editor");
@@ -174,7 +174,6 @@ test("Beziehungen: Eltern, Grenze für leibliche Eltern, Adoption, Partner, Kind
 
 test("Beziehung ändern und entfernen", async ({ page, consoleGuard }) => {
   consoleGuard.allow(httpError(400));
-  acceptDialogs(page);
   await page.goto(`/people/${main.id}`);
   await openPersonManage(page);
   const editor = page.getByTestId("relationship-editor");
@@ -193,6 +192,7 @@ test("Beziehung ändern und entfernen", async ({ page, consoleGuard }) => {
   await expect(page.getByTestId("relatives-partners")).toContainText("geschieden · um 1975 – 2001");
 
   await editor.getByRole("button", { name: `Beziehung zu ${nameOf(helpers.third)} entfernen` }).click();
+  await acceptConfirm(page, "Entfernen", nameOf(helpers.third), "beide Personen bleiben erhalten");
   await expect(editor.getByText("Beziehung entfernt.")).toBeVisible();
   await expect(page.getByTestId("relatives-parents")).not.toContainText(nameOf(helpers.third));
   await expect(editor.getByTestId("relation-row")).toHaveCount(5);
@@ -258,26 +258,27 @@ test.describe("als Administrator", () => {
 test("löschen mit Bestätigung", async ({ page, consoleGuard }) => {
   // Erste Antwort: 409 mit der Zahl der Beziehungen.
   consoleGuard.allow(httpError(409));
-  const dialogs: string[] = [];
-  let answer = false;
-  page.on("dialog", (d) => {
-    dialogs.push(d.message());
-    void (answer ? d.accept() : d.dismiss());
-  });
   await page.goto(`/people/${main.id}`);
   await openPersonManage(page);
 
   // Abbrechen lässt alles, wie es ist.
-  await page.getByRole("button", { name: "Person löschen" }).click();
-  await expect.poll(() => dialogs.length).toBe(1);
-  expect(dialogs[0]).toContain(`„${main.name}" wirklich löschen?`);
+  const button = page.getByRole("button", { name: "Person löschen" });
+  await button.click();
+  await cancelConfirm(page, `„${main.name}“ wirklich löschen?`);
+  await expect(button).toBeFocused();
   await expect(page).toHaveURL(`/people/${main.id}`);
 
-  // Zweite Rückfrage nennt die Beziehungen.
-  answer = true;
-  await page.getByRole("button", { name: "Person löschen" }).click();
+  // Zweite Rückfrage nennt die Beziehungen; auch dort bricht „Abbrechen“ ab.
+  await button.click();
+  await acceptConfirm(page, "Löschen");
+  await cancelConfirm(page, "noch mit 5 Beziehungen verknüpft");
+  await expect(button).toBeFocused();
+  expect((await page.request.get(`/api/persons/${main.id}`)).status()).toBe(200);
+
+  await button.click();
+  await acceptConfirm(page, "Löschen");
+  await acceptConfirm(page, "Trotzdem löschen", "trotz 5 Beziehungen löschen?", "Eltern und Kinder werden im Stammbaum dadurch getrennt");
   await page.waitForURL(/\/people\?deleted=/);
-  expect(dialogs[2]).toContain("noch mit 5 Beziehungen verknüpft");
   await expect(page.getByRole("status")).toHaveText(`„${main.name}“ wurde gelöscht.`);
 
   const api = await apiAs("editor");

@@ -49,6 +49,14 @@ Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf 
 
 Diese Hilfe erreichst du jederzeit über „Hilfe“ ganz unten auf jeder Seite.
 
+## Wenn die App noch einmal nachfragt
+
+Bevor etwas gelöscht, überschrieben oder zusammengeführt wird, öffnet sich ein kleines Fenster. Oben steht die Frage, darunter, was danach passiert.
+
+- Der rechte Knopf sagt, was er tut, zum Beispiel **Löschen** oder **Zusammenführen**. Erst damit passiert etwas.
+- **Abbrechen** schließt das Fenster, und alles bleibt, wie es ist. Dasselbe bewirken die Taste Esc und ein Tipp neben das Fenster.
+- Ein **Warnzeichen** und ein roter Knopf heißen: Hier geht etwas verloren oder lässt sich nicht einfach zurücknehmen. Lies dann besonders genau.
+
 ## Rollen: Betrachter, Bearbeiter, Administrator
 
 | Rolle | Was sie darf |

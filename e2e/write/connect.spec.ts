@@ -1,6 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 
-import { test, expect, authFile, acceptDialogs, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, deletePerson, uniq } from "../support/api";
 
 /**
@@ -65,7 +66,6 @@ test.afterAll(async () => {
 });
 
 test("Abgleich → Vorschau → Zusammenführen → Folge-Abgleich", async ({ page }) => {
-  acceptDialogs(page);
   const api = await apiAs("admin");
   const start = await api.post("/api/connect", { data: { groups } });
   expect(start.status()).toBe(202);
@@ -97,6 +97,7 @@ test("Abgleich → Vorschau → Zusammenführen → Folge-Abgleich", async ({ pa
   await expect(page.getByTestId("connect-visibility")).toContainText("weiteren Familien");
   if (shots) await page.screenshot({ path: `${shots}/connect-preview-1440.png`, fullPage: true });
   await page.getByTestId("connect-apply").click();
+  await acceptConfirm(page, "Zusammenführen", /\d+ Eintr(ag|äge) zusammenführen\?/);
   await expect(page.getByTestId("connect-done")).toContainText("gemeinsamer Stammbaum", { timeout: 60_000 });
   await page.getByTestId("connect-followup").click();
   await expect(run).toHaveAttribute("data-status", "ready", { timeout: 30_000 });

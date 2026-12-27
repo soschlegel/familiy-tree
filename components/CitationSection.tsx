@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { AttachedMedia, type AttachedItem, type MediaCandidate } from "./AttachedMedia";
 import {
   CITATION_FACT_LABEL,
@@ -174,6 +175,7 @@ export function CitationSection({
   mediaCandidates?: MediaCandidate[];
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const sectionRef = useRef<HTMLElement>(null);
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -304,7 +306,13 @@ export function CitationSection({
 
   async function remove(row: CitationRow) {
     if (busy) return;
-    if (!confirm(`Beleg „${row.source.title}“ (${CITATION_FACT_LABEL[row.fact]}) wirklich entfernen? Die Quelle selbst bleibt erhalten.`)) return;
+    const ok = await confirm({
+      title: `Beleg „${row.source.title}“ (${CITATION_FACT_LABEL[row.fact]}) wirklich entfernen?`,
+      text: "Die Quelle selbst bleibt erhalten.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     begin();
     const res = await apiFetch(`/api/citations/${row.id}`, { method: "DELETE" });
     setBusy(false);

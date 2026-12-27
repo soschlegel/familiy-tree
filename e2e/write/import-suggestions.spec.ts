@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow, httpError } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 import { apiAs, deletePerson, IMPORT_TIMEOUT, uniq } from "../support/api";
 
 /**
@@ -75,10 +76,6 @@ async function persons(api: APIRequestContext, given?: string) {
   return all.filter((p) => p.familyName === SURNAME && (!given || p.givenName === given));
 }
 
-test.beforeEach(async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
-});
-
 test.afterAll(async () => {
   const api = await apiAs("admin");
   for (const id of batches) await api.delete(`/api/import/gedcom/${id}`); // nur offene Vorschauen
@@ -89,6 +86,7 @@ test.afterAll(async () => {
 test("früherer Import", async ({ page }) => {
   await preview(page, `e2e-vorschlag-${tag}-a.ged`, BASE);
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   await expect(page.getByTestId("gedcom-result")).toBeVisible({ timeout: IMPORT_TIMEOUT });
 });
 
@@ -138,6 +136,7 @@ test("Vorschläge gegen den früheren Import: Standard neu anlegen, Sammelknopf 
   expect((await api.patch(`/api/persons/${ludwig.id}`, { data: { deathDate: "1950-01-01" } })).status()).toBe(200);
   const before = (await persons(api)).length;
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   const issues = links.getByTestId("gedcom-link-issues");
   await expect(issues).toBeVisible({ timeout: IMPORT_TIMEOUT });
   await expect(issues).toContainText("es wurde nichts importiert");
@@ -149,6 +148,7 @@ test("Vorschläge gegen den früheren Import: Standard neu anlegen, Sammelknopf 
   expect((await api.patch(`/api/persons/${ludwig.id}`, { data: { deathDate: "1931-10-09" } })).status()).toBe(200);
   await rows.filter({ hasText: "Aus der Datei: Ludwig" }).getByRole("radio", { name: /Mit vorhandener Person verknüpfen: Ludwig/ }).check();
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
+  await acceptConfirm(page, "Import ausführen", "Import jetzt ausführen?");
   const result = page.getByTestId("gedcom-result");
   await expect(result).toBeVisible({ timeout: IMPORT_TIMEOUT });
   await expect(result).toContainText("1 mit vorhandenen Personen verknüpft");

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { ImportDoubtful, type Decide, type DoubtfulCases } from "./ImportDoubtful";
 import { ImportLinkSuggestions, type LinkIssue, type LinkSuggestion, type LinkSummary } from "./ImportLinkSuggestions";
 import { followUpText, waitForImportJob } from "./import-job";
@@ -189,6 +190,7 @@ type FamilyChoice = { mode: "none" } | { mode: "existing"; familyIds: string[] }
 
 export function GedcomImport({ families }: { families: { id: string; name: string }[] }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [file, setFile] = useState<File | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -298,13 +300,34 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     const del = Object.keys(toDelete).length;
     const { sameCount, linkCount } = countLinks(suggestions, doubtful);
     const newCount = Object.keys(different).length;
-    const msg =
-      `Import jetzt ausführen?` +
-      (sameCount || newCount ? `\n\nZweifelsfälle: ${sameCount} als dieselbe Person aktualisieren, ${newCount} als andere Person neu anlegen.` : "") +
-      (linkCount ? `\n\n${plural(linkCount, "Person der Datei wird", "Personen der Datei werden")} mit vorhandenen Personen verknüpft (ergänzt, nicht überschrieben).` : "") +
-      (del ? `\n\nAchtung: ${plural(del, "Eintrag wird", "Einträge werden")} endgültig gelöscht.` : "") +
-      (downloadPhotos ? `\n\nFotos werden von fremden Servern heruntergeladen.` : "");
-    if (!confirm(msg)) return;
+    const ok = await confirm({
+      title: "Import jetzt ausführen?",
+      text: (
+        <>
+          <p>Die Angaben der Datei werden in den Stammbaum übernommen.</p>
+          {(sameCount > 0 || newCount > 0) && (
+            <p>
+              Zweifelsfälle: {sameCount} als dieselbe Person aktualisieren, {newCount} als andere Person neu anlegen.
+            </p>
+          )}
+          {linkCount > 0 && (
+            <p>
+              {plural(linkCount, "Person der Datei wird", "Personen der Datei werden")} mit vorhandenen Personen verknüpft
+              (ergänzt, nicht überschrieben).
+            </p>
+          )}
+          {del > 0 && (
+            <p className="font-medium text-red-700 dark:text-red-300">
+              Achtung: {plural(del, "Eintrag wird", "Einträge werden")} endgültig gelöscht.
+            </p>
+          )}
+          {downloadPhotos && <p>Fotos werden von fremden Servern heruntergeladen.</p>}
+        </>
+      ),
+      confirmLabel: "Import ausführen",
+      danger: del > 0,
+    });
+    if (!ok) return;
     if (family.mode === "new" && !family.name.trim()) return setError("Bitte einen Namen für die neue Familie angeben.");
     if (family.mode === "existing" && family.familyIds.length === 0) return setError("Bitte mindestens eine Familie wählen.");
     setError(null);
@@ -893,6 +916,7 @@ function GroupList(props: {
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
+  const confirm = useConfirm();
   const count = KINDS.reduce((n, k) => n + counts[k][group], 0);
 
   const load = useCallback(
@@ -912,6 +936,15 @@ function GroupList(props: {
   useEffect(() => {
     if (open) void load(0);
   }, [open, load]);
+
+  async function markShown() {
+    const ok = await confirm({
+      title: `${items.length === 1 ? "Den angezeigten Eintrag" : `Alle ${items.length} angezeigten Einträge`} zum Löschen vormerken?`,
+      text: "Gelöscht wird erst, wenn du den Import ausführst; bis dahin kannst du die Auswahl ändern.",
+      confirmLabel: "Vormerken",
+    });
+    if (ok) props.setToDelete((o) => ({ ...o, ...Object.fromEntries(items.map((i) => [i.ref, i.label])) }));
+  }
 
   const withSuggestion = useMemo(() => items.filter((i) => i.suggestions?.length).length, [items]);
 
@@ -944,11 +977,7 @@ function GroupList(props: {
               <button
                 type="button"
                 className="btn-secondary btn-sm"
-                onClick={() => {
-                  if (confirm(`${items.length === 1 ? "Den angezeigten Eintrag" : `Alle ${items.length} angezeigten Einträge`} zum Löschen vormerken?`)) {
-                    props.setToDelete((o) => ({ ...o, ...Object.fromEntries(items.map((i) => [i.ref, i.label])) }));
-                  }
-                }}
+                onClick={() => void markShown()}
               >
                 Angezeigte zum Löschen vormerken
               </button>

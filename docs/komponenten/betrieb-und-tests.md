@@ -880,6 +880,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Größengrenzen des Anfragekörpers.
 - **`rate-limit.test.ts`** — Anfragegrenzen: Zeitfenster, Zuordnung der
   Pfade, KI-Schlüssel, Abschalten.
+- **`confirm-dialog.test.ts`** — keine Rückfragen des Browsers
+  (`window.confirm`, `confirm(` ohne `useConfirm`) in `app/` und
+  `components/`.
 - **`csp.test.ts`** — Content-Security-Policy: jede Direktive der Seiten
   (Produktion, Dev-Server, http/https, Report-Only), Ziele der
   OAuth-Anmeldung in `form-action` (abgeglichen mit den Anbietern von
@@ -1281,13 +1284,18 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Lauf die Richtlinie auf allen besuchten Seiten mit. `loginAs` für weitere
   Rollen in eigenen Kontexten; dazu Dev-Login (Feld „Dev-Login:
   E-Mail-Adresse“ — „E-Mail-Adresse“ allein ist das Feld des
-  E-Mail-Links), Dialoge annehmen,
+  E-Mail-Links); eine Rückfrage des Browsers (`window.confirm`) zählt als
+  Testfehler. Außerdem
   Barrierefreiheitsprüfung mit axe (WCAG 2.1 A/AA, begründete Ausnahmen),
   Prüfung auf waagerechte Scrollleiste, Warten auf Baum und Hydration,
   Muster für erwartete HTTP-Fehler.
 - **`api.ts`** — Adresse des Mock-Servers (`BASE_URL`), API-Kontext je Rolle, eindeutige Zusätze für Testnamen,
   Anlegen/Löschen von Personen, Beziehungen und Quellen, ein von Hand
   gebautes kleines PNG, verlängerte Zeitgrenze für Importe.
+- **`confirm.ts`** — Rückfragen im eigenen Dialog: `acceptConfirm` (mit dem
+  benannten Knopf bestätigen, vorher Texte prüfen), `cancelConfirm`,
+  `confirmBox` und `shootConfirm` (Telefon und Rechner, hell und dunkel:
+  Überlauf, 44 px, axe, Bilder).
 - **`mock.ts`** — derselbe Mock-Datensatz wie im Seed, Sonderfall-IDs,
   Familien, Benutzer je Rolle sowie die Listen sichtbarer bzw. verbotener
   Namen je Familienrecht.
@@ -1308,6 +1316,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
   nach dem Kopf, Namen als Links, „Text kopieren“ (Zwischenablage), Hinweis
   mit Kontexthilfe; Betrachter ohne Namen gesperrter Verwandter im
   Seitenquelltext; 390 px ohne Querscrollen, axe.
+- **`confirm-dialog.spec.ts`** — Dialog für Rückfragen: Fokus auf
+  „Abbrechen“, bleibt im Fenster und kehrt zurück; Enter, Escape, Hintergrund
+  und „Zurück“ brechen ab; fünf Rückfragen auf Telefon und Rechner, hell und
+  dunkel, mit axe. Ändernde Anfragen sind gesperrt.
 - **`csp.spec.ts`** — Content-Security-Policy: Seite mit Nonce, jedes
   Skript trägt sie, jede Antwort eine neue; feste Richtlinie der API; ein
   eingeschleuster Inline-Handler wird blockiert und gemeldet (prüft den

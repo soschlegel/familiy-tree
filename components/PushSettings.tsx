@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { HelpLink } from "@/components/HelpLink";
 import { LocalTime } from "./LocalTime";
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { isIos, isStandalone } from "./pwa/platform";
 
 /** Geräte-Eintrag wie GET /api/push ihn liefert (lib/notifications/subscriptions.ts). */
@@ -112,6 +113,7 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
   const [state, setState] = useState<DeviceState>("checking");
   const [thisDevice, setThisDevice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -217,7 +219,12 @@ export function PushSettings({ initial }: { initial: PushStatus }) {
 
   async function removeDevice(d: PushDevice) {
     if (busy) return;
-    if (!confirm(`Gerät „${d.label}“ entfernen? Es bekommt dann keine Mitteilungen mehr.`)) return;
+    const ok = await confirm({
+      title: `Gerät „${d.label}“ entfernen?`,
+      text: "Es bekommt dann keine Mitteilungen mehr.",
+      confirmLabel: "Entfernen",
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     setNotice(null);

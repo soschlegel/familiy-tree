@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { apiFetch } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { plural } from "@/lib/plural";
 
 /**
@@ -21,12 +22,20 @@ export function DeletePersonButton({
   personName: string;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   async function remove() {
     if (busy) return;
-    if (!confirm(`„${personName}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
+    const sure = await confirm({
+      title: `„${personName}“ wirklich löschen?`,
+      text: "Das lässt sich nicht rückgängig machen.",
+      confirmLabel: "Löschen",
+      danger: true,
+    });
+    if (!sure) return;
 
     setBusy(true);
     setError(null);
@@ -35,15 +44,25 @@ export function DeletePersonButton({
 
     if (!res.ok && res.status === 409) {
       const count = Number(res.body.relationCount ?? 0);
-      const ok = confirm(
-        `„${personName}" ist noch mit ${plural(count, "Beziehung", "Beziehungen")} verknüpft.\n\n` +
-          `Beim Löschen gehen diese Verbindungen verloren — Eltern und Kinder ` +
-          `werden im Stammbaum dadurch getrennt.\n\nTrotzdem löschen?`,
-      );
-      if (!ok) {
-        setBusy(false);
-        return;
-      }
+      // Knopf vor der zweiten Rückfrage freigeben: Nach „Abbrechen“ geht der
+      // Fokus zu ihm zurück, und ein gesperrter Knopf nimmt ihn nicht an.
+      setBusy(false);
+      const ok = await confirm({
+        title: `„${personName}“ trotz ${plural(count, "Beziehung", "Beziehungen")} löschen?`,
+        text: (
+          <>
+            <p>Die Person ist noch mit {plural(count, "Beziehung", "Beziehungen")} verknüpft.</p>
+            <p>
+              Beim Löschen gehen diese Verbindungen verloren — Eltern und Kinder werden im Stammbaum dadurch getrennt.
+            </p>
+          </>
+        ),
+        confirmLabel: "Trotzdem löschen",
+        danger: true,
+        returnFocus: buttonRef.current,
+      });
+      if (!ok) return;
+      setBusy(true);
       res = await apiFetch(`/api/persons/${personId}?force=true`, { method: "DELETE" });
     }
 
@@ -62,7 +81,7 @@ export function DeletePersonButton({
       <p className="text-sm muted">
         Löscht die Person samt ihrer Beziehungen und Bildzuordnungen.
       </p>
-      <button type="button" onClick={() => void remove()} disabled={busy} className="btn-danger">
+      <button ref={buttonRef} type="button" onClick={() => void remove()} disabled={busy} className="btn-danger">
         {busy ? "Löscht…" : "Person löschen"}
       </button>
       {error && (

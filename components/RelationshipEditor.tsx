@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 
 import { PersonPicker } from "./PersonPicker";
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { DateInput, dateFieldFrom, dateInputError, datePayload } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { pickerName, type PickerPerson } from "@/lib/picker";
@@ -273,6 +274,7 @@ export function RelationshipEditor({
   newPersonFamilies?: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [kind, setKind] = useState<"PARENT" | "CHILD" | "PARTNER">("CHILD");
   const [other, setOther] = useState<PickerPerson | null>(null);
   const [subtype, setSubtype] = useState("BIOLOGICAL");
@@ -379,8 +381,14 @@ export function RelationshipEditor({
 
   async function remove(r: RelationRow) {
     if (busy) return;
-    const who = r.otherRestricted ? "einer nicht freigegebenen Person" : `„${r.otherName}"`;
-    if (!confirm(`Beziehung zu ${who} (${r.label}) wirklich entfernen?`)) return;
+    const who = r.otherRestricted ? "einer nicht freigegebenen Person" : `„${r.otherName}“`;
+    const ok = await confirm({
+      title: `Beziehung zu ${who} (${r.label}) wirklich entfernen?`,
+      text: "Mit ihr verschwinden ihre Angaben, Ereignisse und Belege; beide Personen bleiben erhalten.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    });
+    if (!ok) return;
     begin();
     const res = await apiFetch(`/api/relationships/${r.id}`, { method: "DELETE" });
     setBusy(false);

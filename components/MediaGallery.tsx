@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 
 export type GalleryItem = {
   mediaId: string;
@@ -36,6 +37,7 @@ export function MediaGallery({
   compact?: boolean;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,7 +94,13 @@ export function MediaGallery({
 
   async function remove(mediaId: string) {
     if (busy) return;
-    if (!confirm("Bild wirklich löschen? Das lässt sich nicht rückgängig machen.")) return;
+    const ok = await confirm({
+      title: "Bild wirklich löschen?",
+      text: "Das lässt sich nicht rückgängig machen.",
+      confirmLabel: "Löschen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(mediaId);
     setError(null);
     setNotice(null);

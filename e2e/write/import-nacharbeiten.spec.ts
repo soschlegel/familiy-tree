@@ -1,4 +1,5 @@
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
+import { acceptConfirm } from "../support/confirm";
 
 /**
  * Importverlauf: Ein nach dem Schreiben der Daten unterbrochener Import lässt
@@ -46,11 +47,6 @@ test("unterbrochener Import: offene Nacharbeiten sichtbar, fortsetzen, Ergebnis 
       json: { state: "done", result: { deleted: [{ kind: "persons", count: 2 }, { kind: "events", count: 1 }], deleteErrors: [], photos: { stored: 4, skipped: 0, failed: [{}] } } },
     });
   });
-  const dialogs: string[] = [];
-  page.on("dialog", (d) => {
-    dialogs.push(d.message());
-    void d.accept();
-  });
 
   await page.goto("/admin/data");
   const entry = page.getByTestId("import-entry");
@@ -63,8 +59,8 @@ test("unterbrochener Import: offene Nacharbeiten sichtbar, fortsetzen, Ergebnis 
   await expectNoA11yViolations(page);
 
   await entry.getByTestId("import-resume").click();
+  await acceptConfirm(page, "Fortsetzen", "Nacharbeiten von „stammbaum-probe.ged“ fortsetzen?", "Noch offen: 3 Löschungen und 5 Fotos.", "endgültig gelöscht");
   await expect(page.locator("#importe")).toContainText("Nacharbeiten abgeschlossen: 3 Einträge gelöscht, 4 Fotos gespeichert, 0 schon vorhanden, 1 fehlgeschlagen.");
-  expect(dialogs[0]).toContain("endgültig gelöscht");
   expect(posted).toEqual({});
   await expect(entry.getByTestId("import-follow-up")).toHaveCount(0);
   await expect(entry.getByTestId("import-resume")).toHaveCount(0);

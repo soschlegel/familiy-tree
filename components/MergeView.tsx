@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { useConfirm } from "./ConfirmDialog";
 import { DisclosureIcon } from "./DisclosureIcon";
 import { FollowUpDuplicates } from "./FollowUpDuplicates";
 import { HelpLink } from "./HelpLink";
@@ -40,6 +41,7 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   // auf ein anderes Paar und „Seiten tauschen“ ändern die URL, nicht einen
   // inneren Zustand — sonst zeigte die Seite nach einem Link das alte Paar.
   const router = useRouter();
+  const confirm = useConfirm();
   const [choices, setChoices] = useState<Partial<Record<MergeField, FieldChoice>>>({});
   const [subtypes, setSubtypes] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<MergePreview | null>(null);
@@ -85,7 +87,12 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   /** „Kein Duplikat“ aufheben — nur auf ausdrücklichen Klick; danach zählt die neue Vorschau. */
   async function undismiss([a, b]: [string, string]) {
     if (busy) return;
-    if (!confirm("Die Markierung „kein Duplikat“ aufheben? Dann gelten die beiden wieder als mögliche Dublette — für alle Benutzer.")) return;
+    const ok = await confirm({
+      title: "Die Markierung „kein Duplikat“ aufheben?",
+      text: "Dann gelten die beiden wieder als mögliche Dublette — für alle Benutzer.",
+      confirmLabel: "Markierung aufheben",
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await apiFetch("/api/duplicates/dismiss", jsonBody("DELETE", { a, b }));
     setBusy(false);
@@ -99,7 +106,13 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
 
   async function merge() {
     if (!preview || busy) return;
-    if (!confirm("Den anderen Eintrag in den bleibenden zusammenführen? Das lässt sich nicht mit einem Klick rückgängig machen.")) return;
+    const ok = await confirm({
+      title: "Den anderen Eintrag in den bleibenden zusammenführen?",
+      text: "Das lässt sich nicht mit einem Klick rückgängig machen.",
+      confirmLabel: "Zusammenführen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await apiFetch<MergeResult>(
       "/api/persons/merge",
@@ -136,7 +149,13 @@ export function MergeView({ keepId, otherId }: { keepId: string; otherId: string
   /** Eltern und dieses Paar in EINEM Schritt (eine Transaktion auf dem Server). */
   async function mergeParentsFirst() {
     if (!preview || !parentPlan || busy) return;
-    if (!confirm("Erst die Eltern, dann dieses Paar zusammenführen? Das lässt sich nicht mit einem Klick rückgängig machen.")) return;
+    const ok = await confirm({
+      title: "Erst die Eltern, dann dieses Paar zusammenführen?",
+      text: "Das lässt sich nicht mit einem Klick rückgängig machen.",
+      confirmLabel: "Zusammenführen",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await apiFetch<MergeResult>(
       "/api/persons/merge",
