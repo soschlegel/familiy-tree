@@ -1371,6 +1371,10 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Sortierung, Seiten, Zählung; Seite jenseits des Endes behält den Ortsfilter.
 - **`permissions.spec.ts`** — keine Information über fremde Familien, weder
   im Text noch im ausgelieferten HTML, über direkte Adressen oder die API.
+- **`person-aside.spec.ts`** — linke Spalte der Personenseite: Zeile
+  „Familie“ bei 1440 × 800 ohne Scrollen sichtbar, Sprung per Tastatur zu
+  Partner und Kindern, Knöpfe nicht darunter verdeckt; auf dem Telefon nicht
+  haftend.
 - **`person-families.spec.ts`** — letzte bearbeitbare Familie lässt sich
   nicht abwählen (nichts wird gespeichert).
 - **`quality.spec.ts`** — Barrierefreiheit (axe) und Telefonbreite quer über

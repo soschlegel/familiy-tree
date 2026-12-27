@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -869,6 +869,16 @@ gestrichelt, Ehestand unbekannt gepunktet), `partnerMarkerLabel`,
 `lib/services/changes.ts`.
 
 **Tests:** keine.
+
+### lib/family-summary.ts
+**Zweck:** `familySummary` — Kurzfassung der Familie einer Person
+(„2 Eltern · 1 Partner · 3 Kinder“; leere Gruppen fehlen, ohne Verwandte
+leerer Text). Zählt auch nicht freigegebene Verwandte mit, die auf der Seite
+ohnehin als Platzhalter stehen.
+
+**Benutzt von:** `app/people/[id]/page.tsx` (Zeile „Familie“).
+
+**Tests:** `tests/family-summary.test.ts`.
 
 ### lib/source-labels.ts
 **Zweck:** Deutsche Bezeichnungen für Quellenarten, Beleg-Fakten und

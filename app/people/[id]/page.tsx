@@ -66,6 +66,7 @@ import {
   type RelationRow,
 } from "@/components/RelationshipEditor";
 import { DisclosureIcon } from "@/components/DisclosureIcon";
+import { familySummary } from "@/lib/family-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -545,12 +546,17 @@ export default async function PersonPage({
   const deceased = person.deceased;
 
   // Familie: in der Seitenleiste unter Name und Lebensdaten (bzw. auf
-  // schmalen Bildschirmen direkt unter dem Kopf).
+  // schmalen Bildschirmen direkt unter dem Kopf). Ihre Überschrift steht
+  // getrennt davor (person-family-bar), weil sie ab lg am unteren Rand der
+  // Leiste haftet, solange die Familie noch unter der Kante liegt.
+  const familyText = familySummary({
+    parents: detail.parents.length,
+    siblings: detail.siblings.length,
+    partners: detail.partners.length,
+    children: detail.children.length,
+  });
   const family = (
-    <section aria-labelledby="family-h" className="space-y-4">
-      <h2 id="family-h" className="section-title">
-        Familie
-      </h2>
+    <section id="familie" aria-labelledby="family-h" className="person-family space-y-4 px-5 pb-5">
       <div className="cols-hint items-start gap-x-6 gap-y-4">
         <Group title="Eltern" testId="relatives-parents" empty="Keine Eltern erfasst.">
           {detail.parents.map((r) => (
@@ -668,7 +674,8 @@ export default async function PersonPage({
 
       {/* Profil-Seitenleiste (app/globals.css, `person-layout`): links eine
           Spalte fester Breite mit Kopf und Familie, die beim Scrollen stehen
-          bleibt (eigener Bildlauf, falls sie höher als das Fenster ist);
+          bleibt (eigener Bildlauf, falls sie höher als das Fenster ist; die
+          Zeile „Familie“ haftet dann unten und zeigt, dass es weitergeht);
           rechts fließen die übrigen Abschnitte als Karten in so viele
           ausgewogene Spalten, wie Platz ist (`flow-sections`). Schmal: Kopf
           und Familie oben, darunter alles einspaltig — DOM-Reihenfolge =
@@ -680,7 +687,7 @@ export default async function PersonPage({
               aria-hidden
               className="pointer-events-none absolute inset-x-0 top-0 h-24 rounded-t-xl bg-gradient-to-b from-accent-50 to-transparent dark:from-accent-900/30"
             />
-            <div className="relative flex flex-col items-center gap-4 p-5 pb-4 text-center sm:flex-row sm:items-center sm:text-left lg:flex-col lg:items-center lg:text-center">
+            <div className="relative flex flex-col items-center gap-4 p-5 pb-4 text-center sm:flex-row sm:items-center sm:text-left lg:flex-col lg:items-center lg:gap-2 lg:text-center">
               <Avatar person={person} size="lg" />
               <div className="min-w-0 space-y-2">
                 {detail.families.length > 0 && (
@@ -742,31 +749,51 @@ export default async function PersonPage({
               </div>
             </dl>
 
-            {/* Knöpfe füllen die Zeilen der schmalen Leiste (grow). */}
-            <div className="flex flex-wrap gap-2 p-5 [&>*]:grow">
+            {/* Knöpfe füllen die Zeilen der schmalen Leiste (grow); die
+                weniger gebrauchten sind dort kleiner (person-actions-more),
+                damit sie über der Zeile „Familie“ Platz haben. */}
+            <div className="flex flex-wrap gap-2 p-5 lg:py-3 [&>*]:grow">
               {canEdit && (
                 <Link href={`/people/${person.id}/edit`} className="btn-primary">
                   Bearbeiten
                 </Link>
               )}
               <FavoriteButton personId={person.id} personName={name(person)} initial={favorite} />
-              <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
-                Im Stammbaum zeigen
-              </Link>
-              {lifePath && (
-                <Link
-                  href={`/map?person=${person.id}&mode=lebensweg${lifePath === "person" ? "" : `&art=${lifePath === "father" ? "vaterlinie" : "mutterlinie"}`}`}
-                  className="btn-secondary"
-                  data-testid="person-lifepath-link"
-                >
-                  Lebensweg auf der Karte
+              <div className="person-actions-more">
+                <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
+                  Im Stammbaum zeigen
                 </Link>
-              )}
-              {canEdit && <MergeDialog personId={person.id} personName={name(person)} />}
+                {lifePath && (
+                  <Link
+                    href={`/map?person=${person.id}&mode=lebensweg${lifePath === "person" ? "" : `&art=${lifePath === "father" ? "vaterlinie" : "mutterlinie"}`}`}
+                    className="btn-secondary"
+                    data-testid="person-lifepath-link"
+                  >
+                    Lebensweg auf der Karte
+                  </Link>
+                )}
+                {canEdit && <MergeDialog personId={person.id} personName={name(person)} />}
+              </div>
             </div>
           </header>
 
-          <div className="border-t border-stone-200 p-5 dark:border-stone-800">{family}</div>
+          <div className="person-family-bar" data-testid="person-family-bar">
+            <h2 id="family-h" className="section-title">
+              Familie
+            </h2>
+            {familyText && (
+              <a href="#familie" className="btn-link flex items-center justify-between gap-2 max-lg:hidden" data-testid="person-family-jump">
+                <span>
+                  <span className="sr-only">Zur Familie: </span>
+                  {familyText}
+                </span>
+                <span aria-hidden className="text-base leading-none">
+                  ↓
+                </span>
+              </a>
+            )}
+          </div>
+          {family}
         </aside>
 
         <FlowSections>

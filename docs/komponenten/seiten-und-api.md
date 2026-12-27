@@ -572,7 +572,9 @@ Die Personenseite.
   „Lebensweg auf der Karte“ (nur wenn der eigene Weg oder sonst die Vater-
   bzw. Mutterlinie mindestens zwei Punkte auf der Karte hat; führt zu
   `/map?person=…&mode=lebensweg` samt passender `art`) und — nur Bearbeiter —
-  „Zusammenführen …“ (`MergeDialog`); darunter **Familie** in Gruppen
+  „Zusammenführen …“ (`MergeDialog`); darunter die Zeile „Familie“
+  (`person-family-bar`: Überschrift und Kurzfassung „1 Partner · 3 Kinder“,
+  `familySummary`) und die **Familie** in Gruppen
   Eltern, Geschwister, Partner (mit Heirats-/Scheidungsorten, abweichenden
   Angaben und aufklappbaren Hochzeitsbildern über `MediaGallery`), Kinder —
   gesperrte Verwandte als Platzhalter; darunter der Link „Vorfahren als GEDCOM
@@ -598,8 +600,19 @@ Die Personenseite.
   `app/globals.css`): `person-layout` stellt ab 64rem (1024 px) links die
   Seitenleiste in fester Breite (20–24rem, `clamp(20rem, 16vw, 24rem)`) neben
   die Abschnitte. Die Leiste bleibt beim Scrollen stehen (`sticky`); ist sie
-  höher als das Fenster, scrollt sie in sich (höchstens Fensterhöhe) — so
+  höher als das Fenster, scrollt sie in sich (höchstens Fensterhöhe minus
+  9rem: ihr unterer Rand liegt damit schon vor dem Scrollen im Fenster) — so
   bleibt auch eine große Familie vollständig erreichbar, ohne JavaScript.
+  Damit sie dort auch gefunden wird, haftet die Zeile „Familie“
+  (`person-family-bar`, `sticky` unten) am unteren Rand der Leiste, solange
+  die Familie darunter verborgen ist; ihre Kurzfassung ist ein Link
+  (`#familie`), der hinscrollt. Beim Scrollen in der Leiste nimmt sie ihren
+  Platz als Überschrift der Familie ein. „Im Stammbaum zeigen“, „Lebensweg
+  auf der Karte“ und „Zusammenführen …“ sind in der Leiste kleiner und
+  stehen zu zweit nebeneinander (`person-actions-more`), damit sie darüber
+  Platz haben. Grenzfall: Steht über der Seite ein Dubletten-Hinweis, liegt
+  die Zeile bei niedrigem Fenster erst nach kurzem Scrollen im Bild. Unter
+  64rem gibt es weder Haften noch Link; die Knöpfe haben volle Größe.
   Rechts verteilt `FlowSections` die Karten im Mehrspaltensatz auf Spalten ab
   34rem (1 Spalte bis etwa 1550 px Fensterbreite, 2 um 1600–1920 px, mehr
   darüber), begrenzt auf so viele, wie der Inhalt füllt; eine sehr lange
