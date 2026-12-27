@@ -235,10 +235,9 @@ export default async function MapPage({
         </p>
       </details>
 
-      <p className="text-xs muted" data-testid="map-attribution">
+      <p className="text-xs muted" data-testid="map-attribution" data-compute-ms={view.ms}>
         Ländergrenzen (heutige Grenzen): Natural Earth, gemeinfrei. Ortsverzeichnis: GeoNames (geonames.org), Lizenz CC BY
         4.0. Die Karte lädt nichts von fremden Servern.
-        {view.ms > 0 && <span> · berechnet in {view.ms} ms</span>}
       </p>
     </div>
   );
@@ -346,10 +345,9 @@ async function LifePathPage({
         </p>
       </details>
 
-      <p className="text-xs muted" data-testid="map-attribution">
+      <p className="text-xs muted" data-testid="map-attribution" data-compute-ms={view.ms}>
         Ländergrenzen (heutige Grenzen): Natural Earth, gemeinfrei. Ortsverzeichnis: GeoNames (geonames.org), Lizenz CC BY
         4.0. Die Karte lädt nichts von fremden Servern.
-        {view.ms > 0 && <span> · berechnet in {view.ms} ms</span>}
       </p>
     </div>
   );

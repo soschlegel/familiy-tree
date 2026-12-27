@@ -36,6 +36,9 @@ test.describe("Karte als Bearbeiter", () => {
     await expect(page.getByTestId("map-circle").first()).toBeAttached();
     await expect(page.getByTestId("map-borders-note")).toHaveText("heutige Grenzen");
     await expect(page.getByTestId("map-attribution")).toContainText("GeoNames");
+    // Rechenzeit nur als Attribut für Entwickler, nicht im Text.
+    await expect(page.getByTestId("map-attribution")).not.toContainText("berechnet");
+    await expect(page.getByTestId("map-attribution")).toHaveAttribute("data-compute-ms", /^\d+$/);
     // Legende: Linien mit Kurzzeichen, gesperrte Großeltern „nicht erfasst“.
     const legend = page.getByTestId("map-legend");
     await expect(legend.locator('[data-line="FF"]')).toContainText("VV");
