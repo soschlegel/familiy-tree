@@ -896,6 +896,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   zugeordnet, andere Datumsschärfe, Zweitangabe, value/notes, Quellen,
   Belege (PARTNERSHIP = OTHER an der Partnerschaft); GEDCOM-Abbildung legt
   Beschreibung immer in notes und Familien-Belege als PARTNERSHIP ab.
+- **`import-xref-check.test.ts`** — kann der Eintrag unter derselben Nummer
+  dieselbe Person sein (Heirat, Schreibweise, Geschwister, Berichtigungen)?
+  Schwelle der Warnung „falscher Baum“.
 - **`import-suggestions.test.ts`** — Vorschläge beim GEDCOM-Import: derselbe
   Abgleich mit `focus` (letzter Import = Datei, übrige = Bestand), Treffer
   je Klasse („sicher“ und „sehr wahrscheinlich“ fehlerfrei), `focus` nie
@@ -1083,6 +1086,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Rundreise eigener Export → (fremdes Programm) → Import; Admin-Aktion
   „Doppelte Einträge zusammenlegen“ (Vorschau, nur Angekreuztes, Bilder,
   Herkunft, Änderungsgeschichte).
+- **`import-falscher-baum.db.test.ts`** — Dateien ohne feste Kennung in den
+  falschen Baum bzw. neu nummeriert: niemand wird überschrieben, Warnung und
+  Sperre, danach erkennt jede Datei ihre eigenen Personen; richtiger Baum mit
+  echten Änderungen ohne Fehlalarm; einzelner Zweifelsfall mit Vorschlag.
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
@@ -1461,6 +1468,9 @@ zum nächsten Setup).
   außen ohne Foto-Haken.
 - **`genealogy.spec.ts`** — Ereignisse, weitere Namen, Orte, Ehestand auf der
   Personenseite.
+- **`import-falscher-baum.spec.ts`** — Vorschau mit falsch gewähltem Baum:
+  Warnung mit Beispielen, Ausführen gesperrt bis zur Bestätigung (auch 409 vom
+  Server), anderer Baum hebt sie auf; 390 und 1440 px, axe.
 - **`import-sources.spec.ts`** — Online-Stammbaum-Quellen mit Anbieter und
   Beleg-Link.
 - **`import-suggestions.spec.ts`** — Vorschläge beim GEDCOM-Import gegen

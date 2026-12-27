@@ -1913,6 +1913,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Datei:** Erlaubt sind `.ged`, `.gedcom` und `.zip`. Knopf „Vorschau der GEDCOM-Datei“.
   - **Kopf der Vorschau:** Dateiname, Herkunftsprogramm, Version, Zeichensatz und Zahl der Datensätze.
   - **Quell-Baum:** zeigt, ob die Datei als Aktualisierung eines früheren Imports oder als neuer, unabhängiger Baum erkannt wurde. Tragen Personen Kennungen, die schon in einem anderen importierten Baum vorkommen, erscheint eine Warnung. Ein Auswahlfeld legt fest: automatisch erkennen, neuer Baum oder Aktualisierung eines bestimmten Baums. Nach dieser Wahl berechnet der Server die Vorschau neu, und die Einzelentscheidungen werden zurückgesetzt.
+  - **Datei passt nicht zum Baum** (`gedcom-mismatch`, Plan-Feld `treeMismatch`): direkt unter der Baumwahl, mit Zahlen, Beispielen (Datei ↔ App) und Hilfe-Link `importFalscherBaum`. Bei Verdacht auf den falschen Baum rot mit `role="alert"` und Pflicht-Kästchen; bis es angekreuzt oder ein anderer Baum gewählt ist, bleibt „GEDCOM-Import ausführen“ gesperrt, der Grund steht darunter (`gedcom-blocked`). Bei Einzelfällen nur ein Hinweis ohne Sperre. Eine neue Baumwahl nimmt das Häkchen zurück.
   - **Übersicht:** Kacheln je Gruppe (neu, in der Datei geändert, in der App geändert, fehlt in der Datei, nicht übernehmbar, unverändert) und eine Tabelle Art × Gruppe. Die Tabelle steht in einem waagerecht verschiebbaren Bereich mit Fokus und Beschriftung.
   - **Gruppenlisten:** je Gruppe ein `<details>`. „In der App geändert“, „Fehlt in der Datei“ und „Nicht übernehmbar“ sind anfangs offen.
     - Reiter je Art (`role="tablist"`); ab mehr als 20 Einträgen ein Suchfeld.
@@ -1941,7 +1942,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - `POST` und `DELETE /api/import/gedcom/[id]` (Baumwahl neu berechnen bzw. Vorschau verwerfen)
   - `GET /api/import/gedcom/[id]/items` (Einträge einer Gruppe, seitenweise)
   - `POST` und `GET /api/import/gedcom/[id]/apply` (Import starten bzw. Stand abfragen)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
+- **Tests:** `e2e/write/gedcom-import.spec.ts` (Kacheln, Gruppen, Einträge, Familienwahl, App-Version, Vorschlag „unklar“ annehmen, Ergebnis), `e2e/write/import-suggestions.spec.ts` (neuer Ablauf), `e2e/write/import-falscher-baum.spec.ts` (Warnung und Sperre). Die Logik dahinter prüfen `tests/gedcom-import.db.test.ts`, `tests/import-suggestions.db.test.ts` und die übrigen `tests/gedcom-*.test.ts`.
 
 ### components/ImportLinkSuggestions.tsx
 

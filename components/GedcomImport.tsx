@@ -7,6 +7,7 @@ import { apiFetch, jsonBody } from "./api-client";
 import { ImportLinkSuggestions, type LinkIssue, type LinkSuggestion, type LinkSummary } from "./ImportLinkSuggestions";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
+import { HelpLink } from "./HelpLink";
 
 /**
  * GEDCOM-Import mit Vorschau: Datei hochladen → Vorschau (Quell-Baum,
@@ -41,6 +42,8 @@ type Summary = {
   suggestions: number;
   links: LinkSummary;
   otherTreeHits: number;
+  /** Personen, unter deren Nummer in der App jemand anderes steht (falscher Baum, neu nummerierte Datei). */
+  treeMismatch?: { checked: number; mismatched: number; warn: boolean; examples: { xref: string; file: string; existing: string }[] };
 };
 
 type Item = {
@@ -192,6 +195,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
   const [family, setFamily] = useState<FamilyChoice>({ mode: "none" });
   const [privacyUnassigned, setPrivacyUnassigned] = useState(true);
   const [downloadPhotos, setDownloadPhotos] = useState(false);
+  const [confirmMismatch, setConfirmMismatch] = useState(false);
 
   // „Aus der aufbewahrten Datei neu einlesen“ im Importverlauf
   useEffect(() => {
@@ -215,6 +219,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     setEditedDefault("keep");
     setFamily({ mode: "none" });
     setDownloadPhotos(false);
+    setConfirmMismatch(false);
     setError(null);
   }
 
@@ -242,6 +247,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     setToDelete({});
     setSuggestions({});
     setLinkIssues(null);
+    setConfirmMismatch(false);
     setSummary(res.data);
   }
 
@@ -281,6 +287,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       family,
       privacyUnassigned,
       downloadPhotos,
+      confirmTreeMismatch: confirmMismatch,
     };
     const start = await apiFetch(`/api/import/gedcom/${summary.batchId}/apply`, jsonBody("POST", decisions));
     if (!start.ok) {
@@ -375,6 +382,8 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
           setPrivacyUnassigned={setPrivacyUnassigned}
           downloadPhotos={downloadPhotos}
           setDownloadPhotos={setDownloadPhotos}
+          confirmMismatch={confirmMismatch}
+          setConfirmMismatch={setConfirmMismatch}
           onApply={() => void apply()}
           onCancel={() => {
             void apiFetch(`/api/import/gedcom/${summary.batchId}`, { method: "DELETE" }).then(() => window.dispatchEvent(new Event("import-finished")));
@@ -414,6 +423,8 @@ function Preview(props: {
   setPrivacyUnassigned: (v: boolean) => void;
   downloadPhotos: boolean;
   setDownloadPhotos: (v: boolean) => void;
+  confirmMismatch: boolean;
+  setConfirmMismatch: (v: boolean) => void;
   onApply: () => void;
   onCancel: () => void;
 }) {
@@ -425,6 +436,7 @@ function Preview(props: {
   const editedTotal = props.total("edited");
   const exceptions = Object.values(props.overrides).filter((v) => v !== props.editedDefault).length;
   const linkCount = Object.keys(props.suggestions).length;
+  const blocked = Boolean(s.treeMismatch?.warn) && !props.confirmMismatch;
 
   return (
     <div className="mt-4 space-y-5" data-testid="gedcom-preview">
@@ -471,6 +483,15 @@ function Preview(props: {
           ))}
         </select>
       </fieldset>
+
+      {s.treeMismatch && s.treeMismatch.mismatched > 0 && (
+        <TreeMismatchNotice
+          mismatch={s.treeMismatch}
+          confirmed={props.confirmMismatch}
+          setConfirmed={props.setConfirmMismatch}
+          disabled={props.disabled}
+        />
+      )}
 
       {/* Zusammenhang mit vorhandenen Daten (Vorschläge zum Verknüpfen) */}
       {s.links && (
@@ -691,14 +712,77 @@ function Preview(props: {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-primary" disabled={props.disabled} onClick={props.onApply}>
+        <button type="button" className="btn-primary" disabled={props.disabled || blocked} aria-describedby={blocked ? "gedcom-blocked" : undefined} onClick={props.onApply}>
           GEDCOM-Import ausführen
         </button>
         <button type="button" className="btn-secondary" disabled={props.disabled} onClick={props.onCancel}>
           Abbrechen
         </button>
       </div>
+      {blocked && (
+        <p id="gedcom-blocked" className="text-sm" data-testid="gedcom-blocked">
+          Gesperrt: Die Datei passt vermutlich nicht zum gewählten Baum. Wähle oben einen anderen Baum oder bestätige dort, dass du trotzdem importieren willst.
+        </p>
+      )}
     </div>
+  );
+}
+
+/**
+ * Treffer über die bloße Nummer der Datei, bei denen in der App jemand anderes
+ * steht. Viele: Warnung „falscher Baum“ mit Pflicht-Bestätigung; einzelne: nur
+ * ein Hinweis (sie werden neu angelegt und als „unklar“ vorgeschlagen).
+ */
+function TreeMismatchNotice({
+  mismatch: m,
+  confirmed,
+  setConfirmed,
+  disabled,
+}: {
+  mismatch: NonNullable<Summary["treeMismatch"]>;
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <section
+      role={m.warn ? "alert" : undefined}
+      className={`${m.warn ? "alert-error" : "alert-warning"} space-y-2 text-sm`}
+      aria-labelledby="gedcom-mismatch-title"
+      data-testid="gedcom-mismatch"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 id="gedcom-mismatch-title" className="font-medium">
+          {m.warn
+            ? "Diese Datei passt vermutlich nicht zum gewählten Baum"
+            : m.mismatched === 1
+              ? "Eine Person passt nicht zu ihrer Nummer"
+              : `${m.mismatched} Personen passen nicht zu ihrer Nummer`}
+        </h3>
+        <HelpLink to="importFalscherBaum" />
+      </div>
+      <p>
+        {m.mismatched} von {plural(m.checked, "Person", "Personen")}, deren Nummer in diesem Baum schon vergeben ist,{" "}
+        {m.mismatched === 1 ? "gehört" : "gehören"} nach Name und Lebensdaten zu jemand anderem.{" "}
+        {m.warn ? "Entweder ist der falsche Baum gewählt, oder das andere Programm hat die Personen neu nummeriert. " : ""}
+        Vorhandene Personen werden dabei nicht überschrieben: {m.mismatched === 1 ? "Diese Person wird" : "Diese Personen werden"} neu angelegt
+        {m.warn ? "." : ", wenn du sie unten nicht verknüpfst."}
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5" data-testid="gedcom-mismatch-examples">
+        {m.examples.map((e) => (
+          <li key={e.xref} className="break-words">
+            Nr. {e.xref}: in der Datei „{e.file}“, in der App „{e.existing}“
+          </li>
+        ))}
+        {m.mismatched > m.examples.length && <li>und {m.mismatched - m.examples.length} weitere</li>}
+      </ul>
+      {m.warn && (
+        <label className="flex items-start gap-2 font-medium max-md:min-h-11">
+          <input type="checkbox" checked={confirmed} disabled={disabled} onChange={(e) => setConfirmed(e.target.checked)} />
+          <span>Ich habe den gewählten Baum geprüft und möchte trotzdem importieren.</span>
+        </label>
+      )}
+    </section>
   );
 }
 

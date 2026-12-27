@@ -130,6 +130,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `origin.ts` | Herkunft sichtbar machen: Buchstabe/Farbe/Name je Import, Herkunft im Baum, auf der Personenseite, Übersicht, Importe benennen |
 | `import-apply.ts` | Massenimport in einer Transaktion |
 | `gedcom-import.ts` | GEDCOM-Import mit Vorschau und Abgleich |
+| `import-xref-check.ts` | Schutz vor falschem Baum: prüft Treffer, die nur an der laufenden Nummer (Xref) hängen |
 | `import-suggestions.ts` | Vorschläge beim GEDCOM-Import: neue Personen der Datei gegen den Bestand (Abgleich wie „Importe verbinden“) |
 | `import-cleanup.ts` | Admin-Aktion „Doppelte Einträge zusammenlegen“: exakt gleiche Ereignisse, Quellen, Belege finden (Vorschau) und nur Angekreuztes zusammenlegen |
 | `place-identity.ts` | Ortskennung zu Ortstexten für den Dublettenvergleich (Zuordnung bzw. Exportform des eigenen GEDCOM-Exports) |
@@ -3028,9 +3029,9 @@ Administratoren.
   der App geändert“ je Eintrag, zu löschende fehlende Einträge,
   Verknüpfungen `suggestions` (ref → vorhandene Person), Familie (keine,
   vorhandene, neue), Privatsphäre-markierte Personen ohne Familie, Fotos
-  herunterladen).
+  herunterladen, `confirmTreeMismatch` = trotz Warnung „falscher Baum“).
 - `checkGedcomDecisions(scope, batchId, entscheidungen)` — prüft gewählte
-  Verknüpfungen vorab (für den Start im Hintergrund, `import-jobs.ts`).
+  Verknüpfungen und die Bestätigung bei unpassendem Baum vorab (für den Start im Hintergrund, `import-jobs.ts`).
 - `verifyImportLinks(…)` — die Nachprüfung selbst (exportiert für Tests).
 - `listImportHistory(scope, limit)` — Importverlauf mit Zusammenfassung.
 - `discardGedcomPreview(scope, batchId)`, `discardStalePreviews(scope,
@@ -3048,11 +3049,31 @@ Administratoren.
   keinem anderen Quell-Baum gehört) → bei Beziehungen dieselbe Beziehung
   zwischen zwei zugeordneten Personen (in der App angelegte bleiben
   unangetastet) → Quellen ohne Kennung über Xref + Titel, Titel + Autor, nur
-  Xref. Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
+  Xref (siehe nächster Punkt). Ähnliche vorhandene Personen (von Hand erfasst oder aus anderen
   Importen) sind nur Vorschläge (`import-suggestions.ts`).
+- **Bloße Xref ist kein Beweis** (`import-xref-check.ts`): Ohne `_UID` und
+  RIN ist der Schlüssel einer Person ihre laufende Nummer. Passt die Person
+  dahinter nicht, gilt der Treffer nicht — auch nicht für ihre Namen,
+  Ereignisse, Belege und Beziehungen. Die Person der Datei ist dann „neu“
+  (mit `reason`), die vorhandene „fehlt in der Datei“ und bleibt.
+  *Einzelne* Zweifelsfälle bekommen die vorhandene Person als Vorschlag
+  „unklar“ (`suggestXrefHolders`; Verknüpfen reichert nur an). *Viele*
+  (`treeMismatch.warn`) sperren das Ausführen: ohne `confirmTreeMismatch`
+  → `CONFLICT`, geprüft in `checkGedcomDecisions` am Plan und in
+  `applyGedcomImport` am heutigen Stand (`assertTreeFits`); Vorschläge aus
+  der Nummer gibt es dann nicht. Danach tragen zwei Personen eines Baums
+  denselben `externalKey`; beim nächsten Import zählt die, die passt, und
+  ihre Untereinträge nur, wenn sie an ihr hängen (`carriersOf`) — so
+  erkennen beide Dateien ihre eigenen Personen wieder.
+  Bei **Quellen** ist derselbe Fehler möglich: Die bloße Xref mit anderem
+  Titel gilt nur, wenn eine wiedererkannte Person bzw. Beziehung die Quelle
+  in Datei und App zitiert oder die Datei den Titel des letzten Imports trägt
+  (`confirmedSources`); sonst ist sie neu. **Familien** hängen an den
+  Personen (`PAIR:`/`PARENT:`) und sind damit abgedeckt. Vorschauen vor
+  Plan-Version 3 mit Zweifelsfällen → `CONFLICT` „neu laden“.
 - „In der App geändert“: Standard „App behalten“ (`link`), je Eintrag
   umschaltbar auf „Datei übernehmen“ (`update`).
-- **Vorschläge** (Plan-Version 2, `PLAN_VERSION`): je neuer Person bis zu
+- **Vorschläge** (seit Plan-Version 2, `PLAN_VERSION`): je neuer Person bis zu
   drei (`PlanItem.suggestions`), Zusammenfassung `links` (Personen je
   Klasse, verglichene Personen, Dauer, ggf. `skipped`). Standard „neu
   anlegen“; eine gewählte Verknüpfung wird beim Import zur Aktion `enrich`
@@ -3065,7 +3086,7 @@ Administratoren.
   `details.linkIssues` (je Abweichung Datei-Person, vorhandene Person —
   bei Unsichtbarem nur „eine vorhandene Person“ —, Grund); nichts wird
   geschrieben, der Lauf bleibt offen. In der Transaktion zusätzlich: alle
-  Ziele gibt es noch. Ältere Vorschauen (Version 1) mit Verknüpfungen →
+  Ziele gibt es noch. Vorschauen einer älteren Plan-Version mit Verknüpfungen →
   `CONFLICT` „neu laden“.
 - **Gleiches wiederverwenden** (`reuseEqualSubRecords`, Entscheidung des
   Eigentümers vom 07.12.2026): An jeder Person der Datei, die einer
@@ -3084,8 +3105,8 @@ Administratoren.
   Datumsschärfe, nur ein Ort zugeordnet, andere Notiz) bleibt getrennt. Jeder
   vorhandene Eintrag wird höchstens einmal genommen. Läuft in der Vorschau
   (wiedererkannte Personen) und beim Übernehmen (zusätzlich gewählte
-  Verknüpfungen); was wiederverwendet wird, gilt nicht als „fehlt in der
-  Datei“ und wird nie gelöscht. Vorschau: Gruppe „vorhanden“ mit Grund
+  Verknüpfungen); was wiederverwendet oder verknüpft wird, gilt nicht als
+  „fehlt in der Datei“ und wird nie gelöscht. Vorschau: Gruppe „vorhanden“ mit Grund
   „wird wiederverwendet“, Zähler `reused` je Art. Abfragen gesammelt in
   Stücken zu 2 000 IDs, Schleifen mit `pace()`; Messpunkt „Gleiches
   wiederverwenden“. Namen wie bisher: bei verknüpften Personen gleich nach
@@ -3144,7 +3165,9 @@ Hintergrund).
 
 **Tests:** `tests/gedcom-import.db.test.ts`, `tests/import-sources.db.test.ts`,
 `tests/import-linking.db.test.ts`, `tests/import-suggestions.db.test.ts`
-(Vorschläge, Verknüpfen, Nachprüfung, Rollback), `tests/merge.db.test.ts`
+(Vorschläge, Verknüpfen, Nachprüfung, Rollback),
+`tests/import-falscher-baum.db.test.ts` (falscher Baum, neu nummeriert,
+echte Änderungen), `tests/merge.db.test.ts`
 (Parser und Zuordnung: `tests/gedcom-*.test.ts`);
 `e2e/write/gedcom-import.spec.ts`, `e2e/write/import-suggestions.spec.ts`,
 `e2e/write/import-sources.spec.ts`.
@@ -3291,6 +3314,38 @@ wenn zugeordnete Texte mit Verzeichniseintrag dabei sind.
 `import-cleanup.ts`.
 
 **Tests:** `tests/import-dubletten.db.test.ts`.
+
+### lib/services/import-xref-check.ts
+
+**Zweck:** Verhindert, dass ein erneuter GEDCOM-Import eine ganz andere
+Person überschreibt, weil nur die laufende Nummer (Xref) übereinstimmt —
+falsch gewählter Baum oder neu nummerierte Datei.
+
+**Wichtige Funktionen:**
+- `findXrefMismatches(mapped, sourceTreeId, hits)` — prüft je Person der
+  Datei die vorhandenen Personen unter ihrer Nummer; liefert Angenommene und
+  Zweifelsfälle (`XrefMismatch`).
+- `treeMismatchOf` — Zusammenfassung für die Vorschau (geprüft, unpassend,
+  Warnung, bis zu fünf Beispiele); `mismatchWarns`, `MISMATCH_WARN` — die
+  Schwelle; `existingLabel` — Name und Geburtsjahr der vorhandenen Person.
+
+**Regeln und Entscheidungen:**
+- Ob es dieselbe Person sein kann, sagt `plausiblySameEntry`
+  (`lib/duplicates.ts`), verglichen mit dem heutigen Stand der App **und** mit
+  dem Original des letzten Imports (Rohdaten): Eine Umbenennung in der App ist
+  kein Widerspruch. Verwandte und Rohdaten werden nur für Zweifelsfälle
+  geladen.
+- Warnung ab zwei unpassenden Personen, die mindestens 20 % der geprüften
+  sind, oder ab 20 unabhängig von der Größe: Zwei fremde Bäume passen
+  praktisch nie, beim richtigen Baum sind es Einzelne.
+- Gilt nur für `XREF:`-Schlüssel; `_UID` und RIN bleiben ungeprüft.
+
+**Rechte/Datenschutz:** Kein eigener Rechtetest — nur aus
+`gedcom-import.ts` (nur Administratoren) aufgerufen.
+
+**Tests:** `tests/import-xref-check.test.ts` (Regel, Schwelle),
+`tests/import-falscher-baum.db.test.ts`,
+`e2e/write/import-falscher-baum.spec.ts`.
 
 ### lib/services/gedcom-photos.ts
 

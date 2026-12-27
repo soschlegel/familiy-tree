@@ -108,6 +108,15 @@ Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspie
 
 Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du im Importverlauf wieder herunterladen.
 
+### Wenn die Datei nicht zum Baum passt
+
+Manche Programme geben Personen in der Datei nur eine laufende Nummer statt einer festen Kennung. Dann erkennt die App eine Person an dieser Nummer wieder — und prüft, ob Name, Geburtsjahr und Geschlecht dazu passen. Steht unter der Nummer in der App jemand anderes, wird diese Person **nie überschrieben**.
+
+- **Viele passen nicht:** Oben in der Vorschau steht **„Diese Datei passt vermutlich nicht zum gewählten Baum“** mit Anzahl und Beispielen. Meistens ist unter „Welcher Baum ist das?“ der falsche Baum gewählt — wähle den richtigen oder „Neuer, unabhängiger Baum“. Vielleicht hat auch das andere Programm alles neu nummeriert. **GEDCOM-Import ausführen** bleibt gesperrt, bis du einen passenden Baum wählst oder **„Ich habe den gewählten Baum geprüft und möchte trotzdem importieren“** ankreuzt. Auch dann werden die unpassenden Personen neu angelegt.
+- **Nur einzelne passen nicht:** Die Vorschau nennt sie. Sie werden neu angelegt; die Person, die bisher unter der Nummer stand, steht unter **Fehlt in der Datei** und bleibt erhalten. Ist es doch dieselbe — etwa weil du im anderen Programm den Vornamen berichtigt hast —, wähle beim Vorschlag „unklar“ **Mit vorhandener Person verknüpfen**.
+
+Übliche Änderungen lösen keine Warnung aus: ein neuer Nachname nach der Heirat, ein weiterer Vorname, eine andere Schreibweise oder ein ergänztes Datum, solange die übrigen Angaben passen.
+
 ### Importe benennen
 
 Unter **Verwaltung → Daten**, im Abschnitt „Importe“, steht die Liste **Namen der Importe**. Jeder Import — mehrere Stände desselben Stammbaums zählen als einer — hat dort seinen Buchstaben, seine Farbe und einen Namen. Mit **Umbenennen** gibst du ihm einen sprechenden Namen, z.B. „Stammbaum Tante Erika“.

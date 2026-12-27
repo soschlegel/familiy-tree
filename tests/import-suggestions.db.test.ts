@@ -26,6 +26,7 @@ import {
   checkGedcomDecisions,
   getGedcomPlan,
   listGedcomPlanItems,
+  PLAN_VERSION,
   startGedcomImport,
   verifyImportLinks,
   type GedcomPlan,
@@ -312,8 +313,8 @@ describe.skipIf(Boolean(skipReason))("Vorschläge beim GEDCOM-Import (Testdatenb
       const asViewer = await suggestImportLinks(viewer, { mapped, newRefs, matched: new Map(), sourceTreeId: plan.sourceTreeId });
       expect([...asViewer.byRef.values()].flat().map((s) => s.personId)).not.toContain(a.hans);
       const hans = byName("Hans");
-      const fullPlan = { version: 2, sourceTreeId: plan.sourceTreeId, items: [hans] } as unknown as GedcomPlan;
-      const plain = { ids: { persons: new Map(), names: new Map(), relationships: new Map(), events: new Map(), sources: new Map(), citations: new Map() } };
+      const fullPlan = { version: PLAN_VERSION, sourceTreeId: plan.sourceTreeId, items: [hans] } as unknown as GedcomPlan;
+      const plain = { ids: { persons: new Map(), names: new Map(), relationships: new Map(), events: new Map(), sources: new Map(), citations: new Map() }, xrefMismatches: new Map() };
       const issues = await linkIssues(
         verifyImportLinks(viewer, fullPlan, mapped, plain as never, { [hans.ref]: { personId: a.hans } }, plan.sourceTreeId),
       );
