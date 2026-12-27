@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -869,6 +869,16 @@ gestrichelt, Ehestand unbekannt gepunktet), `partnerMarkerLabel`,
 `lib/services/changes.ts`.
 
 **Tests:** keine.
+
+### lib/family-summary.ts
+**Zweck:** `familySummary` — Kurzfassung der Familie einer Person
+(„2 Eltern · 1 Partner · 3 Kinder“; leere Gruppen fehlen, ohne Verwandte
+leerer Text). Zählt auch nicht freigegebene Verwandte mit, die auf der Seite
+ohnehin als Platzhalter stehen.
+
+**Benutzt von:** `app/people/[id]/page.tsx` (Zeile „Familie“).
+
+**Tests:** `tests/family-summary.test.ts`.
 
 ### lib/source-labels.ts
 **Zweck:** Deutsche Bezeichnungen für Quellenarten, Beleg-Fakten und
@@ -3404,15 +3414,34 @@ aus `instrumentation.ts`), Versand über `web-push` und Pflege der Abos
 
 ## Sonstiges
 
+### lib/nav-section.ts
+**Zweck:** `navSectionFor(pathname, hrefs)` — welcher Menüpunkt der
+Kopfzeile gehört zu einer Seite? Zuerst der Menüpunkt, unter dessen Adresse
+sie liegt (der längste passende), sonst die feste Zuordnung `HOME_OF`:
+`/kinship` und `/progress` → Recherche, `/records` → Statistik, `/places/…` →
+Karte, `/admin/places` → Daten. Sie folgt dem Weg, auf dem man die Seite
+erreicht. Ohne Zuordnung oder wenn der Benutzer den Menüpunkt nicht hat:
+`null`, nichts ist markiert.
+
+Neue Seite, deren Adresse unter keinem Menüpunkt liegt: hier eintragen.
+
+**Benutzt von:** `components/NavBar.tsx`. **Tests:**
+`tests/nav-section.test.ts`, `e2e/read/navigation.spec.ts`.
+
 ### lib/plural.ts
 **Zweck:** `plural(n, eins, mehrere)` — Zahl mit passender Einzahl/Mehrzahl
 („1 Eintrag“, „3 Einträge“). Ersetzt frühere Kopien in mehreren Dateien.
 
-Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl.
+Neue Zählwörter neben einer Zahl immer hierüber, nie als feste Mehrzahl und
+nie mit Klammer („Person(en)“) — `tests/plural.test.ts` durchsucht `app/`,
+`components/` und `lib/` danach.
 
 **Benutzt von:** vielen Komponenten und Seiten (u.a. `GedcomImport`,
 `ConnectImports`, `MapExplorer`, `PersonNode`, `app/tree`, `app/research`),
-`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`.
+`lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`,
+den Meldungen beim Löschen von Personen und Familien und beim Sichern und
+Einspielen (`lib/services/persons.ts`, `app/api/families/[id]`,
+`app/api/export`, `lib/services/exchange-import.ts`).
 
 ### lib/merge-labels.ts
 **Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von

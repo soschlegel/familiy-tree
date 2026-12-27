@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { route, badRequest, notFound } from "@/lib/api";
+import { plural } from "@/lib/plural";
 import { audit, auditActor, fieldChanges } from "@/lib/audit";
 
 type Params = { id: string };
@@ -56,8 +57,8 @@ export const DELETE = route<Params>(
       return NextResponse.json(
         {
           error:
-            `An dieser Familie hängen ${family._count.persons} Person(en) und ` +
-            `${family._count.members} Benutzerzuordnung(en). Zum Löschen ?force=true anhängen.`,
+            `An dieser Familie hängen ${plural(family._count.persons, "Person", "Personen")} und ` +
+            `${plural(family._count.members, "Benutzerzuordnung", "Benutzerzuordnungen")}. Zum Löschen ?force=true anhängen.`,
           personCount: family._count.persons,
           memberCount: family._count.members,
         },

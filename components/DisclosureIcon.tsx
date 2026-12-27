@@ -1,5 +1,6 @@
 /**
- * Aufklapp-Pfeil für `<summary>`: zeigt zugeklappt nach rechts und dreht sich
+ * Aufklapp-Pfeil für `<summary>` und für Knöpfe mit `aria-expanded` (als
+ * direktes Kind): zeigt zugeklappt nach rechts und dreht sich
  * beim Öffnen nach unten. Größe, Farbe und Drehung stehen bei
  * `.disclosure-icon` in app/globals.css (hängt am offenen `<details>` direkt
  * darüber, nicht an `group` — so dreht ein äußerer Bereich keine inneren

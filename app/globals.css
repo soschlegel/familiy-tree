@@ -394,7 +394,8 @@ h3 {
 
   /* Zeile zum Aufklappen (<summary>) mit eigenem Pfeil statt der Marke des
      Browsers (components/DisclosureIcon.tsx). Der Pfeil dreht sich nur mit
-     dem <details>, zu dem seine Zeile gehört. */
+     dem <details>, zu dem seine Zeile gehört, bzw. mit dem Knopf, in dem er
+     steht (aria-expanded). */
   .disclosure {
     @apply flex cursor-pointer list-none items-center gap-2;
   }
@@ -562,9 +563,23 @@ h3 {
    * Spalte fester Breite (20–24rem, wächst etwas mit dem Fenster) mit Kopf
    * und Familie, rechts die Abschnitte (.flow-sections). Die Leiste bleibt
    * beim Scrollen stehen; ist sie höher als das Fenster, scrollt sie in sich
-   * (so bleibt alles erreichbar, auch bei großer Familie). Schmaler steht
-   * sie als Kopf oben, nicht stehend.
+   * (so bleibt alles erreichbar, auch bei großer Familie). Die Höhe lässt
+   * Platz für Kopfzeile und Brotkrumen: So liegt die untere Kante schon vor
+   * dem Scrollen im Fenster und mit ihr die Zeile „Familie“
+   * (.person-family-bar), die dort haftet, solange die Familie darunter
+   * verborgen ist. Schmaler steht die Leiste als Kopf oben, nicht stehend.
    */
+  /* Weitere Knöpfe im Kopf: schmal wie alle anderen Knöpfe der Zeile, in der
+     Leiste kleiner und zu zweit nebeneinander, wenn sie passen. */
+  .person-actions-more {
+    display: contents;
+  }
+  .person-actions-more > * {
+    flex-grow: 1;
+  }
+  .person-family-bar {
+    @apply rounded-b-xl border-t border-stone-200 bg-surface px-5 py-3 dark:border-stone-800;
+  }
   .person-layout {
     display: grid;
     /* minmax(0, …): sonst wächst die Spur auf dem Telefon auf die
@@ -581,9 +596,32 @@ h3 {
     .person-aside {
       position: sticky;
       top: 1.5rem;
-      max-height: calc(100dvh - 3rem);
+      max-height: calc(100dvh - 9rem);
       overflow-y: auto;
       scrollbar-width: thin;
+      /* Per Tab erreichte Knöpfe nicht unter der haftenden Zeile. */
+      scroll-padding-bottom: 5rem;
+    }
+    .person-actions-more {
+      display: flex;
+      flex-wrap: wrap;
+      flex-basis: 100%;
+      gap: 0.375rem;
+    }
+    .person-actions-more > a,
+    .person-actions-more > button {
+      padding: 0.25rem 0.375rem;
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+    .person-family-bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+    }
+    /* Sprung „↓“: die Zeile „Familie“ bleibt über den Gruppen sichtbar. */
+    .person-family {
+      scroll-margin-top: 5rem;
     }
   }
 
