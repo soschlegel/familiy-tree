@@ -42,10 +42,27 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # Wegwerf-Datenbank für die Datenbanktests (tests/*.db.test.ts), gleiches
+    # Image wie im Stack (docker-compose.yml). Lebt nur für diesen Job.
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: familytree
+          POSTGRES_PASSWORD: familytree
+          POSTGRES_DB: familytree
+        ports:
+          - 5432:5432
+        # Die Schritte beginnen erst, wenn die Datenbank antwortet.
+        options: >-
+          --health-cmd "pg_isready -U familytree"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
-      # Nur für `prisma generate`; es gibt hier keine Datenbank. Die
-      # datenbankgestützten Tests (tests/*.db.test.ts) überspringen sich.
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      # Daraus leiten scripts/mock.mjs und vitest.config.ts die
+      # Mock-Datenbank familytree_mock ab.
+      DATABASE_URL: postgresql://familytree:familytree@localhost:5432/familytree
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
@@ -59,7 +76,12 @@ jobs:
       - run: npx prisma generate
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      - name: Mock-Datenbank anlegen und befüllen
+        run: npm run mock:setup
+      - name: Tests (übersprungene gelten als Fehler)
+        run: npm test
+        env:
+          TEST_FORBID_SKIP: "1"
 
   images:
     name: App-Image

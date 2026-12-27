@@ -23,7 +23,14 @@ Datensätze wieder ab.
 
 **Unit- und Dienst-Tests** (Vitest, Ordner `tests/`): `npm test`. Ohne
 laufende Mock-Datenbank überspringen sich die `*.db.test.ts` mit Hinweis, der
-Rest läuft trotzdem (so auch in der CI).
+Rest läuft trotzdem.
+
+**Im Image-Bau** (Workflow „Images“, bei jedem Merge nach `main`) laufen auch
+die Datenbanktests: Der Prüf-Job startet ein eigenes Postgres, füllt es mit
+`npm run mock:setup` und setzt `TEST_FORBID_SKIP=1`. Damit scheitert der Lauf,
+sobald ein Test übersprungen wird; am Ende steht, welche Dateien es waren.
+Lokal nachstellen: `TEST_FORBID_SKIP=1 npm test` (PowerShell:
+`$env:TEST_FORBID_SKIP='1'; npm test`).
 
 **End-to-End-Tests** (Playwright, Ordner `e2e/`) bedienen die App im Browser
 (Chromium) gegen die Mock-Umgebung — standardmäßig gegen einen

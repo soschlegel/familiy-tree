@@ -430,9 +430,14 @@ es zu laden — zum Ausprobieren des Produktivstacks auf dem eigenen Rechner
 Workflow „Images“, ausgelöst durch Push auf `main`, Tags `v*` oder von Hand.
 Läufe auf demselben Ref brechen ältere ab.
 
-1. **`checks`** — `npm ci`, `prisma generate`, Typecheck, Lint, Vitest (ohne
-   Datenbank; die `*.db.test.ts` überspringen sich). Playwright läuft hier
-   **nicht**.
+1. **`checks`** — `npm ci`, `prisma generate`, Typecheck, Lint,
+   `npm run mock:setup`, Vitest samt Datenbanktests. Die Datenbank ist ein
+   Dienst des Jobs (`postgres:17-alpine` wie im Stack), leer bei jedem Lauf
+   und danach weg; ihre Zugangsdaten sind die festen Entwicklungswerte aus
+   `docker-compose.dev.yml`. `TEST_FORBID_SKIP=1` lässt den Lauf scheitern,
+   sobald ein Test übersprungen wird (Abschnitt 8). Das Schema entsteht wie
+   lokal per `db push`, nicht aus den Migrationen — die prüft der Workflow
+   nicht. Playwright läuft hier **nicht**.
 2. **`images`** — baut das Ziel `runner` für linux/amd64 mit Build-Datum
    (deutsche Zeit) und Kurz-Commit als Build-Argumente und legt es in der
    GitHub Container Registry ab. Tags: `latest` (Standardbranch),
@@ -440,6 +445,10 @@ Läufe auf demselben Ref brechen ältere ab.
 3. **`promote`** — nur auf `main`: setzt den Branch `deploy` auf genau diesen
    Commit (Force-Push). Portainer beobachtet `deploy` und sieht neue
    Compose-Dateien so erst, wenn das passende Image fertig ist.
+
+Die Jobs hängen aneinander (`needs`): Scheitert `checks`, entsteht kein Image
+und `deploy` bleibt stehen — die laufende App ist nicht betroffen
+([fehlersuche.md](../betrieb/fehlersuche.md#der-workflow-images-ist-rot)).
 
 Rechte werden je Job minimal vergeben. Auf dem Arbeitsbranch läuft der
 Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
@@ -716,6 +725,7 @@ selbst gelesen, nicht im eigenen Code.
 | `E2E_AREA` | von `scripts/e2e.mjs` gesetzt; `write` hängt dann nur am Setup |
 | `CI` | Playwright: 2 Worker, `forbidOnly` |
 | `MERGE_SCREENS` | Ordner für Bildschirmfotos in `e2e/write/merge.spec.ts`, `merge-comfort.spec.ts` und `connect.spec.ts` |
+| `TEST_FORBID_SKIP` | `1` = Vitest scheitert, sobald ein Test übersprungen wird (`tests/no-skip-reporter.ts`); gesetzt im Workflow „Images“, lokal nicht |
 | `GEDCOM_PERF` / `GEDCOM_PERF_N` | große GEDCOM-Leistungsmessung in `tests/gedcom-performance.test.ts` |
 
 ---
@@ -730,13 +740,21 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   (vorher `npm run mock:setup`). Jede Datei prüft zu Beginn über
   `mockDbSkipReason` (`tests/db-ready.ts`, Zeitgrenze 5 s, optional eine
   Zusatzprüfung wie „es gibt Quellen“), ob die Mock-Datenbank erreichbar und
-  befüllt ist, und überspringt sich sonst mit Hinweis. Lesende Tests verlassen sich auf die
+  befüllt ist, und überspringt sich sonst mit Hinweis — im Image-Bau
+  scheitert der Lauf dann (`no-skip-reporter.ts`). Lesende Tests verlassen sich auf die
   deterministischen Mock-Daten; schreibende legen eigene, erfundene
   Datensätze an und räumen sie (samt Audit, Paketen, Importdateien) wieder
-  ab. Dateien laufen nacheinander.
+  ab. Dateien laufen nacheinander. Im Image-Bau gibt es keine `.env`:
+  Braucht ein Test eine Variable daraus (z.B. `AUTH_SECRET`), setzt er
+  selbst einen Ersatzwert.
 
 ### Hilfsdateien
 
+- **`no-skip-reporter.ts`** — Vitest-Reporter, den `vitest.config.ts` nur mit
+  `TEST_FORBID_SKIP=1` einhängt: nennt am Ende jede Datei mit übersprungenen
+  Tests und setzt den Exit-Code auf 1. Er zählt am Ergebnis statt in
+  `db-ready.ts`, damit auch Dateien mit eigener Datenbankprüfung und jedes
+  künftige `it.skip` auffallen. Test: `no-skip-reporter.test.ts`.
 - **`helpers.ts`** — liefert die Mock-Daten (einmal erzeugt) sowie daraus die
   Baumdaten in der Form der Baumansicht (Admin-Sicht) und die Kanten für die
   Graph-Algorithmen.
