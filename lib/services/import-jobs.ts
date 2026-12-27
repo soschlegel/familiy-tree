@@ -1,6 +1,7 @@
 import type { Scope } from "../scope";
 import { prisma } from "../prisma";
 import { forbiddenError } from "./errors";
+import { openFollowUp, type OpenFollowUp } from "./gedcom-followup";
 import { applyGedcomImport, checkGedcomDecisions, type GedcomApplyResult } from "./gedcom-import";
 
 /**
@@ -9,13 +10,15 @@ import { applyGedcomImport, checkGedcomDecisions, type GedcomApplyResult } from 
  * Hintergrund des (langlebigen) Node-Prozesses; die Oberfläche fragt den
  * Stand ab. Doppelte Starts landen beim selben Lauf; startet der Server
  * mitten im Import neu, rollt die Transaktion zurück und der Lauf bleibt
- * offen (erneut ausführbar).
+ * offen (erneut ausführbar). Sind die Daten schon geschrieben, meldet der Stand
+ * „interrupted“: Erneutes Ausführen holt die Nacharbeiten nach.
  */
 
 export type ImportJobState =
   | { state: "idle" }
   | { state: "running"; startedAt: string }
   | { state: "done"; result: GedcomApplyResult }
+  | { state: "interrupted"; open: OpenFollowUp }
   | { state: "error"; message: string; issues?: unknown; linkIssues?: unknown };
 
 const g = globalThis as unknown as { __gedcomJobs?: Map<string, ImportJobState> };
@@ -50,8 +53,11 @@ export async function startImportJob(scope: Scope, batchId: string, decisions: u
 export async function importJobState(scope: Scope, batchId: string): Promise<ImportJobState> {
   if (!scope.isAdmin) throw forbiddenError("Importläufe zu sehen");
   const j = jobs.get(batchId);
+  if (j && j.state !== "error") return j;
+  const b = await prisma.importBatch.findUnique({ where: { id: batchId }, select: { status: true, counts: true, followUp: true } });
+  const open = openFollowUp(b?.followUp);
+  if (open) return { state: "interrupted", open };
   if (j) return j;
-  const b = await prisma.importBatch.findUnique({ where: { id: batchId }, select: { status: true, counts: true } });
   if (b?.status === "COMPLETED" && b.counts) return { state: "done", result: { ...(b.counts as unknown as GedcomApplyResult), alreadyApplied: true } };
   return { state: "idle" };
 }

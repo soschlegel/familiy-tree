@@ -134,6 +134,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `import-suggestions.ts` | Vorschläge beim GEDCOM-Import: neue Personen der Datei gegen den Bestand (Abgleich wie „Importe verbinden“) |
 | `import-cleanup.ts` | Admin-Aktion „Doppelte Einträge zusammenlegen“: exakt gleiche Ereignisse, Quellen, Belege finden (Vorschau) und nur Angekreuztes zusammenlegen |
 | `place-identity.ts` | Ortskennung zu Ortstexten für den Dublettenvergleich (Zuordnung bzw. Exportform des eigenen GEDCOM-Exports) |
+| `gedcom-followup.ts` | Nacharbeiten eines GEDCOM-Imports (gewählte Löschungen, Fotos), nach einem Abbruch fortsetzbar |
 | `gedcom-photos.ts` | Fotos aus einer GEDCOM-Datei herunterladen |
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
@@ -2853,8 +2854,9 @@ eigentliche Schreiben der Daten liegt in `import-apply.ts`.
   `PENDING`) an und bewahrt die Originaldatei unverändert unter
   `MEDIA_DIR/imports/<id>.<endung>` auf (abschaltbar mit `keepFile`);
   speichert SHA-256 und Größe.
-- `finishImportBatch(scope, id, {status, counts, warnings, notes})` — Lauf
-  abschließen.
+- `finishImportBatch(scope, id, {status, counts, warnings, notes,
+  followUpDone})` — Lauf abschließen; `followUpDone` leert dabei die offenen
+  Nacharbeiten.
 - `listImportBatches`, `getImportBatch`, `readImportBatchFile` — Läufe
   bzw. die Originaldatei lesen.
 - `listImportLinks(scope, {sourceTreeId, batchId, entityTypes})` — Herkunft
@@ -3121,15 +3123,15 @@ Administratoren.
 - Fremdkennungen werden nur ergänzt, wo sie fehlen; Rohdaten nur, wo sie sich
   geändert haben.
 - **Doppeltes Absenden** ändert nichts: Lock je Lauf, abgeschlossener Lauf
-  liefert das gespeicherte Ergebnis. Ein fehlgeschlagener Lauf ist nicht
+  liefert das gespeicherte Ergebnis; wer währenddessen kommt, wartet auf die
+  laufenden Nacharbeiten. Stehen nach einem Abbruch Nacharbeiten offen, holt
+  erneutes Ausführen sie nach (`resumed`), die mitgeschickten Entscheidungen
+  zählen dann nicht. Ein fehlgeschlagener Lauf ist nicht
   erneut ausführbar.
-- **Löschen nur auf ausdrücklichen Wunsch**, nach dem Import und über die
-  normalen Dienste (`deleteCitation`, `deletePersonName`, `deleteEvent`,
-  `deleteRelationship`, `deleteSource`, `deletePerson` mit `force`), in dieser
-  Reihenfolge; schon per Cascade Gelöschtes zählt nicht als Fehler. Nicht
-  gewählte fehlende Einträge werden nur als fehlend vermerkt.
-- Fotos werden nach dem Import außerhalb der Transaktion geladen
-  (`gedcom-photos.ts`).
+- **Löschen nur auf ausdrücklichen Wunsch**; nicht gewählte fehlende Einträge
+  werden nur als fehlend vermerkt. Löschungen und Fotos laufen nach der
+  Transaktion (`gedcom-followup.ts`); Zahlen, Warnungen und die offene Arbeit
+  stehen schon mit den Daten am Lauf.
 - Eine Vorschau lässt sich nur verwerfen, solange sie keine Spuren in den
   Daten hat und nicht gerade läuft; ausgeführte Läufe nie.
 - **Speicher und Rechenzeit:** Lesen und Abbilden laufen mit Pausen für die
@@ -3152,9 +3154,11 @@ personenbezogene Daten enthält.
 
 **Protokoll:** Paket „GEDCOM-Import „Datei““ (Art IMPORT); darin die
 Einträge aus `import-apply.ts`, die der Lösch-Dienste, `CREATE Family` bei
-neuer Familie, ein abschließendes `CREATE ImportBatch` (`gedcom`, Zahl
+neuer Familie (in der Transaktion), ein abschließendes `CREATE ImportBatch` (`gedcom`, Zahl
 ungültiger und gelöschter Einträge); `UPDATE ImportBatch` beim Abschluss
 (`finishImportBatch`); `DELETE ImportBatch` beim Verwerfen einer Vorschau.
+Fortgesetzte Nacharbeiten bilden ein eigenes Paket („Nacharbeiten zum
+GEDCOM-Import …“).
 
 **Benutzt von:** `app/api/import/gedcom/route.ts`,
 `app/api/import/gedcom/[id]/route.ts`,
@@ -3315,6 +3319,43 @@ wenn zugeordnete Texte mit Verzeichniseintrag dabei sind.
 
 **Tests:** `tests/import-dubletten.db.test.ts`.
 
+### lib/services/gedcom-followup.ts
+
+**Zweck:** Nacharbeiten eines GEDCOM-Imports — gewählte Löschungen und Fotos —
+so, dass ein Neustart des Servers nichts verschluckt.
+
+**Wichtige Funktionen:**
+- `runFollowUp(scope, batchId, photoFetch?)` — führt die am Lauf vermerkte
+  Arbeit aus (`ImportBatch.followUp`) und schreibt das Ergebnis; ohne offene
+  Arbeit liefert es das gespeicherte. Je Lauf höchstens eine Ausführung im
+  Prozess, Gleichzeitige teilen sich das Ergebnis.
+- `openFollowUp(wert)` — vorgemerkte Zahl der Löschungen und Fotos oder
+  `null`; `followUpRunning(batchId)`.
+
+**Regeln und Entscheidungen:**
+- Eigenes Feld statt eines neuen Status: `COMPLETED` heißt überall „Daten
+  geschrieben“ (Bäume zur Wahl, Herkunft, „Importe verbinden“, kein
+  Verwerfen) — das stimmt auch mit offenen Nacharbeiten.
+- Fortgesetzt wird nur auf Klick, nicht von selbst beim Serverstart: Es geht
+  um endgültiges Löschen und um Abrufe bei fremden Servern.
+- **Wiederholbar:** Reihenfolge Belege, Namen, Ereignisse, Beziehungen,
+  Quellen, Personen über die normalen Dienste (`deletePerson` mit `force`).
+  Schon Verschwundenes ist kein Fehler; steht seine Löschung seit dem Import
+  im Protokoll, zählt es mit, sonst ging es mit dem Träger (Cascade). Fotos
+  dieses Laufs zählen als gespeichert, ohne neuen Abruf.
+- **Sicherung gegen Veraltetes:** Gelöscht wird nur, was noch von diesem Lauf
+  als fehlend vermerkt ist (`missingSinceBatchId`) und seither nicht
+  zusammengeführt wurde; sonst Meldung in `deleteErrors`.
+- Unterbrochene Läufe aus der Zeit vor dem Feld haben keine Zahlen:
+  `CONFLICT` mit dem Hinweis, die Datei neu einzulesen.
+
+**Rechte/Datenschutz:** Aufruf nur aus `gedcom-import.ts` (nur
+Administratoren); die Lösch-Dienste prüfen selbst. Bezeichnungen und
+Fotoadressen stehen nur am Lauf, solange Arbeit offen ist.
+
+**Tests:** `tests/import-nacharbeiten.db.test.ts`;
+`e2e/write/import-nacharbeiten.spec.ts`.
+
 ### lib/services/import-xref-check.ts
 
 **Zweck:** Verhindert, dass ein erneuter GEDCOM-Import eine ganz andere
@@ -3362,7 +3403,8 @@ Wunsch, nie in der Vorschau) und wie einen Upload verarbeiten.
   einem Protokoll je Adresse.
 
 **Regeln und Entscheidungen:** Schon geholte Fotos (Herkunft `MEDIA` mit
-demselben Schlüssel im Quell-Baum) werden übersprungen. Ein Foto wird nur
+demselben Schlüssel im Quell-Baum) werden übersprungen; hat derselbe Lauf sie
+vor einer Unterbrechung geholt, zählen sie als gespeichert. Ein Foto wird nur
 Hauptbild, wenn es in der Datei so markiert ist und die Person noch keines
 hat. Fehler einzelner Fotos brechen nichts ab; schon gespeicherte Dateien
 werden dann entfernt.
@@ -3373,7 +3415,7 @@ Abrufregeln (öffentliche https-Adressen).
 **Protokoll:** je gespeichertem Foto `CREATE MediaAsset` mit Person,
 Dateiname, Lauf und Größe.
 
-**Benutzt von:** `gedcom-import.ts` (`applyGedcomImport`).
+**Benutzt von:** `gedcom-followup.ts`.
 
 **Tests:** `tests/gedcom-import.db.test.ts` (Abruf mit ersetzter
 Namensauflösung); Abrufregeln: `tests/safe-fetch.test.ts`.
@@ -3390,14 +3432,16 @@ Node-Prozesses; die Oberfläche fragt den Stand ab.
   `linkIssues` sofort als Antwort) und startet dann `applyGedcomImport` im
   Hintergrund; Zustand `running`. Scheitert die erneute Nachprüfung im
   Hintergrund, trägt der Zustand `error` die `linkIssues` mit.
-- `importJobState(scope, batchId)` — `idle`, `running`, `done` (Ergebnis)
-  oder `error` (Meldung); ohne laufenden Auftrag aus dem Lauf in der
+- `importJobState(scope, batchId)` — `idle`, `running`, `done` (Ergebnis),
+  `interrupted` (Daten geschrieben, Nacharbeiten offen, mit Zahlen; auch nach
+  einem Fehler währenddessen) oder `error` (Meldung); ohne laufenden Auftrag aus dem Lauf in der
   Datenbank (abgeschlossen → `done` mit `alreadyApplied`).
 
 **Regeln und Entscheidungen:** Der Zustand liegt in einer prozessweiten Map
 (`globalThis`), übersteht also Hot-Reload, aber keinen Neustart. Doppelte
 Starts landen beim selben Lauf. Startet der Server mitten im Import neu,
-rollt die Transaktion zurück und der Lauf bleibt offen (erneut ausführbar).
+rollt die Transaktion zurück und der Lauf bleibt offen (erneut ausführbar);
+nach der Transaktion holt erneutes Ausführen die Nacharbeiten nach.
 Interne Fehler (ohne Code) werden im Log festgehalten und nur allgemein
 gemeldet.
 

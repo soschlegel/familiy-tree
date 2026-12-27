@@ -117,6 +117,15 @@ Manche Programme geben Personen in der Datei nur eine laufende Nummer statt eine
 
 Übliche Änderungen lösen keine Warnung aus: ein neuer Nachname nach der Heirat, ein weiterer Vorname, eine andere Schreibweise oder ein ergänztes Datum, solange die übrigen Angaben passen.
 
+### Wenn ein Import unterbrochen wurde
+
+Startet der Server mitten im Import neu, gibt es zwei Fälle:
+
+- **Die Daten waren noch nicht übernommen:** Dann ist nichts geändert. Führe den Import einfach noch einmal aus.
+- **Die Daten waren schon übernommen, aber Löschungen oder Fotos fehlen noch:** Unter **Importe** steht beim betroffenen Import „Daten übernommen, aber danach unterbrochen“ mit der Zahl der offenen Löschungen und Fotos. **Nacharbeiten fortsetzen** holt genau das nach, was du beim Import gewählt hattest. Schon Gelöschtes und schon gespeicherte Fotos werden dabei nicht noch einmal angefasst, aber mitgezählt.
+
+Kam ein zum Löschen gewählter Eintrag seitdem in einem neueren Import wieder vor oder wurde er zusammengeführt, bleibt er erhalten; die App nennt ihn dir.
+
 ### Importe benennen
 
 Unter **Verwaltung → Daten**, im Abschnitt „Importe“, steht die Liste **Namen der Importe**. Jeder Import — mehrere Stände desselben Stammbaums zählen als einer — hat dort seinen Buchstaben, seine Farbe und einen Namen. Mit **Umbenennen** gibst du ihm einen sprechenden Namen, z.B. „Stammbaum Tante Erika“.

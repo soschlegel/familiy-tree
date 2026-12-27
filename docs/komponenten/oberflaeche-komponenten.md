@@ -1930,7 +1930,8 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
     - Zuerst kommt eine Rückfrage. Sie nennt die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind oder Fotos heruntergeladen werden.
     - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
-    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt.
+    - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).
+    - Wurde der Lauf nach dem Schreiben der Daten unterbrochen (`interrupted`), nennt eine Meldung die offenen Löschungen und Fotos und verweist auf „Nacharbeiten fortsetzen“ im Importverlauf.
   - **Vorschau, Zusatz:** Gibt es Einträge, die an wiedererkannten Personen schon genau gleich vorhanden sind (Plan-Feld `reused`), steht unter der Zahlentabelle „Schon genau gleich an vorhandenen Personen, wird wiederverwendet …“ (`gedcom-reused`); sie zählen in der Gruppe „Schon vorhanden“.
 - **Ergebnis:** Zahlen je Art (auch „mit vorhandenen Personen verknüpft“ und „schon vorhanden (wiederverwendet)“), gelöschte Einträge, Fotos; Links „Zum Importverlauf“ (Anker `#importe`) und „Weitere Datei importieren“.
   - **Abbrechen:** verwirft die Vorschau auf dem Server.
@@ -2004,6 +2005,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Verhalten:**
   - Je Lauf: Datei, Zeitpunkt, Format, Herkunftssystem, Benutzer, Status, Ergebniszahlen, Rohdatensätze (davon überholte).
   - Aktionen je Lauf:
+    - „Nacharbeiten fortsetzen“ (`import-resume`), nur wenn der Lauf nach dem Schreiben der Daten unterbrochen wurde; darüber steht, wie viele Löschungen und Fotos offen sind (`import-follow-up`). Mit Rückfrage; danach Meldung mit Zahlen. Laufen sie gerade noch, steht das statt des Knopfs.
     - „Originaldatei“ herunterladen.
     - „Aus der aufbewahrten Datei neu einlesen“, nur bei ausgeführtem GEDCOM-Lauf. Erzeugt eine neue Vorschau, reicht sie per Fensterereignis an `GedcomImport` weiter und scrollt nach oben.
     - „Überholte Rohdaten entfernen“, mit Rückfrage.
@@ -2013,11 +2015,12 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Server oder Client:** Client.
 - **Ruft auf:**
   - `GET /api/import/batches?limit=50` (Verlauf laden)
+  - `POST` und `GET /api/import/gedcom/[id]/apply` (Nacharbeiten fortsetzen, Stand)
   - `POST /api/import/batches/prune` (überholte Rohdaten entfernen)
   - `POST /api/import/gedcom/[id]/reread` (aus der aufbewahrten Datei neu einlesen)
   - `DELETE /api/import/gedcom/[id]` (Vorschau verwerfen)
   - `GET /api/import/batches/[id]/file` (Originaldatei, als Link)
-- **Tests:** `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
+- **Tests:** `e2e/write/import-nacharbeiten.spec.ts` (Fortsetzen), `e2e/write/gedcom-import.spec.ts` (`import-entry`, `import-preview-entry`, Verwerfen, überholte Rohdaten). Das Neu-Einlesen prüft nur die Serverseite: `tests/import-sources.db.test.ts`. Der Knopf `import-reread` kommt in keinem e2e-Test vor.
 
 ### components/DuplicateEntriesCleanup.tsx
 

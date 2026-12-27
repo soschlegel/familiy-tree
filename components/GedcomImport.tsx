@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { ImportLinkSuggestions, type LinkIssue, type LinkSuggestion, type LinkSummary } from "./ImportLinkSuggestions";
+import { followUpText, waitForImportJob } from "./import-job";
 import { plural } from "@/lib/plural";
 import { DisclosureIcon } from "./DisclosureIcon";
 import { HelpLink } from "./HelpLink";
@@ -67,6 +68,8 @@ type Result = {
   deleteErrors: string[];
   familyId: string | null;
   alreadyApplied: boolean;
+  /** Nacharbeiten eines unterbrochenen Laufs nachgeholt. */
+  resumed?: boolean;
   photos: { requested: number; stored: number; skipped: number; failed: { url: string; message?: string }[] } | null;
 };
 
@@ -295,22 +298,21 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       if (showLinkIssues(start.body.linkIssues)) return;
       return setError(start.message);
     }
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const s = await apiFetch<{ state: string; result?: Result; message?: string; linkIssues?: unknown }>(`/api/import/gedcom/${summary.batchId}/apply`);
-      if (!s.ok) {
-        setBusy(null);
-        return setError(s.message);
-      }
-      if (s.data.state === "running") continue;
-      setBusy(null);
-      if (s.data.state === "done" && s.data.result) {
-        setResult(s.data.result);
-        window.dispatchEvent(new Event("import-finished"));
-        router.refresh();
-      } else if (!showLinkIssues(s.data.linkIssues)) setError(s.data.message ?? "Der Import ist fehlgeschlagen.");
-      return;
-    }
+    const end = await waitForImportJob<Result>(summary.batchId);
+    setBusy(null);
+    if (!end.ok) return setError(end.message);
+    const { job } = end;
+    if (job.state === "done" && job.result) {
+      setResult(job.result);
+      window.dispatchEvent(new Event("import-finished"));
+      router.refresh();
+    } else if (job.state === "interrupted" && job.open) {
+      // Daten geschrieben, danach unterbrochen: fortsetzen geht im Importverlauf.
+      setSummary(null);
+      setError(`Die Daten sind übernommen, der Import wurde danach aber unterbrochen. Noch offen: ${followUpText(job.open)}. Unten bei „Importe“ kannst du ihn mit „Nacharbeiten fortsetzen“ abschließen.`);
+      window.dispatchEvent(new Event("import-finished"));
+      router.refresh();
+    } else if (!showLinkIssues(job.linkIssues)) setError(job.message ?? "Der Import ist fehlgeschlagen.");
   }
 
   const total = (g: Group) => (summary ? KINDS.reduce((n, k) => n + (summary.counts[k][g] ?? 0), 0) : 0);
@@ -1035,7 +1037,7 @@ function ResultView({ result: r, onAgain }: { result: Result; onAgain: () => voi
   const sum = (o: string) => KINDS.reduce((n, k) => n + (r.counts[k]?.[o] ?? 0), 0);
   return (
     <div role="status" className="alert-success mt-4 space-y-2 text-sm" data-testid="gedcom-result">
-      <p className="font-medium">{r.alreadyApplied ? "Dieser Import war bereits ausgeführt." : `Import abgeschlossen (${(r.durationMs / 1000).toFixed(1)} s)`}</p>
+      <p className="font-medium">{r.resumed ? "Der unterbrochene Import ist jetzt abgeschlossen." : r.alreadyApplied ? "Dieser Import war bereits ausgeführt." : `Import abgeschlossen (${(r.durationMs / 1000).toFixed(1)} s)`}</p>
       <ul className="space-y-0.5">
         {KINDS.map((k) => {
           const c = r.counts[k] ?? {};

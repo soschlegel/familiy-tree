@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 
+import type { Prisma } from "@prisma/client";
 import JSZip from "jszip";
 import { z } from "zod";
 
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
-import { audit, auditActor } from "../audit";
+import { audit, auditActor, auditData } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { deleteObject, getObjectBuffer, putObject } from "../storage";
 import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
@@ -37,13 +38,8 @@ import {
 import { existingLabel, findXrefMismatches, treeMismatchOf, type TreeMismatch, type XrefMismatch } from "./import-xref-check";
 import { createImportBatch, finishImportBatch, IMPORT_FILES_DIR, readImportBatchFile } from "./imports";
 import { loadImportDirectory } from "./origin";
-import { deleteCitation, deleteSource } from "./sources";
-import { deleteEvent } from "./events";
-import { deletePersonName } from "./names";
-import { deletePerson } from "./persons";
-import { deleteRelationship } from "./relationships";
-import { queuePlaceAutoAssign } from "./places";
-import { downloadImportPhotos, type PhotoDownloadReport } from "./gedcom-photos";
+import { followUpRunning, openFollowUp, runFollowUp, type FollowUp, type OpenFollowUp } from "./gedcom-followup";
+import type { PhotoDownloadReport } from "./gedcom-photos";
 import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
 import { pace } from "../pace";
@@ -65,7 +61,9 @@ import { importStep, withImportSteps } from "../gedcom-import/probe";
  *    seitenweise (große Dateien bleiben bedienbar).
  * 3. `applyGedcomImport`: mit den Entscheidungen des Administrators in EINER
  *    Transaktion; doppeltes Absenden ändert nichts (Lauf ist dann
- *    abgeschlossen, das gespeicherte Ergebnis kommt zurück).
+ *    abgeschlossen, das gespeicherte Ergebnis kommt zurück). Gewählte
+ *    Löschungen und Fotos folgen danach und lassen sich nach einem Neustart
+ *    durch erneutes Ausführen nachholen (gedcom-followup.ts).
  *
  * Abgleich (je Datensatzart, nur innerhalb desselben Quell-Baums):
  * ImportLink.externalKey → ExternalId (_UID; nur wenn der Treffer noch keinem
@@ -1285,6 +1283,8 @@ export async function listGedcomPlanItems(
 export type GedcomApplyResult = {
   batchId: string;
   alreadyApplied: boolean;
+  /** Dieser Aufruf hat die Nacharbeiten eines unterbrochenen Laufs nachgeholt. */
+  resumed?: boolean;
   durationMs: number;
   counts: Record<PlanKind, Record<string, number>>;
   invalid: number;
@@ -1330,7 +1330,14 @@ async function applyGedcomImportHeld(
   const started = performance.now();
   const decisions = parseOrThrow(applyDecisionsSchema.safeParse(decisionsInput ?? {}));
   const b = await pendingBatch(batchId);
-  if (b.status === "COMPLETED") return { ...(b.counts as unknown as GedcomApplyResult), alreadyApplied: true };
+  if (b.status === "COMPLETED") {
+    // Daten schon geschrieben. Stehen Nacharbeiten offen (Neustart dazwischen),
+    // holt dieser Aufruf sie nach — mit den damals gewählten Entscheidungen.
+    const resumed = openFollowUp(b.followUp) !== null && !followUpRunning(batchId);
+    if (resumed) nameChangeSet(scope, `Nacharbeiten zum GEDCOM-Import „${b.fileName}“`, "IMPORT");
+    const r = await runFollowUp(scope, batchId, internal.photoFetch);
+    return resumed ? { ...r, alreadyApplied: false, resumed } : { ...r, alreadyApplied: true };
+  }
   if (b.status !== "PENDING") throw conflictError("Dieser Import ist fehlgeschlagen — bitte die Datei erneut hochladen");
   nameChangeSet(scope, `GEDCOM-Import „${b.fileName}“`, "IMPORT");
   importStep("Plan laden");
@@ -1434,80 +1441,62 @@ async function applyGedcomImportHeld(
       input.familyIds = familyIds;
       state.applied = await applyGenealogyImport(scope, input, { tx, onInvalid: "skip", releaseInput: true });
       importStep("Abschließen");
-      if (toMark.length) {
-        await tx.importLink.updateMany({ where: { id: { in: toMark.map((i) => i.linkId!) } }, data: { missingSinceBatchId: batchId } });
+      // Auch die zu löschenden vermerken: Daran erkennen die Nacharbeiten, dass
+      // seither kein anderer Import sie wieder gesehen hat.
+      const missingLinks = [...toMark, ...toDelete].flatMap((i) => i.linkId ?? []);
+      for (let i = 0; i < missingLinks.length; i += ID_CHUNK) {
+        await tx.importLink.updateMany({ where: { id: { in: missingLinks.slice(i, i + ID_CHUNK) } }, data: { missingSinceBatchId: batchId } });
       }
-      await tx.importBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", finishedAt: new Date() } });
+      if (familyId) {
+        await tx.auditLog.create({
+          data: await auditData(
+            { ...auditActor(scope), action: "CREATE", entityType: "Family", entityId: familyId, diff: { name: decisions.family.mode === "new" ? decisions.family.name : null, import: batchId } },
+            tx,
+          ),
+        });
+      }
+      const r = state.applied;
+      const photos = decisions.downloadPhotos
+        ? mapped.photos.flatMap(({ personRef, ...p }) => (r.ids.persons[personRef] ? [{ ...p, personId: r.ids.persons[personRef] }] : []))
+        : [];
+      const followUp: FollowUp = {
+        version: 1,
+        toDelete: toDelete.map((i) => ({ kind: i.kind, appId: i.appId!, linkId: i.linkId ?? null, label: i.label })),
+        photos: decisions.downloadPhotos && mapped.photos.length ? photos : null,
+      };
+      // Zahlen, Warnungen und offene Nacharbeiten zusammen mit den Daten: Was
+      // danach abbricht, lässt sich nachholen (gedcom-followup.ts).
+      const written: GedcomApplyResult = {
+        batchId,
+        alreadyApplied: false,
+        durationMs: Math.round(performance.now() - started),
+        counts: Object.fromEntries(PLAN_KINDS.map((k) => [k, r.counts[k]])) as GedcomApplyResult["counts"],
+        invalid: r.invalid.length,
+        externalIds: r.counts.externalIds,
+        rawRecords: r.counts.rawRecords,
+        supersededRawRecords: r.counts.supersededRawRecords,
+        markedMissing: toMark.length,
+        deleted: [],
+        deleteErrors: [],
+        familyId,
+        photos: null,
+      };
+      await tx.importBatch.update({
+        where: { id: batchId },
+        data: {
+          status: "COMPLETED",
+          finishedAt: new Date(),
+          counts: written as unknown as Prisma.InputJsonValue,
+          warnings: { invalid: r.invalid.slice(0, 500), photoErrors: [] } as unknown as Prisma.InputJsonValue,
+          followUp: followUp as unknown as Prisma.InputJsonValue,
+        },
+      });
     },
     { timeout: 10 * 60_000, maxWait: 30_000 },
   );
-  if (state.already) {
-    const done = await prisma.importBatch.findUnique({ where: { id: batchId } });
-    return { ...(done?.counts as unknown as GedcomApplyResult), alreadyApplied: true };
-  }
-  const r = state.applied!;
-
-  // Löschen nur auf ausdrücklichen Wunsch — über die normalen Dienste
-  importStep("Nacharbeiten");
-  const deleted = new Map<PlanKind, number>();
-  const deleteErrors: string[] = [];
-  const order: PlanKind[] = ["citations", "names", "events", "relationships", "sources", "persons"];
-  for (const kind of order) {
-    for (const item of toDelete.filter((i) => i.kind === kind)) {
-      try {
-        const id = item.appId!;
-        if (kind === "persons") await deletePerson(scope, id, { force: true });
-        else if (kind === "relationships") await deleteRelationship(scope, id);
-        else if (kind === "events") await deleteEvent(scope, id);
-        else if (kind === "names") await deletePersonName(scope, id);
-        else if (kind === "citations") await deleteCitation(scope, id);
-        else await deleteSource(scope, id);
-        deleted.set(kind, (deleted.get(kind) ?? 0) + 1);
-      } catch (err) {
-        // bereits mit dem Träger gelöscht (Cascade) zählt nicht als Fehler
-        if ((err as { code?: string }).code !== "NOT_FOUND") deleteErrors.push(`${item.label}: ${(err as Error).message}`);
-      }
-    }
-  }
-
-  // Fotos (nach dem Import, außerhalb der Transaktion — Netz ist langsam)
-  let photos: PhotoDownloadReport | null = null;
-  if (decisions.downloadPhotos && mapped.photos.length) {
-    const personIds = new Map<string, string>();
-    for (const p of mapped.photos) {
-      const id = r.ids.persons[p.personRef];
-      if (id) personIds.set(p.personRef, id);
-    }
-    photos = await downloadImportPhotos(scope, { batchId, sourceTreeId, photos: mapped.photos, personIds, fetchOptions: internal.photoFetch });
-  }
-
-  const result: GedcomApplyResult = {
-    batchId,
-    alreadyApplied: false,
-    durationMs: Math.round(performance.now() - started),
-    counts: Object.fromEntries(PLAN_KINDS.map((k) => [k, r.counts[k]])) as GedcomApplyResult["counts"],
-    invalid: r.invalid.length,
-    externalIds: r.counts.externalIds,
-    rawRecords: r.counts.rawRecords,
-    supersededRawRecords: r.counts.supersededRawRecords,
-    markedMissing: toMark.length,
-    deleted: [...deleted.entries()].map(([kind, count]) => ({ kind, count })),
-    deleteErrors,
-    familyId,
-    photos,
-  };
-  // Neue Ortstexte des Imports im Hintergrund zuordnen (alle offenen).
-  void queuePlaceAutoAssign(scope);
-  await finishImportBatch(scope, batchId, {
-    status: "COMPLETED",
-    counts: result,
-    warnings: { invalid: r.invalid.slice(0, 500), photoErrors: photos?.failed.slice(0, 500) ?? [] },
-  });
-  if (familyId) {
-    await audit({ ...auditActor(scope), action: "CREATE", entityType: "Family", entityId: familyId, diff: { name: decisions.family.mode === "new" ? decisions.family.name : null, import: batchId } });
-  }
-  await audit({ ...auditActor(scope), action: "CREATE", entityType: "ImportBatch", entityId: batchId, diff: { gedcom: true, invalid: r.invalid.length, deleted: toDelete.length } });
-  return result;
+  // Zugleich abgesendet: auf dieselben Nacharbeiten warten, dasselbe Ergebnis.
+  if (state.already) return { ...(await runFollowUp(scope, batchId, internal.photoFetch)), alreadyApplied: true };
+  return { ...(await runFollowUp(scope, batchId, internal.photoFetch)), alreadyApplied: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -1982,6 +1971,8 @@ export type ImportHistoryEntry = {
   summary: { created: number; updated: number; unchanged: number; skippedEdited: number; invalid: number } | null;
   rawRecords: number;
   supersededRawRecords: number;
+  /** Daten übernommen, aber gewählte Löschungen bzw. Fotos nicht abgeschlossen (vorgemerkte Zahl). */
+  followUp: (OpenFollowUp & { running: boolean }) | null;
 };
 
 export async function listImportHistory(scope: Scope, limit = 50): Promise<ImportHistoryEntry[]> {
@@ -2010,6 +2001,7 @@ export async function listImportHistory(scope: Scope, limit = 50): Promise<Impor
         summary.skippedEdited += k.skippedEdited ?? 0;
       }
     }
+    const open = openFollowUp(b.followUp);
     return {
       id: b.id,
       createdAt: b.createdAt.toISOString(),
@@ -2025,6 +2017,7 @@ export async function listImportHistory(scope: Scope, limit = 50): Promise<Impor
       summary,
       rawRecords: b._count.rawRecords,
       supersededRawRecords: supBy.get(b.id) ?? 0,
+      followUp: open && { ...open, running: followUpRunning(b.id) },
     };
   });
 }

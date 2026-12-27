@@ -860,6 +860,10 @@ model ImportBatch {
   counts           Json?
   warnings         Json?
   status           ImportStatus @default(PENDING)
+  // Offene Nacharbeiten (gewählte Löschungen, Fotos), geschrieben mit den Daten
+  // und geleert mit dem fertigen Ergebnis: COMPLETED mit followUp = Daten
+  // übernommen, Nacharbeiten offen (lib/services/gedcom-followup.ts).
+  followUp         Json?
   notes            String?
   createdAt        DateTime     @default(now())
   finishedAt       DateTime?

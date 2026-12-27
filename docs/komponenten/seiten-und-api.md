@@ -1375,8 +1375,12 @@ Fehlercodes aus den Grundregeln.
   gewählte Verknüpfungen nach — bei einer Abweichung **409** mit
   `linkIssues` (je Eintrag `ref`, `personId`, `file`, `existing`,
   `reason`), nichts wird geschrieben; sonst Import im Hintergrund starten,
-  202; doppeltes Absenden startet keinen zweiten Lauf. **`GET`**: Stand des
-  Laufs (`error` ggf. mit `linkIssues`).
+  202; doppeltes Absenden startet keinen zweiten Lauf. Passt die Datei
+  vermutlich nicht zum gewählten Baum, ohne `confirmTreeMismatch: true`
+  ebenfalls **409**. Bei einem nach dem Schreiben der Daten unterbrochenen
+  Lauf holt derselbe Aufruf (Körper `{}`) die offenen Löschungen und Fotos
+  nach. **`GET`**: Stand des Laufs (`error` ggf. mit `linkIssues`;
+  `interrupted` mit `open: { deletions, photos }`).
 - **`POST /api/import/gedcom/[id]/reread`**: ausgeführten Import aus dem
   aufbewahrten Original erneut einlesen (neuer Lauf mit Vorschau).
 - **`GET /api/import/batches`**: Importverlauf aller Formate, neueste

@@ -92,7 +92,9 @@ unberührt. Bibliothek dahinter: [lib/gedcom](../../lib/gedcom/README.md).
 7. **„Was der Import tut“** fasst alles in Sätzen zusammen (wie viel neu,
    aktualisiert, behalten, gelöscht, ausgelassen). „GEDCOM-Import ausführen“
    fragt noch einmal nach (mit Hinweis, falls etwas gelöscht oder Fotos
-   geladen werden) und läuft im Hintergrund; danach zeigt die Seite das
+   geladen werden) und läuft im Hintergrund. Gewählte Löschungen und Fotos
+   folgen erst nach den Daten; bricht der Server dazwischen ab, holt
+   „Nacharbeiten fortsetzen“ im Importverlauf sie nach. Danach zeigt die Seite das
    Ergebnis je Art. „Abbrechen“ verwirft die Vorschau samt aufbewahrter
    Datei.
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
+import { followUpText, waitForImportJob, type OpenFollowUp } from "./import-job";
 import { plural } from "@/lib/plural";
 import { ImportSources } from "./ImportSources";
 import { DisclosureIcon } from "./DisclosureIcon";
@@ -20,6 +21,14 @@ type Entry = {
   summary: { created: number; updated: number; unchanged: number; skippedEdited: number; invalid: number } | null;
   rawRecords: number;
   supersededRawRecords: number;
+  /** Daten übernommen, gewählte Löschungen bzw. Fotos noch offen. */
+  followUp: (OpenFollowUp & { running: boolean }) | null;
+};
+
+type FollowUpResult = {
+  deleted: { count: number }[];
+  deleteErrors: string[];
+  photos: { stored: number; skipped: number; failed: unknown[] } | null;
 };
 
 const STATUS: Record<string, string> = { PENDING: "Vorschau, nicht ausgeführt", COMPLETED: "ausgeführt", FAILED: "fehlgeschlagen" };
@@ -29,12 +38,14 @@ const when = (iso: string) => new Date(iso).toLocaleString("de-DE", { dateStyle:
  * Importverlauf: ausgeführte Läufe mit Ergebnis, Originaldatei und dem
  * Entfernen überholter Rohdaten. Nie ausgeführte Vorschauen stehen
  * zugeklappt darunter und lassen sich verwerfen (samt aufbewahrter Datei);
- * nach 7 Tagen verschwinden sie von selbst. Nur Admins.
+ * nach 7 Tagen verschwinden sie von selbst. Ein nach dem Schreiben der Daten
+ * unterbrochener Lauf lässt sich hier fortsetzen. Nur Admins.
  */
 export function ImportHistory() {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [resuming, setResuming] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await apiFetch<Entry[]>("/api/import/batches?limit=50");
@@ -70,6 +81,31 @@ export function ImportHistory() {
     window.dispatchEvent(new CustomEvent("import-preview-started", { detail: res.data }));
     window.scrollTo({ top: 0, behavior: "smooth" });
     void load();
+  }
+
+  /** Nach einem Neustart offen gebliebene Löschungen und Fotos nachholen (der Lauf hat sich die Wahl gemerkt). */
+  async function resume(e: Entry) {
+    if (!e.followUp || resuming) return;
+    const del = e.followUp.deletions;
+    if (!confirm(`Nacharbeiten von „${e.fileName}“ fortsetzen (${followUpText(e.followUp)})?${del ? "\n\nAchtung: Die beim Import zum Löschen gewählten Einträge werden endgültig gelöscht." : ""}`)) return;
+    setError(null);
+    setResuming(e.id);
+    setMessage("Nacharbeiten laufen …");
+    const start = await apiFetch(`/api/import/gedcom/${e.id}/apply`, jsonBody("POST", {}));
+    const end = start.ok ? await waitForImportJob<FollowUpResult>(e.id) : start;
+    setResuming(null);
+    setMessage(null);
+    void load();
+    if (!end.ok) return setError(end.message);
+    const r = "job" in end && end.job.state === "done" ? end.job.result : undefined;
+    if (!r) return setError("Die Nacharbeiten sind nicht fertig geworden. Du kannst sie noch einmal fortsetzen.");
+    const deleted = r.deleted.reduce((n, d) => n + d.count, 0);
+    setMessage(
+      `Nacharbeiten abgeschlossen: ${plural(deleted, "Eintrag", "Einträge")} gelöscht` +
+        (r.photos ? `, ${plural(r.photos.stored, "Foto", "Fotos")} gespeichert, ${r.photos.skipped} schon vorhanden, ${r.photos.failed.length} fehlgeschlagen` : "") +
+        ".",
+    );
+    if (r.deleteErrors.length) setError(`Nicht gelöscht: ${r.deleteErrors.join("; ")}`);
   }
 
   async function discard(e: Entry) {
@@ -123,12 +159,24 @@ export function ImportHistory() {
                     {e.summary.invalid ? `, ${e.summary.invalid} ausgelassen` : ""}
                   </p>
                 )}
+                {e.followUp && (
+                  <p className="alert-warning mt-1" data-testid="import-follow-up">
+                    {e.followUp.running || resuming === e.id
+                      ? `Daten übernommen, Nacharbeiten laufen noch (${followUpText(e.followUp)}).`
+                      : `Daten übernommen, aber danach unterbrochen. Noch offen: ${followUpText(e.followUp)}.`}
+                  </p>
+                )}
                 <p className="muted">
                   {plural(e.rawRecords, "Rohdatensatz", "Rohdatensätze")}
                   {e.supersededRawRecords ? `, davon ${e.supersededRawRecords} überholt` : ""}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {e.followUp && !e.followUp.running && (
+                  <button type="button" className="btn-primary btn-sm" disabled={resuming !== null} onClick={() => void resume(e)} data-testid="import-resume">
+                    Nacharbeiten fortsetzen
+                  </button>
+                )}
                 {e.hasFile && (
                   <a className="btn-secondary btn-sm" href={`/api/import/batches/${e.id}/file`}>
                     Originaldatei

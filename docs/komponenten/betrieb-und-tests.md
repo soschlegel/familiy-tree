@@ -1090,6 +1090,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   falschen Baum bzw. neu nummeriert: niemand wird überschrieben, Warnung und
   Sperre, danach erkennt jede Datei ihre eigenen Personen; richtiger Baum mit
   echten Änderungen ohne Fehlalarm; einzelner Zweifelsfall mit Vorschlag.
+- **`import-nacharbeiten.db.test.ts`** — Abbruch nach dem Schreiben der Daten
+  (vor, zwischen und nach Löschungen und Fotos): erneutes Ausführen holt nach,
+  nichts doppelt, richtige Zahlen; gleichzeitig, Verlauf, inzwischen wieder
+  Importiertes bleibt.
 - **`import-suggestions.db.test.ts`** — Vorschläge beim GEDCOM-Import gegen
   einen anderen Import, Standard „neu anlegen“, Verknüpfen (anreichern,
   Zweitangabe, Herkunft, Änderungsgeschichte im Paket, gleiche Ereignisse
@@ -1471,6 +1475,8 @@ zum nächsten Setup).
 - **`import-falscher-baum.spec.ts`** — Vorschau mit falsch gewähltem Baum:
   Warnung mit Beispielen, Ausführen gesperrt bis zur Bestätigung (auch 409 vom
   Server), anderer Baum hebt sie auf; 390 und 1440 px, axe.
+- **`import-nacharbeiten.spec.ts`** — unterbrochener Import im Verlauf:
+  offene Löschungen, „Nacharbeiten fortsetzen“, Ergebnis; 390 und 1440 px, axe.
 - **`import-sources.spec.ts`** — Online-Stammbaum-Quellen mit Anbieter und
   Beleg-Link.
 - **`import-suggestions.spec.ts`** — Vorschläge beim GEDCOM-Import gegen
