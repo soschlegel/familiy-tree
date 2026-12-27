@@ -18,6 +18,16 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-27.2 — Uhrzeiten in deiner Ortszeit, schnelleres Zusammenführen
+
+- Uhrzeiten stimmen jetzt: Die letzte Anmeldung in der Benutzerverwaltung,
+  der Änderungsverlauf, die Liste der KI-Schlüssel und die Geräte für
+  Benachrichtigungen zeigen die Zeit deines Geräts. Bisher konnte die
+  Uhrzeit um ein bis zwei Stunden abweichen.
+- Mehrere Dubletten auf einmal zusammenführen und „Importe verbinden“ laufen
+  in großen Stammbäumen deutlich schneller.
+- Baum und Karte laden etwas weniger Daten.
+
 ## 2026-12-27.1 — Gleichzeitiges Bearbeiten, sichereres Einspielen von Sicherungen
 
 - Bearbeiten zwei gleichzeitig dieselbe Person, geht nichts mehr still
