@@ -559,7 +559,9 @@ abzuschreiben. Inhalt im Einzelnen:
 Schreibt das Ergebnis des Generators in die Mock-Datenbank. Verweigert (Code
 2) jede Datenbank und jeden Medienordner ohne Mock-/Test-Endung. Ablauf:
 alle App-Tabellen per `TRUNCATE … CASCADE` leeren (auch Importläufe,
-Herkunft, Rohdaten, Sitzungen, Orte), dann Familien, Benutzer, KI-Schlüssel
+Herkunft, Rohdaten, Sitzungen, Orte; kollidiert das mit einer Abfrage eines
+schon laufenden Servers — „deadlock detected“, etwa beim Start des
+E2E-Laufs —, wird es bis zu fünfmal wiederholt), dann Familien, Benutzer, KI-Schlüssel
 (nur als Hash), Familienrechte, Personen, Familienzugehörigkeit,
 Beziehungen, eigene Personen der Benutzer, Ereignisse, weitere Namen anlegen
 (alle Benutzer mit dem neuesten Release aus `CHANGELOG.md` als gesehen,

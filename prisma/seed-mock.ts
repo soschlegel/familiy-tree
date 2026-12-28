@@ -183,12 +183,28 @@ async function main() {
 
     // Alles leeren. TRUNCATE … CASCADE ist schneller als deleteMany je
     // Tabelle und hält sich nicht mit Fremdschlüsseln auf.
-    await prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "ImportLink", "ExternalId", "ImportRawRecord", "ImportBatch", "Event", "PersonName",
+    // Läuft schon ein Server gegen diese Datenbank (E2E-Lauf: der Testserver
+    // startet vor dem Befüllen), kann eine seiner Abfragen mit den exklusiven
+    // Sperren des TRUNCATE kollidieren — Postgres bricht dann eine Seite mit
+    // „deadlock detected“ (40P01) ab. Dann einfach noch einmal.
+    const truncate = () =>
+      prisma.$executeRawUnsafe(
+        `TRUNCATE TABLE "ImportLink", "ExternalId", "ImportRawRecord", "ImportBatch", "Event", "PersonName",
         "AuditLog", "Citation", "Source", "RelationshipMedia", "PersonMedia", "MediaAsset",
         "Relationship", "PersonFamily", "Person", "UserFamily", "Family",
         "Session", "Account", "VerificationToken", "ApiToken", "User", "Place", "AppSetting" CASCADE`,
-    );
+      );
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await truncate();
+        break;
+      } catch (err) {
+        const deadlock = (err as { meta?: { code?: string } }).meta?.code === "40P01";
+        if (!deadlock || attempt >= 5) throw err;
+        console.warn(`[mock] Leeren kollidierte mit einer laufenden Abfrage (Versuch ${attempt} von 5), neuer Versuch …`);
+        await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      }
+    }
 
     const familyId = new Map(data.families.map((f) => [f.key, f.id]));
 
