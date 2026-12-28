@@ -103,6 +103,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `tree.ts` | Baumdaten mit Platzhaltern, Fokus-Ausschnitt |
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
+| `form-base.ts` | Stand-Kennung je Feld, veraltete Felder finden, Konflikt melden — für alle Bearbeitungsformulare |
 | `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
 | `relationship-rules.ts` | Beziehungsregeln für viele Beziehungen auf einmal (beide Importe) |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
@@ -474,6 +475,34 @@ verlassenen sehen die Änderung).
 `tests/mcp-http.db.test.ts`); `e2e/write/person-lifecycle.spec.ts`,
 `e2e/read/people-list.spec.ts`, `e2e/read/person-families.spec.ts`.
 
+### lib/services/form-base.ts
+
+**Zweck:** Gemeinsamer Weg der Dienste, gleichzeitige Änderungen zu erkennen:
+Das Formular schickt zu seiner Änderung die Kennung jedes Felds, wie es beim
+Laden gespeichert war (`base`).
+
+**Wichtige Funktionen:** `formState(regeln, werte)` (Werte und Kennungen für
+das Formular), `parseFormBase` (Kennungen prüfen; ungültig → `VALIDATION`),
+`staleFields` (Felder der Änderung, die inzwischen anders gespeichert sind —
+nicht, wenn heute schon dasselbe drinsteht), `assertNotStale` (`CONFLICT` mit
+`conflicts`, `current` und `issues` am Feld), `withCurrent` (Regelverstoß samt
+heutigem Stand, damit das Formular zeigt, wogegen die Eingabe verstößt),
+`formStamp`.
+
+**Regeln und Entscheidungen:** Die Kennungen werden aus den gespeicherten
+Werten berechnet, nichts davon steht in der Datenbank. Ohne `base` (MCP,
+Aufrufer mit einzelnen Feldern) prüft der Dienst nichts und die letzte
+Änderung gilt. Der Dienst liest, prüft und schreibt in einer Transaktion mit
+gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
+
+**Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
+
+**Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
+`persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`,
+`sources.ts` (Quellen und Belege), `names.ts`.
+
+**Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
+
 ### lib/services/person-form.ts
 
 **Zweck:** Stand einer Person für das Bearbeitungsformular: Werte in
@@ -501,7 +530,11 @@ löschen — mit allen Strukturregeln.
 - `createRelationship(scope, input)` — neue Beziehung. Eine Person, die der
   Benutzer nicht sehen darf, gilt wie eine nicht vorhandene (`NOT_FOUND`,
   nicht `FORBIDDEN` — sonst verriete die Antwort, dass es sie gibt).
-- `updateRelationship(scope, id, patch)` — Art, Zeitraum, Orte, Notiz ändern.
+- `updateRelationship(scope, id, patch, {base})` — Art, Zeitraum, Orte, Notiz
+  ändern. Mit `base` (Formular) `CONFLICT`, wenn ein Feld der Änderung
+  inzwischen anders gespeichert ist (`form-base.ts`); ohne `base` gilt die
+  letzte Änderung.
+- `relationshipFormState(zeile)` — Stand für das Formular „Beziehung ändern“.
 - `deleteRelationship(scope, id)` — Beziehung löschen; mit ihr gehen
   (Cascade) ihre Ereignisse und Belege, deren danach verwaiste Bilder
   werden ebenfalls entfernt. Über den KI-Zugang abgelehnt (`CONFLICT`,
@@ -561,6 +594,7 @@ Wunsch); MCP: `create_relationship`, `update_relationship`,
 `delete_relationship`.
 
 **Tests:** `tests/relationship-race.db.test.ts` (gleichzeitige Aufrufe),
+`tests/entry-forms.db.test.ts` (gleichzeitige Änderungen im Formular),
 `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/merge.db.test.ts`,
 `tests/reference.db.test.ts`, `tests/changelog.db.test.ts`, MCP-Tests;
@@ -617,12 +651,17 @@ an einer Person oder Beziehung. Welche Angabe wo steht, regelt
 - `toEventDto(row, canEdit)`, `compareEvents(a, b)` — Darstellung (mit
   deutschem Titel und Datumstext) und Reihenfolge (datierte nach Anker, dann
   `sortOrder`, undatierte zuletzt).
+- `eventFormState(dto)` — Stand für das Formular „Ereignis ändern“.
 
 **Regeln und Entscheidungen:** Die Fachregeln aus `lib/events.ts`
 (`eventIssues`) gelten bei Anlegen und Ändern — u.a. dass Geburt, Tod, Heirat
 und Scheidung nur als abweichende Zweitangabe (`isAlternative`) erlaubt sind
 und `CUSTOM` eine Bezeichnung braucht. Der Träger eines Ereignisses bleibt
-beim Ändern fest. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
+beim Ändern fest. **Gleichzeitige Änderungen:** `updateEvent` liest, prüft und
+schreibt in einer Transaktion mit gesperrter Zeile; mit `base` (Formular)
+`CONFLICT`, wenn ein Feld der Änderung inzwischen anders gespeichert ist, und
+ein Verstoß gegen die Fachregeln nennt den heutigen Stand (`form-base.ts`).
+Ohne `base` gilt die letzte Änderung. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
 Bilder, die danach an nichts mehr hängen, werden entfernt.
 
 **Rechte/Datenschutz:** Wie bei Belegen: An einer Person gelten deren
@@ -638,7 +677,8 @@ Titel und Feldänderungen, `DELETE Event` (vorheriger Stand).
 `gedcom-import.ts`; MCP: `add_event`, `update_event`, `delete_event`,
 `list_events`.
 
-**Tests:** `tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
 `tests/media-links.db.test.ts`, MCP-Tests; `e2e/write/genealogy.spec.ts`.
 
 ### lib/services/names.ts
@@ -655,7 +695,9 @@ als“ …). Der Hauptname bleibt an der Person.
   Nachname, Zusatz).
 
 **Regeln und Entscheidungen:** Nach einer Änderung muss mindestens Vorname,
-Nachname oder Rufname übrig bleiben (`VALIDATION`).
+Nachname oder Rufname übrig bleiben (`VALIDATION`). Gleichzeitige Änderungen
+wie bei Ereignissen (`base`, `form-base.ts`); `nameFormState(name)` liefert den
+Stand für das Formular.
 
 **Rechte/Datenschutz:** Rechte = Rechte an der Person; unsichtbar →
 `NOT_FOUND`, nur lesbar → `FORBIDDEN`.
@@ -667,7 +709,8 @@ Nachname oder Rufname übrig bleiben (`VALIDATION`).
 `app/api/names/[id]/route.ts`; `persons.ts` (Detail), `gedcom-import.ts`
 (Löschen auf Wunsch); MCP: `add_name_variant`.
 
-**Tests:** `tests/genealogy.db.test.ts`, MCP-Tests.
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, MCP-Tests.
 
 ### lib/services/families.ts
 
@@ -722,7 +765,10 @@ MCP: `list_families`.
 - `canCreateSources(scope)` — Administrator oder Bearbeitungsrecht in einer
   Familie.
 - `createSource`, `updateSource`, `deleteSource` — Quellen ändern.
-- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern.
+- `getSourceForm(scope, id)` — Stand für das Formular „Quelle bearbeiten“.
+- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern;
+  gleichzeitige Änderungen wie bei Quellen.
+- `citationFormState(beleg)` — Stand für das Formular „Beleg ändern“.
 
 **Regeln und Entscheidungen:**
 - **Beleg an einem Ereignis:** Person bzw. Beziehung des Ereignisses werden
@@ -738,6 +784,13 @@ MCP: `list_families`.
 - Zur Anzeige werden ältere Importe aufbereitet (Adresse aus der Fundstelle,
   HTML im Text, Art der Quelle aus den Fundstellen geschätzt —
   `lib/source-classify.ts`); gespeichert bleibt der Originalwert.
+- **Gleichzeitige Änderungen:** `updateSource` liest, prüft und schreibt in
+  einer Transaktion mit gesperrter Zeile; mit `base` (Formular) `CONFLICT`,
+  wenn ein Feld der Änderung inzwischen anders gespeichert ist
+  (`form-base.ts`), ohne `base` gilt die letzte Änderung. Das Formular zeigt
+  aufbereitete Werte; weil nur Geändertes gesendet wird, ersetzt Speichern die
+  Originalwerte älterer Importe nicht mehr. Die angezeigte Art kann sich mit
+  den Belegen ändern — verglichen wird deshalb die gespeicherte.
 - Quell-Adressen werden nur als http/https ausgegeben (`safeHttpUrl`).
 - Löschen einer Quelle nimmt alle Belege mit; Bilder, die nur an der Quelle
   bzw. ihren Belegen hingen, werden entfernt.

@@ -2,29 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
-import { apiFetch, jsonBody } from "./api-client";
 import { DateInput, dateInputError } from "./DateInput";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { parseFuzzyDate } from "@/lib/dates";
 import { personDateIssues } from "@/lib/validation";
-import {
-  changedPersonFields,
-  copyPersonField,
-  deathRecordedIn,
-  deceasedIn,
-  PERSON_FIELD_LABEL,
-  personFieldText,
-  personPayload,
-  rebasePersonForm,
-  type PersonField,
-  type PersonFieldConflict,
-  type PersonFormState,
-  type PersonFormValues,
-} from "@/lib/person-form";
+import { deathRecordedIn, deceasedIn, PERSON_FORM, type PersonFormState, type PersonFormValues } from "@/lib/person-form";
 import { DisclosureIcon } from "./DisclosureIcon";
-import { HelpLink } from "./HelpLink";
+import { EditConflict } from "./EditConflict";
+import { useEditForm } from "./useEditForm";
 
 const EMPTY: PersonFormValues = {
   givenName: "",
@@ -71,9 +58,6 @@ function localIssues(v: PersonFormValues): Record<string, string> {
   return issues;
 }
 
-/** Offener Konflikt im Formular: die eigene Eingabe und die Entscheidung dazu. */
-type OpenConflict = PersonFieldConflict & { choice: "mine" | "current" | null };
-
 export function PersonForm({
   personId,
   initial,
@@ -85,24 +69,9 @@ export function PersonForm({
   families?: { id: string; name: string }[];
 }) {
   const router = useRouter();
-  const [values, setValues] = useState<PersonFormValues>(initial?.values ?? EMPTY);
-  // Gespeicherter Stand, auf dem die Eingaben beruhen; nach einem Konflikt
-  // der heutige.
-  const [loaded, setLoaded] = useState<PersonFormState | undefined>(initial);
-  const [conflicts, setConflicts] = useState<OpenConflict[]>([]);
-  // Eigene Eingaben zu den Konflikten — bleiben erhalten, auch wenn gerade
-  // der heutige Wert im Feld steht.
-  const [mine, setMine] = useState<PersonFormValues>(EMPTY);
-  // Zählt die Konfliktmeldungen: jede neue bekommt den Fokus.
-  const [conflictRound, setConflictRound] = useState(0);
-  const [alsoAdopted, setAlsoAdopted] = useState("");
-  const conflictRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (conflictRound > 0) conflictRef.current?.focus();
-  }, [conflictRound]);
-  const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
+  // Zustand samt Schutz vor gleichzeitigen Änderungen (components/useEditForm.ts).
+  const form = useEditForm(PERSON_FORM, initial, EMPTY);
+  const { values, set, loaded, error, setError, fields, setFields, saving } = form;
   // Beim Anlegen entscheidet die Familie darüber, wer die Person sieht.
   // Vorbelegt mit der ersten, damit sie nicht versehentlich unsichtbar wird.
   const [familyIds, setFamilyIds] = useState<string[]>(
@@ -111,44 +80,6 @@ export function PersonForm({
   const isEdit = Boolean(personId);
   // Im Ortsfeld ausgewählte Orte (gespeichert nach der Person).
   const [placeChoice, setPlaceChoice] = useState<Partial<Record<"birthPlace" | "deathPlace", PlaceChoice | null>>>({});
-
-  const set = <K extends keyof PersonFormValues>(
-    key: K,
-    value: PersonFormValues[K],
-  ) => {
-    setValues((v) => ({ ...v, [key]: value }));
-    if (fields[key as string]) setFields((f) => ({ ...f, [key]: "" }));
-    // Weiterschreiben in einem strittigen Feld heißt: eigene Eingabe behalten.
-    const field = key.replace(/AsPhrase$/, "") as PersonField;
-    if (conflicts.some((c) => c.field === field && !c.fixed)) {
-      setMine({ ...copyPersonField(mine, values, field), [key]: value });
-      setConflicts((cs) => cs.map((c) => (c.field === field ? { ...c, choice: "mine" } : c)));
-    }
-  };
-
-  function decide(field: PersonField, choice: "mine" | "current") {
-    if (!loaded) return;
-    setValues((v) => copyPersonField(v, choice === "mine" ? mine : loaded.values, field));
-    setConflicts((cs) => cs.map((c) => (c.field === field ? { ...c, choice } : c)));
-    setFields((f) => ({ ...f, [field]: "" }));
-  }
-
-  /**
-   * Der Server hat einen neueren Stand gemeldet: Eigene Eingaben bleiben,
-   * alles Übrige zeigt den heutigen Wert. Liefert die Felder, die sich dabei
-   * im Formular geändert haben.
-   */
-  function adopt(current: PersonFormState): string[] {
-    if (!loaded) return [];
-    const own = changedPersonFields(loaded.values, values);
-    const next = rebasePersonForm(loaded.values, values, current.values);
-    setLoaded(current);
-    setValues(next);
-    setMine(next);
-    return changedPersonFields(loaded.values, current.values)
-      .filter((f) => !own.includes(f))
-      .map((f) => PERSON_FIELD_LABEL[f]);
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -161,43 +92,10 @@ export function PersonForm({
       return;
     }
 
-    if (conflicts.some((c) => !c.choice && !c.fixed)) {
-      setError("Bitte entscheide bei jedem genannten Feld, welcher Wert gelten soll.");
-      setConflictRound((n) => n + 1);
-      return;
-    }
-
-    setSaving(true);
-    setError(null);
-    setFields({});
-
-    // Beim Bearbeiten nur, was der Benutzer geändert hat, samt dem Stand, auf
-    // dem es beruht — sonst überschriebe das Formular, was andere inzwischen
-    // eingetragen haben. Ohne Änderung gibt es nichts zu senden.
-    const changed = loaded ? changedPersonFields(loaded.values, values) : [];
-    const res =
-      !loaded || !personId
-        ? await apiFetch<{ id: string }>("/api/persons", jsonBody("POST", { ...personPayload(values), familyIds }))
-        : changed.length > 0
-          ? await apiFetch<{ id: string }>(
-              `/api/persons/${personId}`,
-              jsonBody("PATCH", { ...personPayload(values, changed), base: loaded.base }),
-            )
-          : { ok: true as const, data: { id: personId } };
-
-    if (!res.ok) {
-      setSaving(false);
-      setFields(res.fields);
-      const current = res.body.current as PersonFormState | undefined;
-      const adopted = current ? adopt(current) : [];
-      const adoptedNote = adopted.length > 0 ? `Ebenfalls inzwischen geändert und hier übernommen: ${adopted.join(", ")}.` : "";
-      const found = Array.isArray(res.body.conflicts) ? (res.body.conflicts as PersonFieldConflict[]) : [];
-      setConflicts(found.map((c) => ({ ...c, choice: null })));
-      setAlsoAdopted(adoptedNote);
-      if (found.length > 0) setConflictRound((n) => n + 1);
-      else setError([res.message, adoptedNote].filter(Boolean).join(" "));
-      return;
-    }
+    const res = personId
+      ? await form.save(`/api/persons/${personId}`, personId)
+      : await form.create("/api/persons", { familyIds });
+    if (!res) return;
 
     // Klappt eine Ortswahl nicht, ist die Person trotzdem gespeichert: Die
     // Personenseite nennt das betroffene Feld (Suchparameter `ortswahl`).
@@ -279,28 +177,11 @@ export function PersonForm({
         </p>
       )}
 
-      {conflicts.length > 0 && (
-        <div className="alert-warning space-y-3" data-testid="person-conflict">
-          <div role="alert" ref={conflictRef} tabIndex={-1} className="scroll-mt-20 space-y-1 outline-none">
-            <p className="font-semibold">Inzwischen von jemand anderem geändert</p>
-            <p>
-              Während du bearbeitet hast, wurde hier etwas anderes gespeichert:{" "}
-              {conflicts.map((c) => c.label).join(", ")}. Deine Eingaben sind noch da, gespeichert ist davon noch nichts.
-              Entscheide, was gelten soll, und speichere dann noch einmal.
-            </p>
-            {alsoAdopted && <p>{alsoAdopted}</p>}
-          </div>
-          {conflicts.map((c) => (
-            <ConflictChoice
-              key={c.field}
-              conflict={c}
-              mine={personFieldText(mine, c.field)}
-              onDecide={(choice) => decide(c.field, choice)}
-            />
-          ))}
-          <HelpLink to="gleichzeitigGeaendert" />
-        </div>
-      )}
+      <EditConflict
+        form={form}
+        testId="person-conflict"
+        fixedText="Inzwischen ist eine Sterbeangabe eingetragen. Damit gilt die Person als verstorben; das Häkchen lässt sich erst entfernen, wenn die Sterbeangaben leer sind."
+      />
 
       <fieldset className="space-y-3">
         <legend className="eyebrow mb-2">Name</legend>
@@ -434,51 +315,5 @@ export function PersonForm({
         </Link>
       </div>
     </form>
-  );
-}
-
-/** Ein strittiges Feld: heutiger Wert und eigene Eingabe zur Auswahl. */
-function ConflictChoice({
-  conflict: c,
-  mine,
-  onDecide,
-}: {
-  conflict: OpenConflict;
-  mine: string | null;
-  onDecide: (choice: "mine" | "current") => void;
-}) {
-  if (c.fixed) {
-    return (
-      <p data-testid={`conflict-${c.field}`}>
-        <span className="font-semibold">{c.label}:</span> Inzwischen ist eine Sterbeangabe eingetragen. Damit gilt die Person
-        als verstorben; das Häkchen lässt sich erst entfernen, wenn die Sterbeangaben leer sind.
-      </p>
-    );
-  }
-  const option = (choice: "mine" | "current", label: string, value: string | null) => (
-    <label className="flex items-start gap-2 max-md:min-h-11 max-md:py-1">
-      <input
-        type="radio"
-        name={`conflict-${c.field}`}
-        className="mt-1 shrink-0"
-        checked={c.choice === choice}
-        onChange={() => onDecide(choice)}
-      />
-      <span className="min-w-0 flex-1">
-        {label}
-        <span className="block max-h-48 overflow-auto whitespace-pre-wrap font-medium text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">
-          {value ?? "(leer)"}
-        </span>
-      </span>
-    </label>
-  );
-  return (
-    <fieldset className="rounded-lg bg-surface p-3 text-stone-700 dark:text-stone-300" data-testid={`conflict-${c.field}`}>
-      <legend className="float-left mb-1 w-full font-semibold">{c.label}</legend>
-      <div className="clear-both grid gap-2 sm:grid-cols-2">
-        {option("current", "Heutigen Wert übernehmen", c.current)}
-        {option("mine", "Meine Eingabe behalten", mine)}
-      </div>
-    </fieldset>
   );
 }

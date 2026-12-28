@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { route, notFound } from "@/lib/api";
+import { route, notFound, readPatch } from "@/lib/api";
 import type { Scope } from "@/lib/scope";
 import { deletePerson, getPersonDetail, mergedIntoError, resolvePersonRedirect, ServiceError, updatePerson } from "@/lib/services";
 
@@ -48,9 +48,8 @@ async function orMergedInto<T>(scope: Scope, id: string, work: () => Promise<T>)
  * gespeichert, 409 mit `conflicts` und `current` (siehe updatePerson).
  */
 export const PATCH = route<Params>(null, async (ctx, req, { id }) => {
-  const body = await req.json();
-  const base = body && typeof body === "object" ? (body as { base?: unknown }).base : undefined;
-  const person = await orMergedInto(ctx.scope, id, () => updatePerson(ctx.scope, id, body, { base }));
+  const { patch, base } = await readPatch(req);
+  const person = await orMergedInto(ctx.scope, id, () => updatePerson(ctx.scope, id, patch, { base }));
   return NextResponse.json(person);
 });
 

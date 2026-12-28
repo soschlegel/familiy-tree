@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CitationLink } from "./CitationLink";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { apiFetch, jsonBody } from "./api-client";
 import { useConfirm } from "./ConfirmDialog";
@@ -23,9 +23,13 @@ import {
   type CitationFactName,
   type SourceKindName,
 } from "@/lib/validation";
+import { CITATION_FORM, citationFormValues, type CitationField, type CitationFormValues } from "@/lib/citation-form";
+import type { FormBase } from "@/lib/form-state";
+import { EditMessages } from "./EditConflict";
 import { OriginChips } from "./OriginChips";
 import { SourcePicker, type PickedSource } from "./SourcePicker";
 import type { OriginChipMap } from "@/lib/origin";
+import { savedNotice, useEditForm } from "./useEditForm";
 
 /** Beleg in der Form, die die Personenseite übergibt (PersonCitation). */
 export type CitationRow = {
@@ -50,6 +54,8 @@ export type CitationRow = {
   sourceMedia?: AttachedItem[];
   /** Beleg eines Ereignisses: Zahl seiner Bilder, die in der Ereigniszeile stehen. */
   imagesAtEvent?: number;
+  /** Stand-Kennungen für das Formular (citationFormState); nur für Bearbeiter. */
+  base: FormBase<CitationField> | null;
 };
 
 /**
@@ -71,43 +77,43 @@ const confidenceBadge: Record<CitationConfidenceName, string> = {
   LOW: "badge border-brass-300 bg-brass-100 text-brass-700 dark:border-brass-700 dark:bg-brass-700/20 dark:text-brass-300",
 };
 
+const EMPTY: CitationFormValues = { fact: "OTHER", detail: "", confidence: "" };
+
+/** Beleg ändern; gesendet wird nur Geändertes (components/useEditForm.ts). */
 function CitationEditor({
   row,
+  base,
   facts,
-  busy,
-  fields,
-  onSave,
+  onDone,
   onCancel,
+  onGone,
 }: {
   row: CitationRow;
+  base: FormBase<CitationField>;
   facts: CitationFactName[];
-  busy: boolean;
-  fields: Record<string, string>;
-  onSave: (data: { fact: CitationFactName; detail: string | null; confidence: CitationConfidenceName | null }) => void;
+  onDone: (notice: string) => void;
   onCancel: () => void;
+  onGone: () => void;
 }) {
-  const [fact, setFact] = useState(row.fact);
-  const [detail, setDetail] = useState(row.detail ?? "");
-  const [confidence, setConfidence] = useState<string>(row.confidence ?? "");
+  const form = useEditForm(CITATION_FORM, { values: citationFormValues(row), base }, EMPTY);
+  const { values: v, set, fields, saving: busy } = form;
   const id = useId();
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        onSave({
-          fact,
-          detail: detail.trim() || null,
-          confidence: (confidence || null) as CitationConfidenceName | null,
-        });
+        const res = await form.save(`/api/citations/${row.id}`, row.id);
+        if (res) onDone(savedNotice(res.changed));
       }}
       className="mt-2 flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3 dark:border-stone-800"
       aria-label="Beleg ändern"
     >
+      <EditMessages form={form} testId="citation-conflict" onDiscard={onGone} />
       <div>
         <label htmlFor={`${id}-fact`} className="field-label">
           Belegt
         </label>
-        <select id={`${id}-fact`} className="field" value={fact} onChange={(e) => setFact(e.target.value as CitationFactName)}>
+        <select id={`${id}-fact`} className="field" value={v.fact} onChange={(e) => set("fact", e.target.value as CitationFactName)}>
           {facts.map((f) => (
             <option key={f} value={f}>
               {CITATION_FACT_LABEL[f]}
@@ -120,14 +126,19 @@ function CitationEditor({
         <label htmlFor={`${id}-detail`} className="field-label">
           Fundstelle
         </label>
-        <input id={`${id}-detail`} className="field w-full" value={detail} onChange={(e) => setDetail(e.target.value)} />
+        <input id={`${id}-detail`} className="field w-full" value={v.detail} onChange={(e) => set("detail", e.target.value)} />
         {fields.detail && <span className="field-error">{fields.detail}</span>}
       </div>
       <div>
         <label htmlFor={`${id}-conf`} className="field-label">
           Verlässlichkeit
         </label>
-        <select id={`${id}-conf`} className="field" value={confidence} onChange={(e) => setConfidence(e.target.value)}>
+        <select
+          id={`${id}-conf`}
+          className="field"
+          value={v.confidence}
+          onChange={(e) => set("confidence", e.target.value as CitationFormValues["confidence"])}
+        >
           <option value="">nicht bewertet</option>
           {CITATION_CONFIDENCES.map((c) => (
             <option key={c} value={c}>
@@ -136,7 +147,7 @@ function CitationEditor({
           ))}
         </select>
       </div>
-      <button type="submit" disabled={busy} className="btn-primary">
+      <button type="submit" disabled={busy || form.gone} className="btn-primary">
         {busy ? "Speichert…" : "Speichern"}
       </button>
       <button type="button" disabled={busy} onClick={onCancel} className="btn-secondary">
@@ -187,6 +198,9 @@ export function CitationSection({
   const [detail, setDetail] = useState("");
   const [confidence, setConfidence] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  // Bis die Liste neu geladen ist, stünde im Formular noch der alte Stand.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -279,29 +293,21 @@ export function CitationSection({
           : res.message,
       );
       setFields(res.fields);
-      router.refresh();
+      refresh();
       return;
     }
     setNotice("Beleg gespeichert.");
     setDetail("");
     setConfidence("");
     setNewTitle("");
-    router.refresh();
+    refresh();
   }
 
-  async function save(id: string, data: Record<string, unknown>) {
-    if (busy) return;
-    begin();
-    const res = await apiFetch(`/api/citations/${id}`, jsonBody("PATCH", data));
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.message);
-      setFields(res.fields);
-      return;
-    }
+  function edited(text: string | null) {
     setEditing(null);
-    setNotice("Änderung gespeichert.");
-    router.refresh();
+    setError(null);
+    setNotice(text);
+    refresh();
   }
 
   async function remove(row: CitationRow) {
@@ -321,7 +327,7 @@ export function CitationSection({
       return;
     }
     setNotice("Beleg entfernt.");
-    router.refresh();
+    refresh();
   }
 
   const groups = FACT_ORDER.map((fact) => ({
@@ -387,11 +393,12 @@ export function CitationSection({
                           <button
                             type="button"
                             className="btn-link"
-                            disabled={busy}
+                            disabled={busy || refreshing}
                             aria-expanded={editing === row.id}
                             onClick={() => {
                               setEditing(editing === row.id ? null : row.id);
-                              setFields({});
+                              setError(null);
+                              setNotice(null);
                             }}
                           >
                             ändern
@@ -423,14 +430,14 @@ export function CitationSection({
                       fallbackAlt={`Belegbild: ${row.source.title}${row.detail ? `, ${row.detail}` : ""}`}
                       testId="citation-media"
                     />
-                    {row.canEdit && editing === row.id && (
+                    {row.canEdit && editing === row.id && row.base && (
                       <CitationEditor
                         row={row}
+                        base={row.base}
                         facts={factsFor(row)}
-                        busy={busy}
-                        fields={fields}
-                        onSave={(data) => void save(row.id, data)}
+                        onDone={edited}
                         onCancel={() => setEditing(null)}
+                        onGone={() => edited(null)}
                       />
                     )}
                   </li>

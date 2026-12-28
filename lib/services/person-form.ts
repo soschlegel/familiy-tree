@@ -3,15 +3,15 @@
  * je Feld eine Kennung. Das Formular gibt die Kennungen beim Speichern
  * zurück; `updatePerson` (persons.ts) erkennt daran, WELCHE Felder sich seit
  * dem Laden geändert haben — `updatedAt` sagt nur, dass sich etwas geändert
- * hat. Regeln ohne Datenbank: lib/person-form.ts.
+ * hat. Regeln ohne Datenbank: lib/person-form.ts;
+ * gemeinsamer Teil aller Formulare: form-base.ts.
  */
-import { createHash } from "node:crypto";
-
 import type { Person } from "@prisma/client";
 
 import { dateFieldFrom } from "../date-fields";
 import { fuzzyField, toDateInput } from "../dates";
 import { isRecordedDeceased } from "../life-status";
+import { formStamp } from "./form-base";
 import { PERSON_FIELDS, type PersonField, type PersonFormBase, type PersonFormState } from "../person-form";
 
 /** Spalten eines Felds; ein Datum besteht aus sechs. */
@@ -28,8 +28,7 @@ export function personFieldKey(row: object, field: PersonField): string {
   return JSON.stringify(columnsOfPersonField(field).map((c) => r[c] ?? null));
 }
 
-export const personFieldStamp = (row: object, field: PersonField) =>
-  createHash("sha256").update(personFieldKey(row, field)).digest("hex").slice(0, 16);
+export const personFieldStamp = (row: object, field: PersonField) => formStamp(personFieldKey(row, field));
 
 export function personFormState(p: Person): PersonFormState {
   // Als Eingabetext in der gespeicherten Genauigkeit, z.B. „um 1850“. Ein

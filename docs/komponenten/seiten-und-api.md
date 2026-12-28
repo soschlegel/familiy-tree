@@ -908,7 +908,7 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 ### `/sources/[id]/edit` — `app/sources/[id]/edit/page.tsx`
 
 - **Rechte:** sichtbar (sonst 404) und bearbeitbar (sonst → Quellenseite).
-- **Daten:** `getSource`, `listScanCandidates`. **Anzeige:** `SourceForm`
+- **Daten:** `getSourceForm`, `listScanCandidates`. **Anzeige:** `SourceForm`
   mit Datum in gespeicherter Genauigkeit und Scan-Auswahl.
 
 ### `/admin/data` — `app/admin/data/page.tsx`
@@ -1224,6 +1224,12 @@ Fehlercodes aus den Grundregeln.
   `dismissDuplicate` bzw. `undismissDuplicate`.
 
 ### Beziehungen und Ereignisse
+
+Alle `PATCH`-Routen einzelner Einträge (Beziehung, Ereignis, Quelle, Beleg,
+weiterer Name) nehmen wie `PATCH /api/persons/[id]` optional `base`
+(Stand-Kennung je Feld aus dem Formular, `readPatch` in `lib/api.ts`): Ist ein
+geändertes Feld inzwischen anders gespeichert, 409 mit `conflicts` und
+`current`, gespeichert wird nichts. Ohne `base` gilt die letzte Änderung.
 
 - **`POST /api/relationships`**: `createRelationship` — Typ, Art, Personen,
   Zeitraum, Orte, Notiz; Regeln (Art passend zum Typ, plausible Daten,

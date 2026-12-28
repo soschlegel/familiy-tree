@@ -25,6 +25,8 @@ Unter **Quellen** im Menü findest du alle Quellen mit Suche und Filter nach Art
 
 > **Online-Stammbäume** (Stammbäume anderer Nutzer bei MyHeritage, Geni & Co.) sind **keine unabhängige Quelle** — dort hat nur jemand anderes etwas eingetragen. Belege aus solchen Stammbäumen tragen deshalb den Hinweis „aus einem Online-Stammbaum — keine unabhängige Quelle“. Nimm sie als Spur und such das Original (Kirchenbuch, Standesamt).
 
+Ändert jemand anderes dieselbe Quelle oder denselben Beleg, während du daran arbeitest, fragt die App nach: siehe [Wenn jemand anderes gleichzeitig etwas ändert](02-personen.md#wenn-jemand-anderes-gleichzeitig-etwas-aendert).
+
 ## Wer sieht welche Quelle?
 
 Einen Beleg siehst du, wenn du die Person (bzw. die Beziehung) sehen darfst, an der er hängt. Eine Quelle siehst du, wenn du mindestens einen ihrer Belege siehst — oder wenn du sie selbst angelegt hast. Eine neu angelegte, noch nirgends zitierte Quelle sieht also zunächst nur, wer sie angelegt hat (und der Administrator).

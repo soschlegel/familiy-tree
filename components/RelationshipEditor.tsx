@@ -2,19 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 
 import { PersonPicker } from "./PersonPicker";
 import { apiFetch, jsonBody } from "./api-client";
 import { useConfirm } from "./ConfirmDialog";
-import { DateInput, dateFieldFrom, dateInputError, datePayload } from "./DateInput";
+import { DateInput, dateInputError } from "./DateInput";
+import { EditMessages } from "./EditConflict";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { pickerName, type PickerPerson } from "@/lib/picker";
 import { formatDateOf } from "@/lib/tree-layout";
-import { toDateInput, toFuzzyDate } from "@/lib/dates";
-import { PARTNER_SUBTYPE_LABEL, since } from "@/lib/partner-labels";
+import type { FormBase } from "@/lib/form-state";
+import { since } from "@/lib/partner-labels";
+import {
+  RELATIONSHIP_FORM,
+  relationDetailLabels,
+  relationshipFormValues,
+  SUBTYPE_LABEL,
+  type RelationshipField,
+  type RelationshipFormValues,
+} from "@/lib/relationship-form";
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
+import { savedNotice, useEditForm } from "./useEditForm";
 
 export type RelationRow = {
   id: string;
@@ -40,41 +50,12 @@ export type RelationRow = {
   otherRestricted?: boolean;
   /** Zahl der Belege an dieser Beziehung. */
   citationCount?: number;
-};
-
-const SUBTYPE_LABEL: Record<string, string> = {
-  BIOLOGICAL: "leiblich",
-  ADOPTIVE: "adoptiert",
-  STEP: "Stief",
-  FOSTER: "Pflege",
-  MARRIED: "verheiratet",
-  UNMARRIED: "unverheiratet",
-  DIVORCED: "geschieden",
-  PARTNER_UNKNOWN: PARTNER_SUBTYPE_LABEL.PARTNER_UNKNOWN,
+  /** Stand-Kennungen für das Formular (relationshipFormState); nur für Bearbeiter. */
+  base: FormBase<RelationshipField> | null;
 };
 
 const PARTNER_CHOICES = ["MARRIED", "UNMARRIED", "DIVORCED", "PARTNER_UNKNOWN"];
 const PARENT_CHOICES = ["BIOLOGICAL", "ADOPTIVE", "STEP", "FOSTER"];
-
-/**
- * Beschriftung der Datums- und Ortsfelder je Beziehungsart. null = Feld
- * ausblenden. „Hochzeit“ nur bei einer Ehe — bei unverheirateten
- * Partnerschaften und unbekanntem Ehestand neutral.
- */
-const DATE_FIELDS: Record<
-  string,
-  { start: string | null; end: string | null; startPlace: string | null; endPlace: string | null }
-> = {
-  MARRIED: { start: "Hochzeitsdatum", end: null, startPlace: "Hochzeitsort", endPlace: null },
-  UNMARRIED: { start: "Zusammen seit", end: null, startPlace: "Ort", endPlace: null },
-  PARTNER_UNKNOWN: { start: "Zusammen seit", end: null, startPlace: "Ort", endPlace: null },
-  DIVORCED: { start: "Hochzeitsdatum", end: "Scheidungsdatum", startPlace: "Hochzeitsort", endPlace: "Scheidungsort" },
-  ADOPTIVE: { start: "Adoption am", end: null, startPlace: null, endPlace: null },
-  FOSTER: { start: "In Pflege seit", end: null, startPlace: null, endPlace: null },
-  BIOLOGICAL: { start: null, end: null, startPlace: null, endPlace: null },
-  STEP: { start: null, end: null, startPlace: null, endPlace: null },
-};
-const NO_FIELDS = { start: null, end: null, startPlace: null, endPlace: null };
 
 /** "verheiratet seit 01.08.1984 · Hildesheim" bzw. "geschieden, um 1984 – 2001" */
 function describe(r: RelationRow): string {
@@ -86,8 +67,6 @@ function describe(r: RelationRow): string {
   const when = start && end ? `${base}, ${start} – ${end}` : start ? `${base} ${since(start)}` : end ? `${base} bis ${end}` : base;
   return places ? `${when} · ${places}` : when;
 }
-
-type PatchData = Record<string, string | null>;
 
 function Field({
   label,
@@ -110,74 +89,66 @@ function Field({
   );
 }
 
-/** Nachträgliche Korrektur von Art und Zeitraum einer bestehenden Beziehung. */
+const EMPTY: RelationshipFormValues = {
+  subtype: "",
+  startDate: "",
+  startDateAsPhrase: false,
+  startPlace: "",
+  endDate: "",
+  endDateAsPhrase: false,
+  endPlace: "",
+};
+
+/**
+ * Nachträgliche Korrektur von Art und Zeitraum einer bestehenden Beziehung.
+ * Gesendet wird nur, was sich geändert hat; hat jemand anderes inzwischen
+ * dasselbe Feld geändert, fragt das Formular nach (components/useEditForm.ts).
+ */
 function RelationDateEditor({
   relation,
-  busy,
-  fields,
-  onSave,
+  base,
+  onDone,
   onCancel,
+  onGone,
 }: {
   relation: RelationRow;
-  busy: boolean;
-  fields: Record<string, string>;
-  onSave: (data: PatchData, placeChoices: (PlaceChoice | null)[]) => void;
+  base: FormBase<RelationshipField>;
+  onDone: (notice: string, choiceErrors: string[]) => void;
   onCancel: () => void;
+  onGone: () => void;
 }) {
-  const [subtype, setSubtype] = useState(relation.subtype);
-  // Eingabetext in der gespeicherten Genauigkeit („um 1950“, „03.1950“,
-  // „zwischen 1950 und 1955“); ein Wortlaut ohne Datum steht als Text da.
-  const initialStart = dateFieldFrom(
-    toDateInput(
-      toFuzzyDate(
-        relation.startDate,
-        relation.startDatePrecision,
-        relation.startDateQualifier,
-        relation.startDateTo,
-        relation.startDateToPrecision,
-      ),
-    ),
-    relation.startDatePhrase,
-  );
-  const initialEnd = dateFieldFrom(
-    toDateInput(
-      toFuzzyDate(relation.endDate, relation.endDatePrecision, relation.endDateQualifier, relation.endDateTo, relation.endDateToPrecision),
-    ),
-    relation.endDatePhrase,
-  );
-  const [start, setStart] = useState(initialStart.text);
-  const [startAsPhrase, setStartAsPhrase] = useState(initialStart.asPhrase);
-  const [end, setEnd] = useState(initialEnd.text);
-  const [endAsPhrase, setEndAsPhrase] = useState(initialEnd.asPhrase);
-  const [startPlace, setStartPlace] = useState(relation.startPlace ?? "");
-  const [endPlace, setEndPlace] = useState(relation.endPlace ?? "");
+  const form = useEditForm(RELATIONSHIP_FORM, { values: relationshipFormValues(relation), base }, EMPTY);
+  const { values: v, set, fields, saving: busy } = form;
   const [startChoice, setStartChoice] = useState<PlaceChoice | null>(null);
   const [endChoice, setEndChoice] = useState<PlaceChoice | null>(null);
 
-  const labels = DATE_FIELDS[subtype] ?? NO_FIELDS;
+  const labels = relationDetailLabels(v.subtype);
   const invalid =
-    Boolean(labels.start && dateInputError(start, startAsPhrase)) || Boolean(labels.end && dateInputError(end, endAsPhrase));
+    Boolean(labels.startDate && dateInputError(v.startDate, v.startDateAsPhrase)) ||
+    Boolean(labels.endDate && dateInputError(v.endDate, v.endDateAsPhrase));
   const isPartner = relation.label === "Partner";
   const choices = isPartner ? PARTNER_CHOICES : PARENT_CHOICES;
 
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (invalid) return;
+    const res = await form.save(`/api/relationships/${relation.id}`, relation.id);
+    if (!res) return;
+    const chosen = [labels.startPlace ? startChoice : null, labels.endPlace ? endChoice : null];
+    const choiceErrors = await savePlaceChoices({ relationshipId: relation.id }, chosen);
+    onDone(savedNotice(res.changed || chosen.some(Boolean)), choiceErrors);
+  }
+
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (invalid) return;
-        onSave({
-          subtype,
-          ...datePayload("startDate", labels.start ? start : "", startAsPhrase),
-          ...datePayload("endDate", labels.end ? end : "", endAsPhrase),
-          startPlace: labels.startPlace ? startPlace.trim() || null : null,
-          endPlace: labels.endPlace ? endPlace.trim() || null : null,
-        }, [labels.startPlace ? startChoice : null, labels.endPlace ? endChoice : null]);
-      }}
+      onSubmit={submit}
       className="mt-2 flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3 max-sm:[&>div]:w-full max-sm:[&_.field]:w-full dark:border-stone-800"
     >
+      <EditMessages form={form} testId="relation-conflict" onDiscard={onGone} />
+
       <Field label="Näheres" error={fields.subtype}>
         {(id) => (
-          <select id={id} className="field" value={subtype} onChange={(e) => setSubtype(e.target.value)}>
+          <select id={id} className="field" value={v.subtype} onChange={(e) => set("subtype", e.target.value)}>
             {choices.map((s) => (
               <option key={s} value={s}>
                 {SUBTYPE_LABEL[s]}
@@ -187,18 +158,18 @@ function RelationDateEditor({
         )}
       </Field>
 
-      {labels.start && (
+      {labels.startDate && (
         <DateInput
           compact
           className="w-56"
-          label={labels.start}
+          label={labels.startDate}
           error={fields.startDate || fields.startDatePhrase}
-          value={start}
-          onChange={setStart}
+          value={v.startDate}
+          onChange={(t) => set("startDate", t)}
           allowPhrase
-          asPhrase={startAsPhrase}
-          onAsPhraseChange={setStartAsPhrase}
-          phrase={relation.startDatePhrase}
+          asPhrase={v.startDateAsPhrase}
+          onAsPhraseChange={(on) => set("startDateAsPhrase", on)}
+          phrase={v.startDatePhrase}
         />
       )}
 
@@ -206,25 +177,25 @@ function RelationDateEditor({
         <Field label={labels.startPlace} error={fields.startPlace}>
           {(id) => (
             <>
-              <input id={id} className="field w-48" value={startPlace} onChange={(e) => setStartPlace(e.target.value)} />
-              <PlaceHint text={startPlace} chosen={startChoice} onChoose={setStartChoice} />
+              <input id={id} className="field w-48" value={v.startPlace} onChange={(e) => set("startPlace", e.target.value)} />
+              <PlaceHint text={v.startPlace} chosen={startChoice} onChoose={setStartChoice} />
             </>
           )}
         </Field>
       )}
 
-      {labels.end && (
+      {labels.endDate && (
         <DateInput
           compact
           className="w-56"
-          label={labels.end}
+          label={labels.endDate}
           error={fields.endDate || fields.endDatePhrase}
-          value={end}
-          onChange={setEnd}
+          value={v.endDate}
+          onChange={(t) => set("endDate", t)}
           allowPhrase
-          asPhrase={endAsPhrase}
-          onAsPhraseChange={setEndAsPhrase}
-          phrase={relation.endDatePhrase}
+          asPhrase={v.endDateAsPhrase}
+          onAsPhraseChange={(on) => set("endDateAsPhrase", on)}
+          phrase={v.endDatePhrase}
         />
       )}
 
@@ -232,14 +203,14 @@ function RelationDateEditor({
         <Field label={labels.endPlace} error={fields.endPlace}>
           {(id) => (
             <>
-              <input id={id} className="field w-48" value={endPlace} onChange={(e) => setEndPlace(e.target.value)} />
-              <PlaceHint text={endPlace} chosen={endChoice} onChoose={setEndChoice} />
+              <input id={id} className="field w-48" value={v.endPlace} onChange={(e) => set("endPlace", e.target.value)} />
+              <PlaceHint text={v.endPlace} chosen={endChoice} onChoose={setEndChoice} />
             </>
           )}
         </Field>
       )}
 
-      <button type="submit" disabled={busy || invalid} className="btn-primary">
+      <button type="submit" disabled={busy || invalid || form.gone} className="btn-primary">
         {busy ? "Speichert…" : "Speichern"}
       </button>
       <button type="button" disabled={busy} onClick={onCancel} className="btn-secondary">
@@ -289,9 +260,12 @@ export function RelationshipEditor({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  // Bis die Liste neu geladen ist, stünde im Formular noch der alte Stand.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
   const pickerLabel = useId();
 
-  const dateLabels = DATE_FIELDS[subtype] ?? NO_FIELDS;
+  const dateLabels = relationDetailLabels(subtype);
 
   function begin() {
     setBusy(true);
@@ -317,7 +291,7 @@ export function RelationshipEditor({
       setError("Bitte zuerst eine Person auswählen.");
       return;
     }
-    if ((dateLabels.start && dateInputError(startDate)) || (dateLabels.end && dateInputError(endDate))) {
+    if ((dateLabels.startDate && dateInputError(startDate)) || (dateLabels.endDate && dateInputError(endDate))) {
       setError("Bitte das Datum prüfen.");
       return;
     }
@@ -336,8 +310,8 @@ export function RelationshipEditor({
       jsonBody("POST", {
         ...body,
         subtype,
-        startDate: dateLabels.start && startDate ? startDate : null,
-        endDate: dateLabels.end && endDate ? endDate : null,
+        startDate: dateLabels.startDate && startDate ? startDate : null,
+        endDate: dateLabels.endDate && endDate ? endDate : null,
         startPlace: dateLabels.startPlace ? startPlace.trim() || null : null,
         endPlace: dateLabels.endPlace ? endPlace.trim() || null : null,
       }),
@@ -357,26 +331,14 @@ export function RelationshipEditor({
 
     setNotice(`Beziehung zu ${pickerName(other)} hinzugefügt.`);
     resetForm();
-    router.refresh();
+    refresh();
   }
 
-  async function save(id: string, data: PatchData, choices: (PlaceChoice | null)[] = []) {
-    if (busy) return;
-    begin();
-    const res = await apiFetch(`/api/relationships/${id}`, jsonBody("PATCH", data));
-
-    if (!res.ok) {
-      setBusy(false);
-      setError(res.message);
-      setFields(res.fields);
-      return;
-    }
-    const choiceErrors = await savePlaceChoices({ relationshipId: id }, choices);
-    setBusy(false);
-    if (choiceErrors.length) setError(choiceErrors.join(" "));
+  function edited(text: string | null, choiceErrors: string[] = []) {
     setEditing(null);
-    setNotice("Änderung gespeichert.");
-    router.refresh();
+    setError(choiceErrors.length ? choiceErrors.join(" ") : null);
+    setNotice(text);
+    refresh();
   }
 
   async function remove(r: RelationRow) {
@@ -397,7 +359,7 @@ export function RelationshipEditor({
       return;
     }
     setNotice("Beziehung entfernt.");
-    router.refresh();
+    refresh();
   }
 
   const subtypeOptions = kind === "PARTNER" ? PARTNER_CHOICES : PARENT_CHOICES;
@@ -439,9 +401,10 @@ export function RelationshipEditor({
                       type="button"
                       onClick={() => {
                         setEditing(editing === r.id ? null : r.id);
-                        setFields({});
+                        setError(null);
+                        setNotice(null);
                       }}
-                      disabled={busy}
+                      disabled={busy || refreshing}
                       aria-expanded={editing === r.id}
                       className="btn-link"
                     >
@@ -460,13 +423,13 @@ export function RelationshipEditor({
                 )}
               </div>
 
-              {canEdit && editing === r.id && (
+              {canEdit && editing === r.id && r.base && (
                 <RelationDateEditor
                   relation={r}
-                  busy={busy}
-                  fields={fields}
-                  onSave={(data, choices) => void save(r.id, data, choices)}
+                  base={r.base}
+                  onDone={edited}
                   onCancel={() => setEditing(null)}
+                  onGone={() => edited(null)}
                 />
               )}
             </li>
@@ -532,11 +495,11 @@ export function RelationshipEditor({
             )}
           </Field>
 
-          {dateLabels.start && (
+          {dateLabels.startDate && (
             <DateInput
               compact
               className="w-48"
-              label={dateLabels.start}
+              label={dateLabels.startDate}
               error={fields.startDate}
               value={startDate}
               onChange={setStartDate}
@@ -554,11 +517,11 @@ export function RelationshipEditor({
             </Field>
           )}
 
-          {dateLabels.end && (
+          {dateLabels.endDate && (
             <DateInput
               compact
               className="w-48"
-              label={dateLabels.end}
+              label={dateLabels.endDate}
               error={fields.endDate}
               value={endDate}
               onChange={setEndDate}
