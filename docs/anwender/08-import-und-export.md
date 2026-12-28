@@ -185,7 +185,7 @@ Der Name erscheint überall, wo der Import genannt wird: im [Stammbaum](04-stamm
 
 ### Familien beim Import
 
-Sichtbarkeit hängt an Familien (siehe [Erste Schritte](01-erste-schritte.md#familien-wer-was-sieht)). Neue Personen kommen deshalb standardmäßig in **keine** Familie — dann sieht sie nur der Administrator, bis er sie zuordnet. Du kannst sie aber gleich vorhandenen Familien oder einer neuen Familie zuordnen. Personen, die in der Datei als privat oder lebend markiert sind, bleiben auf Wunsch (Standard) ohne Familie.
+Sichtbarkeit hängt an Familien (siehe [Erste Schritte](01-erste-schritte.md#familien-wer-was-sieht)). Neue Personen kommen deshalb standardmäßig in **keine** Familie — dann sieht sie nur der Administrator, bis er sie zuordnet. Du kannst sie aber gleich vorhandenen Familien oder einer neuen Familie zuordnen. Fehlt dabei die Auswahl oder der Name der neuen Familie, oder gibt es den Namen schon, steht das direkt am Feld — die App fragt erst nach, wenn alles ausgefüllt ist. Personen, die in der Datei als privat oder lebend markiert sind, bleiben auf Wunsch (Standard) ohne Familie.
 
 ### Fotos aus MyHeritage
 

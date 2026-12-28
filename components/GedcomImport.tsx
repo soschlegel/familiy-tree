@@ -208,6 +208,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
   const [different, setDifferent] = useState<Record<string, string[]>>({});
   const [linkIssues, setLinkIssues] = useState<LinkIssue[] | null>(null);
   const [family, setFamily] = useState<FamilyChoice>({ mode: "none" });
+  const [familyError, setFamilyError] = useState<string | null>(null);
   const [privacyUnassigned, setPrivacyUnassigned] = useState(true);
   const [downloadPhotos, setDownloadPhotos] = useState(false);
   const [confirmMismatch, setConfirmMismatch] = useState(false);
@@ -234,6 +235,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     setLinkIssues(null);
     setEditedDefault("keep");
     setFamily({ mode: "none" });
+    setFamilyError(null);
     setDownloadPhotos(false);
     setConfirmMismatch(false);
     setError(null);
@@ -295,8 +297,23 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     return true;
   }
 
+  /** Was an der Familienzuordnung noch fehlt — vor der Rückfrage, damit danach nichts mehr offen ist. */
+  function familyIssue(): string | null {
+    if (family.mode === "existing" && family.familyIds.length === 0) return "Bitte mindestens eine Familie wählen.";
+    if (family.mode !== "new") return null;
+    const name = family.name.trim();
+    if (!name) return "Bitte einen Namen für die neue Familie angeben.";
+    return families.some((f) => f.name === name) ? "Eine Familie mit diesem Namen gibt es schon — wähle sie oben unter „Vorhandenen Familien zuordnen“ oder nimm einen anderen Namen." : null;
+  }
+
   async function apply() {
     if (!summary || busy) return;
+    const issue = familyIssue();
+    setFamilyError(issue);
+    if (issue) {
+      document.getElementById(family.mode === "new" ? "new-family-name" : "family-choice-0")?.focus();
+      return;
+    }
     const del = Object.keys(toDelete).length;
     const { sameCount, linkCount } = countLinks(suggestions, doubtful);
     const newCount = Object.keys(different).length;
@@ -334,8 +351,6 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       danger: del > 0 || overwrite > 0,
     });
     if (!ok) return;
-    if (family.mode === "new" && !family.name.trim()) return setError("Bitte einen Namen für die neue Familie angeben.");
-    if (family.mode === "existing" && family.familyIds.length === 0) return setError("Bitte mindestens eine Familie wählen.");
     setError(null);
     setLinkIssues(null);
     setBusy("Import läuft …");
@@ -444,7 +459,11 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
           }}
           linkIssues={linkIssues}
           family={family}
-          setFamily={setFamily}
+          familyError={familyError}
+          setFamily={(f) => {
+            setFamily(f);
+            setFamilyError(null);
+          }}
           privacyUnassigned={privacyUnassigned}
           setPrivacyUnassigned={setPrivacyUnassigned}
           downloadPhotos={downloadPhotos}
@@ -503,6 +522,7 @@ function Preview(props: {
   resetDecisions: () => void;
   linkIssues: LinkIssue[] | null;
   family: FamilyChoice;
+  familyError: string | null;
   setFamily: (f: FamilyChoice) => void;
   privacyUnassigned: boolean;
   setPrivacyUnassigned: (v: boolean) => void;
@@ -524,6 +544,7 @@ function Preview(props: {
   const doubtfulCount = Object.keys(doubtful).length;
   const { sameCount, linkCount } = countLinks(props.suggestions, doubtful);
   const [jump, setJump] = useState(0);
+  const familyError = props.familyError ? "family-error" : undefined;
   const wrongTree = Boolean(s.treeMismatch?.warn) && !props.confirmMismatch;
   const blocked = wrongTree || props.openCases > 0;
 
@@ -696,13 +717,15 @@ function Preview(props: {
           <span>Vorhandenen Familien zuordnen</span>
         </label>
         {props.family.mode === "existing" && (
-          <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1">
-            {props.families.map((f) => {
+          <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label="Vorhandene Familien">
+            {props.families.map((f, i) => {
               const ids = props.family.mode === "existing" ? props.family.familyIds : [];
               return (
                 <label key={f.id} className="flex items-center gap-1.5 text-sm">
                   <input
+                    id={`family-choice-${i}`}
                     type="checkbox"
+                    aria-describedby={familyError}
                     checked={ids.includes(f.id)}
                     onChange={(e) =>
                       props.setFamily({ mode: "existing", familyIds: e.target.checked ? [...ids, f.id] : ids.filter((x) => x !== f.id) })
@@ -712,6 +735,11 @@ function Preview(props: {
                 </label>
               );
             })}
+            {familyError && (
+              <p id="family-error" role="alert" className="field-error w-full">
+                {props.familyError}
+              </p>
+            )}
           </div>
         )}
         <label className="flex items-start gap-2 text-sm">
@@ -725,11 +753,19 @@ function Preview(props: {
             </label>
             <input
               id="new-family-name"
-              className="field w-full sm:w-72"
+              className={`field w-full sm:w-72 ${familyError ? "field-invalid" : ""}`}
               placeholder="Name der Familie"
+              maxLength={120}
+              aria-invalid={familyError ? true : undefined}
+              aria-describedby={familyError}
               value={props.family.name}
               onChange={(e) => props.setFamily({ mode: "new", name: e.target.value })}
             />
+            {familyError && (
+              <p id="family-error" role="alert" className="field-error">
+                {props.familyError}
+              </p>
+            )}
           </div>
         )}
         {s.privacy.markedNew > 0 && (

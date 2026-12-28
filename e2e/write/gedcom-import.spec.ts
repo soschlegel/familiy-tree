@@ -263,7 +263,7 @@ test("Vorschau ist barrierefrei und passt auf 390 px", async ({ page }) => {
   await expect(page.getByTestId("gedcom-preview")).toHaveCount(0);
 });
 
-test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Beziehung ausgelassen, kein Foto-Abruf", async ({ page }) => {
+test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Beziehung ausgelassen, kein Foto-Abruf", async ({ page }, info) => {
   const outside = watchOutbound(page);
   await preview(page, `e2e-${tag}.ged`, V1);
 
@@ -275,8 +275,39 @@ test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Bezie
   await expect(links.getByTestId("gedcom-links-chosen")).toContainText("1 Verknüpfung ausgewählt");
   await expect(page.getByTestId("gedcom-what-links")).toContainText("1 Person der Datei wird mit einer vorhandenen Person verknüpft");
 
+  // Fehlende Angaben zur Familie melden sich am Feld, bevor die Rückfrage erscheint.
+  const run = page.getByRole("button", { name: "GEDCOM-Import ausführen" });
+  const familyError = page.locator("#family-error");
+  await page.getByRole("radio", { name: "Vorhandenen Familien zuordnen" }).check();
+  const choices = page.getByRole("group", { name: "Vorhandene Familien" }).getByRole("checkbox");
+  await choices.first().uncheck();
+  await run.click();
+  await expect(familyError).toHaveText("Bitte mindestens eine Familie wählen.");
+  await expect(choices.first()).toBeFocused();
+  await expect(confirmBox(page)).toHaveCount(0);
+
   await page.getByRole("radio", { name: "Neue Familie anlegen" }).check();
-  await page.getByLabel("Name der neuen Familie").fill(FAMILY_NEW);
+  await expect(familyError).toHaveCount(0);
+  const name = page.getByLabel("Name der neuen Familie");
+  await name.fill("  ");
+  await run.click();
+  await expect(familyError).toHaveText("Bitte einen Namen für die neue Familie angeben.");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription("Bitte einen Namen für die neue Familie angeben.");
+  await expect(confirmBox(page)).toHaveCount(0);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await name.scrollIntoViewIfNeeded();
+    await expectNoHorizontalOverflow(page);
+    await expectNoA11yViolations(page);
+    await page.screenshot({ path: info.outputPath(`familienname-fehlt-${width}.png`) });
+  }
+  await name.fill(FAMILY_OWN);
+  await expect(familyError).toHaveCount(0);
+  await run.click();
+  await expect(familyError).toContainText("Eine Familie mit diesem Namen gibt es schon");
+  await expect(confirmBox(page)).toHaveCount(0);
+  await name.fill(FAMILY_NEW);
   await expect(page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ })).not.toBeChecked();
   await apply(page, "1 Person der Datei wird mit vorhandenen Personen verknüpft (ergänzt, nicht überschrieben).");
 
