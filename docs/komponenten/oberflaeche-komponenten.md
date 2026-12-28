@@ -709,7 +709,8 @@ Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
   Feld, das eine andere Auswahl gerade ausblendet: Es wird nicht geleert.
 - 404 setzt `gone` (den Eintrag gibt es nicht mehr).
 
-**Benutzt von:** `PersonForm`, `EventSection`, `RelationshipEditor`; Anzeige in `EditConflict`.
+**Benutzt von:** `PersonForm`, `EventSection`, `RelationshipEditor`,
+`SourceForm`; Anzeige in `EditConflict`.
 
 **Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts` und
 `e2e/write/entry-conflict.spec.ts`.
@@ -1711,13 +1712,14 @@ Internetadresse, Archiv, Signatur, Abschrift/Notizen, beim Bearbeiten
 Hauptscan).
 
 **Wo eingesetzt:** `app/sources/new/page.tsx` (ohne Props),
-`app/sources/[id]/edit/page.tsx` (mit `initial` und `scanCandidates`).
+`app/sources/[id]/edit/page.tsx` (mit `sourceId`, `initial` und
+`scanCandidates`).
 
-**Props/Daten:** `initial` (Werte inkl. `id`; Datum als Eingabetext mit
-Wortlaut-Flag und gespeichertem Wortlaut; `mediaId` des Scans);
+**Props/Daten:** `sourceId` und `initial` (dann Bearbeiten-Modus; Stand aus
+`getSourceForm`: Werte in Formularform und Stand-Kennungen);
 `scanCandidates` (Bilder, die schon an Personen/Ehen hängen, für die die
-Quelle zitiert ist – mit Beschriftung und Besitzer). Exportiert
-`SourceFormValues`.
+Quelle zitiert ist – mit Beschriftung und Besitzer). Typen
+und Felder: `lib/source-form.ts`.
 
 **Verhalten:**
 - Gruppen „Quelle“ (Titel Pflicht, Art aus `SOURCE_KINDS`, Datum über
@@ -1727,17 +1729,21 @@ Quelle zitiert ist – mit Beschriftung und Besitzer). Exportiert
   `aria-describedby`, Gesamtmeldung als `role="alert"`.
 - Scan nur beim Bearbeiten: Auswahl aus den Kandidaten; ein bisheriger Scan,
   der nicht unter den Kandidaten ist, bleibt als „bisheriger Scan“ wählbar.
-  `mediaId` wird nur gesendet, wenn geändert – sonst würde ein für den
-  Benutzer unsichtbares Bild versehentlich entfernt. Ohne Kandidaten nur ein
+  Ohne Kandidaten nur ein
   Hinweistext (die zugehörige `label` zeigt dann auf kein Feld).
+- Beim Bearbeiten geht nur Geändertes an die API
+  ([`useEditForm`](#componentsuseeditformts)); Konflikt: Kasten
+  `source-conflict`, beim Scan mit der Beschriftung des Bilds.
 - Leere Felder gehen als `null`. Nach Erfolg Weiterleitung auf
-  `/sources/<id>?saved=1`.
+  `/sources/<id>?saved=1`, ohne Änderung auf `/sources/<id>`. Gibt es die
+  Quelle nicht mehr, führt „Eingaben verwerfen“ zur Quellenliste.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `POST /api/sources`, `PATCH /api/sources/<id>`.
 
-**Tests:** `e2e/write/sources.spec.ts` („Quelle anlegen (mit Prüfung am
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/sources.spec.ts` („Quelle anlegen (mit Prüfung am
 Feld)“, „Scan aus einem vorhandenen Bild wählen“, Datum der Quelle),
 `e2e/write/dates.spec.ts`, `e2e/read/mobile.spec.ts` und
 `e2e/read/quality.spec.ts` (`/sources/new`), `e2e/read/permissions.spec.ts`

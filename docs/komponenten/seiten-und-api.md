@@ -903,7 +903,7 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
 ### `/sources/[id]/edit` — `app/sources/[id]/edit/page.tsx`
 
 - **Rechte:** sichtbar (sonst 404) und bearbeitbar (sonst → Quellenseite).
-- **Daten:** `getSource`, `listScanCandidates`. **Anzeige:** `SourceForm`
+- **Daten:** `getSourceForm`, `listScanCandidates`. **Anzeige:** `SourceForm`
   mit Datum in gespeicherter Genauigkeit und Scan-Auswahl.
 
 ### `/admin/data` — `app/admin/data/page.tsx`

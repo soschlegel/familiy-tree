@@ -488,7 +488,8 @@ gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
 **Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
 
 **Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
-`persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`.
+`persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`,
+`sources.ts`.
 
 **Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
 
@@ -715,6 +716,7 @@ MCP: `list_families`.
 - `canCreateSources(scope)` — Administrator oder Bearbeitungsrecht in einer
   Familie.
 - `createSource`, `updateSource`, `deleteSource` — Quellen ändern.
+- `getSourceForm(scope, id)` — Stand für das Formular „Quelle bearbeiten“.
 - `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern.
 
 **Regeln und Entscheidungen:**
@@ -731,6 +733,13 @@ MCP: `list_families`.
 - Zur Anzeige werden ältere Importe aufbereitet (Adresse aus der Fundstelle,
   HTML im Text, Art der Quelle aus den Fundstellen geschätzt —
   `lib/source-classify.ts`); gespeichert bleibt der Originalwert.
+- **Gleichzeitige Änderungen:** `updateSource` liest, prüft und schreibt in
+  einer Transaktion mit gesperrter Zeile; mit `base` (Formular) `CONFLICT`,
+  wenn ein Feld der Änderung inzwischen anders gespeichert ist
+  (`form-base.ts`), ohne `base` gilt die letzte Änderung. Das Formular zeigt
+  aufbereitete Werte; weil nur Geändertes gesendet wird, ersetzt Speichern die
+  Originalwerte älterer Importe nicht mehr. Die angezeigte Art kann sich mit
+  den Belegen ändern — verglichen wird deshalb die gespeicherte.
 - Quell-Adressen werden nur als http/https ausgegeben (`safeHttpUrl`).
 - Löschen einer Quelle nimmt alle Belege mit; Bilder, die nur an der Quelle
   bzw. ihren Belegen hingen, werden entfernt.
