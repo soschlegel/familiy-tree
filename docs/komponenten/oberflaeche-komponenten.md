@@ -710,7 +710,7 @@ Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
 - 404 setzt `gone` (den Eintrag gibt es nicht mehr).
 
 **Benutzt von:** `PersonForm`, `EventSection`, `RelationshipEditor`,
-`SourceForm`; Anzeige in `EditConflict`.
+`SourceForm`, `NameVariants`, `CitationSection`; Anzeige in `EditConflict`.
 
 **Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts` und
 `e2e/write/entry-conflict.spec.ts`.
@@ -946,7 +946,8 @@ Quelle“); `canEdit`; `canCreateSource`;
   in Ereigniszeile und Quellen-Abschnitt; der Abschnitt „Belegbilder“ zeigt
   jedes Bild genau einmal.
 - Inline-Editor (`CitationEditor`, intern): Angabe (bei Ereignis-Belegen nur
-  „Ereignis“), Fundstelle, Verlässlichkeit.
+  „Ereignis“), Fundstelle, Verlässlichkeit. Konflikt: Kasten
+  `citation-conflict`.
 - Hinzufügen: Auswahl „Was wird belegt?“ (Optgroups je Ziel, Ereignisse unter
   „Lebensereignisse“), Quelle (`SourcePicker`; oder „+ Neue Quelle anlegen…“,
   nur mit `canCreateSource`: dann Titel — vorbelegt mit dem Suchtext — und
@@ -965,7 +966,8 @@ Quelle“); `canEdit`; `canCreateSource`;
 `PATCH /api/citations/<id>`, `DELETE /api/citations/<id>`; Bilder über
 `AttachedMedia`.
 
-**Tests:** `e2e/write/sources.spec.ts` („für eine Geburt und eine Heirat
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/sources.spec.ts` („für eine Geburt und eine Heirat
 zitieren“, „Beleg ändern“, „Beleg entfernen“, „neue Quelle direkt beim
 Zitieren anlegen“), `e2e/write/genealogy.spec.ts` („Beleg an einem
 Ereignis“), `e2e/write/import-sources.spec.ts` (Link und Hinweis statt
@@ -1018,14 +1020,16 @@ Anzeigename), `canEdit`. Exportiert `NameRow`.
 - Formular (`NameForm`, intern): Art (`PERSON_NAME_TYPES`, Vorgabe
   Ehename), bei „Sonstiges“ zusätzlich Bezeichnung; Vorname, Nachname,
   Zusätze, Rufname, Notiz. Lokale Prüfung: mindestens Vorname, Nachname oder
-  Rufname. Leere Felder gehen als `null`.
+  Rufname. Leere Felder gehen als `null`. Konflikt beim Ändern: Kasten
+  `name-conflict`.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `POST /api/persons/<id>/names`, `PATCH /api/names/<id>`,
 `DELETE /api/names/<id>`.
 
-**Tests:** `e2e/write/genealogy.spec.ts` („Weitere Namen, Rufname, Zusätze
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/genealogy.spec.ts` („Weitere Namen, Rufname, Zusätze
 und Todesursache“), `e2e/read/quality.spec.ts` (axe mit offenem
 Namensformular), `e2e/write/import.spec.ts` (importierter Name sichtbar),
 `e2e/read/export.spec.ts`.

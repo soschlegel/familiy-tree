@@ -30,6 +30,7 @@ import { fuzzyColumns, type DatePrecision, type DateQualifier, type FuzzyDate } 
 import { PICKER_LIMIT, searchWords, type PickerResult } from "../picker";
 import { phraseColumns } from "./persons";
 import { eventTitle } from "../events";
+import { CITATION_FORM, citationFormValues, type CitationFormState } from "../citation-form";
 import { SOURCE_FORM, sourceFormValues, type SourceFormState } from "../source-form";
 import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
@@ -823,22 +824,46 @@ async function loadCitationForEdit(scope: Scope, id: string, what: string) {
   return c;
 }
 
-/** Angabe, Fundstelle und Verlässlichkeit eines Belegs ändern. */
-export async function updateCitation(scope: Scope, id: string, patch: unknown): Promise<CitationDto> {
-  const existing = await loadCitationForEdit(scope, id, "diesen Beleg zu ändern");
+/** Stand für das Formular „Beleg ändern“ (Fundstelle wie angezeigt). */
+export const citationFormState = (c: Parameters<typeof citationFormValues>[0]): CitationFormState =>
+  formState(CITATION_FORM, citationFormValues(c));
+
+/**
+ * Angabe, Fundstelle und Verlässlichkeit eines Belegs ändern; `options.base`
+ * wie bei updateSource.
+ */
+export async function updateCitation(
+  scope: Scope,
+  id: string,
+  patch: unknown,
+  options: { base?: unknown } = {},
+): Promise<CitationDto> {
+  const loaded = await loadCitationForEdit(scope, id, "diesen Beleg zu ändern");
   const data = parseOrThrow(citationPatch.safeParse(patch));
   if (data.fact !== undefined) {
     assertFact(
       data.fact,
-      existing.eventId
+      loaded.eventId
         ? ["EVENT"]
-        : existing.relationship
-          ? relationshipFacts(existing.relationship.type)
+        : loaded.relationship
+          ? relationshipFacts(loaded.relationship.type)
           : PERSON_FACTS,
     );
   }
 
-  const citation = await prisma.citation.update({ where: { id }, data });
+  const base = parseFormBase(options.base);
+
+  const { existing, citation } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Citation" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+    const existing = await tx.citation.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Beleg");
+    if (base) {
+      const now = citationFormState(toCitationDto(existing, true));
+      const after = citationFormState(toCitationDto({ ...existing, ...data } as typeof existing, true));
+      assertNotStale(staleFields(CITATION_FORM, data, base, now, after), now);
+    }
+    return { existing, citation: await tx.citation.update({ where: { id }, data }) };
+  }, FORM_TX);
   const changes = fieldChanges(existing, data);
   if (Object.keys(changes).length > 0) {
     await audit({

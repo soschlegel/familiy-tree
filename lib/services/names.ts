@@ -5,6 +5,8 @@ import { audit, auditActor, fieldChanges } from "../audit";
 import { canEditPerson, canViewPerson, familyIdsOfPerson, type Scope } from "../scope";
 import { personNameInput, personNamePatch } from "../validation";
 import { PERSON_NAME_TYPE_LABEL, type PersonNameTypeName } from "../events";
+import { NAME_FORM, nameFormValues, type NameFormState } from "../name-form";
+import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 
 /**
@@ -49,6 +51,10 @@ export function toPersonNameDto(n: PersonName): PersonNameDto {
   };
 }
 
+/** Stand für das Formular „Namen ändern“: Werte und Kennung je Feld. */
+export const nameFormState = (n: Parameters<typeof nameFormValues>[0]): NameFormState =>
+  formState(NAME_FORM, nameFormValues(n));
+
 const byOrder = (a: PersonName, b: PersonName) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
 
 async function personRights(scope: Scope, personId: string) {
@@ -85,14 +91,31 @@ async function loadForEdit(scope: Scope, id: string, what: string) {
   return existing;
 }
 
-export async function updatePersonName(scope: Scope, id: string, patch: unknown): Promise<PersonNameDto> {
-  const existing = await loadForEdit(scope, id, "diesen Namen zu ändern");
+/** Teil-Update; `options.base` wie bei updateEvent (form-base.ts). */
+export async function updatePersonName(
+  scope: Scope,
+  id: string,
+  patch: unknown,
+  options: { base?: unknown } = {},
+): Promise<PersonNameDto> {
+  await loadForEdit(scope, id, "diesen Namen zu ändern");
   const data = parseOrThrow(personNamePatch.safeParse(patch));
-  const merged = { ...existing, ...data };
-  if (!merged.givenName && !merged.familyName && !merged.nickname) {
-    throw validationError([{ path: "givenName", message: "Bitte mindestens Vorname, Nachname oder Rufname angeben" }]);
-  }
-  const row = await prisma.personName.update({ where: { id }, data });
+  const base = parseFormBase(options.base);
+  const { existing, row } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "PersonName" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+    const existing = await tx.personName.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Name");
+    const merged = { ...existing, ...data } as PersonName;
+    const now = base && nameFormState(existing);
+    if (now) assertNotStale(staleFields(NAME_FORM, data, base, now, nameFormState(merged)), now);
+    if (!merged.givenName && !merged.familyName && !merged.nickname) {
+      throw withCurrent(
+        validationError([{ path: "givenName", message: "Bitte mindestens Vorname, Nachname oder Rufname angeben" }]),
+        now,
+      );
+    }
+    return { existing, row: await tx.personName.update({ where: { id }, data }) };
+  }, FORM_TX);
   const changes = fieldChanges(existing, data);
   if (Object.keys(changes).length > 0) {
     await audit({

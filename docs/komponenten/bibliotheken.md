@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -692,6 +692,18 @@ Hauptscans ist ein Feld; weitere Bilder der Quelle laufen über eigene Aufrufe
 und gehören nicht dazu.
 
 **Benutzt von:** `components/SourceForm.tsx`, `lib/services/sources.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
+
+### lib/name-form.ts, lib/citation-form.ts
+**Zweck:** Felder der Formulare „Namen ändern“ (`NAME_FORM`,
+`nameFormValues`) und „Beleg ändern“ (`CITATION_FORM`,
+`citationFormValues`: Angabe, Fundstelle, Verlässlichkeit); gemeinsame Regeln:
+`lib/form-state.ts`.
+
+**Benutzt von:** `components/NameVariants.tsx`,
+`components/CitationSection.tsx`, `lib/services/names.ts`,
+`lib/services/sources.ts`.
 
 **Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
 

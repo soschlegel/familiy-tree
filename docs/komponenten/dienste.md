@@ -489,7 +489,7 @@ gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
 
 **Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
 `persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`,
-`sources.ts`.
+`sources.ts` (Quellen und Belege), `names.ts`.
 
 **Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
 
@@ -649,7 +649,9 @@ als“ …). Der Hauptname bleibt an der Person.
   Nachname, Zusatz).
 
 **Regeln und Entscheidungen:** Nach einer Änderung muss mindestens Vorname,
-Nachname oder Rufname übrig bleiben (`VALIDATION`).
+Nachname oder Rufname übrig bleiben (`VALIDATION`). Gleichzeitige Änderungen
+wie bei Ereignissen (`base`, `form-base.ts`); `nameFormState(name)` liefert den
+Stand für das Formular.
 
 **Rechte/Datenschutz:** Rechte = Rechte an der Person; unsichtbar →
 `NOT_FOUND`, nur lesbar → `FORBIDDEN`.
@@ -661,7 +663,8 @@ Nachname oder Rufname übrig bleiben (`VALIDATION`).
 `app/api/names/[id]/route.ts`; `persons.ts` (Detail), `gedcom-import.ts`
 (Löschen auf Wunsch); MCP: `add_name_variant`.
 
-**Tests:** `tests/genealogy.db.test.ts`, MCP-Tests.
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, MCP-Tests.
 
 ### lib/services/families.ts
 
@@ -717,7 +720,9 @@ MCP: `list_families`.
   Familie.
 - `createSource`, `updateSource`, `deleteSource` — Quellen ändern.
 - `getSourceForm(scope, id)` — Stand für das Formular „Quelle bearbeiten“.
-- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern.
+- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern;
+  gleichzeitige Änderungen wie bei Quellen.
+- `citationFormState(beleg)` — Stand für das Formular „Beleg ändern“.
 
 **Regeln und Entscheidungen:**
 - **Beleg an einem Ereignis:** Person bzw. Beziehung des Ereignisses werden

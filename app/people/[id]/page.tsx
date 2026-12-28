@@ -10,9 +10,11 @@ import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
 import {
   canCreateSources,
+  citationFormState,
   compareEvents,
   eventFormState,
   getPersonDetail,
+  nameFormState,
   relationshipFormState,
   listDuplicatesOfPerson,
   listFamilies,
@@ -31,7 +33,7 @@ import {
   partnershipNoun,
 } from "@/lib/partner-labels";
 import { EventSection, type EventOwnerOption, type EventRow } from "@/components/EventSection";
-import { NameVariants } from "@/components/NameVariants";
+import { NameVariants, type NameRow } from "@/components/NameVariants";
 import { PERSON_FACTS, relationshipFacts } from "@/lib/validation";
 import {
   CitationSection,
@@ -425,6 +427,8 @@ export default async function PersonPage({
     documentImages: documentImagesOf(e.id, new Set((e.media ?? []).map((m) => m.mediaId))),
   }));
 
+  const nameRows: NameRow[] = detail.names.map((n) => ({ ...n, base: canEdit ? nameFormState(n).base : null }));
+
   // Alle Belegbilder der Seite in einer Übersicht, je Bild mit Herkunft.
   const documentImages = new Map<string, { mediaId: string; caption: string | null; where: string[] }>();
   const addDoc = (m: { mediaId: string; caption: string | null }, where: string) => {
@@ -477,6 +481,7 @@ export default async function PersonPage({
     url: c.url,
     confidence: c.confidence,
     canEdit: c.canEdit,
+    base: c.canEdit ? citationFormState(c).base : null,
     source: c.source,
     relationshipId: c.relationshipId,
     relationLabel: c.relationship ? relationLabel(c.relationship) : null,
@@ -828,7 +833,7 @@ export default async function PersonPage({
             origin={origin?.chips}
           />
 
-          <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
+          <NameVariants personId={person.id} names={nameRows} canEdit={canEdit} origin={origin?.chips} />
 
           {/* Verwandtschaft zur Bezugsperson neben den Wurzeln. */}
           <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
