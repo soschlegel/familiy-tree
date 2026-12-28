@@ -148,9 +148,12 @@ export async function exportStartPersonCard(scope: Scope, id: string | null | un
   });
 }
 
-/** Prisma-Filter auf die Personen der Auswahl (zusätzlich zur Sichtbarkeit). */
-export function selectionPersonFilter(selection: AnyExportSelection) {
-  if (isPersonSelection(selection)) return { id: { in: selection.personIds } };
+/**
+ * Prisma-Filter auf die Personen einer Familienauswahl (zusätzlich zur
+ * Sichtbarkeit). „Ab einer Person“ hat beliebig viele Kennungen und geht
+ * nicht in eine Bedingung — `buildExport` lädt sie in Teilen.
+ */
+export function selectionPersonFilter(selection: ExportSelection) {
   const or: object[] = [];
   if (selection.familyIds.length) or.push({ families: { some: { familyId: { in: selection.familyIds } } } });
   if (selection.withoutFamily) or.push({ families: { none: {} } });

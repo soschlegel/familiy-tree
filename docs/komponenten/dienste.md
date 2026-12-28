@@ -3724,6 +3724,14 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
   zitierten.
 - Bilder an exportierten Personen, Beziehungen, Ereignissen, Belegen und
   Quellen reisen mit; ein Hauptscan nur, wenn der Benutzer ihn sehen darf.
+- Jede Größe: Was an exportierten Trägern hängt, wird je Spalte und in Teilen
+  geladen (`atOwners`), jede Zeile einmal, danach nach Anlage sortiert;
+  Personen „Ab einer Person“ und Quellen in der Reihenfolge der Datenbank
+  (`inOrder`). In einer einzigen Anweisung brach der Export ab, sobald
+  Personen, Beziehungen, Ereignisse, Quellen und Bilder zusammen über
+  32 767 lagen. Scheitert eine Abfrage, scheitert der Export — er ist nie
+  still unvollständig.
+- Der Export entsteht vollständig im Speicher (kein Streaming).
 
 **Rechte/Datenschutz:** Beschränkt auf sichtbare Personen — sonst wäre der
 Export ein Weg, das Rechtekonzept mit einem Klick zu umgehen. Die
@@ -3733,7 +3741,8 @@ Familienauswahl verengt nur zusätzlich.
 
 **Benutzt von:** `app/api/export/route.ts`; `gedcom-export.ts`.
 
-**Tests:** `tests/gedcom-export-selection.db.test.ts`,
+**Tests:** `tests/export-large.db.test.ts` (Bestand über der
+Parametergrenze), `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
 
 ### lib/services/exchange-import.ts
@@ -3835,6 +3844,9 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
+- Herkunftseinträge, Orte und Läufe werden wie in `buildExport` in Teilen
+  abgefragt. Das Zusammensetzen durchsucht Namen und Belege je Person neu;
+  die Rechenzeit wächst deshalb quadratisch mit dem Bestand.
 - Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
   auch der Import wieder als Häkchen.
 
@@ -3844,7 +3856,8 @@ oder ZIP mit Bildern.
 
 **Benutzt von:** `app/api/export/route.ts`.
 
-**Tests:** `tests/gedcom-export-selection.db.test.ts`,
+**Tests:** `tests/export-large.db.test.ts`,
+`tests/gedcom-export-selection.db.test.ts`,
 `tests/gedcom-import.db.test.ts` (Rundreise), `tests/media-links.db.test.ts`,
 `tests/merge.db.test.ts`; Schreiber: `tests/gedcom-writer.test.ts`;
 `e2e/read/export.spec.ts`, `e2e/read/gedcom-export-dialog.spec.ts`.
@@ -3871,11 +3884,11 @@ und Zahlen für den Dialog liefern (Regeln in `lib/export-selection.ts` und
 - `exportStartPersonCard(scope, id)` — Name und Lebensdaten (`personCard`,
   wie die Suchtreffer im Dialog) einer sichtbaren Person für die Vorbelegung (eigene Person bzw. Einstieg von der
   Personenseite), sonst `null`.
-- `selectionPersonFilter(auswahl)` — Datenbankfilter: Personen der gewählten
-  Familien und/oder ohne Familie bzw. die berechneten Kennungen „Ab einer
-  Person“. Derselbe Weg für beide Arten: `buildExport` filtert damit, alles
-  Weitere (Beziehungen, FAM, Belege, Bilder) folgt wie bei der
-  Familienauswahl.
+- `selectionPersonFilter(auswahl)` — Datenbankfilter der Familienauswahl:
+  Personen der gewählten Familien und/oder ohne Familie. „Ab einer Person“
+  hat beliebig viele Kennungen; `buildExport` lädt sie deshalb in Teilen
+  statt über eine Bedingung. Alles Weitere (Beziehungen, FAM, Belege,
+  Bilder) folgt bei beiden Arten gleich aus den Personen.
 - `exportFamilyOverview(scope)` — Familien des Benutzers, Personenzahlen je
   Kombination von Familien (für die Zählung im Dialog), Zahl der Personen
   ohne Familie (nur für Administratoren).

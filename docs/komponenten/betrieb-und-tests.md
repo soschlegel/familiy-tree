@@ -782,6 +782,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`advisory-lock.ts`** — `whileBlocked(lock, blocked, meanwhile)`: echte
   Nebenläufigkeit ohne feste Wartezeiten; hält eine Transaktionssperre, bis
   der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
+- **`large-stock.ts`** — `createLargeStock(präfix, personen)`: großer
+  erzeugter Bestand (eigene Familie, Beziehungen, Ereignisse, Quellen, Bilder,
+  Herkunft) in Sammelanweisungen, mit Zahlen je Art und `remove()`.
 - **`merge-fixtures.ts`** — erzeugt kleine, sich überschneidende
   GEDCOM-Bäume mit erfundenen Namen und je Aufruf eigener Projekt-/Datensatz-
   Kennung und eigenem Familiennamen, damit sich Läufe nicht vermischen
@@ -1061,6 +1064,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
   Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
   lesend).
+- **`export-large.db.test.ts`** — Bestand über der Grenze von 32 767 Werten
+  je Anweisung (6 600 erzeugte Personen mit 19 800 Ereignissen): Export
+  vollständig (alles, eingeschränkter Benutzer, Familienauswahl, „Ab einer
+  Person“, GEDCOM), Familienzeitleiste, Statistik, Dublettenbausteine; dazu,
+  was Prisma selbst aufteilt und was nicht.
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.

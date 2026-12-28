@@ -3,8 +3,36 @@ import { personVisibilityFilter, type Scope } from "../scope";
 import { canViewMedia } from "../media-scope";
 import { exchangePlacesFor } from "./place-export";
 import { EXCHANGE_VERSION, exportDateFields, mediaFileName, type ExchangeFile } from "../exchange";
-import type { AnyExportSelection } from "../export-selection";
+import { isPersonSelection, type AnyExportSelection } from "../export-selection";
+import { inChunks } from "../in-chunks";
 import { selectionPersonFilter } from "./export-selection";
+
+type Created = { id: string; createdAt: Date };
+/** Älteste zuerst, bei gleicher Zeit nach Kennung — wie `orderBy` createdAt, id. */
+const byCreation = (a: Created, b: Created) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Zeilen an exportierten Trägern: je Spalte (`personId` …) in Teilen
+ * abgefragt, jede Zeile einmal, älteste zuerst. Eine Anweisung mit allen
+ * Listen sprengte bei großen Beständen die Parametergrenze von Postgres.
+ */
+async function atOwners<C extends string, T extends Created>(
+  owners: Record<C, Iterable<string>>,
+  load: (where: { [K in C]?: { in: string[] } }) => Promise<T[]>,
+): Promise<T[]> {
+  const rows = new Map<string, T>();
+  for (const col of Object.keys(owners) as C[]) {
+    const found = await inChunks(owners[col], (part) => load({ [col]: { in: part } } as { [K in C]?: { in: string[] } }));
+    for (const r of found) rows.set(r.id, r);
+  }
+  return [...rows.values()].sort(byCreation);
+}
+
+/** Datensätze in der Reihenfolge von `ordered` (so sortiert die Datenbank), in Teilen geladen. */
+async function inOrder<T extends { id: string }>(ordered: string[], load: (part: string[]) => Promise<T[]>): Promise<T[]> {
+  const rank = new Map(ordered.map((id, i) => [id, i]));
+  return (await inChunks(ordered, load)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+}
 
 /**
  * Baut den Export — beschränkt auf die für diesen Benutzer sichtbaren
@@ -21,11 +49,25 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
   data: ExchangeFile;
   keyByFileName: Map<string, string>;
 }> {
-  const persons = await prisma.person.findMany({
-    where: selection ? { AND: [personVisibilityFilter(scope), selectionPersonFilter(selection)] } : personVisibilityFilter(scope),
-    orderBy: [{ familyName: "asc" }, { givenName: "asc" }],
-    include: { media: { orderBy: { sortOrder: "asc" } } },
-  });
+  const personOrder = [{ familyName: "asc" as const }, { givenName: "asc" as const }];
+  const personInclude = { media: { orderBy: { sortOrder: "asc" as const } } };
+  let persons;
+  if (isPersonSelection(selection)) {
+    // „Ab einer Person“: beliebig viele Kennungen — Sichtbarkeit und
+    // Reihenfolge aus einer schlanken Abfrage, die Datensätze in Teilen.
+    const chosen = new Set(selection.personIds);
+    const visible = await prisma.person.findMany({ where: personVisibilityFilter(scope), orderBy: personOrder, select: { id: true } });
+    persons = await inOrder(
+      visible.map((p) => p.id).filter((id) => chosen.has(id)),
+      (part) => prisma.person.findMany({ where: { id: { in: part } }, include: personInclude }),
+    );
+  } else {
+    persons = await prisma.person.findMany({
+      where: selection ? { AND: [personVisibilityFilter(scope), selectionPersonFilter(selection)] } : personVisibilityFilter(scope),
+      orderBy: personOrder,
+      include: personInclude,
+    });
+  }
 
   const personIds = new Set(persons.map((p) => p.id));
 
@@ -49,37 +91,37 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
   // Ereignisse, weitere Namen, Fremdkennungen und Rohdaten: dieselbe Grenze —
   // nur an exportierten Personen bzw. Beziehungen (bzw. Quellen, s.u.).
   const mediaOrder = [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }, { mediaId: "asc" as const }];
-  const events = await prisma.event.findMany({
-    where: { OR: [{ personId: { in: [...personIds] } }, { relationshipId: { in: [...relationshipIds] } }] },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { media: { orderBy: mediaOrder } },
-  });
+  const events = await atOwners({ personId: personIds, relationshipId: relationshipIds }, (where) =>
+    prisma.event.findMany({ where, include: { media: { orderBy: mediaOrder } } }),
+  );
   const eventIds = new Set(events.map((e) => e.id));
-  const personNames = await prisma.personName.findMany({
-    where: { personId: { in: [...personIds] } },
-    orderBy: [{ personId: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
-  });
-  const citations = await prisma.citation.findMany({
-    where: {
-      OR: [{ personId: { in: [...personIds] } }, { relationshipId: { in: [...relationshipIds] } }],
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { media: { orderBy: mediaOrder } },
-  });
-  const sources = await prisma.source.findMany({
-    where: selection
-      ? { id: { in: [...new Set(citations.map((c) => c.sourceId))] } }
-      : scope.isAdmin
-      ? {}
-      : {
-          OR: [
-            { id: { in: [...new Set(citations.map((c) => c.sourceId))] } },
-            { createdById: scope.userId, citations: { none: {} } },
-          ],
-        },
-    orderBy: [{ title: "asc" }, { id: "asc" }],
-    include: { images: { orderBy: mediaOrder } },
-  });
+  // Je Person zusammenhängend (alle Namen einer Person stehen im selben Teil).
+  const personNames = await inChunks([...personIds].sort(), (part) =>
+    prisma.personName.findMany({
+      where: { personId: { in: part } },
+      orderBy: [{ personId: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
+    }),
+  );
+  const citations = await atOwners({ personId: personIds, relationshipId: relationshipIds }, (where) =>
+    prisma.citation.findMany({ where, include: { media: { orderBy: mediaOrder } } }),
+  );
+  const sourceOrder = [{ title: "asc" as const }, { id: "asc" as const }];
+  const sourceInclude = { images: { orderBy: mediaOrder } };
+  let sources;
+  if (scope.isAdmin && !selection) {
+    sources = await prisma.source.findMany({ orderBy: sourceOrder, include: sourceInclude });
+  } else {
+    const wanted = new Set(citations.map((c) => c.sourceId));
+    if (!selection) {
+      const own = await prisma.source.findMany({ where: { createdById: scope.userId, citations: { none: {} } }, select: { id: true } });
+      for (const s of own) wanted.add(s.id);
+    }
+    const all = await prisma.source.findMany({ orderBy: sourceOrder, select: { id: true } });
+    sources = await inOrder(
+      all.map((s) => s.id).filter((id) => wanted.has(id)),
+      (part) => prisma.source.findMany({ where: { id: { in: part } }, include: sourceInclude }),
+    );
+  }
   // Bilder an exportierten Ereignissen, Belegen und Quellen reisen mit: was an
   // etwas Sichtbarem hängt, ist sichtbar (lib/media-scope.ts).
   for (const e of events) for (const m of e.media) referenced.add(m.mediaId);
@@ -87,34 +129,17 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
   for (const s of sources) for (const m of s.images) referenced.add(m.mediaId);
   // Scans gehören mit ins Archiv, sofern der Benutzer sie sehen darf.
   const sourceIds = new Set(sources.map((s) => s.id));
-  const externalIds = (
-    await prisma.externalId.findMany({
-      where: {
-        OR: [
-          { personId: { in: [...personIds] } },
-          { relationshipId: { in: [...relationshipIds] } },
-          { eventId: { in: [...eventIds] } },
-          { sourceId: { in: [...sourceIds] } },
-          { mediaId: { in: [...referenced] } },
-        ],
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    })
+  const externalIds = await atOwners(
+    { personId: personIds, relationshipId: relationshipIds, eventId: eventIds, sourceId: sourceIds, mediaId: referenced },
+    (where) => prisma.externalId.findMany({ where }),
   );
   // Rohdaten (nicht zugeordnete Importdaten) gehören zu ihrem Träger und
   // reisen mit ihm — sonst ginge bei einem Umzug über den Export verloren,
   // was der Import ausdrücklich aufbewahrt hat. Rohdaten ohne Träger bleiben
   // in der Instanz (sie gehören zu einem Importlauf).
-  const rawRecords = await prisma.importRawRecord.findMany({
-    where: {
-      OR: [
-        { personId: { in: [...personIds] } },
-        { relationshipId: { in: [...relationshipIds] } },
-        { sourceId: { in: [...sourceIds] } },
-      ],
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+  const rawRecords = await atOwners({ personId: personIds, relationshipId: relationshipIds, sourceId: sourceIds }, (where) =>
+    prisma.importRawRecord.findMany({ where }),
+  );
   const sourceMedia = new Map<string, string | null>();
   for (const s of sources) {
     if (!s.mediaId) continue;
@@ -123,10 +148,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
     if (ok) referenced.add(s.mediaId);
   }
 
-  const assets = await prisma.mediaAsset.findMany({
-    where: { id: { in: [...referenced] } },
-    orderBy: { createdAt: "asc" },
-  });
+  const assets = (await inChunks(referenced, (part) => prisma.mediaAsset.findMany({ where: { id: { in: part } } }))).sort(byCreation);
 
   const taken = new Set<string>();
   const nameById = new Map<string, string>();
