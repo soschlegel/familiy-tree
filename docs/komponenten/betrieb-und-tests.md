@@ -1184,6 +1184,12 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   verschiedene Felder, dasselbe Feld, Datum als ein Feld, Datumsregel gegen
   ein neues Datum, „verstorben“, zwei gleichzeitige Speicherungen, ohne
   Stand-Kennung (KI-Zugang), Antwort der Route.
+- **`entry-forms.db.test.ts`** — zwei Bearbeiter an demselben Ereignis,
+  derselben Beziehung, derselben Quelle, demselben weiteren Namen oder
+  demselben Beleg: nur Geändertes wird geschrieben, dasselbe Feld, gleiche
+  Eingabe, zwei gleichzeitige Speicherungen, ohne Stand-Kennung (KI-Zugang),
+  Antwort der Route, inzwischen gelöscht; Datum mit Wortlaut, ausgeblendete
+  Felder einer Beziehung, GEDCOM-Kürzel als Bezeichnung, Art einer Quelle.
 - **`history.db.test.ts`** — Zeitgeschichte: anlegen, ändern, löschen,
   mitgelieferte aus- und einblenden mit Wirkung auf die Anzeigeliste,
   Prüfung, nur Administratoren (lesen alle), Protokoll samt Anzeige in der
@@ -1541,6 +1547,11 @@ zum nächsten Setup).
 - **`person-conflict.spec.ts`** — zwischen Laden und Speichern des Formulars
   ändert jemand anderes die Person: verschiedene Felder ohne Rückfrage,
   dieselben Felder mit Meldung und Entscheidung je Feld, erneute Änderung.
+- **`entry-conflict.spec.ts`** — dasselbe für Ereignis, Beziehung, Quelle,
+  weiteren Namen und Beleg: verschiedene Felder, dasselbe Feld mit Entscheidung
+  per Tastatur, Speichern ohne Änderung (kein Aufruf), inzwischen gelöscht;
+  Bilder des Konfliktkastens (390/1440 px, hell und dunkel) mit axe. Dazu
+  Wechsel der Beziehungsart während einer Änderung am Scheidungsdatum.
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
   automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
   Ausgangszustand wieder her.
