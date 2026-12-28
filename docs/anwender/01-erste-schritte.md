@@ -49,6 +49,14 @@ Ganz links steht **Stammbaum** mit dem kleinen Baum-Zeichen — ein Tipp darauf 
 
 Diese Hilfe erreichst du jederzeit über „Hilfe“ ganz unten auf jeder Seite.
 
+## Hilfe direkt an Ort und Stelle
+
+An vielen Stellen steht ein kleines **?** im Kreis, oft mit „Wie funktioniert das?“ daneben. Ein Tipp darauf öffnet die passende Erklärung in einem Fenster. Die Seite dahinter bleibt, wie sie ist — auch das, was du gerade eingegeben hast.
+
+- **Schließen**, die Taste Esc, „Zurück“ im Browser oder ein Tipp neben das Fenster bringt dich zurück.
+- Verweise auf andere Stellen der Hilfe öffnen sich im selben Fenster. Oben kommst du mit **← Zurück zu …** wieder zur vorigen Erklärung.
+- **Ganze Hilfeseite öffnen** zeigt das ganze Thema in einem neuen Tab. Auch Verweise auf andere Seiten öffnen sich in einem neuen Tab.
+
 ## Wenn die App noch einmal nachfragt
 
 Bevor etwas gelöscht, überschrieben oder zusammengeführt wird, öffnet sich ein kleines Fenster. Oben steht die Frage, darunter, was danach passiert.

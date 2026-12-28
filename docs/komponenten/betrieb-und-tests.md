@@ -490,7 +490,7 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   nach dem Speichern und nach Importen, MCP), `/admin/places` und die
   Ortsseiten `/places/**`, damit die
   Datei im Standalone-Bundle landet (dort einmal unter `geo/`).
-- Ebenso `docs/anwender/*.md` für `/hilfe` und `/hilfe/**`
+- Ebenso `docs/anwender/*.md` für `/hilfe`, `/hilfe/**` und `/api/help/**`
   (Anwender-Hilfe, `lib/help/content.ts`).
 - `webpack`: Regel `resourceQuery: /raw/` → `asset/source` — `import … from
   "…?raw"` liefert den Dateiinhalt als Text. Damit ist `CHANGELOG.md`
@@ -1320,6 +1320,11 @@ Benutzer bekommt keinen gespeicherten Zustand.
   „Abbrechen“, bleibt im Fenster und kehrt zurück; Enter, Escape, Hintergrund
   und „Zurück“ brechen ab; fünf Rückfragen auf Telefon und Rechner, hell und
   dunkel, mit axe. Ändernde Anfragen sind gesperrt.
+- **`help-window.spec.ts`** — Kontexthilfe im Fenster: Inhalt gleich der
+  Hilfeseite (sechs Stellen), Tastatur und Fokus, alle Wege zum Schließen,
+  „Zurück“ und Verlauf, Rollposition, Eingaben bleiben, Weiterblättern,
+  Strg-/mittlerer Klick, ohne JavaScript, Laden und Fehler, über einem anderen
+  Fenster und im Vollbild, Telefon/Rechner hell/dunkel mit axe.
 - **`csp.spec.ts`** — Content-Security-Policy: Seite mit Nonce, jedes
   Skript trägt sie, jede Antwort eine neue; feste Richtlinie der API; ein
   eingeschleuster Inline-Handler wird blockiert und gemeldet (prüft den

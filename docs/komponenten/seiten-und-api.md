@@ -176,6 +176,7 @@ Dienst über den `Scope`.
 | `PUT /api/me/person` | „Das bin ich“ setzen | angemeldet, Person sichtbar |
 | `PUT /api/me/release-seen` | Neuigkeiten: Release als gesehen merken | angemeldet (nur sich selbst) |
 | `PUT /api/me/favorites` | Favorit setzen bzw. entfernen | angemeldet (nur sich selbst), Person sichtbar |
+| `GET /api/help/[topic]` | Abschnitt der Anwender-Hilfe für das Hilfe-Fenster | angemeldet; unbekanntes Thema oder Anker 404 |
 | `GET /api/push` | Push: nutzbar? (Grund), öffentlicher VAPID-Schlüssel, eigene Geräte | angemeldet (nur sich selbst) |
 | `POST, DELETE /api/push/subscriptions` | Dieses Gerät an- (Abo des Browsers) / abmelden (`{ endpoint }`); abgeschaltet/nicht verfügbar 409 | angemeldet (nur eigene Geräte) |
 | `DELETE /api/push/subscriptions/[id]` | Gerät aus der Liste entfernen | angemeldet (nur eigene, sonst 404) |
@@ -230,7 +231,8 @@ Dienst über den `Scope`.
 - Ohne Anmeldung keine Navigation.
 - Um den Seiteninhalt liegt der `ConfirmProvider`
   (`components/ConfirmDialog.tsx`): die eine Dialog-Instanz für alle
-  Rückfragen.
+  Rückfragen. Darin der `HelpWindowProvider` (`components/HelpWindow.tsx`)
+  mit dem einen Hilfe-Fenster.
 - **Seitenbreite:** Kopfzeile und Inhalt haben dieselbe Breite, gewählt je
   Pfad in `components/pageWidth.ts` (Stufen `schmal`, `standard`,
   `breit`, `voll`;
@@ -1100,7 +1102,8 @@ Titel „Wie sind wir verwandt?“. Bedienung: Anwender-Hilfe
   `outputFileTracingIncludes` ins Standalone-Image mit; `.dockerignore`
   lässt die Dateien ausdrücklich im Build-Kontext.
 - **Kontexthilfe** in anderen Seiten: `HelpLink` (siehe
-  oberflaeche-komponenten.md) auf `/map` („Wie wird gezählt?“ und
+  oberflaeche-komponenten.md) zeigt den Abschnitt im Fenster über der Seite;
+  auf `/map` („Wie wird gezählt?“ und
   Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen),
   `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`,
   Personenseite (Bezugsperson, Dubletten-Hinweis, Zeitgeschichte im
@@ -1340,6 +1343,15 @@ Fehlercodes aus den Grundregeln.
   für den angemeldeten Benutzer. Markieren nur sichtbarer Personen, sonst
   404; Entfernen immer. Antwort `{ personId, favorite }`. Kein Audit-Eintrag
   (persönliche Einstellung, `lib/services/favorites.ts`).
+
+### Anwender-Hilfe
+
+- **`GET /api/help/[topic]`** (`?section=<anker>`, ohne: ganzes Thema):
+  `helpSection` aus `lib/help/section.ts`. Antwort `{ title, level, blocks,
+  topicTitle }` — Syntaxbaum, kein HTML. Thema und Anker werden nur mit den
+  eingelesenen Themen aus `docs/anwender/` verglichen (kein Dateipfad aus der
+  Anfrage), sonst 404; nichts, was die Hilfeseite nicht auch zeigt. Test:
+  `tests/api-guard.db.test.ts`.
 
 ### KI-Schlüssel
 
