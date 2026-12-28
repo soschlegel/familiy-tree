@@ -18,15 +18,12 @@ import {
 } from "./errors";
 import { toRelationshipDto, type RelationshipDto } from "./dto";
 import { assertNoMediaLossViaAi, mediaAttachedTo, removeOrphanedMedia } from "./media";
-import { lockFamilyGraph } from "./graph-lock";
+import { GRAPH_TX_OPTIONS, lockFamilyGraph } from "./graph-lock";
 import { queuePlaceAutoAssign } from "./places";
 import { phraseColumns } from "./persons";
 import { fuzzyColumns, fuzzyField, type FuzzyDate } from "../dates";
 
 type Db = Prisma.TransactionClient;
-
-/** Großzügig: Der Aufruf wartet, solange ein Zusammenführen läuft (dort dieselben Grenzen). */
-const TX_OPTIONS = { timeout: 120_000, maxWait: 15_000 };
 
 /** Validierte Eingabe -> Prisma-Spalten (Anker, Genauigkeit, Zusatz). */
 function relationshipColumns<T extends { startDate?: FuzzyDate | null; endDate?: FuzzyDate | null }>(data: T) {
@@ -217,7 +214,7 @@ export async function createRelationship(
         ...relationshipColumns({ startDate, endDate }),
       },
     });
-  }, TX_OPTIONS);
+  }, GRAPH_TX_OPTIONS);
 
   await audit({
     ...auditActor(scope),
@@ -285,7 +282,7 @@ export async function updateRelationship(
       data: columns,
     });
     return { existing, columns, relationship };
-  }, TX_OPTIONS);
+  }, GRAPH_TX_OPTIONS);
 
   const changes = fieldChanges(existing, columns);
   if (Object.keys(changes).length > 0) {

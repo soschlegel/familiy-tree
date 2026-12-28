@@ -559,7 +559,10 @@ Die Personenseite.
   entsteht erst nach der Rechteprüfung.
 - **Suchparameter:** `rel` (eine Beziehungs-ID: deren Bilderbereich ist
   geöffnet — so verlinken Baum und Recherche), `bezug` (an
-  `ReferencePanel` weitergereicht).
+  `ReferencePanel` weitergereicht), `ortswahl` (vom Personenformular: Felder
+  `birthPlace`/`deathPlace`, deren Ortsauswahl sich nicht speichern ließ —
+  Meldung `place-choice-notice` oben auf der Seite, nur für Bearbeiter; Ortstext
+  und Grund kommen aus der Datenbank, nicht aus der Adresse).
 - **Daten:** `getPersonDetail` (einmal je Anfrage, auch für den Titel),
   Porträts der sichtbaren Verwandten (Platzhalter bekommen keines). Nur für
   Bearbeiter: `listFamilies`, `hasSources` (Personen und Quellen zur Auswahl

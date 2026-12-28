@@ -46,3 +46,45 @@ export async function whileBlocked<T>(
   );
   return settled;
 }
+
+/** Wie viele Verbindungen dieser Datenbank warten gerade auf irgendeine Sperre (Zeile oder Advisory)? */
+async function waitingCount(): Promise<number> {
+  const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM pg_stat_activity
+    WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+  return n;
+}
+
+/**
+ * Einen Import mitten im Schreiben anhalten: Er wartet auf die Zeile einer
+ * Person, die er ändert (`personId`, hier gesperrt). Dann startet `call`; sobald
+ * er fertig ist oder selbst wartet, geht es weiter. Zeigt, ob ein Aufruf aus
+ * der App zwischen Regelprüfung und Ende des Imports etwas anlegen kann.
+ */
+export async function duringImport<I, C>(personId: string, runImport: () => Promise<I>, call: () => Promise<C>) {
+  let results!: Promise<[PromiseSettledResult<I>, PromiseSettledResult<C>]>;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} FOR UPDATE`;
+      const until = async (n: number, isDone: () => boolean) => {
+        while (!isDone() && (await waitingCount()) < n) await new Promise((r) => setTimeout(r, 10));
+      };
+      const start = <T>(fn: () => Promise<T>) => {
+        const state = { done: false };
+        const settled = Promise.allSettled([fn()]).then(([r]) => {
+          state.done = true;
+          return r;
+        });
+        return { state, settled };
+      };
+      const importing = start(runImport);
+      await until(1, () => importing.state.done);
+      if (importing.state.done) throw new Error("Der Import wartet nicht auf die gesperrte Person.");
+      const calling = start(call);
+      await until(2, () => calling.state.done);
+      results = Promise.all([importing.settled, calling.settled]);
+    },
+    { timeout: 60_000, maxWait: 15_000 },
+  );
+  return results;
+}

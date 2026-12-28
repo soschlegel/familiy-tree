@@ -782,6 +782,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`advisory-lock.ts`** — `whileBlocked(lock, blocked, meanwhile)`: echte
   Nebenläufigkeit ohne feste Wartezeiten; hält eine Transaktionssperre, bis
   der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
+  `duringImport(person, import, aufruf)` hält einen Import mitten im Schreiben
+  an (gesperrte Zeile einer Person, die er ändert) und startet dann den Aufruf.
 - **`merge-fixtures.ts`** — erzeugt kleine, sich überschneidende
   GEDCOM-Bäume mit erfundenen Namen und je Aufruf eigener Projekt-/Datensatz-
   Kennung und eigenem Familiennamen, damit sich Läufe nicht vermischen
@@ -881,8 +883,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`rate-limit.test.ts`** — Anfragegrenzen: Zeitfenster, Zuordnung der
   Pfade, KI-Schlüssel, Abschalten.
 - **`confirm-dialog.test.ts`** — keine Rückfragen des Browsers
-  (`window.confirm`, `confirm(` ohne `useConfirm`) in `app/` und
-  `components/`.
+  (`window.confirm`, `confirm(` ohne `useConfirm`) und keine Meldungen über
+  `alert(` in `app/` und `components/`.
 - **`csp.test.ts`** — Content-Security-Policy: jede Direktive der Seiten
   (Produktion, Dev-Server, http/https, Report-Only), Ziele der
   OAuth-Anmeldung in `form-action` (abgeglichen mit den Anbietern von
@@ -1077,6 +1079,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   ändern: nie drei leibliche Eltern, kein Zyklus (auch ohne gemeinsame
   Person), nicht Partner und Elternteil zugleich; Zusammenführen und Anlegen
   warten aufeinander; viele Aufrufe ohne Deadlock.
+- **`import-race.db.test.ts`** — GEDCOM- und JSON-Import gegen gleichzeitige
+  Eingaben: nie drei leibliche Eltern, kein Zyklus, Abbruch bzw. Auslassen nach
+  dem Warten, inzwischen zusammengeführte Personen; dazu die Beziehungsregeln
+  des JSON-Imports und geänderte Arten ohne Gleichzeitigkeit.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1544,8 +1550,9 @@ zum nächsten Setup).
   ändert jemand anderes die Person: verschiedene Felder ohne Rückfrage,
   dieselben Felder mit Meldung und Entscheidung je Feld, erneute Änderung.
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
-  automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
-  Ausgangszustand wieder her.
+  automatisch, aus Verzeichnis, von Hand, Protokoll), Ortsauswahl im
+  Personenformular (auch: nicht übernommen, Meldung auf der Personenseite);
+  stellt den Ausgangszustand wieder her.
 - **`notifications.spec.ts`** — Benachrichtigungen als Bearbeiter:
   einschalten (Browser-Abo nachgebildet, Erlaubnis echt erteilt), Gerät in
   der Liste „(dieses Gerät)“, Schalter nach Neuladen, Testmitteilung an die
