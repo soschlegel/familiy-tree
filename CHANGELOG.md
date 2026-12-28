@@ -18,6 +18,29 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-29.1 — Hilfe an Ort und Stelle, sichereres Bearbeiten
+
+- Die Hilfe kommt zu dir: Ein Klick auf das **?** öffnet die passende
+  Erklärung in einem Fenster über der Seite. Was du gerade eingegeben hast,
+  bleibt stehen. Verweise blättern im Fenster weiter, „Zurück“ führt zur
+  vorigen Erklärung.
+- Bearbeiten zwei gleichzeitig denselben Eintrag, geht auch bei Ereignissen,
+  Beziehungen, Quellen, weiteren Namen und Belegen nichts mehr still
+  verloren. Gespeichert wird nur, was du selbst geändert hast; habt ihr
+  dasselbe Feld geändert, fragt das Formular nach.
+- Wurde ein Eintrag gelöscht, während du ihn bearbeitet hast, sagt das
+  Formular das und zeigt deine Eingaben noch an.
+- Sicherung und GEDCOM-Export gelingen jetzt auch bei sehr großen
+  Stammbäumen. Bisher konnten sie ab etwa elftausend Personen mit einem
+  Fehler abbrechen.
+- Während ein Import läuft, wartet das Anlegen einer Beziehung, bis er
+  fertig ist. So entstehen auch dann nie mehr als zwei leibliche Eltern.
+- Vor dem GEDCOM-Import warnt die Rückfrage, wenn die Datei etwas ersetzt,
+  das in der App geändert wurde. Ein fehlender Name für die neue Familie
+  wird gleich am Feld gemeldet.
+- Konnte beim Speichern einer Person ein gewählter Ort nicht übernommen
+  werden, steht das danach oben auf der Personenseite.
+
 ## 2026-12-28.1 — Sichererer Import, aufgeräumte Oberfläche
 
 - Beim erneuten Einspielen einer GEDCOM-Datei wird niemand mehr versehentlich
