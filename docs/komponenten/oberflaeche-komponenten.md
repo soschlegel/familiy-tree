@@ -23,7 +23,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `TimelineHistory`, `HistoryToggle`, `HistoryAiNote`
 - [Gestaltungssystem: app/globals.css](#gestaltungssystem-appglobalscss)
 - [Personen, Ereignisse, Quellen und Medien](#personen-ereignisse-quellen-und-medien)
-  — `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
+  — `useEditForm`, `EditConflict`, `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `SearchPicker`, `PersonPicker`, `SourcePicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
@@ -679,6 +679,54 @@ Personenseite:
 - Telefonbreite: Tippziele per `max-md:min-h-11` bzw. `max-md:py-3`,
   Formulare einspaltig unter `sm`.
 
+### components/useEditForm.ts
+
+**Zweck:** Zustand eines Bearbeitungsformulars mit Schutz vor gleichzeitigen
+Änderungen (Hook `useEditForm(regeln, initial, leer)`), gemeinsam für alle
+Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
+`lib/form-state.ts`.
+
+**Verhalten:**
+- `save(url, id)` sendet nur, was der Benutzer geändert hat, samt den
+  Stand-Kennungen (`base`). Ohne Änderung wird nichts gesendet (Ergebnis
+  `changed: false`). `create(url, zusatz)` legt mit allen Feldern an. Nach
+  Erfolg bleibt `saving` gesetzt, bis das Formular verschwindet.
+- Antwortet der Server mit einem neueren Stand (409 mit `conflicts` und
+  `current` oder 400 mit `current`), bleiben eigene Eingaben, unberührte
+  Felder zeigen den heutigen Stand und werden genannt; gespeichert wird danach
+  gegen den neuen Stand. Eine weitere Änderung dazwischen führt also wieder
+  zur Rückfrage.
+- `set` in einem strittigen Feld zählt als „Meine Eingabe behalten“;
+  `decide` setzt den gewählten Wert ins Feld, die eigene Eingabe bleibt für
+  ein Umentscheiden erhalten. „Heutigen Wert übernehmen“ gilt auch für ein
+  Feld, das eine andere Auswahl gerade ausblendet: Es wird nicht geleert.
+- 404 setzt `gone` (den Eintrag gibt es nicht mehr).
+
+**Benutzt von:** `PersonForm`; Anzeige in `EditConflict`.
+
+**Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts`.
+
+### components/EditConflict.tsx
+
+**Zweck:** Meldungen zu `useEditForm`.
+
+- `EditConflict` — Kasten „Inzwischen von jemand anderem geändert“: nennt die
+  Felder mit heutigem Wert und eigener Eingabe; der Text darin ist
+  `role="alert"` und bekommt bei jeder neuen Meldung den Fokus. Je Feld
+  (`conflict-<feld>`) ist „Heutigen Wert übernehmen“ oder „Meine Eingabe
+  behalten“ zu wählen, nichts ist vorausgewählt. Kontexthilfe „Wie
+  funktioniert das?“ (`gleichzeitigGeaendert`). `fixedText` erklärt ein Feld,
+  bei dem nur der heutige Wert bleibt; `show` liefert Anzeigewerte, die der
+  Dienst nicht kennt.
+- `EditMessages` — Fehler, Konfliktkasten oder, wenn es den Eintrag nicht mehr
+  gibt, der Hinweis „Diesen Eintrag gibt es nicht mehr“ mit „Eingaben
+  verwerfen“ (`<testId>-gone`, bekommt den Fokus). Die Eingaben bleiben bis
+  dahin lesbar; neu angelegt wird nie etwas.
+
+**Server oder Client:** Client.
+
+**Benutzt von:** `PersonForm` (nur der Kasten).
+
 ### components/PersonForm.tsx
 
 **Zweck:** Formular zum Anlegen und Bearbeiten der Stammdaten einer Person
@@ -707,20 +755,12 @@ Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
   angehakt und gesperrt (die Person gilt ohnehin als verstorben); werden
   diese Felder wieder geleert, ist es abwählbar. Gesendet wird `deceased`;
   der Server speichert es nur ohne Sterbeangabe (`updatePerson`).
-- **Beim Bearbeiten geht nur Geändertes an die API** (`changedPersonFields`,
-  `personPayload`), zusammen mit den Stand-Kennungen (`base`). Ein Datum samt
+- **Beim Bearbeiten geht nur Geändertes an die API**, zusammen mit den
+  Stand-Kennungen ([`useEditForm`](#componentsuseeditformts)). Ein Datum samt
   Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld. Ohne Änderung wird
   nichts gesendet, das Formular führt direkt zur Person zurück.
-- **Konflikt (409 mit `conflicts` und `current`):** Der Kasten „Inzwischen von
-  jemand anderem geändert“ (`person-conflict`) nennt die Felder mit heutigem
-  Wert und eigener Eingabe; der Text darin ist `role="alert"` und bekommt den
-  Fokus. Eigene Eingaben bleiben, unberührte Felder zeigen den heutigen Stand
-  (`rebasePersonForm`) und werden genannt. Je Feld (`conflict-<feld>`) ist
-  „Heutigen Wert übernehmen“ oder „Meine Eingabe behalten“ zu wählen — nichts
-  ist vorausgewählt, ohne Entscheidung wird nicht gespeichert; Weitertippen
-  im Feld zählt als „Meine Eingabe behalten“. Gespeichert wird gegen den neuen
-  Stand, eine weitere Änderung dazwischen führt also wieder zur Rückfrage.
-  Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
+- **Konflikt:** Kasten [`EditConflict`](#componentseditconflicttsx)
+  (`person-conflict`). Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
   gibt es nichts zu wählen, nur einen Hinweis. Verstößt eine Eingabe gegen ein
   inzwischen ergänztes Datum (400 mit `current`), wird der heutige Stand
   ebenso übernommen.
@@ -730,8 +770,6 @@ Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
   (`aria-invalid`, `aria-describedby`), dazu eine Gesamtmeldung.
 - Leere Textfelder werden als `null` gesendet, damit Bearbeiten wirklich
   leert; Datumsfelder baut `datePayload`.
-- Kontexthilfe „Wie funktioniert das?“ im Konfliktkasten öffnet einen neuen
-  Tab (`HelpLink` mit `newTab`), damit die Eingaben stehen bleiben.
 - Nur beim Anlegen: Familien als Umschaltknöpfe (`aria-pressed`), die erste
   ist vorausgewählt; ohne Auswahl Warnung „nur für Administratoren sichtbar“.
 - Nach Erfolg Weiterleitung auf `/people/<id>`; `saving` bleibt bis dahin

@@ -96,6 +96,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `tree.ts` | Baumdaten mit Platzhaltern, Fokus-Ausschnitt |
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
+| `form-base.ts` | Stand-Kennung je Feld, veraltete Felder finden, Konflikt melden — für alle Bearbeitungsformulare |
 | `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
 | `names.ts` | Weitere Namen einer Person |
@@ -463,6 +464,32 @@ verlassenen sehen die Änderung).
 `tests/ai-access.db.test.ts`, MCP-Tests (`tests/mcp.db.test.ts`,
 `tests/mcp-http.db.test.ts`); `e2e/write/person-lifecycle.spec.ts`,
 `e2e/read/people-list.spec.ts`, `e2e/read/person-families.spec.ts`.
+
+### lib/services/form-base.ts
+
+**Zweck:** Gemeinsamer Weg der Dienste, gleichzeitige Änderungen zu erkennen:
+Das Formular schickt zu seiner Änderung die Kennung jedes Felds, wie es beim
+Laden gespeichert war (`base`).
+
+**Wichtige Funktionen:** `formState(regeln, werte)` (Werte und Kennungen für
+das Formular), `parseFormBase` (Kennungen prüfen; ungültig → `VALIDATION`),
+`staleFields` (Felder der Änderung, die inzwischen anders gespeichert sind —
+nicht, wenn heute schon dasselbe drinsteht), `assertNotStale` (`CONFLICT` mit
+`conflicts`, `current` und `issues` am Feld), `withCurrent` (Regelverstoß samt
+heutigem Stand, damit das Formular zeigt, wogegen die Eingabe verstößt),
+`formStamp`.
+
+**Regeln und Entscheidungen:** Die Kennungen werden aus den gespeicherten
+Werten berechnet, nichts davon steht in der Datenbank. Ohne `base` (MCP,
+Aufrufer mit einzelnen Feldern) prüft der Dienst nichts und die letzte
+Änderung gilt. Der Dienst liest, prüft und schreibt in einer Transaktion mit
+gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
+
+**Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
+
+**Benutzt von:** `persons.ts`, `person-form.ts`.
+
+**Tests:** `tests/person-form.db.test.ts`.
 
 ### lib/services/person-form.ts
 

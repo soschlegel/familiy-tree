@@ -936,6 +936,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`merge-safety.test.ts`** — „Importe verbinden“ ohne falsche Sicherheit, kleine
   feste Fälle: Verwandte mit anderem Nachnamen nie „sicher“, Begründungen
   zählen nach Kennung (Ortsname „Kindelbrück“), „kein Duplikat“ über Dritte.
+- **`form-state.test.ts`** — gemeinsame Regeln der Bearbeitungsformulare:
+  geänderte Felder, ausgeblendete Felder, Übertragen auf einen neueren Stand,
+  Vergleichswert und Anzeige.
 - **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
   Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und

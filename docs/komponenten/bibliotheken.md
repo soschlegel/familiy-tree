@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -609,25 +609,46 @@ vorhandenen Wortlaut bei gleichem Datum; unlesbar mit Häkchen → nur
 Wortlaut).
 
 **Benutzt von:** `components/DateInput.tsx`, Bearbeitungsseiten für
-Personen und Quellen, `person-form`.
+Personen und Quellen, `form-state`.
 
 **Tests:** keine eigenen.
 
-### lib/person-form.ts
-**Zweck:** Regeln des Personenformulars für Browser, Dienst und Tests: was
-hat der Benutzer geändert, was geht an die API, wie kommen Eingaben auf einen
-neueren Stand.
+### lib/form-state.ts
+**Zweck:** Gemeinsame Regeln aller Bearbeitungsformulare, die vor
+gleichzeitigen Änderungen schützen — für Browser, Dienst und Tests. Je Art
+beschreibt eine kleine Datei die Felder.
 
-**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
-und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
-`changedPersonFields` (geänderte Felder), `personPayload` (API-Felder, leere
-Texte als `null`), `rebasePersonForm` (Eigenes bleibt, der Rest wird der
-heutige Stand), `copyPersonField`, `personFieldText` (Anzeigeform),
-`deathRecordedIn`, `deceasedIn`.
+**Wichtige Funktionen/Typen:** `formRules(beschreibung)` liefert für eine
+Formularart `changed` (vom Benutzer geänderte Felder), `payload` (API-Felder,
+leere Texte als `null`), `rebase` (Eigenes bleibt, der Rest wird der heutige
+Stand), `copy`, `text` (Anzeigeform), `labelOf` (Beschriftung, auch vom Stand
+abhängig), `effective`/`hidden` (ausgeblendete Felder) und `key`
+(Vergleichswert). `storedDateValues` (gespeichertes Datum in Formularform);
+Typen `FormState` (Werte und Stand-Kennungen), `FormBase`, `FieldConflict`.
 
 **Regeln:** Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein
 Feld. Andere Schreibweise desselben Datums, Rand-Leerzeichen und Zeilenenden
-sind keine Änderung. „Verstorben“ zählt nur, wenn keine Sterbeangabe im
+sind keine Änderung. Blendet eine Auswahl des Benutzers ein Feld aus, das
+vorher zu sehen war, gehört dessen Leeren zur Änderung; ein Feld, das er weder
+vorher noch nachher sieht, bleibt unberührt.
+
+**Benutzt von:** den Formulardateien je Art (`person-form` …),
+`components/useEditForm.ts`, `components/EditConflict.tsx`,
+`lib/services/form-base.ts`.
+
+**Tests:** `tests/form-state.test.ts`, `tests/person-form.test.ts`.
+
+### lib/person-form.ts
+**Zweck:** Felder und Besonderheiten des Personenformulars; die gemeinsamen
+Regeln stehen in [`lib/form-state.ts`](#libform-statets).
+
+**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
+und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
+`PERSON_FORM` (Regeln; einzeln auch als `changedPersonFields`,
+`personPayload`, `rebasePersonForm`, `personFieldText`), `deathRecordedIn`,
+`deceasedIn`.
+
+**Regeln:** „Verstorben“ zählt nur, wenn keine Sterbeangabe im
 Formular steht.
 
 **Benutzt von:** `components/PersonForm.tsx`, `lib/services/person-form.ts`,

@@ -1,5 +1,4 @@
 import type { Person, Prisma } from "@prisma/client";
-import { z } from "zod";
 
 import { plural } from "../plural";
 import { prisma } from "../prisma";
@@ -46,11 +45,11 @@ import {
   notFoundError,
   conflictError,
   parseOrThrow,
-  ServiceError,
   validationError,
 } from "./errors";
-import { columnsOfPersonField, personFieldKey, personFieldStamp, personFormState } from "./person-form";
-import { PERSON_FIELD_LABEL, PERSON_FIELDS, personFieldText, type PersonFieldConflict } from "../person-form";
+import { assertNotStale, parseFormBase, staleFields, withCurrent } from "./form-base";
+import { personFieldStamp, personFormState } from "./person-form";
+import { PERSON_FORM, type PersonFieldConflict } from "../person-form";
 import { listPersonCitations, type PersonCitation } from "./sources";
 import { removeOrphanedMedia } from "./media";
 import { queuePlaceAutoAssign } from "./places";
@@ -794,36 +793,25 @@ export async function createPerson(
   return toPersonSummary(scope, person, { familyIds, primaryMediaId: null });
 }
 
-/** Kennungen je Feld aus personFormState; unbekannte Schlüssel stören nicht. */
-const personBase = z.record(z.string().max(64), { invalid_type_error: "Ungültige Stand-Kennung" }).optional();
-
 /**
- * Felder der Änderung, die seit dem Stand `base` anders gespeichert wurden.
- * Kein Konflikt, wenn heute schon dasselbe drinsteht.
+ * Felder der Änderung, die seit dem Stand `base` anders gespeichert wurden
+ * (form-base.ts), dazu die Sonderregel für „verstorben“.
  */
-function staleFields(
+function stalePersonFields(
   existing: Person,
   data: Record<string, unknown>,
   columns: Record<string, unknown>,
   base: Record<string, string>,
 ): PersonFieldConflict[] {
-  const current = personFormState(existing).values;
   const after = { ...existing, ...columns };
-  const out: PersonFieldConflict[] = [];
-  for (const field of PERSON_FIELDS) {
-    if (!columnsOfPersonField(field).some((c) => data[c] !== undefined)) continue;
-    const entry = { field, label: PERSON_FIELD_LABEL[field], current: personFieldText(current, field, true) };
-    if (field === "deceased") {
-      // „nicht verstorben“, aber inzwischen steht eine Sterbeangabe da, die
-      // der Benutzer nicht kennt: Das Häkchen ginge sonst still verloren.
-      if (data.deceased === false && hasDeathDetails(after) && !hasDeathDetails(data)) out.push({ ...entry, fixed: true });
-      else if (base.deceased && base.deceased !== personFieldStamp(existing, field) && data.deceased !== isRecordedDeceased(existing)) out.push(entry);
-      continue;
-    }
-    if (!base[field] || base[field] === personFieldStamp(existing, field)) continue;
-    if (personFieldKey(after, field) !== personFieldKey(existing, field)) out.push(entry);
-  }
-  return out;
+  return staleFields(PERSON_FORM, data, base, personFormState(existing), personFormState(after as Person), (entry) => {
+    if (entry.field !== "deceased") return undefined;
+    // „nicht verstorben“, aber inzwischen steht eine Sterbeangabe da, die
+    // der Benutzer nicht kennt: Das Häkchen ginge sonst still verloren.
+    if (data.deceased === false && hasDeathDetails(after) && !hasDeathDetails(data)) return { ...entry, fixed: true };
+    const stale = base.deceased && base.deceased !== personFieldStamp(existing, "deceased");
+    return stale && data.deceased !== isRecordedDeceased(existing) ? entry : null;
+  });
 }
 
 /**
@@ -859,7 +847,7 @@ export async function updatePerson(
       if (!canEditPerson(scope, familyIds)) throw forbiddenError("diese Person zu ändern");
 
       const data = parseOrThrow(personPatch.safeParse(patch));
-      const base = parseOrThrow(personBase.safeParse(options.base ?? undefined));
+      const base = parseFormBase(options.base);
 
       const { birthDatePhrase: _bp, deathDatePhrase: _dp, ...withoutPhrases } = data;
       const columns: Record<string, unknown> = {
@@ -868,17 +856,7 @@ export async function updatePerson(
       };
 
       if (base) {
-        const conflicts = staleFields(existing, data, columns, base);
-        if (conflicts.length > 0) {
-          throw new ServiceError(
-            "CONFLICT",
-            `Inzwischen von jemand anderem geändert: ${conflicts.map((c) => c.label).join(", ")}. Gespeichert wurde nichts.`,
-            {
-              issues: conflicts.map((c) => ({ path: [c.field], message: "Inzwischen von jemand anderem geändert." })),
-              details: { conflicts, current: personFormState(existing) },
-            },
-          );
-        }
+        assertNotStale(stalePersonFields(existing, data, columns, base), personFormState(existing));
       }
 
       // Datumsregeln über den zusammengeführten Stand prüfen — sonst ließe sich
@@ -888,11 +866,9 @@ export async function updatePerson(
         deathDate: data.deathDate !== undefined ? data.deathDate : fuzzyField(existing, "deathDate"),
       });
       if (issues.length > 0) {
-        const err = validationError(issues);
-        if (!base) throw err;
         // Das andere Datum kann inzwischen neu sein: Der heutige Stand geht
         // mit, damit das Formular zeigt, wogegen die Eingabe verstößt.
-        throw new ServiceError(err.code, err.message, { issues: err.issues, details: { current: personFormState(existing) } });
+        throw withCurrent(validationError(issues), base && personFormState(existing));
       }
 
       // Häkchen „verstorben“ (lib/life-status.ts), wenn die Änderung es oder
