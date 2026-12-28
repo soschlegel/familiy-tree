@@ -734,6 +734,9 @@ Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
   Tab (`HelpLink` mit `newTab`), damit die Eingaben stehen bleiben.
 - Nur beim Anlegen: Familien als Umschaltknöpfe (`aria-pressed`), die erste
   ist vorausgewählt; ohne Auswahl Warnung „nur für Administratoren sichtbar“.
+- Ortsauswahl (`savePlaceChoices`) erst nach der Person. Klappt sie nicht,
+  geht es mit `?ortswahl=birthPlace,deathPlace` (betroffene Felder) weiter;
+  die Personenseite zeigt dort die Meldung — kein `alert()`.
 - Nach Erfolg Weiterleitung auf `/people/<id>`; `saving` bleibt bis dahin
   gesetzt. „Abbrechen“ führt zur Person bzw. zur Personenliste.
 - Telefon: Familienknöpfe mit 44 px Mindesthöhe; Felder einspaltig.

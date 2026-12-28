@@ -883,8 +883,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`rate-limit.test.ts`** — Anfragegrenzen: Zeitfenster, Zuordnung der
   Pfade, KI-Schlüssel, Abschalten.
 - **`confirm-dialog.test.ts`** — keine Rückfragen des Browsers
-  (`window.confirm`, `confirm(` ohne `useConfirm`) in `app/` und
-  `components/`.
+  (`window.confirm`, `confirm(` ohne `useConfirm`) und keine Meldungen über
+  `alert(` in `app/` und `components/`.
 - **`csp.test.ts`** — Content-Security-Policy: jede Direktive der Seiten
   (Produktion, Dev-Server, http/https, Report-Only), Ziele der
   OAuth-Anmeldung in `form-action` (abgeglichen mit den Anbietern von
@@ -1545,8 +1545,9 @@ zum nächsten Setup).
   ändert jemand anderes die Person: verschiedene Felder ohne Rückfrage,
   dieselben Felder mit Meldung und Entscheidung je Feld, erneute Änderung.
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
-  automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
-  Ausgangszustand wieder her.
+  automatisch, aus Verzeichnis, von Hand, Protokoll), Ortsauswahl im
+  Personenformular (auch: nicht übernommen, Meldung auf der Personenseite);
+  stellt den Ausgangszustand wieder her.
 - **`notifications.spec.ts`** — Benachrichtigungen als Bearbeiter:
   einschalten (Browser-Abo nachgebildet, Erlaubnis echt erteilt), Gerät in
   der Liste „(dieses Gerät)“, Schalter nach Neuladen, Testmitteilung an die

@@ -16,7 +16,7 @@ Unter jedem Ortsfeld — Geburts- und Sterbeort, Ort eines Ereignisses, Hochzeit
 - **mehrdeutig** — es gibt weitere Orte dieses Namens. Ein Zusatz hilft, z.B. „Kleinbach, Kreis Musterstadt“ statt nur „Kleinbach“.
 - **Ort nicht gefunden** — der Text bleibt trotzdem gespeichert, nur ohne Platz auf der Karte.
 
-Mit **Ort wählen …** kannst du den richtigen Ort auch selbst **auswählen**: aus dem Ortsverzeichnis oder aus den eigenen Orten (siehe unten). Die Auswahl wird beim Speichern als Zuordnung „von Hand“ für genau diesen Text übernommen. Was du eingetippt hast, bleibt stehen. Wählst du nichts aus, ordnet die App den Text von selbst zu.
+Mit **Ort wählen …** kannst du den richtigen Ort auch selbst **auswählen**: aus dem Ortsverzeichnis oder aus den eigenen Orten (siehe unten). Die Auswahl wird beim Speichern als Zuordnung „von Hand“ für genau diesen Text übernommen. Was du eingetippt hast, bleibt stehen. Wählst du nichts aus, ordnet die App den Text von selbst zu. Lässt sich die Auswahl bei einer Person nicht speichern — etwa weil jemand den Text schon von Hand einem anderen Ort zugeordnet hat —, sind die übrigen Angaben trotzdem gespeichert; die Personenseite sagt dir dann oben, bei welchem Ort es nicht geklappt hat und warum.
 
 > Hat ein Administrator denselben Ortstext schon von Hand einem anderen Ort zugeordnet, ändert deine Auswahl das nicht — die Zuordnung gilt ja auch für die Angaben anderer Personen. Du bekommst dann einen Hinweis.
 

@@ -17,6 +17,24 @@ function browserConfirms(source: string): number[] {
   return hits;
 }
 
+/** Meldungen des Browsers (`alert`): In der installierten App können sie ausbleiben. */
+function browserAlerts(source: string): number[] {
+  return source.split("\n").flatMap((line, i) => (!/^\s*(\/\/|\*|\/\*)/.test(line) && (/\b(window|globalThis|self)\s*\??\.\s*alert\b/.test(line) || /(^|[^.\w])alert\s*\(/.test(line)) ? [i + 1] : []));
+}
+
+/** Fundstellen in app/ und components/. */
+function findings(check: (source: string) => number[]): string[] {
+  const root = path.join(__dirname, "..");
+  const hits: string[] = [];
+  for (const dir of ["app", "components"]) {
+    for (const file of readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const line of check(readFileSync(path.join(root, dir, file), "utf8"))) hits.push(`${dir}/${file}:${line}`);
+    }
+  }
+  return hits;
+}
+
 describe("Rückfragen", () => {
   it("erkennt Rückfragen des Browsers und lässt den eigenen Dialog durch", () => {
     expect(browserConfirms('if (!confirm("Löschen?")) return;')).toEqual([1]);
@@ -28,14 +46,12 @@ describe("Rückfragen", () => {
   });
 
   it("app/ und components/ fragen nur über den eigenen Dialog (useConfirm)", () => {
-    const root = path.join(__dirname, "..");
-    const hits: string[] = [];
-    for (const dir of ["app", "components"]) {
-      for (const file of readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })) {
-        if (!/\.tsx?$/.test(file)) continue;
-        for (const line of browserConfirms(readFileSync(path.join(root, dir, file), "utf8"))) hits.push(`${dir}/${file}:${line}`);
-      }
-    }
-    expect(hits).toEqual([]);
+    expect(findings(browserConfirms)).toEqual([]);
+  });
+
+  it("app/ und components/ zeigen Meldungen selbst, nie über alert()", () => {
+    expect(browserAlerts('window.alert("Gespeichert.");\nalert("x");\nglobalThis.alert?.("x")')).toEqual([1, 2, 3]);
+    expect(browserAlerts('<p role="alert" className="alert-error">\n// früher alert()\nfoo.alert(1)')).toEqual([]);
+    expect(findings(browserAlerts)).toEqual([]);
   });
 });

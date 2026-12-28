@@ -67,6 +67,7 @@ import {
 } from "@/components/RelationshipEditor";
 import { DisclosureIcon } from "@/components/DisclosureIcon";
 import { familySummary } from "@/lib/family-summary";
+import { placeKey } from "@/lib/places/normalize";
 
 export const dynamic = "force-dynamic";
 
@@ -292,15 +293,49 @@ function Group({
   );
 }
 
+/**
+ * Meldung nach dem Speichern im Personenformular (`?ortswahl=birthPlace,…`):
+ * Die Person ist gespeichert, die Auswahl im Ortsfeld nicht. Text und Grund
+ * stammen aus dem heutigen Stand, nie aus der Adresse.
+ */
+async function PlaceChoiceNotice({ fields, places, isAdmin }: { fields: string; places: { birthPlace: string | null; deathPlace: string | null }; isAdmin: boolean }) {
+  const named = fields.split(",");
+  const failed = ([["birthPlace", "Geburtsort"], ["deathPlace", "Sterbeort"]] as const).flatMap(([key, label]) => {
+    const text = places[key]?.trim();
+    return named.includes(key) && text ? [{ label, text }] : [];
+  });
+  if (!failed.length) return null;
+  // Eine Zuordnung von Hand ändert nur ein Administrator (choosePlaceForEntry).
+  const fixed = isAdmin
+    ? []
+    : await prisma.place.findMany({ where: { key: { in: failed.map((f) => placeKey(f.text)) }, source: "MANUAL", unresolvable: false }, select: { key: true, label: true } });
+  return (
+    <div role="status" className="alert-warning space-y-1" data-testid="place-choice-notice">
+      <p className="font-medium">Die Person ist gespeichert, aber nicht jede Ortsauswahl.</p>
+      {failed.map(({ label, text }) => {
+        const manual = fixed.find((p) => p.key === placeKey(text));
+        return (
+          <p key={label}>
+            {label} „{text}“:{" "}
+            {manual
+              ? `Dieser Ort ist schon von Hand zugeordnet${manual.label ? ` („${manual.label}“)` : ""}. Das ändert nur ein Administrator.`
+              : "Die Auswahl wurde nicht übernommen. Versuche es über „Bearbeiten“ noch einmal."}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export default async function PersonPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ rel?: string; bezug?: string }>;
+  searchParams: Promise<{ rel?: string; bezug?: string; ortswahl?: string }>;
 }) {
   const { id } = await params;
-  const { rel: linkedRelation, bezug } = await searchParams;
+  const { rel: linkedRelation, bezug, ortswahl } = await searchParams;
 
   // Nicht sichtbar = nicht vorhanden. Ein eigener Hinweis würde bestätigen,
   // dass es diese Person gibt. Verwandte, die der Benutzer nicht sehen darf,
@@ -669,6 +704,10 @@ export default async function PersonPage({
           ← Alle Personen
         </Link>
       </nav>
+
+      {ortswahl && canEdit && (
+        <PlaceChoiceNotice fields={ortswahl} places={{ birthPlace: person.birthPlace, deathPlace: person.deathPlace }} isAdmin={scope.isAdmin} />
+      )}
 
       {duplicates && <DuplicateBanner personId={person.id} duplicates={duplicates} />}
 
