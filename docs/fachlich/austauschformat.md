@@ -61,8 +61,15 @@ weitere Namen, Quellen, Belege, Bildzuordnungen, Fremdkennungen, Rohdaten).
   Fremdkennungen und Rohdaten folgen der Umleitung; was beim Zusammenführen
   mit einem gleichen Eintrag zusammengefallen ist, entsteht nicht noch einmal.
   Übersprungen (mit Hinweis) werden Beziehungen, deren beide Seiten jetzt
-  dieselbe Person sind oder die dem Kind einen dritten leiblichen Elternteil
-  gäben.
+  dieselbe Person sind.
+- **Für Beziehungen gelten dieselben Regeln wie in der App:** höchstens zwei
+  leibliche Eltern, kein Zyklus, nicht zugleich Partner und Elternteil. Eine
+  neue Beziehung, die das verletzt, wird übersprungen; würde eine vorhandene
+  durch die Datei zum dritten leiblichen Elternteil, bleibt ihre Art stehen.
+  Beides steht als Hinweis in der Vorschau.
+- **Gleichzeitige Änderungen:** Solange der Import schreibt, warten Änderungen
+  an Beziehungen und Zusammenführungen. Hat jemand kurz vorher etwas geändert,
+  das nicht zur Datei passt, bricht der Import mit Meldung ab.
 - **Alles oder nichts.** Der Import läuft in einer Transaktion mit einem
   Paket in der Änderungsgeschichte. Bricht er ab, ist nichts geändert.
 

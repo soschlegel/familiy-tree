@@ -19,10 +19,12 @@ import { markImportInTx, withSearchHold } from "../search/hold";
 import { safeHttpUrl } from "../source-classify";
 import { deleteObject } from "../storage";
 import { MAX_BIOLOGICAL_PARENTS, PERSON_FACTS, relationshipFacts, subtypeMatchesType } from "../validation";
-import { conflictError, forbiddenError } from "./errors";
+import { conflictError, forbiddenError, ServiceError } from "./errors";
+import { lockFamilyGraph } from "./graph-lock";
 import { placeRefsFor } from "./place-identity";
 import { queuePlaceAutoAssign } from "./places";
 import { resolvePersonRedirects } from "./redirects";
+import { checkRelationshipRules, loadRuleEdges, type RuleEdge } from "./relationship-rules";
 
 /**
  * Einspielen des Austauschformats (JSON/ZIP, lib/exchange.ts) — Sicherung und
@@ -241,6 +243,18 @@ class Table {
     this.rows.set(id, full);
     this.created.set(id, full);
   }
+  /** Neuen Eintrag wieder herausnehmen. */
+  drop(id: string): void {
+    this.rows.delete(id);
+    this.created.delete(id);
+  }
+  /** Vorgemerkte Änderung eines Felds zurücknehmen (`old`: Wert im Bestand). */
+  keepField(id: string, field: string, old: unknown): void {
+    const { [field]: _dropped, ...rest } = this.patches.get(id) ?? {};
+    if (Object.keys(rest).length) this.patches.set(id, rest);
+    else this.patches.delete(id);
+    this.rows.set(id, { ...this.rows.get(id), [field]: old });
+  }
   /** Nur wirklich Geändertes vormerken. */
   patch(id: string, values: Row): void {
     const row = this.rows.get(id)!;
@@ -298,6 +312,10 @@ function invalidRelationship(type: RelType, subtype: string, from: string, to: s
   if (from === to) return "Beziehung einer Person zu sich selbst.";
   return subtypeMatchesType(type, subtype) ? null : `Art ${subtype} passt nicht zu ${type}.`;
 }
+
+const ruleEdge = (r: Row): RuleEdge => ({ id: r.id as string, type: r.type as string, subtype: r.subtype as string, from: r.fromPersonId as string, to: r.toPersonId as string });
+/** Vorhandene Beziehungen, deren Art der Import ändert: ID → neue Art. */
+const subtypeChanges = (t: Table) => new Map([...t.patches].flatMap(([id, p]) => (p.subtype ? [[id, p.subtype as string] as const] : [])));
 
 type FactName = (typeof PERSON_FACTS)[number];
 
@@ -434,6 +452,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
 
   // --- Beziehungen ---
   const relationships = new Table(await prisma.relationship.findMany());
+  const storedEdges = [...relationships.rows.values()].map(ruleEdge);
   // Partnerschaften kanonisch (fromId < toId) wie die API — sonst umginge eine
   // umgekehrt gespeicherte Ehe die Eindeutigkeitsprüfung.
   const ends = (type: RelType, from: string, to: string): [string, string] => (type === "PARTNER_OF" && from > to ? [to, from] : [from, to]);
@@ -507,6 +526,19 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     relationships.patch(id, patch);
     if (kept.length) warnings.push(`Beziehung ${id} ist inzwischen zusammengeführt — abweichende Angaben bleiben, wie sie sind: ${kept.join(", ")}.`);
   }
+  // Dieselben Regeln wie in der App, am Ergebnis aller Einträge der Datei
+  // (die Ausführung prüft unter der Sperre noch einmal: assertStillValid).
+  await checkRelationshipRules(storedEdges, [...relationships.created.values()].map(ruleEdge), subtypeChanges(relationships), (id, message) => {
+    if (relationships.stored(id)) {
+      relationships.keepField(id, "subtype", storedEdges.find((e) => e.id === id)!.subtype);
+      warnings.push(`Beziehung ${id}: Die Art bleibt, wie sie ist — sonst: ${message}.`);
+      return;
+    }
+    relationships.drop(id);
+    relRecords.delete(id);
+    plan.relationships.create--;
+    warnings.push(`Beziehung ${id} wird übersprungen: ${message}.`);
+  });
   const mergedRels = new Set(relRecords.keys());
   const relOf = (id: string) => {
     const now = relAlias.get(id) ?? id;
@@ -916,9 +948,35 @@ async function run(scope: Scope, upload: ExchangeUpload, fileName: string): Prom
     return evaluation.plan;
   } catch (err) {
     for (const s of stored.values()) for (const key of [s.storageKey, s.thumbnailKey]) await deleteObject(key).catch(() => {});
+    // Zwischen Auswertung und Sperre geändert: Die Meldung nennt den Grund selbst.
+    if (err instanceof ServiceError) throw err;
     console.error("[json-import] abgebrochen, nichts geändert:", err);
     throw conflictError("Der Import ist abgebrochen — es wurde nichts geändert. Details stehen im Server-Log.");
   }
+}
+
+/**
+ * Die Auswertung lief vor der Sperre. Unter ihr am heutigen Stand prüfen, dass
+ * sie noch gilt: Die Personen der Datei gibt es noch, und die geplanten
+ * Beziehungen verletzen keine Regel (was schon vorher nicht ging, hat
+ * `evaluate` ausgelassen). Sonst abbrechen — eine neue Auswertung schriebe
+ * etwas anderes, als die Vorschau gezeigt hat.
+ */
+async function assertStillValid(tx: Prisma.TransactionClient, { persons, relationships }: Tables): Promise<void> {
+  const again = "Es wurde nichts geändert — bitte prüfe die Datei noch einmal und führe den Import dann erneut aus.";
+  const known = [...persons.rows.keys()].filter((id) => persons.stored(id));
+  for (let i = 0; i < known.length; i += CHUNK) {
+    const part = known.slice(i, i + CHUNK);
+    if ((await tx.person.count({ where: { id: { in: part } } })) !== part.length) {
+      throw conflictError(`Eine Person, die auch in der Datei steht, wurde gerade zusammengeführt oder gelöscht. ${again}`);
+    }
+  }
+  const created = [...relationships.created.values()].map(ruleEdge);
+  const changed = subtypeChanges(relationships);
+  if (!created.length && !changed.size) return;
+  const problems: string[] = [];
+  await checkRelationshipRules(await loadRuleEdges(tx), created, changed, (_id, message) => problems.push(message));
+  if (problems.length) throw conflictError(`Während der Import vorbereitet wurde, hat jemand Beziehungen geändert, die nicht dazu passen (${problems[0]}). ${again}`);
 }
 
 type Delegate = { createMany(args: { data: never[]; skipDuplicates?: boolean }): Promise<unknown> };
@@ -967,6 +1025,9 @@ async function write(tx: Prisma.TransactionClient, scope: Scope, data: ExchangeF
     await updateRows(tx, model, table.patches);
   };
   const { tables, links } = ev;
+  // Zuerst die Sperre des Beziehungsgraphen (graph-lock.ts), dann alles andere.
+  await lockFamilyGraph(tx);
+  await assertStillValid(tx, tables);
   await markImportInTx(tx);
 
   // Reihenfolge nach Abhängigkeit: Personen, Beziehungen, Bilder, dann alles, was darauf zeigt.

@@ -26,6 +26,7 @@ import { citationKeyExact, compareEvents, compareSources, eventBucketKey } from 
 import { placeRefsFor } from "./place-identity";
 import { canEditPerson, canViewPerson } from "../scope";
 import { conflictError, forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
+import { lockFamilyGraph } from "./graph-lock";
 import { applyGenealogyImport, REJECTED_RAW_SUFFIX, resolveBulkDate, type GenealogyImportResult, type ImportAction } from "./import-apply";
 import {
   SUGGESTION_CLASS_RANK,
@@ -1410,10 +1411,14 @@ async function applyGedcomImportHeld(
   const toDelete = missingItems.filter((i) => deleteRefs.has(i.ref) && !presentAppIds.has(i.appId!));
   const toMark = missingItems.filter((i) => !deleteRefs.has(i.ref) && i.linkId && !presentAppIds.has(i.appId!));
 
+  const matchedPersons = [...new Set(match.ids.persons.values())];
   let familyId: string | null = null;
   const state: { applied: GenealogyImportResult | null; already: boolean } = { applied: null, already: false };
   await prisma.$transaction(
     async (tx) => {
+      // Zuerst die gemeinsame Sperre: Beziehungen und Zusammenführungen aus der
+      // App oder über den KI-Zugang warten bis zum Ende des Imports.
+      await lockFamilyGraph(tx);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${batchId}))`;
       const fresh = await tx.importBatch.findUnique({ where: { id: batchId }, select: { status: true } });
       if (fresh?.status !== "PENDING") {
@@ -1425,6 +1430,15 @@ async function applyGedcomImportHeld(
       const targets = Object.values(decisions.suggestions).map((s) => s.personId);
       if (targets.length && (await sumInChunks(targets, (c) => tx.person.count({ where: { id: { in: c } } }))) !== targets.length) {
         throw conflictError("Eine gewählte vorhandene Person gibt es inzwischen nicht mehr. Bitte die Vorschau neu berechnen und neu entscheiden.");
+      }
+      // Dasselbe für die wiedererkannten Personen: Fehlt eine, ließe der Import
+      // sie samt allem, was an ihr hängt, aus. Erneut ausgeführt findet der
+      // Abgleich die bleibende Person.
+      for (let i = 0; i < matchedPersons.length; i += ID_CHUNK) {
+        const part = matchedPersons.slice(i, i + ID_CHUNK);
+        if ((await tx.person.count({ where: { id: { in: part } } })) !== part.length) {
+          throw conflictError("Eine Person, die auch in der Datei steht, wurde gerade zusammengeführt oder gelöscht. Es wurde nichts geändert — bitte führe den Import erneut aus.");
+        }
       }
       let familyIds: string[] = [];
       if (decisions.family.mode === "existing") familyIds = decisions.family.familyIds;

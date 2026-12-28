@@ -29,7 +29,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
 - [Rahmen und Helfer](#rahmen-und-helfer) — `NavBar`, `PwaRegister`, `InstallHint`, `InstallApp` (mit `pwa/install-state`, `pwa/platform`), `PageLoading`,
   `AutoSubmit`, `api-client`, `useDismiss`, `LocalTime`, `ai-access-labels`,
-  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `FooterHelpLink`),
+  `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `HelpAnchor`, `FooterHelpLink`), `HelpWindow`, `ModalDialog`,
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
   — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
@@ -730,10 +730,14 @@ Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
   (`aria-invalid`, `aria-describedby`), dazu eine Gesamtmeldung.
 - Leere Textfelder werden als `null` gesendet, damit Bearbeiten wirklich
   leert; Datumsfelder baut `datePayload`.
-- Kontexthilfe „Wie funktioniert das?“ im Konfliktkasten öffnet einen neuen
-  Tab (`HelpLink` mit `newTab`), damit die Eingaben stehen bleiben.
+- Kontexthilfe „Wie funktioniert das?“ im Konfliktkasten öffnet das
+  Hilfe-Fenster ([HelpWindow](#componentshelpwindowtsx)) über dem Formular;
+  Eingaben und offene Entscheidungen bleiben stehen.
 - Nur beim Anlegen: Familien als Umschaltknöpfe (`aria-pressed`), die erste
   ist vorausgewählt; ohne Auswahl Warnung „nur für Administratoren sichtbar“.
+- Ortsauswahl (`savePlaceChoices`) erst nach der Person. Klappt sie nicht,
+  geht es mit `?ortswahl=birthPlace,deathPlace` (betroffene Felder) weiter;
+  die Personenseite zeigt dort die Meldung — kein `alert()`.
 - Nach Erfolg Weiterleitung auf `/people/<id>`; `saving` bleibt bis dahin
   gesetzt. „Abbrechen“ führt zur Person bzw. zur Personenliste.
 - Telefon: Familienknöpfe mit 44 px Mindesthöhe; Felder einspaltig.
@@ -1906,19 +1910,45 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/HelpLink.tsx
 
-- **Zweck:** Kontexthilfe — kleiner Link zur passenden Seite der Anwender-Hilfe (`/hilfe/…`), und `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile.
+- **Zweck:** Kontexthilfe — kleiner Link, der die passende Stelle der Anwender-Hilfe im Fenster über der Seite zeigt ([HelpWindow](#componentshelpwindowtsx)); `HelpAnchor`, derselbe Link mit eigenem Aussehen (Dubletten-Hinweis, „Zusammenführen …“); `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile (führt immer zur Hilfeseite).
 - **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
-- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; Größe, Tippziel und Stelle siehe „Hilfe-Kreis — Regel“ im Gestaltungssystem), `className` (nur für die Reihenfolge in Werkzeugleisten), `newTab` (neuer Tab, in Formularen mit ungespeicherten Eingaben).
-- **Verhalten:** `next/link`, `data-testid="help-link"`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
-- **Server oder Client:** neutral (kein `"use client"`), auch in Client-Komponenten nutzbar.
-- **Tests:** `e2e/read/help.spec.ts` (Karte, KI-Zugang, Personenseite, Dubletten, Daten, Fußzeile, Menü), Ziele in `tests/help.test.ts`.
+- **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; Größe, Tippziel und Stelle siehe „Hilfe-Kreis — Regel“ im Gestaltungssystem), `className` (nur für die Reihenfolge in Werkzeugleisten), `testId`. Eine Eigenschaft für „neuer Tab“ gibt es nicht mehr: Das Fenster lässt Eingaben überall stehen.
+- **Verhalten:** Bleibt ein echter Link (`next/link`, `href` zur Hilfeseite, `data-testid="help-link"`, `aria-haspopup="dialog"`): Nur der gewöhnliche Klick öffnet das Fenster; ohne JavaScript, mit Strg-, Cmd-, Umschalt- oder mittlerem Klick geht es zur Hilfeseite. `prefetch={false}` — weder Hilfeseite noch Abschnitt werden vorab geladen. Hilfe-Links in der App nie als eigenen `next/link` bauen, sondern über `HelpLink` bzw. `HelpAnchor`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
+- **Server oder Client:** Client; in Server-Komponenten einsetzbar.
+- **Tests:** `e2e/read/help-window.spec.ts`, Fußzeile und Menü in `e2e/read/help.spec.ts`, Ziele in `tests/help.test.ts`.
+
+### components/HelpWindow.tsx
+
+- **Zweck:** Das Hilfe-Fenster: zeigt genau den Abschnitt, auf den ein Hilfe-Link zeigt, über der Seite. Die Seite dahinter bleibt, wie sie ist (Eingaben, Aufgeklapptes, Rollposition).
+- **Exporte:** `HelpWindowProvider` (einmal in `app/layout.tsx`, hält die einzige Instanz), `useHelpWindow` (Öffnen; `null` ohne Provider), `isPlainClick`. Benutzt von `HelpLink`/`HelpAnchor`.
+- **Inhalt:** erst beim Klick über `GET /api/help/[topic]` geladen (Syntaxbaum, kein HTML), ausgegeben mit `renderHelpBlocks` wie die Hilfeseite. Ein Ziel ohne Anker zeigt das ganze Thema. Während des Ladens „Die Hilfe wird geladen …“; scheitert es, eine kurze Meldung mit Hinweis auf den Link zur Hilfeseite.
+- **Verweise im Text:** auf andere Hilfestellen blättern im Fenster weiter, „← Zurück zu „…““ führt zur vorigen Stelle samt Rollposition. Alles, was aus dem Fenster hinausführt (Seiten der App, externe Seiten, „Ganze Hilfeseite öffnen“), öffnet einen neuen Tab — sonst gingen Eingaben dahinter verloren.
+- **Verlauf:** Jede Erklärung hat einen eigenen Verlaufseintrag mit derselben Adresse; in `history.state` steht der Weg bis zu ihr (`lib/help/trail.ts`), und das Fenster zeigt, was am aktuellen Eintrag steht.
+  - „Zurück“ (Taste, Geste) führt zur vorigen Erklärung, bei der ersten schließt es das Fenster. „← Zurück zu „…““ geht denselben Schritt im Verlauf.
+  - „Vor“ zeigt die nächste Erklärung wieder und öffnet dafür auch ein geschlossenes Fenster.
+  - „Schließen“, Escape und Klick daneben gehen alle eigenen Einträge auf einmal zurück (`history.go`); das nächste „Zurück“ verlässt die Seite.
+  - `history.go` läuft asynchron: Solange ein Schritt unterwegs ist, ändert sich nur die Anzeige; danach gleicht `syncHistory` den Verlauf an. So überholt sich nichts bei schnellem Klicken oder sofortigem Wiederöffnen.
+  - Neuladen bei offenem Fenster (auch: dieselbe Adresse erneut aufrufen) öffnet dieselbe Erklärung wieder. Wechselt die App die Seite dahinter, schließt das Fenster; „Zurück“ führt wieder zu der Erklärung.
+  - Grenzfall: Lädt Next.js die Seite hinter dem offenen Fenster neu (`router.refresh`), verliert der aktuelle Eintrag seinen Vermerk. Schließen und Blättern stimmen trotzdem; nur ein Neuladen genau dann öffnet das Fenster nicht wieder und lässt „Zurück“ einmal scheinbar wirkungslos.
+- **Fokus:** auf „Schließen“, sobald der Text da ist auf der Überschrift (Pfeiltasten rollen); danach zurück auf den Hilfe-Link.
+- **Größe:** höchstens 46rem breit, mittig, rollt selbst; auf dem Telefon fast bildschirmfüllend mit fester Höhe. Kopf und Fuß bleiben stehen. Liegt auch über anderen Fenstern (`MergeDialog`, `GedcomExportDialog`) und dem Vollbild des Baums; Escape schließt nur die Hilfe.
+- **Server oder Client:** Client. Testkennungen `help-window`, `help-window-page`, `help-window-back`.
+- **Tests:** `e2e/read/help-window.spec.ts`, `e2e/write/person-conflict.spec.ts` (Formular mit offenem Konflikt), Abschnitte in `tests/help.test.ts`, Weg und Verlaufsschritte in `tests/help-trail.test.ts`.
+
+### components/ModalDialog.tsx
+
+- **Zweck:** gemeinsames Fenster von `ConfirmDialog` und `HelpWindow`: echtes `<dialog>`, öffnet sich beim Einhängen (`showModal`), Fokus auf `initialFocus`.
+- **Verhalten:** Escape und Klick auf den Hintergrund schließen, danach `onClose`. Der Klick muss auf dem Hintergrund beginnen und enden — Markieren über den Rand hinaus schließt nicht. Escape erreicht die Seite dahinter nicht (deren Vollbild bleibt). Größe und Innenabstände gibt `className` vor.
+- **Nicht umgestellt:** `MergeDialog`, `GedcomExportDialog` und `WhatsNewDialog` haben ihr eigenes `<dialog>`.
+- **Server oder Client:** Client. **Tests:** über die Specs der beiden Fenster.
 
 ### components/help-render.ts
 
 - **Zweck:** Gibt den Syntaxbaum der Anwender-Hilfe (`lib/help/markdown.ts`) als React-Elemente aus (`renderHelpBlocks`, `hrefOf`).
-- **Wo eingesetzt:** `app/hilfe/[thema]/page.tsx`.
+- **Wo eingesetzt:** `app/hilfe/[thema]/page.tsx`, `HelpWindow`.
+- **Optionen (Hilfe-Fenster):** `link` stellt Verweise anders dar; `baseLevel` (Ebene der Abschnittsüberschrift, die als `<h2>` schon darüber steht) schließt Unterüberschriften daran an und lässt ihre `id` weg, weil die Seite dahinter denselben Anker haben kann. Das Aussehen bleibt gleich.
 - **Verhalten:** Ohne JSX (`createElement`), damit Vitest die Ausgabe mit `renderToStaticMarkup` prüfen kann; liegt unter `components/`, damit Tailwind die Klassen findet. Kein `dangerouslySetInnerHTML` — aller Text wird von React maskiert. Hilfe- und App-Links über `next/link`, externe (nur https) mit `target="_blank"` und `rel="noopener noreferrer"`. Überschriften mit `id` (Anker) und `scroll-mt`; `>`-Blöcke als Hinweiskasten (`alert-info` mit Akzentrand); Tabellen in einem eigenen, per Tastatur erreichbaren Scrollrahmen, damit die Seite auf dem Telefon nicht seitlich scrollt; Farben über die Klassen des Gestaltungssystems mit `dark:`-Varianten.
-- **Server oder Client:** neutral; benutzt nur auf dem Server.
+- **Server oder Client:** neutral.
 - **Tests:** `tests/help.test.ts` (rohes HTML bleibt Text, gefährliche Links werden Text), `e2e/read/help.spec.ts` (axe hell/dunkel, Telefonbreite).
 
 ## Import, Export, Dubletten und Zusammenführen
@@ -1950,9 +1980,9 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Hinweise:** Vollständigkeit (wie viele Zeilen gedeutet, als Rohdaten erhalten oder verloren sind), Prüfmeldungen, Übernahmehinweise, Lesewarnungen und nicht gedeutete Tags.
   - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Zweifelsfällen deren Stand, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
   - **Ausführen:**
-    - Zuerst kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind (dann als gefährlich gekennzeichnet) oder Fotos heruntergeladen werden.
+    - Zuerst werden die Familienangaben geprüft (`familyIssue`): mindestens eine vorhandene Familie bzw. ein Name, den es noch nicht gibt. Fehlt etwas, steht die Meldung am Feld (`family-error`) und das Feld bekommt den Fokus; die Rückfrage erscheint nicht.
+    - Danach kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und Fotos, die heruntergeladen werden. Sie warnt (rot, `danger`), wenn Einträge gelöscht werden oder die Dateiversion in der App Geändertes ersetzt — jeweils mit Zahl (`countOverwrites`: Vorgabe für alle und Ausnahmen je Eintrag).
     - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“ bzw. bei Zweifelsfällen unter „Bitte entscheiden“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
-    - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
     - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).
     - Wurde der Lauf nach dem Schreiben der Daten unterbrochen (`interrupted`), nennt eine Meldung die offenen Löschungen und Fotos und verweist auf „Nacharbeiten fortsetzen“ im Importverlauf.
   - **Vorschau, Zusatz:** Gibt es Einträge, die an wiedererkannten Personen schon genau gleich vorhanden sind (Plan-Feld `reused`), steht unter der Zahlentabelle „Schon genau gleich an vorhandenen Personen, wird wiederverwendet …“ (`gedcom-reused`); sie zählen in der Gruppe „Schon vorhanden“.
@@ -2338,7 +2368,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 
 ### components/ConfirmDialog.tsx
 
-- **Zweck:** die eine Stelle für alle Rückfragen an Anwender — ein eigenes `<dialog>` (`showModal`) statt `window.confirm()`, das fremd aussieht, auf dem Telefon die Adresse der Seite zeigt und in der installierten App teils unterdrückt wird.
+- **Zweck:** die eine Stelle für alle Rückfragen an Anwender — ein eigenes `<dialog>` ([ModalDialog](#componentsmodaldialogtsx)) statt `window.confirm()`, das fremd aussieht, auf dem Telefon die Adresse der Seite zeigt und in der installierten App teils unterdrückt wird.
 - **Exporte:** `ConfirmProvider` (einmal in `app/layout.tsx` um den Seiteninhalt, hält die einzige Dialog-Instanz), `useConfirm()`, Typ `ConfirmQuestion`.
 - **Benutzung:** `const confirm = useConfirm();`, dann `if (!(await confirm({ title, text, confirmLabel, danger }))) return;` — das Versprechen liefert `true` nur nach einem Klick auf den benannten Knopf.
 - **Aufbau (für neue Rückfragen verbindlich):**

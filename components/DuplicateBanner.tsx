@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import { CONFIDENCE_LABEL } from "@/lib/duplicates";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
-import { HELP_LINKS } from "@/lib/help/links";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonDuplicates } from "@/lib/services/duplicates";
+import { HelpAnchor } from "./HelpLink";
 
 const fullName = (p: { givenName: string; familyName: string | null; birthName: string | null }) =>
   [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
@@ -28,9 +28,9 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
           {total === 1 ? "1 mögliche Dublette" : `${total} mögliche Dubletten`}
         </span>
         {/* In der Farbe des Hinweises statt der Akzentfarbe (Kontrast). */}
-        <Link href={HELP_LINKS.dublettenKlassen} className="link text-xs" data-testid="help-link">
+        <HelpAnchor to="dublettenKlassen" className="link text-xs">
           Was bedeuten „sicher“ und „wahrscheinlich“?
-        </Link>
+        </HelpAnchor>
       </p>
       <ul className="mt-1 space-y-1">
         {items.map((d) => (

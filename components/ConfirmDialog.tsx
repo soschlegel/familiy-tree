@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { ModalDialog } from "./ModalDialog";
+
 /** Eine Rückfrage: Frage als Überschrift, Folge als Text, benannter Knopf. */
 export type ConfirmQuestion = {
   /** Die Frage selbst, z.B. „Bild wirklich löschen?“. */
@@ -109,8 +111,8 @@ export function useConfirm(): (question: ConfirmQuestion) => Promise<boolean> {
 }
 
 /**
- * Das Fenster selbst: echtes `<dialog>` (showModal), der Fokus bleibt darin
- * und liegt zuerst auf „Abbrechen“ (Enter löscht nichts versehentlich).
+ * Das Fenster selbst (ModalDialog): Der Fokus bleibt darin und liegt zuerst
+ * auf „Abbrechen“ (Enter löscht nichts versehentlich).
  * Escape und ein Klick auf den abgedunkelten Hintergrund brechen ab.
  * Geantwortet wird erst, wenn das Fenster zu ist.
  */
@@ -122,23 +124,14 @@ function ConfirmDialog({ question, onAnswer }: { question: ConfirmQuestion; onAn
   const textId = useId();
   const { title, text, confirmLabel, danger = false } = question;
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    cancelRef.current?.focus();
-  }, []);
-
   return (
-    <dialog
-      ref={ref}
+    <ModalDialog
+      dialogRef={ref}
+      initialFocus={cancelRef}
       aria-labelledby={titleId}
       aria-describedby={textId}
       onClose={() => onAnswer(ok.current)}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) ref.current?.close();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-stone-200 bg-surface p-0 text-left text-stone-900 shadow-xl backdrop:bg-stone-950/50 dark:border-stone-700 dark:text-stone-100"
+      className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))]"
       data-testid="confirm-dialog"
       data-danger={danger || undefined}
     >
@@ -179,6 +172,6 @@ function ConfirmDialog({ question, onAnswer }: { question: ConfirmQuestion; onAn
           {confirmLabel}
         </button>
       </div>
-    </dialog>
+    </ModalDialog>
   );
 }

@@ -17,6 +17,7 @@ import { API_RULES, resetApiRateLimit } from "@/lib/rate-limit";
 import { MAX_JSON_BODY_BYTES } from "@/lib/request-guard";
 import { addMedia, createPerson, scopeForEmail } from "@/lib/services";
 import { removeOrphanedMedia } from "@/lib/services/media";
+import { GET as helpGet } from "@/app/api/help/[topic]/route";
 import { GET as treeGet } from "@/app/api/tree/route";
 import { GET as mediaGet } from "@/app/api/media/[id]/route";
 import { mockDbSkipReason } from "./db-ready";
@@ -98,6 +99,22 @@ describe.skipIf(!dbReady)("Routen", () => {
     await prisma.auditLog.deleteMany({ where: { OR: [{ entityId: { in: [...persons, ...media] } }, { personIds: { hasSome: persons } }] } });
     await prisma.person.deleteMany({ where: { id: { in: persons } } });
     await removeOrphanedMedia(media);
+  });
+
+  it("Hilfe-Abschnitt: nur angemeldet, nur bekannte Themen und Anker", async () => {
+    const get = (topic: string, query = "") =>
+      helpGet(new Request(`${BASE}/api/help/${encodeURIComponent(topic)}${query}`), { params: Promise.resolve({ topic }) });
+    login(null);
+    expect((await get("karte")).status).toBe(401);
+    login("viewer@example.test");
+    const res = await get("karte", "?section=lebensweg");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ title: "Lebensweg", level: 2, topicTitle: "Karte „Wurzeln nach Jahr“" });
+    expect(await (await get("karte")).json()).toMatchObject({ level: 1, title: "Karte „Wurzeln nach Jahr“" });
+    for (const bad of ["gibt-es-nicht", "README", "05-karte.md", "../komponenten/README", "..", "__proto__"]) {
+      expect((await get(bad)).status, bad).toBe(404);
+    }
+    expect((await get("karte", "?section=gibt-es-nicht")).status).toBe(404);
   });
 
   it("/api/tree ohne freigegebene Familie: keine Platzhalter fremder Personen", async () => {

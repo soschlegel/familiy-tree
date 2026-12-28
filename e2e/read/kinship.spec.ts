@@ -71,7 +71,7 @@ test.describe("als Bearbeiter", () => {
 
     // Kontexthilfe.
     await page.getByTestId("kinship-none").getByTestId("help-link").click();
-    await expect(page).toHaveURL(/\/hilfe\/verwandtschaft#nicht-freigegebene-personen$/);
+    await expect(page.getByTestId("help-window").getByRole("heading", { level: 2 })).toHaveText("Nicht freigegebene Personen");
   });
 });
 
