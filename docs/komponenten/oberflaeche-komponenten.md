@@ -709,7 +709,7 @@ Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
   Feld, das eine andere Auswahl gerade ausblendet: Es wird nicht geleert.
 - 404 setzt `gone` (den Eintrag gibt es nicht mehr).
 
-**Benutzt von:** `PersonForm`, `EventSection`; Anzeige in `EditConflict`.
+**Benutzt von:** `PersonForm`, `EventSection`, `RelationshipEditor`; Anzeige in `EditConflict`.
 
 **Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts` und
 `e2e/write/entry-conflict.spec.ts`.
@@ -1086,14 +1086,16 @@ Exportiert `RelationRow`.
   springt zu `#beleg-<id>` im Abschnitt Quellen, „ändern“ (`aria-expanded`),
   „entfernen“ (Rückfrage; nennt eine nicht freigegebene Person neutral).
 - Welche Datums-/Ortsfelder erscheinen, hängt vom Untertyp ab
-  (`DATE_FIELDS`): Ehe – Hochzeitsdatum/-ort; unverheiratet bzw. Ehestand
+  (`relationDetailLabels`): Ehe – Hochzeitsdatum/-ort; unverheiratet bzw. Ehestand
   unbekannt – „Zusammen seit“/Ort; geschieden – zusätzlich
   Scheidungsdatum/-ort; Adoption und Pflege – nur Datum; leiblich und
   Stief – keine.
 - Ändern (`RelationDateEditor`, intern): Untertyp innerhalb der Gruppe
   (Partner bzw. Eltern), Daten mit Wortlaut-Option und angezeigtem
-  gespeicherten Wortlaut; ausgeblendete Felder werden beim Speichern
-  geleert. Speichern gesperrt, solange ein Datum ungültig ist.
+  gespeicherten Wortlaut. Felder, die durch einen Wechsel des Untertyps
+  verschwinden, werden beim Speichern geleert; ein gespeicherter Wert, den das
+  Formular nie gezeigt hat, bleibt. Konflikt: Kasten `relation-conflict`.
+  Speichern gesperrt, solange ein Datum ungültig ist.
 - Hinzufügen: Art (Kind/Elternteil/Partner – Wechsel setzt Untertyp und
   Formular zurück), Person per `PersonPicker` (inkl. Neuanlage; neue Personen
   kommen in die Familien der Ausgangsperson — der Anlege-Eintrag nennt sie,
@@ -1110,7 +1112,8 @@ Exportiert `RelationRow`.
 `DELETE /api/relationships/<id>`; indirekt `POST /api/persons` über den
 `PersonPicker`.
 
-**Tests:** `e2e/write/person-lifecycle.spec.ts` („Beziehungen: Eltern, Grenze
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/person-lifecycle.spec.ts` („Beziehungen: Eltern, Grenze
 für leibliche Eltern, Adoption, Partner, Kind“, „Beziehung ändern und
 entfernen“), `e2e/write/genealogy.spec.ts` („Beziehung: Orte, Ehestand
 unbekannt und Datumsbereich“), `e2e/write/sources.spec.ts`

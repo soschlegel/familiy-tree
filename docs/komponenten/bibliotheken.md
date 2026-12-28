@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -667,6 +667,21 @@ der Benutzer sie nicht ändert, wird sie nicht gesendet und bleibt gespeichert,
 wie sie in der Datei stand.
 
 **Benutzt von:** `components/EventSection.tsx`, `lib/services/events.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
+
+### lib/relationship-form.ts
+**Zweck:** Felder des Formulars „Beziehung ändern“ (`RELATIONSHIP_FORM`,
+`relationshipFormValues`), dazu die Beschriftungen der Arten (`SUBTYPE_LABEL`)
+und der Datums- und Ortsfelder je Art (`relationDetailLabels`); gemeinsame
+Regeln: `lib/form-state.ts`.
+
+**Regeln:** Wechselt der Benutzer die Art und verschwindet dadurch ein Feld
+(geschieden → verheiratet: Scheidungsdatum und -ort), wird es geleert. Ein
+gespeicherter Wert, den das Formular nie gezeigt hat, bleibt stehen.
+
+**Benutzt von:** `components/RelationshipEditor.tsx`,
+`lib/services/relationships.ts`.
 
 **Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
 

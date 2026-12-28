@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Relationship } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import { audit, auditActor, fieldChanges } from "../audit";
@@ -16,6 +16,8 @@ import {
   parseOrThrow,
   validationError,
 } from "./errors";
+import { RELATIONSHIP_FORM, relationshipFormValues, type RelationshipFormState } from "../relationship-form";
+import { assertNotStale, formState, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { toRelationshipDto, type RelationshipDto } from "./dto";
 import { assertNoMediaLossViaAi, mediaAttachedTo, removeOrphanedMedia } from "./media";
 import { lockFamilyGraph } from "./graph-lock";
@@ -231,14 +233,21 @@ export async function createRelationship(
   return toRelationshipDto(relationship);
 }
 
+/** Stand für das Formular „Beziehung ändern“: Werte und Kennung je Feld. */
+export const relationshipFormState = (r: Parameters<typeof relationshipFormValues>[0]): RelationshipFormState =>
+  formState(RELATIONSHIP_FORM, relationshipFormValues(r));
+
 /**
  * Korrigiert Art, Zeitraum und Notiz. Die verknüpften Personen bleiben fest —
- * eine falsche Zuordnung wird gelöscht und neu angelegt, nicht umgebogen.
+ * eine falsche Zuordnung wird gelöscht und neu angelegt, nicht umgebogen. Mit
+ * `options.base` (Bearbeitungsformular) CONFLICT, wenn ein Feld der Änderung
+ * inzwischen anders gespeichert ist (form-base.ts).
  */
 export async function updateRelationship(
   scope: Scope,
   id: string,
   patch: unknown,
+  options: { base?: unknown } = {},
 ): Promise<RelationshipDto> {
   const found = await prisma.relationship.findUnique({ where: { id } });
   if (!found) throw notFoundError("Beziehung");
@@ -251,12 +260,24 @@ export async function updateRelationship(
   );
 
   const data = parseOrThrow(relationshipPatch.safeParse(patch));
+  const base = parseFormBase(options.base);
 
   const { existing, columns, relationship } = await prisma.$transaction(async (tx) => {
     await lockFamilyGraph(tx);
     // Stand nach dem Warten: Darauf laufen die Regeln, darauf bezieht sich das Protokoll.
     const existing = await tx.relationship.findUnique({ where: { id } });
     if (!existing) throw notFoundError("Beziehung");
+
+    const { startDatePhrase: _sp, endDatePhrase: _ep, ...withoutPhrases } = data;
+    const columns = {
+      ...relationshipColumns(withoutPhrases),
+      ...phraseColumns(existing, data, ["startDate", "endDate"]),
+    };
+    const now = base && relationshipFormState(toRelationshipDto(existing));
+    if (now) {
+      const after = relationshipFormState(toRelationshipDto({ ...existing, ...columns } as Relationship));
+      assertNotStale(staleFields(RELATIONSHIP_FORM, data, base, now, after), now);
+    }
 
     const merged = {
       type: existing.type,
@@ -265,7 +286,7 @@ export async function updateRelationship(
       endDate: data.endDate !== undefined ? data.endDate : fuzzyField(existing, "endDate"),
     };
     const issues = relationshipIssues(merged);
-    if (issues.length > 0) throw validationError(issues);
+    if (issues.length > 0) throw withCurrent(validationError(issues), now);
 
     if (
       existing.type === "PARENT_OF" &&
@@ -275,11 +296,6 @@ export async function updateRelationship(
       await assertBiologicalParentLimit(tx, existing.toPersonId, existing.id);
     }
 
-    const { startDatePhrase: _sp, endDatePhrase: _ep, ...withoutPhrases } = data;
-    const columns = {
-      ...relationshipColumns(withoutPhrases),
-      ...phraseColumns(existing, data, ["startDate", "endDate"]),
-    };
     const relationship = await tx.relationship.update({
       where: { id },
       data: columns,

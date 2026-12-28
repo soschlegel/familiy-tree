@@ -488,7 +488,7 @@ gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
 **Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
 
 **Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
-`persons.ts` (mit `person-form.ts`), `events.ts`.
+`persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`.
 
 **Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
 
@@ -519,7 +519,11 @@ löschen — mit allen Strukturregeln.
 - `createRelationship(scope, input)` — neue Beziehung. Eine Person, die der
   Benutzer nicht sehen darf, gilt wie eine nicht vorhandene (`NOT_FOUND`,
   nicht `FORBIDDEN` — sonst verriete die Antwort, dass es sie gibt).
-- `updateRelationship(scope, id, patch)` — Art, Zeitraum, Orte, Notiz ändern.
+- `updateRelationship(scope, id, patch, {base})` — Art, Zeitraum, Orte, Notiz
+  ändern. Mit `base` (Formular) `CONFLICT`, wenn ein Feld der Änderung
+  inzwischen anders gespeichert ist (`form-base.ts`); ohne `base` gilt die
+  letzte Änderung.
+- `relationshipFormState(zeile)` — Stand für das Formular „Beziehung ändern“.
 - `deleteRelationship(scope, id)` — Beziehung löschen; mit ihr gehen
   (Cascade) ihre Ereignisse und Belege, deren danach verwaiste Bilder
   werden ebenfalls entfernt. Über den KI-Zugang abgelehnt (`CONFLICT`,
@@ -569,6 +573,7 @@ Wunsch); MCP: `create_relationship`, `update_relationship`,
 `delete_relationship`.
 
 **Tests:** `tests/relationship-race.db.test.ts` (gleichzeitige Aufrufe),
+`tests/entry-forms.db.test.ts` (gleichzeitige Änderungen im Formular),
 `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/merge.db.test.ts`,
 `tests/reference.db.test.ts`, `tests/changelog.db.test.ts`, MCP-Tests;
