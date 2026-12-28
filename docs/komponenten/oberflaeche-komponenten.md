@@ -1920,11 +1920,17 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 - **Exporte:** `HelpWindowProvider` (einmal in `app/layout.tsx`, hält die einzige Instanz), `useHelpWindow` (Öffnen; `null` ohne Provider), `isPlainClick`. Benutzt von `HelpLink`/`HelpAnchor`.
 - **Inhalt:** erst beim Klick über `GET /api/help/[topic]` geladen (Syntaxbaum, kein HTML), ausgegeben mit `renderHelpBlocks` wie die Hilfeseite. Ein Ziel ohne Anker zeigt das ganze Thema. Während des Ladens „Die Hilfe wird geladen …“; scheitert es, eine kurze Meldung mit Hinweis auf den Link zur Hilfeseite.
 - **Verweise im Text:** auf andere Hilfestellen blättern im Fenster weiter, „← Zurück zu „…““ führt zur vorigen Stelle samt Rollposition. Alles, was aus dem Fenster hinausführt (Seiten der App, externe Seiten, „Ganze Hilfeseite öffnen“), öffnet einen neuen Tab — sonst gingen Eingaben dahinter verloren.
-- **Verlauf:** Beim Öffnen kommt ein Verlaufseintrag mit derselben Adresse dazu; „Zurück“ (Taste, Geste) schließt damit nur das Fenster, auch nach dem Weiterblättern. Auf anderem Weg geschlossen, geht die App den Schritt selbst zurück (`history.back`, asynchron — wird sofort wieder geöffnet, entsteht der neue Eintrag erst danach). Wechselt die Seite dahinter, schließt das Fenster ohne Schritt zurück. Grenzfall: Wird die Seite bei offenem Fenster neu geladen, bleibt ein Eintrag übrig („Zurück“ wirkt einmal scheinbar nicht).
+- **Verlauf:** Jede Erklärung hat einen eigenen Verlaufseintrag mit derselben Adresse; in `history.state` steht der Weg bis zu ihr (`lib/help/trail.ts`), und das Fenster zeigt, was am aktuellen Eintrag steht.
+  - „Zurück“ (Taste, Geste) führt zur vorigen Erklärung, bei der ersten schließt es das Fenster. „← Zurück zu „…““ geht denselben Schritt im Verlauf.
+  - „Vor“ zeigt die nächste Erklärung wieder und öffnet dafür auch ein geschlossenes Fenster.
+  - „Schließen“, Escape und Klick daneben gehen alle eigenen Einträge auf einmal zurück (`history.go`); das nächste „Zurück“ verlässt die Seite.
+  - `history.go` läuft asynchron: Solange ein Schritt unterwegs ist, ändert sich nur die Anzeige; danach gleicht `syncHistory` den Verlauf an. So überholt sich nichts bei schnellem Klicken oder sofortigem Wiederöffnen.
+  - Neuladen bei offenem Fenster (auch: dieselbe Adresse erneut aufrufen) öffnet dieselbe Erklärung wieder. Wechselt die App die Seite dahinter, schließt das Fenster; „Zurück“ führt wieder zu der Erklärung.
+  - Grenzfall: Lädt Next.js die Seite hinter dem offenen Fenster neu (`router.refresh`), verliert der aktuelle Eintrag seinen Vermerk. Schließen und Blättern stimmen trotzdem; nur ein Neuladen genau dann öffnet das Fenster nicht wieder und lässt „Zurück“ einmal scheinbar wirkungslos.
 - **Fokus:** auf „Schließen“, sobald der Text da ist auf der Überschrift (Pfeiltasten rollen); danach zurück auf den Hilfe-Link.
 - **Größe:** höchstens 46rem breit, mittig, rollt selbst; auf dem Telefon fast bildschirmfüllend mit fester Höhe. Kopf und Fuß bleiben stehen. Liegt auch über anderen Fenstern (`MergeDialog`, `GedcomExportDialog`) und dem Vollbild des Baums; Escape schließt nur die Hilfe.
 - **Server oder Client:** Client. Testkennungen `help-window`, `help-window-page`, `help-window-back`.
-- **Tests:** `e2e/read/help-window.spec.ts`, `e2e/write/person-conflict.spec.ts` (Formular mit offenem Konflikt), Abschnitte in `tests/help.test.ts`.
+- **Tests:** `e2e/read/help-window.spec.ts`, `e2e/write/person-conflict.spec.ts` (Formular mit offenem Konflikt), Abschnitte in `tests/help.test.ts`, Weg und Verlaufsschritte in `tests/help-trail.test.ts`.
 
 ### components/ModalDialog.tsx
 

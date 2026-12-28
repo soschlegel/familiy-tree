@@ -128,7 +128,7 @@ test("Tastatur: Fokus auf der Überschrift, bleibt im Fenster, kehrt auf jedem W
   await expect(box(page)).toBeVisible();
 });
 
-test("„Zurück“ schließt nur das Fenster; danach und nach „Schließen“ führt der nächste Schritt zur vorigen Seite", async ({ page }) => {
+test("„Zurück“ bei der ersten Erklärung schließt nur das Fenster; danach und nach „Schließen“ führt der nächste Schritt zur vorigen Seite", async ({ page }) => {
   await page.goto("/people");
   await page.goto("/statistics");
   await waitForHydration(page, '[data-testid="help-link"]');
@@ -206,6 +206,180 @@ test("Eingaben im Formular bleiben; Verweise blättern im Fenster, hinaus geht e
   await page.goBack();
   await expect(box(page)).toHaveCount(0);
   await expect(name).toHaveValue("Noch nicht gespeichert");
+});
+
+/** Hilfe zur Zeitgeschichte in `/admin/history` mit einer Eingabe im Formular dahinter; davor im Verlauf: `/people`. */
+async function openHistoryHelp(page: Page) {
+  await page.goto("/people");
+  await page.goto("/admin/history");
+  await waitForHydration(page, '[data-testid="history-areas-some"]');
+  await historyTitle(page).fill("Noch nicht gespeichert");
+  await page.getByTestId("history-areas-some").check();
+  await page.evaluate(() => ((window as { stillHere?: boolean }).stillHere = true));
+  await page.getByRole("link", { name: "Wie funktioniert die Zeitgeschichte?" }).click();
+  await expect(title(page)).toHaveText("Zeitgeschichte");
+}
+
+/** Im Fenster einem Verweis folgen. */
+async function follow(page: Page, href: string, heading: string) {
+  await box(page).getByTestId("help-content").locator(`a[href="${href}"]`).first().click();
+  await expect(title(page)).toHaveText(heading);
+  await expect(title(page)).toBeFocused();
+}
+const toAi = (page: Page) => follow(page, "/hilfe/ki-zugang#zeitgeschichte-ergaenzen-lassen", "Zeitgeschichte ergänzen lassen");
+const toHistory = (page: Page) => follow(page, "/hilfe/einstellungen#zeitgeschichte", "Zeitgeschichte");
+const toAreas = (page: Page) => follow(page, "/hilfe/einstellungen#geltungsbereich", "Geltungsbereich");
+
+/** Fenster zu; die Seite dahinter wurde weder verlassen noch neu geladen. */
+async function expectFormKept(page: Page) {
+  await expect(box(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/history$/);
+  await expect(historyTitle(page)).toHaveValue("Noch nicht gespeichert");
+  await expect(page.getByTestId("history-areas-some")).toBeChecked();
+  expect(await page.evaluate(() => (window as { stillHere?: boolean }).stillHere)).toBe(true);
+}
+
+/** Kein überzähliger Eintrag: Der nächste Schritt zurück führt zur Seite davor. */
+async function expectBackLeavesPage(page: Page) {
+  // history.go() des Fensters läuft nach.
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/admin\/history$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/people$/);
+  await expect(box(page)).toHaveCount(0);
+}
+
+for (const [device, size] of [["Rechner", { width: 1280, height: 800 }], ["Telefon", { width: 390, height: 844 }]] as const) {
+  test(`„Zurück“ im Browser geht im Fenster schrittweise zurück, „Vor“ wieder vor (${device})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openHistoryHelp(page);
+    const pageScroll = await page.evaluate(() => window.scrollY);
+    const back = box(page).getByTestId("help-window-back");
+
+    // Zweimal weiter, zweimal zurück, mit der verlassenen Rollposition.
+    await box(page).evaluate((el) => (el.scrollTop = 120));
+    const scrolled = await box(page).evaluate((el) => el.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    // Klick ohne das Rollen, das Playwright davor auslösen kann.
+    await box(page).locator('a[href="/hilfe/ki-zugang#zeitgeschichte-ergaenzen-lassen"]').first().evaluate((a: HTMLElement) => a.click());
+    await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+    expect(await box(page).evaluate((el) => el.scrollTop)).toBe(0);
+    await toAreas(page);
+    await expect(back).toHaveText("← Zurück zu „Zeitgeschichte ergänzen lassen“");
+    await page.goBack();
+    await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+    await expect(title(page)).toBeFocused();
+    await expect(back).toHaveText("← Zurück zu „Zeitgeschichte“");
+    await page.goBack();
+    await expect(title(page)).toHaveText("Zeitgeschichte");
+    await expect(back).toHaveCount(0);
+    expect(await box(page).evaluate((el) => el.scrollTop)).toBe(scrolled);
+
+    // „Vor“ zeigt die nächste Erklärung wieder.
+    await page.goForward();
+    await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+    await expect(back).toHaveText("← Zurück zu „Zeitgeschichte“");
+
+    // Insgesamt dreimal weiter (dieselbe Erklärung darf zweimal vorkommen), dann bis zum Schließen.
+    await toHistory(page);
+    await toAreas(page);
+    for (const heading of ["Zeitgeschichte", "Zeitgeschichte ergänzen lassen", "Zeitgeschichte"]) {
+      await page.goBack();
+      await expect(title(page)).toHaveText(heading);
+    }
+    await expect(back).toHaveCount(0);
+    await page.goBack();
+    await expectFormKept(page);
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+
+    // „Vor“ nach dem Schließen öffnet die Erklärung wieder; „Zurück“ schließt sie.
+    await page.goForward();
+    await expect(title(page)).toHaveText("Zeitgeschichte");
+    await expect(title(page)).toBeFocused();
+    await page.goBack();
+    await expectFormKept(page);
+    await expectBackLeavesPage(page);
+  });
+}
+
+test("Link „← Zurück zu …“ und „Zurück“ im Browser bleiben im Gleichschritt", async ({ page }) => {
+  await openHistoryHelp(page);
+  const back = box(page).getByTestId("help-window-back");
+  await toAi(page);
+  await toHistory(page);
+  await toAreas(page);
+  await back.click();
+  await expect(title(page)).toHaveText("Zeitgeschichte");
+  await page.goBack();
+  await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+  await back.click();
+  await expect(title(page)).toHaveText("Zeitgeschichte");
+  await expect(back).toHaveCount(0);
+
+  // Nach einem Schritt zurück woanders hin: „Vor“ hat nichts mehr, „Zurück“ stimmt.
+  await toAreas(page);
+  await page.waitForTimeout(300);
+  await page.goForward();
+  await expect(title(page)).toHaveText("Geltungsbereich");
+  await page.goBack();
+  await expect(title(page)).toHaveText("Zeitgeschichte");
+
+  // Ohne Pause: weiter, zurück und schließen, bevor der Browser den Schritt gemacht hat.
+  await toAi(page);
+  await toHistory(page);
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="help-window"]')!;
+    (el.querySelector('[data-testid="help-window-back"]') as HTMLElement).click();
+    Array.from(el.querySelectorAll("button")).find((b) => b.textContent === "Schließen")!.click();
+  });
+  await expectFormKept(page);
+  await expectBackLeavesPage(page);
+});
+
+test("Schließen nach dem Blättern räumt alle Schritte auf — Knopf, Escape, Tipp daneben", async ({ page }) => {
+  for (const close of [
+    () => closeButton(page).click(),
+    () => page.keyboard.press("Escape"),
+    () => page.mouse.click(5, 300),
+  ]) {
+    await openHistoryHelp(page);
+    await toAi(page);
+    await toAreas(page);
+    await close();
+    await expectFormKept(page);
+    await expect(page.getByRole("link", { name: "Wie funktioniert die Zeitgeschichte?" })).toBeFocused();
+    await expectBackLeavesPage(page);
+  }
+});
+
+test("Neuladen und Seitenwechsel bei offenem Fenster hinterlassen kein totes „Zurück“", async ({ page }) => {
+  await openHistoryHelp(page);
+  await toAi(page);
+  await page.reload();
+  await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+  await expect(box(page).getByTestId("help-window-back")).toHaveText("← Zurück zu „Zeitgeschichte“");
+  await page.goBack();
+  await expect(title(page)).toHaveText("Zeitgeschichte");
+  await toAi(page);
+  await page.reload();
+  await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+  await closeButton(page).click();
+  await expect(box(page)).toHaveCount(0);
+  await expectBackLeavesPage(page);
+
+  // Die App wechselt die Seite, während das Fenster offen ist: Es schließt;
+  // „Zurück“ führt zu der Erklärung, die dort offen war.
+  await openHistoryHelp(page);
+  await toAi(page);
+  await page.evaluate(() => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/statistics"));
+  await expect(page).toHaveURL(/\/statistics$/);
+  await expect(box(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/history$/);
+  await expect(title(page)).toHaveText("Zeitgeschichte ergänzen lassen");
+  await closeButton(page).click();
+  await expect(box(page)).toHaveCount(0);
+  await expectBackLeavesPage(page);
 });
 
 test("Strg-Klick und mittlerer Klick öffnen die Hilfeseite in einem neuen Tab; ohne JavaScript bleibt es ein Link", async ({ page, context, browser }) => {
@@ -316,6 +490,10 @@ test("Telefon und Rechner, hell und dunkel: Größe, Überlauf, Tippflächen, ax
         await page.screenshot({ path: info.outputPath(`${name}-${width}-${scheme}.png`) });
       }
       await page.emulateMedia({ colorScheme: "light" });
+      // Dieselbe Adresse erneut aufrufen gilt als Neuladen: Die Hilfe bliebe offen.
+      await closeButton(page).click();
+      await expect(box(page)).toHaveCount(0);
+      await page.waitForTimeout(300);
     }
   }
 });

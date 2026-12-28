@@ -3162,6 +3162,19 @@ API.
 **Benutzt von:** `app/api/help/[topic]/route.ts`, `components/HelpWindow.tsx`,
 `components/HelpLink.tsx`. **Tests:** `tests/help.test.ts`.
 
+### lib/help/trail.ts
+**Zweck:** Weg durch das Hilfe-Fenster (`HelpTrail`: die nacheinander
+geöffneten Erklärungen, leer = geschlossen) und sein Abgleich mit dem
+Browser-Verlauf. Rein.
+
+**Verhalten:** `goOn` hängt eine Erklärung an und merkt sich den Titel der
+verlassenen; `trailState`/`readTrail` schreiben und lesen den Weg in
+`history.state` (fremde Einträge → leer); `historySteps(from, to)` sagt, wie
+viele Schritte zurück und welche neuen Einträge nötig sind.
+
+**Benutzt von:** `components/HelpWindow.tsx`. **Tests:**
+`tests/help-trail.test.ts`.
+
 ### lib/help/links.ts
 **Zweck:** Ziele der Kontexthilfe (`HELP_LINKS`: Karte, Wurzeln, Orte zuordnen,
 Linien, Ringe, Bezugsperson, Dubletten, Dubletten-Klassen, KI-Vorprüfung der

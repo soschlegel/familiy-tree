@@ -53,8 +53,9 @@ Diese Hilfe erreichst du jederzeit über „Hilfe“ ganz unten auf jeder Seite.
 
 An vielen Stellen steht ein kleines **?** im Kreis, oft mit „Wie funktioniert das?“ daneben. Ein Tipp darauf öffnet die passende Erklärung in einem Fenster. Die Seite dahinter bleibt, wie sie ist — auch das, was du gerade eingegeben hast.
 
-- **Schließen**, die Taste Esc, „Zurück“ im Browser oder ein Tipp neben das Fenster bringt dich zurück.
+- **Schließen**, die Taste Esc oder ein Tipp neben das Fenster schließt die Hilfe.
 - Verweise auf andere Stellen der Hilfe öffnen sich im selben Fenster. Oben kommst du mit **← Zurück zu …** wieder zur vorigen Erklärung.
+- „Zurück“ im Browser oder die Zurück-Geste am Handy macht dasselbe: Schritt für Schritt zur vorigen Erklärung, und bei der ersten schließt sich das Fenster.
 - **Ganze Hilfeseite öffnen** zeigt das ganze Thema in einem neuen Tab. Auch Verweise auf andere Seiten öffnen sich in einem neuen Tab.
 
 ## Wenn die App noch einmal nachfragt
