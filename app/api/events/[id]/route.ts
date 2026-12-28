@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { route, notFound } from "@/lib/api";
+import { route, notFound, readPatch } from "@/lib/api";
 import { deleteEvent, getEvent, updateEvent } from "@/lib/services";
 
 type Params = { id: string };
@@ -14,7 +14,8 @@ export const GET = route<Params>(null, async (ctx, _req, { id }) => {
 
 /** Teil-Update; der Träger (Person bzw. Beziehung) bleibt fest. */
 export const PATCH = route<Params>(null, async (ctx, req, { id }) => {
-  return NextResponse.json(await updateEvent(ctx.scope, id, await req.json()));
+  const { patch, base } = await readPatch(req);
+  return NextResponse.json(await updateEvent(ctx.scope, id, patch, { base }));
 });
 
 /** Löscht das Ereignis samt seiner Belege. */

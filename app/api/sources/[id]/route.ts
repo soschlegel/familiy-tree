@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { notFound, route } from "@/lib/api";
+import { notFound, route, readPatch } from "@/lib/api";
 import { deleteSource, getSource, updateSource } from "@/lib/services";
 
 type Params = { id: string };
@@ -16,7 +16,8 @@ export const GET = route<Params>(null, async (ctx, _req, { id }) => {
 });
 
 export const PATCH = route<Params>(null, async (ctx, req, { id }) => {
-  return NextResponse.json(await updateSource(ctx.scope, id, await req.json()));
+  const { patch, base } = await readPatch(req);
+  return NextResponse.json(await updateSource(ctx.scope, id, patch, { base }));
 });
 
 /** Löscht die Quelle samt aller Belege. */

@@ -10,8 +10,12 @@ import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
 import {
   canCreateSources,
+  citationFormState,
   compareEvents,
+  eventFormState,
   getPersonDetail,
+  nameFormState,
+  relationshipFormState,
   listDuplicatesOfPerson,
   listFamilies,
   hasSources,
@@ -29,7 +33,7 @@ import {
   partnershipNoun,
 } from "@/lib/partner-labels";
 import { EventSection, type EventOwnerOption, type EventRow } from "@/components/EventSection";
-import { NameVariants } from "@/components/NameVariants";
+import { NameVariants, type NameRow } from "@/components/NameVariants";
 import { PERSON_FACTS, relationshipFacts } from "@/lib/validation";
 import {
   CitationSection,
@@ -454,8 +458,11 @@ export default async function PersonPage({
       .filter((c) => c.eventId === e.id)
       .map((c) => ({ id: c.id, sourceId: c.source.id, sourceTitle: c.source.title, detail: c.detail })),
     media: (e.media ?? []).map((m) => ({ mediaId: m.mediaId, caption: m.caption })),
+    base: canEdit && e.canEdit ? eventFormState(e).base : null,
     documentImages: documentImagesOf(e.id, new Set((e.media ?? []).map((m) => m.mediaId))),
   }));
+
+  const nameRows: NameRow[] = detail.names.map((n) => ({ ...n, base: canEdit ? nameFormState(n).base : null }));
 
   // Alle Belegbilder der Seite in einer Übersicht, je Bild mit Herkunft.
   const documentImages = new Map<string, { mediaId: string; caption: string | null; where: string[] }>();
@@ -509,6 +516,7 @@ export default async function PersonPage({
     url: c.url,
     confidence: c.confidence,
     canEdit: c.canEdit,
+    base: c.canEdit ? citationFormState(c).base : null,
     source: c.source,
     relationshipId: c.relationshipId,
     relationLabel: c.relationship ? relationLabel(c.relationship) : null,
@@ -552,6 +560,7 @@ export default async function PersonPage({
       endDatePhrase: r.endDatePhrase,
       endPlace: r.endPlace,
       citationCount: citationCount.get(r.relationshipId) ?? 0,
+      base: canEdit ? relationshipFormState(r).base : null,
       otherId: r.other.id,
       otherName: r.other.restricted ? "Nicht freigegeben" : name(r.other),
       otherRestricted: Boolean(r.other.restricted),
@@ -863,7 +872,7 @@ export default async function PersonPage({
             origin={origin?.chips}
           />
 
-          <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
+          <NameVariants personId={person.id} names={nameRows} canEdit={canEdit} origin={origin?.chips} />
 
           {/* Verwandtschaft zur Bezugsperson neben den Wurzeln. */}
           <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />

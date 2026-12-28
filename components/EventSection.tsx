@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 
-import { apiFetch, jsonBody } from "./api-client";
+import { apiFetch } from "./api-client";
 import { useConfirm } from "./ConfirmDialog";
-import { DateInput, dateFieldFrom, dateInputError, datePayload } from "./DateInput";
+import { DateInput, dateInputError } from "./DateInput";
+import { EditMessages } from "./EditConflict";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
 import { PlaceText } from "./PlaceText";
 import type { PlaceLinkDto } from "@/lib/services/place-pages";
-import { toDateInput, toFuzzyDate, type DatePrecision, type DateQualifier } from "@/lib/dates";
+import type { DatePrecision, DateQualifier } from "@/lib/dates";
+import { EVENT_FORM, eventFormValues, isAltOnly, type EventField, type EventFormState, type EventFormValues } from "@/lib/event-form";
+import type { FormBase } from "@/lib/form-state";
 import {
-  ALTERNATIVE_ONLY_TYPES,
   EVENT_TYPE_LABEL,
   eventLabelText,
   type EventOwner,
@@ -24,6 +26,7 @@ import { AttachedMedia, type AttachedItem, type InheritedItem, type MediaCandida
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
 import { DisclosureIcon } from "./DisclosureIcon";
+import { savedNotice, useEditForm } from "./useEditForm";
 
 /** Ereignis, wie die Personenseite es übergibt (EventDto + Träger + Belege). */
 export type EventRow = {
@@ -48,6 +51,8 @@ export type EventRow = {
   agency: string | null;
   notes: string | null;
   canEdit: boolean;
+  /** Stand-Kennungen für das Formular (eventFormState); nur für Bearbeiter. */
+  base: FormBase<EventField> | null;
   /** "person" oder die ID der Beziehung. */
   ownerKey: string;
   /** Bei Ereignissen einer Beziehung, z.B. „mit Margarethe Becker“. */
@@ -62,8 +67,6 @@ export type EventRow = {
 /** Wo ein neues Ereignis hängen kann: die Person oder eine ihrer Partnerschaften. */
 export type EventOwnerOption = { key: string; label: string; owner: EventOwner };
 
-const isAltOnly = (t: EventTypeName) => ALTERNATIVE_ONLY_TYPES.includes(t);
-
 /** Wozu eine abweichende Hauptangabe gehört — für die Kennzeichnung. */
 const ALT_OF: Partial<Record<EventTypeName, string>> = {
   BIRTH: "zur Geburt",
@@ -72,48 +75,7 @@ const ALT_OF: Partial<Record<EventTypeName, string>> = {
   DIVORCE: "zur Scheidung",
 };
 
-type FormValues = {
-  ownerKey: string;
-  type: EventTypeName;
-  label: string;
-  isAlternative: boolean;
-  date: string;
-  dateAsPhrase: boolean;
-  place: string;
-  value: string;
-  cause: string;
-  age: string;
-  agency: string;
-  address: string;
-  notes: string;
-  /** Im Ortsfeld ausgewählter Ort (nicht Teil der Ereignisdaten, gespeichert danach). */
-  placeChoice?: PlaceChoice | null;
-};
-
-function valuesOf(e: EventRow): FormValues {
-  const date = dateFieldFrom(
-    toDateInput(toFuzzyDate(e.date, e.datePrecision, e.dateQualifier, e.dateTo, e.dateToPrecision)),
-    e.datePhrase,
-  );
-  return {
-    ownerKey: e.ownerKey,
-    type: e.type,
-    label: eventLabelText(e.label) ?? "",
-    isAlternative: e.isAlternative,
-    date: date.text,
-    dateAsPhrase: date.asPhrase,
-    place: e.place ?? "",
-    value: e.value ?? "",
-    cause: e.cause ?? "",
-    age: e.age ?? "",
-    agency: e.agency ?? "",
-    address: e.address ?? "",
-    notes: e.notes ?? "",
-  };
-}
-
-const EMPTY = (ownerKey: string): FormValues => ({
-  ownerKey,
+const EMPTY: EventFormValues = {
   type: "BAPTISM",
   label: "",
   isAlternative: false,
@@ -126,57 +88,61 @@ const EMPTY = (ownerKey: string): FormValues => ({
   agency: "",
   address: "",
   notes: "",
-});
+};
 
-const orNull = (v: string) => (v.trim() ? v.trim() : null);
+const MORE_KEYS = ["cause", "age", "agency", "address", "notes"] as const;
 
+/**
+ * Ereignis anlegen (ohne `edit`) oder ändern. Beim Ändern gehen nur eigene
+ * Änderungen an die API; hat jemand anderes inzwischen dasselbe Feld geändert,
+ * fragt das Formular nach (components/useEditForm.ts).
+ */
 function EventForm({
-  initial,
+  personId,
+  edit,
   owners,
-  editing,
-  storedPhrase,
-  busy,
-  fields,
-  onSave,
+  onDone,
   onCancel,
+  onGone,
 }: {
-  initial: FormValues;
+  personId: string;
+  edit?: { id: string; ownerKey: string; initial: EventFormState };
   owners: EventOwnerOption[];
-  /** Beim Ändern bleibt der Träger fest. */
-  editing: boolean;
-  storedPhrase?: string | null;
-  busy: boolean;
-  fields: Record<string, string>;
-  onSave: (values: FormValues) => void;
+  onDone: (notice: string) => void;
   onCancel: () => void;
+  onGone: () => void;
 }) {
   const id = useId();
-  const [v, setV] = useState<FormValues>(initial);
-  const [localError, setLocalError] = useState<Record<string, string>>({});
-  const owner = owners.find((o) => o.key === v.ownerKey) ?? owners[0];
+  const editing = Boolean(edit);
+  const form = useEditForm(EVENT_FORM, edit?.initial, EMPTY);
+  const { values: v, set, loaded, fields, setFields, saving: busy } = form;
+  // Beim Ändern bleibt der Träger fest.
+  const [ownerKey, setOwnerKey] = useState(edit?.ownerKey ?? "person");
+  // Im Ortsfeld ausgewählter Ort (nicht Teil der Ereignisdaten, gespeichert danach).
+  const [placeChoice, setPlaceChoice] = useState<PlaceChoice | null>(null);
+  const owner = owners.find((o) => o.key === ownerKey) ?? owners[0];
   const groups = eventTypeGroups(owner.owner);
   const altOnly = isAltOnly(v.type);
-  const more =
-    Boolean(initial.cause || initial.age || initial.agency || initial.address || initial.notes) ||
-    Boolean(fields.cause || fields.age || fields.agency || fields.address || fields.notes);
-  const err = (k: string) => localError[k] || fields[k];
+  const more = MORE_KEYS.some((k) => Boolean(loaded?.values[k]) || Boolean(fields[k]));
+  const err = (k: string) => fields[k];
 
-  const set = <K extends keyof FormValues>(k: K, value: FormValues[K]) => {
-    setV((prev) => ({ ...prev, [k]: value }));
-    if (localError[k]) setLocalError((e) => ({ ...e, [k]: "" }));
-  };
-
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const issues: Record<string, string> = {};
     const dateError = dateInputError(v.date, v.dateAsPhrase);
     if (dateError) issues.date = dateError;
     if (v.type === "CUSTOM" && !v.label.trim()) issues.label = "Bitte eine Bezeichnung für das eigene Ereignis angeben.";
     if (Object.keys(issues).length > 0) {
-      setLocalError(issues);
+      setFields(issues);
       return;
     }
-    onSave({ ...v, isAlternative: altOnly ? true : v.isAlternative });
+    const res = edit
+      ? await form.save(`/api/events/${edit.id}`, edit.id)
+      : await form.create(ownerKey === "person" ? `/api/persons/${personId}/events` : `/api/relationships/${ownerKey}/events`);
+    if (!res) return;
+    const choiceErrors = await savePlaceChoices({ eventId: res.data.id }, [placeChoice]);
+    onDone([edit ? savedNotice(res.changed || Boolean(placeChoice)) : "Ereignis gespeichert.", ...choiceErrors].filter(Boolean).join(" "));
   }
 
   const input = (k: "place" | "value" | "cause" | "age" | "agency" | "address" | "label", label: string, className = "") => (
@@ -191,7 +157,7 @@ function EventForm({
         aria-invalid={err(k) ? true : undefined}
         onChange={(e) => set(k, e.target.value)}
       />
-      {k === "place" && <PlaceHint text={v.place} chosen={v.placeChoice} onChoose={(c) => set("placeChoice", c)} />}
+      {k === "place" && <PlaceHint text={v.place} chosen={placeChoice} onChoose={setPlaceChoice} />}
       {err(k) && <span className="field-error">{err(k)}</span>}
     </div>
   );
@@ -204,6 +170,7 @@ function EventForm({
       className="space-y-3 rounded-xl border border-dashed border-stone-300 p-3 dark:border-stone-700"
       data-testid="event-form"
     >
+      <EditMessages form={form} testId="event-conflict" onDiscard={onGone} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {!editing && owners.length > 1 && (
           <div>
@@ -213,11 +180,13 @@ function EventForm({
             <select
               id={`${id}-owner`}
               className="field w-full"
-              value={v.ownerKey}
+              value={ownerKey}
               onChange={(e) => {
                 const next = owners.find((o) => o.key === e.target.value) ?? owners[0];
                 const g = eventTypeGroups(next.owner);
-                setV((prev) => ({ ...prev, ownerKey: next.key, type: g.common[0] ?? g.more[0] ?? "CUSTOM", isAlternative: false }));
+                setOwnerKey(next.key);
+                set("type", g.common[0] ?? g.more[0] ?? "CUSTOM");
+                set("isAlternative", false);
               }}
             >
               {owners.map((o) => (
@@ -238,7 +207,8 @@ function EventForm({
             value={v.type}
             onChange={(e) => {
               const t = e.target.value as EventTypeName;
-              setV((prev) => ({ ...prev, type: t, isAlternative: isAltOnly(t) ? true : prev.isAlternative }));
+              set("type", t);
+              if (isAltOnly(t)) set("isAlternative", true);
             }}
           >
             {groups.common.map((t) => (
@@ -279,9 +249,9 @@ function EventForm({
           asPhrase={v.dateAsPhrase}
           onAsPhraseChange={(on) => {
             set("dateAsPhrase", on);
-            setLocalError((e) => ({ ...e, date: "" }));
+            setFields((f) => ({ ...f, date: "" }));
           }}
-          phrase={storedPhrase}
+          phrase={v.datePhrase}
         />
         {input("place", "Ort")}
         {input("value", valueCaption(v.type))}
@@ -331,7 +301,7 @@ function EventForm({
       </details>
 
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className="btn-primary">
+        <button type="submit" disabled={busy || form.gone} className="btn-primary">
           {busy ? "Speichert…" : editing ? "Speichern" : "Ereignis speichern"}
         </button>
         <button type="button" disabled={busy} onClick={onCancel} className="btn-secondary">
@@ -340,22 +310,6 @@ function EventForm({
       </div>
     </form>
   );
-}
-
-function payloadOf(v: FormValues): Record<string, unknown> {
-  return {
-    type: v.type,
-    label: orNull(v.label),
-    isAlternative: v.isAlternative,
-    ...datePayload("date", v.date, v.dateAsPhrase),
-    place: orNull(v.place),
-    value: orNull(v.value),
-    cause: orNull(v.cause),
-    age: orNull(v.age),
-    agency: orNull(v.agency),
-    address: orNull(v.address),
-    notes: orNull(v.notes),
-  };
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
@@ -512,9 +466,10 @@ export function EventSection({
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [formKey, setFormKey] = useState(0);
+  // Bis die Liste neu geladen ist, stünde im Formular noch der alte Stand.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
 
   // Aus dem Kopf verlinkt (#ereignis-<id>): Zeile kurz hervorheben.
   useEffect(() => {
@@ -530,48 +485,15 @@ export function EventSection({
   function begin() {
     setBusy(true);
     setError(null);
-    setFields({});
     setNotice(null);
   }
 
-  async function create(v: FormValues) {
-    if (busy) return;
-    begin();
-    const url =
-      v.ownerKey === "person" ? `/api/persons/${personId}/events` : `/api/relationships/${v.ownerKey}/events`;
-    const res = await apiFetch<{ id: string }>(url, jsonBody("POST", payloadOf(v)));
-    if (!res.ok) {
-      setBusy(false);
-      setError(res.message);
-      setFields(res.fields);
-      return;
-    }
-    const choiceErrors = await savePlaceChoices({ eventId: res.data.id }, [v.placeChoice]);
-    setBusy(false);
+  function done(text: string | null) {
     setAdding(false);
-    setFormKey((k) => k + 1);
-    setNotice(["Ereignis gespeichert.", ...choiceErrors].join(" "));
-    router.refresh();
-  }
-
-  async function update(e: EventRow, v: FormValues) {
-    if (busy) return;
-    begin();
-    const id = e.id;
-    // Das Feld zeigt ein GEDCOM-Kürzel übersetzt; unverändert bleibt gespeichert, was in der Datei stand.
-    const label = orNull(v.label) === eventLabelText(e.label) ? e.label : orNull(v.label);
-    const res = await apiFetch(`/api/events/${id}`, jsonBody("PATCH", { ...payloadOf(v), label }));
-    if (!res.ok) {
-      setBusy(false);
-      setError(res.message);
-      setFields(res.fields);
-      return;
-    }
-    const choiceErrors = await savePlaceChoices({ eventId: id }, [v.placeChoice]);
-    setBusy(false);
     setEditing(null);
-    setNotice(["Änderung gespeichert.", ...choiceErrors].join(" "));
-    router.refresh();
+    setError(null);
+    setNotice(text);
+    refresh();
   }
 
   async function remove(e: EventRow) {
@@ -594,7 +516,7 @@ export function EventSection({
       return;
     }
     setNotice("Ereignis entfernt.");
-    router.refresh();
+    refresh();
   }
 
   const item = (e: EventRow) => (
@@ -602,29 +524,27 @@ export function EventSection({
       key={e.id}
       e={e}
       canEdit={canEdit}
-      busy={busy}
+      busy={busy || refreshing}
       mediaCandidates={mediaCandidates}
       placeLinks={placeLinks}
       origin={origin}
       onEdit={() => {
         setEditing(editing === e.id ? null : e.id);
         setAdding(false);
-        setFields({});
         setError(null);
+        setNotice(null);
       }}
       onDelete={() => void remove(e)}
     >
-      {editing === e.id && (
+      {editing === e.id && e.base && (
         <div className="mt-2">
           <EventForm
-            initial={valuesOf(e)}
+            personId={personId}
+            edit={{ id: e.id, ownerKey: e.ownerKey, initial: { values: eventFormValues(e), base: e.base } }}
             owners={owners.some((o) => o.key === e.ownerKey) ? owners : [...owners, ownerFallback(e)]}
-            editing
-            storedPhrase={e.datePhrase}
-            busy={busy}
-            fields={fields}
-            onSave={(v) => void update(e, v)}
+            onDone={done}
             onCancel={() => setEditing(null)}
+            onGone={() => done(null)}
           />
         </div>
       )}
@@ -647,8 +567,8 @@ export function EventSection({
             onClick={() => {
               setAdding(true);
               setEditing(null);
-              setFields({});
               setError(null);
+              setNotice(null);
             }}
           >
             Ereignis hinzufügen
@@ -676,18 +596,11 @@ export function EventSection({
 
       {canEdit && adding && (
         <EventForm
-          key={formKey}
-          initial={EMPTY("person")}
+          personId={personId}
           owners={owners}
-          editing={false}
-          busy={busy}
-          fields={fields}
-          onSave={(v) => void create(v)}
-          onCancel={() => {
-            setAdding(false);
-            setError(null);
-            setFields({});
-          }}
+          onDone={done}
+          onCancel={() => setAdding(false)}
+          onGone={() => done(null)}
         />
       )}
 

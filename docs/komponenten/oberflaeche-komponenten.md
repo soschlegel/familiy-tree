@@ -23,7 +23,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `TimelineHistory`, `HistoryToggle`, `HistoryAiNote`
 - [Gestaltungssystem: app/globals.css](#gestaltungssystem-appglobalscss)
 - [Personen, Ereignisse, Quellen und Medien](#personen-ereignisse-quellen-und-medien)
-  — `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
+  — `useEditForm`, `EditConflict`, `PersonForm`, `DateInput`, `EventSection`, `CitationSection`,
   `CitationLink`, `NameVariants`, `PersonFamilies`, `RelationshipEditor`,
   `PersonChanges`, `PersonRoots`, `PersonBiography`, `DonutChart` (mit `DonutLegend`), `StatisticsCharts`, `RecordCards`, `TodayList`, `PersonOrigin`, `SearchPicker`, `PersonPicker`, `SourcePicker`, `AttachedMedia`, `MediaGallery`,
   `DeletePersonButton`, `PersonManage`, `FlowSections`, `SelfPersonButton`, `FavoriteButton` (mit `StarIcon`), `SourceForm`, `DeleteSourceButton`
@@ -666,7 +666,14 @@ Personenseite:
   `components/api-client` gegen die REST-Routen unter `app/api/`; Server
   Actions werden nirgends verwendet.
 - Nach Erfolg `router.refresh()` – die Server-Seite lädt die Daten neu, die
-  Komponente hält keinen eigenen Datenbestand.
+  Komponente hält keinen eigenen Datenbestand. Bis die Liste neu geladen ist,
+  sind die „ändern“-Knöpfe gesperrt: Sonst begänne ein Formular mit dem alten
+  Stand.
+- Ändern eines Eintrags läuft über [`useEditForm`](#componentsuseeditformts):
+  nur Geändertes senden, bei gleichzeitigen Änderungen nachfragen. Die Zeile
+  bringt dafür die Stand-Kennungen mit (`base`, nur für Bearbeiter). Meldungen
+  dazu stehen im Formular selbst. Speichern ohne Änderung sendet nichts und
+  schließt das Formular ohne Meldung.
 - Zustände `busy` (sperrt Knöpfe, verhindert Doppelklick), `error`
   (Gesamtmeldung mit `role="alert"`), `fields` (Feldfehler vom Server,
   Rückgabe `res.fields`), `notice` (Erfolgsmeldung). Meldungen stehen in einem
@@ -678,6 +685,57 @@ Personenseite:
   anhand übergebener Flags (`canEdit` u. ä.) aus.
 - Telefonbreite: Tippziele per `max-md:min-h-11` bzw. `max-md:py-3`,
   Formulare einspaltig unter `sm`.
+
+### components/useEditForm.ts
+
+**Zweck:** Zustand eines Bearbeitungsformulars mit Schutz vor gleichzeitigen
+Änderungen (Hook `useEditForm(regeln, initial, leer)`), gemeinsam für alle
+Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
+`lib/form-state.ts`.
+
+**Verhalten:**
+- `save(url, id)` sendet nur, was der Benutzer geändert hat, samt den
+  Stand-Kennungen (`base`). Ohne Änderung wird nichts gesendet (Ergebnis
+  `changed: false`). `create(url, zusatz)` legt mit allen Feldern an. Nach
+  Erfolg bleibt `saving` gesetzt, bis das Formular verschwindet.
+- Antwortet der Server mit einem neueren Stand (409 mit `conflicts` und
+  `current` oder 400 mit `current`), bleiben eigene Eingaben, unberührte
+  Felder zeigen den heutigen Stand und werden genannt; gespeichert wird danach
+  gegen den neuen Stand. Eine weitere Änderung dazwischen führt also wieder
+  zur Rückfrage.
+- `set` in einem strittigen Feld zählt als „Meine Eingabe behalten“;
+  `decide` setzt den gewählten Wert ins Feld, die eigene Eingabe bleibt für
+  ein Umentscheiden erhalten. „Heutigen Wert übernehmen“ gilt auch für ein
+  Feld, das eine andere Auswahl gerade ausblendet: Es wird nicht geleert.
+- 404 setzt `gone` (den Eintrag gibt es nicht mehr).
+
+**Benutzt von:** `PersonForm`, `EventSection`, `RelationshipEditor`,
+`SourceForm`, `NameVariants`, `CitationSection`; Anzeige in `EditConflict`.
+
+**Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts` und
+`e2e/write/entry-conflict.spec.ts`.
+
+### components/EditConflict.tsx
+
+**Zweck:** Meldungen zu `useEditForm`.
+
+- `EditConflict` — Kasten „Inzwischen von jemand anderem geändert“: nennt die
+  Felder mit heutigem Wert und eigener Eingabe; der Text darin ist
+  `role="alert"` und bekommt bei jeder neuen Meldung den Fokus. Je Feld
+  (`conflict-<feld>`) ist „Heutigen Wert übernehmen“ oder „Meine Eingabe
+  behalten“ zu wählen, nichts ist vorausgewählt. Kontexthilfe „Wie
+  funktioniert das?“ (`gleichzeitigGeaendert`). `fixedText` erklärt ein Feld,
+  bei dem nur der heutige Wert bleibt; `show` liefert Anzeigewerte, die der
+  Dienst nicht kennt.
+- `EditMessages` — Fehler, Konfliktkasten oder, wenn es den Eintrag nicht mehr
+  gibt, der Hinweis „Diesen Eintrag gibt es nicht mehr“ mit „Eingaben
+  verwerfen“ (`<testId>-gone`, bekommt den Fokus). Die Eingaben bleiben bis
+  dahin lesbar; neu angelegt wird nie etwas.
+
+**Server oder Client:** Client.
+
+**Benutzt von:** `PersonForm` (nur der Kasten), alle Formulare für einzelne
+Einträge (`EditMessages`).
 
 ### components/PersonForm.tsx
 
@@ -707,20 +765,12 @@ Benutzer eine neue Person zuordnen darf. Typen und Regeln: `lib/person-form.ts`.
   angehakt und gesperrt (die Person gilt ohnehin als verstorben); werden
   diese Felder wieder geleert, ist es abwählbar. Gesendet wird `deceased`;
   der Server speichert es nur ohne Sterbeangabe (`updatePerson`).
-- **Beim Bearbeiten geht nur Geändertes an die API** (`changedPersonFields`,
-  `personPayload`), zusammen mit den Stand-Kennungen (`base`). Ein Datum samt
+- **Beim Bearbeiten geht nur Geändertes an die API**, zusammen mit den
+  Stand-Kennungen ([`useEditForm`](#componentsuseeditformts)). Ein Datum samt
   Genauigkeit, Zusatz, Ende und Wortlaut ist ein Feld. Ohne Änderung wird
   nichts gesendet, das Formular führt direkt zur Person zurück.
-- **Konflikt (409 mit `conflicts` und `current`):** Der Kasten „Inzwischen von
-  jemand anderem geändert“ (`person-conflict`) nennt die Felder mit heutigem
-  Wert und eigener Eingabe; der Text darin ist `role="alert"` und bekommt den
-  Fokus. Eigene Eingaben bleiben, unberührte Felder zeigen den heutigen Stand
-  (`rebasePersonForm`) und werden genannt. Je Feld (`conflict-<feld>`) ist
-  „Heutigen Wert übernehmen“ oder „Meine Eingabe behalten“ zu wählen — nichts
-  ist vorausgewählt, ohne Entscheidung wird nicht gespeichert; Weitertippen
-  im Feld zählt als „Meine Eingabe behalten“. Gespeichert wird gegen den neuen
-  Stand, eine weitere Änderung dazwischen führt also wieder zur Rückfrage.
-  Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
+- **Konflikt:** Kasten [`EditConflict`](#componentseditconflicttsx)
+  (`person-conflict`). Ist „verstorben“ abgewählt und inzwischen eine Sterbeangabe eingetragen,
   gibt es nichts zu wählen, nur einen Hinweis. Verstößt eine Eingabe gegen ein
   inzwischen ergänztes Datum (400 mit `current`), wird der heutige Stand
   ebenso übernommen.
@@ -845,7 +895,8 @@ Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
   (`valueCaption`); Häkchen „Abweichende Angabe“ (bei Nur-abweichend-Arten
   fest gesetzt und gesperrt); aufklappbare weitere Felder (Ursache, Alter,
   Institution, Anschrift, Notizen – offen, wenn belegt oder fehlerhaft).
-  Lokale Prüfung von Datum und Bezeichnung vor dem Senden.
+  Lokale Prüfung von Datum und Bezeichnung vor dem Senden. Konflikt beim
+  Ändern: Kasten `event-conflict`.
 - Ist beim Ändern der Träger nicht in `owners` (z. B. Eltern-Kind-Beziehung),
   wird er per Fallback ergänzt.
 - Aktionsknöpfe tragen sprechende `aria-label` („<Titel> ändern/entfernen“);
@@ -858,7 +909,8 @@ Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
 `POST /api/relationships/<id>/events`, `PATCH /api/events/<id>`,
 `DELETE /api/events/<id>`; Bilder über `AttachedMedia`.
 
-**Tests:** `e2e/write/genealogy.spec.ts` (Ereignisse anlegen inkl. Bereich und
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/genealogy.spec.ts` (Ereignisse anlegen inkl. Bereich und
 Verlobung an der Ehe, ändern und löschen, abweichende Geburtsangabe, Wortlaut,
 Beleg an einem Ereignis, Betrachter ohne Bedienelemente),
 `e2e/read/quality.spec.ts` (axe mit offenem Ereignisformular, auch auf dem
@@ -900,7 +952,8 @@ Quelle“); `canEdit`; `canCreateSource`;
   in Ereigniszeile und Quellen-Abschnitt; der Abschnitt „Belegbilder“ zeigt
   jedes Bild genau einmal.
 - Inline-Editor (`CitationEditor`, intern): Angabe (bei Ereignis-Belegen nur
-  „Ereignis“), Fundstelle, Verlässlichkeit.
+  „Ereignis“), Fundstelle, Verlässlichkeit. Konflikt: Kasten
+  `citation-conflict`.
 - Hinzufügen: Auswahl „Was wird belegt?“ (Optgroups je Ziel, Ereignisse unter
   „Lebensereignisse“), Quelle (`SourcePicker`; oder „+ Neue Quelle anlegen…“,
   nur mit `canCreateSource`: dann Titel — vorbelegt mit dem Suchtext — und
@@ -919,7 +972,8 @@ Quelle“); `canEdit`; `canCreateSource`;
 `PATCH /api/citations/<id>`, `DELETE /api/citations/<id>`; Bilder über
 `AttachedMedia`.
 
-**Tests:** `e2e/write/sources.spec.ts` („für eine Geburt und eine Heirat
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/sources.spec.ts` („für eine Geburt und eine Heirat
 zitieren“, „Beleg ändern“, „Beleg entfernen“, „neue Quelle direkt beim
 Zitieren anlegen“), `e2e/write/genealogy.spec.ts` („Beleg an einem
 Ereignis“), `e2e/write/import-sources.spec.ts` (Link und Hinweis statt
@@ -972,14 +1026,16 @@ Anzeigename), `canEdit`. Exportiert `NameRow`.
 - Formular (`NameForm`, intern): Art (`PERSON_NAME_TYPES`, Vorgabe
   Ehename), bei „Sonstiges“ zusätzlich Bezeichnung; Vorname, Nachname,
   Zusätze, Rufname, Notiz. Lokale Prüfung: mindestens Vorname, Nachname oder
-  Rufname. Leere Felder gehen als `null`.
+  Rufname. Leere Felder gehen als `null`. Konflikt beim Ändern: Kasten
+  `name-conflict`.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `POST /api/persons/<id>/names`, `PATCH /api/names/<id>`,
 `DELETE /api/names/<id>`.
 
-**Tests:** `e2e/write/genealogy.spec.ts` („Weitere Namen, Rufname, Zusätze
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/genealogy.spec.ts` („Weitere Namen, Rufname, Zusätze
 und Todesursache“), `e2e/read/quality.spec.ts` (axe mit offenem
 Namensformular), `e2e/write/import.spec.ts` (importierter Name sichtbar),
 `e2e/read/export.spec.ts`.
@@ -1041,14 +1097,16 @@ Exportiert `RelationRow`.
   springt zu `#beleg-<id>` im Abschnitt Quellen, „ändern“ (`aria-expanded`),
   „entfernen“ (Rückfrage; nennt eine nicht freigegebene Person neutral).
 - Welche Datums-/Ortsfelder erscheinen, hängt vom Untertyp ab
-  (`DATE_FIELDS`): Ehe – Hochzeitsdatum/-ort; unverheiratet bzw. Ehestand
+  (`relationDetailLabels`): Ehe – Hochzeitsdatum/-ort; unverheiratet bzw. Ehestand
   unbekannt – „Zusammen seit“/Ort; geschieden – zusätzlich
   Scheidungsdatum/-ort; Adoption und Pflege – nur Datum; leiblich und
   Stief – keine.
 - Ändern (`RelationDateEditor`, intern): Untertyp innerhalb der Gruppe
   (Partner bzw. Eltern), Daten mit Wortlaut-Option und angezeigtem
-  gespeicherten Wortlaut; ausgeblendete Felder werden beim Speichern
-  geleert. Speichern gesperrt, solange ein Datum ungültig ist.
+  gespeicherten Wortlaut. Felder, die durch einen Wechsel des Untertyps
+  verschwinden, werden beim Speichern geleert; ein gespeicherter Wert, den das
+  Formular nie gezeigt hat, bleibt. Konflikt: Kasten `relation-conflict`.
+  Speichern gesperrt, solange ein Datum ungültig ist.
 - Hinzufügen: Art (Kind/Elternteil/Partner – Wechsel setzt Untertyp und
   Formular zurück), Person per `PersonPicker` (inkl. Neuanlage; neue Personen
   kommen in die Familien der Ausgangsperson — der Anlege-Eintrag nennt sie,
@@ -1065,7 +1123,8 @@ Exportiert `RelationRow`.
 `DELETE /api/relationships/<id>`; indirekt `POST /api/persons` über den
 `PersonPicker`.
 
-**Tests:** `e2e/write/person-lifecycle.spec.ts` („Beziehungen: Eltern, Grenze
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/person-lifecycle.spec.ts` („Beziehungen: Eltern, Grenze
 für leibliche Eltern, Adoption, Partner, Kind“, „Beziehung ändern und
 entfernen“), `e2e/write/genealogy.spec.ts` („Beziehung: Orte, Ehestand
 unbekannt und Datumsbereich“), `e2e/write/sources.spec.ts`
@@ -1663,13 +1722,14 @@ Internetadresse, Archiv, Signatur, Abschrift/Notizen, beim Bearbeiten
 Hauptscan).
 
 **Wo eingesetzt:** `app/sources/new/page.tsx` (ohne Props),
-`app/sources/[id]/edit/page.tsx` (mit `initial` und `scanCandidates`).
+`app/sources/[id]/edit/page.tsx` (mit `sourceId`, `initial` und
+`scanCandidates`).
 
-**Props/Daten:** `initial` (Werte inkl. `id`; Datum als Eingabetext mit
-Wortlaut-Flag und gespeichertem Wortlaut; `mediaId` des Scans);
+**Props/Daten:** `sourceId` und `initial` (dann Bearbeiten-Modus; Stand aus
+`getSourceForm`: Werte in Formularform und Stand-Kennungen);
 `scanCandidates` (Bilder, die schon an Personen/Ehen hängen, für die die
-Quelle zitiert ist – mit Beschriftung und Besitzer). Exportiert
-`SourceFormValues`.
+Quelle zitiert ist – mit Beschriftung und Besitzer). Typen
+und Felder: `lib/source-form.ts`.
 
 **Verhalten:**
 - Gruppen „Quelle“ (Titel Pflicht, Art aus `SOURCE_KINDS`, Datum über
@@ -1679,17 +1739,21 @@ Quelle zitiert ist – mit Beschriftung und Besitzer). Exportiert
   `aria-describedby`, Gesamtmeldung als `role="alert"`.
 - Scan nur beim Bearbeiten: Auswahl aus den Kandidaten; ein bisheriger Scan,
   der nicht unter den Kandidaten ist, bleibt als „bisheriger Scan“ wählbar.
-  `mediaId` wird nur gesendet, wenn geändert – sonst würde ein für den
-  Benutzer unsichtbares Bild versehentlich entfernt. Ohne Kandidaten nur ein
+  Ohne Kandidaten nur ein
   Hinweistext (die zugehörige `label` zeigt dann auf kein Feld).
+- Beim Bearbeiten geht nur Geändertes an die API
+  ([`useEditForm`](#componentsuseeditformts)); Konflikt: Kasten
+  `source-conflict`, beim Scan mit der Beschriftung des Bilds.
 - Leere Felder gehen als `null`. Nach Erfolg Weiterleitung auf
-  `/sources/<id>?saved=1`.
+  `/sources/<id>?saved=1`, ohne Änderung auf `/sources/<id>`. Gibt es die
+  Quelle nicht mehr, führt „Eingaben verwerfen“ zur Quellenliste.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** `POST /api/sources`, `PATCH /api/sources/<id>`.
 
-**Tests:** `e2e/write/sources.spec.ts` („Quelle anlegen (mit Prüfung am
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/sources.spec.ts` („Quelle anlegen (mit Prüfung am
 Feld)“, „Scan aus einem vorhandenen Bild wählen“, Datum der Quelle),
 `e2e/write/dates.spec.ts`, `e2e/read/mobile.spec.ts` und
 `e2e/read/quality.spec.ts` (`/sources/new`), `e2e/read/permissions.spec.ts`

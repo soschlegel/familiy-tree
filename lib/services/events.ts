@@ -18,6 +18,8 @@ import {
   type DateQualifier,
 } from "../dates";
 import { eventIssues, eventTitle, type EventOwner, type EventTypeName } from "../events";
+import { EVENT_FORM, eventFormValues, type EventFormState } from "../event-form";
+import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { iso } from "./dto";
 import { queuePlaceAutoAssign } from "./places";
@@ -97,6 +99,9 @@ export function toEventDto(e: EventRow, canEdit: boolean): EventDto {
     canEdit,
   };
 }
+
+/** Stand für das Formular „Ereignis ändern“: Werte und Kennung je Feld. */
+export const eventFormState = (e: EventDto): EventFormState => formState(EVENT_FORM, eventFormValues(e));
 
 /**
  * Reihenfolge: datierte Ereignisse nach Anker (bei Bereichen der Anfang),
@@ -255,28 +260,52 @@ export async function createEvent(scope: Scope, input: unknown): Promise<EventDt
   return toEventDto(event, true);
 }
 
-/** Teil-Update. Träger bleibt fest. Fehlende Felder bleiben unverändert. */
-export async function updateEvent(scope: Scope, id: string, patch: unknown): Promise<EventDto> {
-  const { existing, access } = await loadForEdit(scope, id, "dieses Ereignis zu ändern");
+/**
+ * Teil-Update. Träger bleibt fest. Fehlende Felder bleiben unverändert. Mit
+ * `options.base` (Bearbeitungsformular) CONFLICT, wenn ein Feld der Änderung
+ * inzwischen anders gespeichert ist (form-base.ts).
+ */
+export async function updateEvent(
+  scope: Scope,
+  id: string,
+  patch: unknown,
+  options: { base?: unknown } = {},
+): Promise<EventDto> {
+  const { access } = await loadForEdit(scope, id, "dieses Ereignis zu ändern");
   const data = parseOrThrow(eventPatch.safeParse(patch));
+  const base = parseFormBase(options.base);
 
-  ruleIssuesOrThrow(
-    {
-      type: data.type ?? existing.type,
-      isAlternative: data.isAlternative ?? existing.isAlternative,
-      label: data.label !== undefined ? data.label : existing.label,
-    },
-    access.owner,
-  );
+  const { existing, columns, event } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+    const existing = await tx.event.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Ereignis");
+    const { date, datePhrase, ...rest } = data;
+    const phrase = phraseAfterUpdate(fuzzyField(existing, "date"), date, existing.datePhrase, datePhrase);
+    const columns = {
+      ...rest,
+      ...(date !== undefined ? fuzzyColumns("date", date) : {}),
+      ...(phrase !== undefined ? { datePhrase: phrase } : {}),
+    };
 
-  const { date, datePhrase, ...rest } = data;
-  const phrase = phraseAfterUpdate(fuzzyField(existing, "date"), date, existing.datePhrase, datePhrase);
-  const columns = {
-    ...rest,
-    ...(date !== undefined ? fuzzyColumns("date", date) : {}),
-    ...(phrase !== undefined ? { datePhrase: phrase } : {}),
-  };
-  const event = await prisma.event.update({ where: { id }, data: columns });
+    const now = base && eventFormState(toEventDto(existing, true));
+    if (now) {
+      const after = eventFormState(toEventDto({ ...existing, ...columns } as EventRow, true));
+      assertNotStale(staleFields(EVENT_FORM, data, base, now, after), now);
+    }
+    try {
+      ruleIssuesOrThrow(
+        {
+          type: data.type ?? existing.type,
+          isAlternative: data.isAlternative ?? existing.isAlternative,
+          label: data.label !== undefined ? data.label : existing.label,
+        },
+        access.owner,
+      );
+    } catch (err) {
+      throw withCurrent(err, now);
+    }
+    return { existing, columns, event: await tx.event.update({ where: { id }, data: columns }) };
+  }, FORM_TX);
 
   const changes = fieldChanges(existing, columns);
   if (Object.keys(changes).length > 0) {

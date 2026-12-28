@@ -1,12 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 
-import { apiFetch, jsonBody } from "./api-client";
+import { apiFetch } from "./api-client";
 import { useConfirm } from "./ConfirmDialog";
 import { PERSON_NAME_TYPES, PERSON_NAME_TYPE_LABEL, type PersonNameTypeName } from "@/lib/events";
+import type { FormBase } from "@/lib/form-state";
+import { NAME_FORM, nameFormValues, type NameField, type NameFormState, type NameFormValues } from "@/lib/name-form";
+import { EditMessages } from "./EditConflict";
 import { OriginChips } from "./OriginChips";
+import { savedNotice, useEditForm } from "./useEditForm";
 import type { OriginChipMap } from "@/lib/origin";
 
 /** Weiterer Name, wie die Personenseite ihn übergibt (PersonNameDto). */
@@ -22,13 +26,11 @@ export type NameRow = {
   label: string | null;
   notes: string | null;
   display: string;
+  /** Stand-Kennungen für das Formular (nameFormState); nur für Bearbeiter. */
+  base: FormBase<NameField> | null;
 };
 
-type Values = Record<"givenName" | "familyName" | "prefix" | "suffix" | "nickname" | "label" | "notes", string> & {
-  type: PersonNameTypeName;
-};
-
-const EMPTY: Values = {
+const EMPTY: NameFormValues = {
   type: "MARRIED",
   givenName: "",
   familyName: "",
@@ -39,36 +41,37 @@ const EMPTY: Values = {
   notes: "",
 };
 
-const valuesOf = (n: NameRow): Values => ({
-  type: n.type,
-  givenName: n.givenName ?? "",
-  familyName: n.familyName ?? "",
-  prefix: n.prefix ?? "",
-  suffix: n.suffix ?? "",
-  nickname: n.nickname ?? "",
-  label: n.label ?? "",
-  notes: n.notes ?? "",
-});
-
+/** Namen anlegen (ohne `edit`) oder ändern; gesendet wird nur Geändertes (components/useEditForm.ts). */
 function NameForm({
-  initial,
-  editing,
-  busy,
-  fields,
-  onSave,
+  personId,
+  edit,
+  onDone,
   onCancel,
+  onGone,
 }: {
-  initial: Values;
-  editing: boolean;
-  busy: boolean;
-  fields: Record<string, string>;
-  onSave: (v: Values) => void;
+  personId: string;
+  edit?: { id: string; initial: NameFormState };
+  onDone: (notice: string) => void;
   onCancel: () => void;
+  onGone: () => void;
 }) {
   const id = useId();
-  const [v, setV] = useState(initial);
+  const editing = Boolean(edit);
+  const form = useEditForm(NAME_FORM, edit?.initial, EMPTY);
+  const { values: v, set, fields, saving: busy } = form;
   const [local, setLocal] = useState<string | null>(null);
-  const input = (k: Exclude<keyof Values, "type">, label: string) => (
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!v.givenName.trim() && !v.familyName.trim() && !v.nickname.trim()) {
+      setLocal("Bitte mindestens Vorname, Nachname oder Rufname angeben.");
+      return;
+    }
+    const res = edit ? await form.save(`/api/names/${edit.id}`, edit.id) : await form.create(`/api/persons/${personId}/names`);
+    if (res) onDone(edit ? savedNotice(res.changed) : "Name gespeichert.");
+  }
+
+  const input = (k: Exclude<NameField, "type">, label: string) => (
     <div>
       <label htmlFor={`${id}-${k}`} className="field-label">
         {label}
@@ -78,7 +81,7 @@ function NameForm({
         className={`field w-full ${fields[k] ? "field-invalid" : ""}`}
         value={v[k]}
         onChange={(e) => {
-          setV((p) => ({ ...p, [k]: e.target.value }));
+          set(k, e.target.value);
           setLocal(null);
         }}
       />
@@ -91,15 +94,9 @@ function NameForm({
       aria-label={editing ? "Namen ändern" : "Namen hinzufügen"}
       className="space-y-3 rounded-xl border border-dashed border-stone-300 p-3 dark:border-stone-700"
       data-testid="name-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!v.givenName.trim() && !v.familyName.trim() && !v.nickname.trim()) {
-          setLocal("Bitte mindestens Vorname, Nachname oder Rufname angeben.");
-          return;
-        }
-        onSave(v);
-      }}
+      onSubmit={submit}
     >
+      <EditMessages form={form} testId="name-conflict" onDiscard={onGone} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-type`} className="field-label">
@@ -109,7 +106,7 @@ function NameForm({
             id={`${id}-type`}
             className="field w-full"
             value={v.type}
-            onChange={(e) => setV((p) => ({ ...p, type: e.target.value as PersonNameTypeName }))}
+            onChange={(e) => set("type", e.target.value as PersonNameTypeName)}
           >
             {PERSON_NAME_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -128,7 +125,7 @@ function NameForm({
       </div>
       {local && <p className="field-error">{local}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className="btn-primary">
+        <button type="submit" disabled={busy || form.gone} className="btn-primary">
           {busy ? "Speichert…" : editing ? "Speichern" : "Namen speichern"}
         </button>
         <button type="button" disabled={busy} className="btn-secondary" onClick={onCancel}>
@@ -138,9 +135,6 @@ function NameForm({
     </form>
   );
 }
-
-const payload = (v: Values) =>
-  Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && k !== "type" ? x.trim() || null : x]));
 
 /**
  * Weitere Namen der Person (Ehename, Schreibvariante, „auch bekannt als“ …).
@@ -166,27 +160,19 @@ export function NameVariants({
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  // Bis die Liste neu geladen ist, stünde im Formular noch der alte Stand.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
 
   if (!canEdit && names.length === 0) return null;
 
-  async function send(url: string, init: RequestInit, done: string) {
-    if (busy) return false;
-    setBusy(true);
+  function done(text: string | null) {
+    setAdding(false);
+    setEditing(null);
     setError(null);
-    setFields({});
-    setNotice(null);
-    const res = await apiFetch(url, init);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.message);
-      setFields(res.fields);
-      return false;
-    }
-    setNotice(done);
-    router.refresh();
-    return true;
+    setNotice(text);
+    refresh();
   }
 
   async function remove(n: NameRow) {
@@ -196,7 +182,18 @@ export function NameVariants({
       confirmLabel: "Entfernen",
       danger: true,
     });
-    if (ok) void send(`/api/names/${n.id}`, { method: "DELETE" }, "Name entfernt.");
+    if (!ok || busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const res = await apiFetch(`/api/names/${n.id}`, { method: "DELETE" });
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    setNotice("Name entfernt.");
+    refresh();
   }
 
   return (
@@ -217,7 +214,8 @@ export function NameVariants({
             onClick={() => {
               setAdding(true);
               setEditing(null);
-              setFields({});
+              setError(null);
+              setNotice(null);
             }}
           >
             Namen hinzufügen
@@ -240,13 +238,14 @@ export function NameVariants({
                     <button
                       type="button"
                       className="btn-link"
-                      disabled={busy}
+                      disabled={busy || refreshing}
                       aria-expanded={editing === n.id}
                       aria-label={`Namen ${n.display} ändern`}
                       onClick={() => {
                         setEditing(editing === n.id ? null : n.id);
                         setAdding(false);
-                        setFields({});
+                        setError(null);
+                        setNotice(null);
                       }}
                     >
                       ändern
@@ -263,19 +262,14 @@ export function NameVariants({
                   </span>
                 )}
               </div>
-              {canEdit && editing === n.id && (
+              {canEdit && editing === n.id && n.base && (
                 <div className="mt-2">
                   <NameForm
-                    initial={valuesOf(n)}
-                    editing
-                    busy={busy}
-                    fields={fields}
+                    personId={personId}
+                    edit={{ id: n.id, initial: { values: nameFormValues(n), base: n.base } }}
+                    onDone={done}
                     onCancel={() => setEditing(null)}
-                    onSave={async (v) => {
-                      if (await send(`/api/names/${n.id}`, jsonBody("PATCH", payload(v)), "Änderung gespeichert.")) {
-                        setEditing(null);
-                      }
-                    }}
+                    onGone={() => done(null)}
                   />
                 </div>
               )}
@@ -284,18 +278,7 @@ export function NameVariants({
         </ul>
       )}
       {canEdit && adding && (
-        <NameForm
-          initial={EMPTY}
-          editing={false}
-          busy={busy}
-          fields={fields}
-          onCancel={() => setAdding(false)}
-          onSave={async (v) => {
-            if (await send(`/api/persons/${personId}/names`, jsonBody("POST", payload(v)), "Name gespeichert.")) {
-              setAdding(false);
-            }
-          }}
-        />
+        <NameForm personId={personId} onDone={done} onCancel={() => setAdding(false)} onGone={() => done(null)} />
       )}
       <div aria-live="polite">
         {error && (

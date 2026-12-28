@@ -2,30 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 
-import { apiFetch, jsonBody } from "./api-client";
-import { DateInput, dateInputError, datePayload } from "./DateInput";
+import { DateInput, dateInputError } from "./DateInput";
+import { EditMessages } from "./EditConflict";
+import { useEditForm } from "./useEditForm";
+import { SOURCE_FORM, type SourceFormState, type SourceFormValues } from "@/lib/source-form";
 import { SOURCE_KIND_LABEL } from "@/lib/source-labels";
 import { SOURCE_KINDS, type SourceKindName } from "@/lib/validation";
-
-export type SourceFormValues = {
-  id?: string;
-  title: string;
-  kind: SourceKindName;
-  author: string;
-  repository: string;
-  callNumber: string;
-  url: string;
-  /** Eingabetext, z.B. „1858“ oder „um 1900“ (lib/dates.ts). */
-  date: string;
-  /** Unlesbarer Text im Datumsfeld wird als Wortlaut gespeichert. */
-  dateAsPhrase?: boolean;
-  /** Gespeicherter Wortlaut neben einem Datum (nur Anzeige). */
-  datePhrase?: string | null;
-  notes: string;
-  mediaId: string;
-};
 
 const EMPTY: SourceFormValues = {
   title: "",
@@ -44,26 +27,24 @@ type TextKey = "title" | "author" | "repository" | "callNumber" | "url";
 /**
  * Quelle anlegen bzw. bearbeiten. Der Scan wird aus Bildern gewählt, die
  * schon an Personen oder Ehen hängen, für die die Quelle zitiert wird — so
- * gelten für ihn dieselben Rechte wie für diese Bilder.
+ * gelten für ihn dieselben Rechte wie für diese Bilder. Beim Bearbeiten gehen
+ * nur eigene Änderungen an die API; hat jemand anderes inzwischen dasselbe
+ * Feld geändert, fragt das Formular nach (components/useEditForm.ts).
  */
 export function SourceForm({
+  sourceId,
   initial,
   scanCandidates = [],
 }: {
-  initial?: SourceFormValues;
+  /** Mit `sourceId` und `initial` wird bearbeitet, sonst angelegt. */
+  sourceId?: string;
+  initial?: SourceFormState;
   scanCandidates?: { mediaId: string; caption: string | null; owner: string }[];
 }) {
   const router = useRouter();
-  const [values, setValues] = useState<SourceFormValues>(initial ?? EMPTY);
-  const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const isEdit = Boolean(initial?.id);
-
-  const set = <K extends keyof SourceFormValues>(key: K, value: SourceFormValues[K]) => {
-    setValues((v) => ({ ...v, [key]: value }));
-    if (fields[key as string]) setFields((f) => ({ ...f, [key]: "" }));
-  };
+  const form = useEditForm(SOURCE_FORM, initial, EMPTY);
+  const { values, set, setError, fields, setFields, saving } = form;
+  const isEdit = Boolean(sourceId);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -78,31 +59,18 @@ export function SourceForm({
       return;
     }
 
-    setSaving(true);
-    setError(null);
-    setFields({});
-    const { date, dateAsPhrase, datePhrase: _phrase, ...rest } = values;
-    const payload = Object.fromEntries(
-      Object.entries({ ...rest, ...datePayload("date", date, dateAsPhrase) })
-        // Den Scan nur mitschicken, wenn er geändert wurde — ein Bild, das der
-        // Benutzer nicht sehen darf, kommt hier leer an und bliebe sonst
-        // versehentlich gelöscht.
-        .filter(([k, v]) => k !== "id" && !(isEdit && k === "mediaId" && v === (initial?.mediaId ?? "")))
-        .map(([k, v]) => [k, typeof v === "string" && v.trim() === "" && k !== "title" ? null : v]),
-    );
-    const res = await apiFetch<{ id: string }>(
-      isEdit ? `/api/sources/${initial!.id}` : "/api/sources",
-      jsonBody(isEdit ? "PATCH" : "POST", payload),
-    );
-    if (!res.ok) {
-      setSaving(false);
-      setError(res.message);
-      setFields(res.fields);
-      return;
-    }
-    router.push(`/sources/${res.data.id}?saved=1`);
+    const res = sourceId ? await form.save(`/api/sources/${sourceId}`, sourceId) : await form.create("/api/sources");
+    if (!res) return;
+    router.push(`/sources/${res.data.id}${res.changed ? "?saved=1" : ""}`);
     router.refresh();
   }
+
+  /** Welches Bild hinter einem Scan steckt, null = keiner. */
+  const scanText = (mediaId: string) => {
+    if (!mediaId) return null;
+    const c = scanCandidates.find((s) => s.mediaId === mediaId);
+    return c ? `${c.caption || "Bild ohne Beschriftung"} — ${c.owner}` : "ein anderer Scan";
+  };
 
   const text = (key: TextKey, label: string, opts: { required?: boolean; placeholder?: string; type?: string } = {}) => {
     const id = `source-${key}`;
@@ -141,11 +109,15 @@ export function SourceForm({
       className="card space-y-5 p-5 sm:p-6"
       aria-label={isEdit ? "Quelle bearbeiten" : "Quelle anlegen"}
     >
-      {error && (
-        <p role="alert" className="alert-error">
-          {error}
-        </p>
-      )}
+      <EditMessages
+        form={form}
+        testId="source-conflict"
+        show={(v, field) => (field === "mediaId" ? scanText(v.mediaId) : undefined)}
+        onDiscard={() => {
+          router.push("/sources");
+          router.refresh();
+        }}
+      />
 
       <fieldset className="space-y-3">
         <legend className="eyebrow mb-2">Quelle</legend>
@@ -231,7 +203,7 @@ export function SourceForm({
               )}
               {scanCandidates.map((c) => (
                 <option key={c.mediaId} value={c.mediaId}>
-                  {c.caption || "Bild ohne Beschriftung"} — {c.owner}
+                  {scanText(c.mediaId)}
                 </option>
               ))}
             </select>
@@ -241,10 +213,10 @@ export function SourceForm({
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-4 dark:border-stone-800">
-        <button type="submit" disabled={saving} className="btn-primary">
+        <button type="submit" disabled={saving || form.gone} className="btn-primary">
           {saving ? "Speichert…" : isEdit ? "Änderungen speichern" : "Quelle anlegen"}
         </button>
-        <Link href={isEdit ? `/sources/${initial!.id}` : "/sources"} className="btn-secondary">
+        <Link href={isEdit ? `/sources/${sourceId}` : "/sources"} className="btn-secondary">
           Abbrechen
         </Link>
       </div>

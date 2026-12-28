@@ -30,6 +30,9 @@ import { fuzzyColumns, type DatePrecision, type DateQualifier, type FuzzyDate } 
 import { PICKER_LIMIT, searchWords, type PickerResult } from "../picker";
 import { phraseColumns } from "./persons";
 import { eventTitle } from "../events";
+import { CITATION_FORM, citationFormValues, type CitationFormState } from "../citation-form";
+import { SOURCE_FORM, sourceFormValues, type SourceFormState } from "../source-form";
+import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { iso, toPersonRef, type PersonRef } from "./dto";
 import { imagesForCitations, imagesOfCitations, imagesOfSources, type AttachedImage, type SourceImage } from "./attached-media";
@@ -439,7 +442,7 @@ export async function getSource(scope: Scope, id: string): Promise<SourceDetail 
     imagesOfCitations(visible.map((r) => r.c.id)),
   ]);
   return {
-    source: await toSourceDto(scope, source, true, visible.slice(0, 20).map((r) => r.c.detail)),
+    source: await toSourceDto(scope, source, true, shownDetails(visible)),
     canEdit,
     canDelete,
     citations: visible.map((r) => ({
@@ -579,8 +582,40 @@ export async function createSource(scope: Scope, input: unknown): Promise<Source
   return toSourceDto(scope, source);
 }
 
-/** Teil-Update einer Quelle. Fehlende Felder bleiben unverändert. */
-export async function updateSource(scope: Scope, id: string, patch: unknown): Promise<SourceDto> {
+/**
+ * Stand für das Formular „Quelle bearbeiten“. Die Werte sind die der Anzeige
+ * (aufbereitete Texte, eingeordnete Art). Die Einordnung älterer Importe hängt
+ * auch von ihren Belegen ab — verglichen wird deshalb die gespeicherte Art.
+ */
+async function sourceFormState(scope: Scope, s: SourceRow, citationDetails: (string | null)[]): Promise<SourceFormState> {
+  return formState(SOURCE_FORM, sourceFormValues(await toSourceDto(scope, s, true, citationDetails)), { kind: s.kind });
+}
+
+/** Einige Fundstellen, aus denen sich die Art einer Quelle ergibt (wie in getSource). */
+const shownDetails = (visible: { c: LoadedCitation }[]) => visible.slice(0, 20).map((r) => r.c.detail);
+
+/** Quelle für das Bearbeitungsformular. null = unsichtbar. */
+export async function getSourceForm(
+  scope: Scope,
+  id: string,
+): Promise<{ title: string; canEdit: boolean; state: SourceFormState } | null> {
+  const access = await loadSourceAccess(scope, id);
+  if (!access) return null;
+  const state = await sourceFormState(scope, access.source, shownDetails(access.visible));
+  return { title: state.values.title, canEdit: access.canEdit, state };
+}
+
+/**
+ * Teil-Update einer Quelle. Fehlende Felder bleiben unverändert. Mit
+ * `options.base` (Bearbeitungsformular) CONFLICT, wenn ein Feld der Änderung
+ * inzwischen anders gespeichert ist (form-base.ts).
+ */
+export async function updateSource(
+  scope: Scope,
+  id: string,
+  patch: unknown,
+  options: { base?: unknown } = {},
+): Promise<SourceDto> {
   const access = await loadSourceAccess(scope, id);
   if (!access) throw notFoundError("Quelle");
   if (!access.canEdit) throw forbiddenError("diese Quelle zu ändern");
@@ -590,11 +625,24 @@ export async function updateSource(scope: Scope, id: string, patch: unknown): Pr
     await assertMediaUsable(scope, data.mediaId);
   }
 
-  const { datePhrase: _dp, ...withoutPhrase } = data;
-  const columns = { ...sourceColumns(withoutPhrase), ...phraseColumns(access.source, data, ["date"]) };
-  const source = await prisma.source.update({ where: { id }, data: columns });
+  const base = parseFormBase(options.base);
 
-  const changes = fieldChanges(access.source, columns);
+  const { existing, columns, source } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Source" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+    const existing = await tx.source.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Quelle");
+    const { datePhrase: _dp, ...withoutPhrase } = data;
+    const columns = { ...sourceColumns(withoutPhrase), ...phraseColumns(existing, data, ["date"]) };
+    if (base) {
+      const details = shownDetails(access.visible);
+      const now = await sourceFormState(scope, existing, details);
+      const after = await sourceFormState(scope, { ...existing, ...columns } as SourceRow, details);
+      assertNotStale(staleFields(SOURCE_FORM, data, base, now, after), now);
+    }
+    return { existing, columns, source: await tx.source.update({ where: { id }, data: columns }) };
+  }, FORM_TX);
+
+  const changes = fieldChanges(existing, columns);
   if (Object.keys(changes).length > 0) {
     await audit({
       ...auditActor(scope),
@@ -776,22 +824,46 @@ async function loadCitationForEdit(scope: Scope, id: string, what: string) {
   return c;
 }
 
-/** Angabe, Fundstelle und Verlässlichkeit eines Belegs ändern. */
-export async function updateCitation(scope: Scope, id: string, patch: unknown): Promise<CitationDto> {
-  const existing = await loadCitationForEdit(scope, id, "diesen Beleg zu ändern");
+/** Stand für das Formular „Beleg ändern“ (Fundstelle wie angezeigt). */
+export const citationFormState = (c: Parameters<typeof citationFormValues>[0]): CitationFormState =>
+  formState(CITATION_FORM, citationFormValues(c));
+
+/**
+ * Angabe, Fundstelle und Verlässlichkeit eines Belegs ändern; `options.base`
+ * wie bei updateSource.
+ */
+export async function updateCitation(
+  scope: Scope,
+  id: string,
+  patch: unknown,
+  options: { base?: unknown } = {},
+): Promise<CitationDto> {
+  const loaded = await loadCitationForEdit(scope, id, "diesen Beleg zu ändern");
   const data = parseOrThrow(citationPatch.safeParse(patch));
   if (data.fact !== undefined) {
     assertFact(
       data.fact,
-      existing.eventId
+      loaded.eventId
         ? ["EVENT"]
-        : existing.relationship
-          ? relationshipFacts(existing.relationship.type)
+        : loaded.relationship
+          ? relationshipFacts(loaded.relationship.type)
           : PERSON_FACTS,
     );
   }
 
-  const citation = await prisma.citation.update({ where: { id }, data });
+  const base = parseFormBase(options.base);
+
+  const { existing, citation } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Citation" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+    const existing = await tx.citation.findUnique({ where: { id } });
+    if (!existing) throw notFoundError("Beleg");
+    if (base) {
+      const now = citationFormState(toCitationDto(existing, true));
+      const after = citationFormState(toCitationDto({ ...existing, ...data } as typeof existing, true));
+      assertNotStale(staleFields(CITATION_FORM, data, base, now, after), now);
+    }
+    return { existing, citation: await tx.citation.update({ where: { id }, data }) };
+  }, FORM_TX);
   const changes = fieldChanges(existing, data);
   if (Object.keys(changes).length > 0) {
     await audit({
