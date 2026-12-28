@@ -294,7 +294,7 @@ export function PersonForm({
               onDecide={(choice) => decide(c.field, choice)}
             />
           ))}
-          <HelpLink to="gleichzeitigGeaendert" newTab />
+          <HelpLink to="gleichzeitigGeaendert" />
         </div>
       )}
 

@@ -29,7 +29,7 @@ Test-Briefkasten).
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
-| Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
+| Anwender-Hilfe | `help/markdown`, `help/content`, `help/section`, `help/links` |
 | Einstellungen | `settings/registry` |
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
@@ -3148,6 +3148,33 @@ anderem Ordner für Tests). Im Betrieb einmal gelesen und behalten, in der
 Entwicklung bei jedem Aufruf. Ins Standalone-Image kommen die Dateien über
 `outputFileTracingIncludes` in `next.config.mjs`.
 
+### lib/help/section.ts
+**Zweck:** Einen Abschnitt für das Hilfe-Fenster herausschneiden. Rein.
+
+**Verhalten:** `helpSection(doc, hash)` liefert Überschrift, Ebene und Blöcke
+von der Überschrift mit diesem Anker bis zur nächsten gleicher oder höherer
+Ebene (Unterabschnitte gehören dazu; steht die Überschrift in einem
+Hinweiskasten, nur dessen Inhalt); ohne Anker das ganze Thema, unbekannt →
+`null`. `parseHelpHref` und `helpPageHref` übersetzen zwischen
+`/hilfe/thema#anker` und `HelpTarget`; `HelpSectionDto` ist die Antwort der
+API.
+
+**Benutzt von:** `app/api/help/[topic]/route.ts`, `components/HelpWindow.tsx`,
+`components/HelpLink.tsx`. **Tests:** `tests/help.test.ts`.
+
+### lib/help/trail.ts
+**Zweck:** Weg durch das Hilfe-Fenster (`HelpTrail`: die nacheinander
+geöffneten Erklärungen, leer = geschlossen) und sein Abgleich mit dem
+Browser-Verlauf. Rein.
+
+**Verhalten:** `goOn` hängt eine Erklärung an und merkt sich den Titel der
+verlassenen; `trailState`/`readTrail` schreiben und lesen den Weg in
+`history.state` (fremde Einträge → leer); `historySteps(from, to)` sagt, wie
+viele Schritte zurück und welche neuen Einträge nötig sind.
+
+**Benutzt von:** `components/HelpWindow.tsx`. **Tests:**
+`tests/help-trail.test.ts`.
+
 ### lib/help/links.ts
 **Zweck:** Ziele der Kontexthilfe (`HELP_LINKS`: Karte, Wurzeln, Orte zuordnen,
 Linien, Ringe, Bezugsperson, Dubletten, Dubletten-Klassen, KI-Vorprüfung der
@@ -3155,7 +3182,7 @@ Dubletten, KI-Zugang, Einstellungen, Statistik, Verwandtschaft und deren
 Abschnitt „Nicht freigegebene Personen“) an einer
 Stelle, damit der Test prüfen kann, dass Thema und Anker existieren.
 
-**Benutzt von:** `components/HelpLink.tsx`, `components/DuplicateBanner.tsx`.
+**Benutzt von:** `components/HelpLink.tsx` (alle Hilfe-Links der App).
 
 **Tests:** `tests/help.test.ts` (Leser, Sicherheit der Links und gegen
 rohes HTML, alle Querverweise und Kontexthilfe-Ziele gegen die echten
