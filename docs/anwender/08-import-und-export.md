@@ -128,7 +128,7 @@ Belege, die erst durch zusammengelegte Quellen oder Ereignisse gleich werden, z�
 Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspielen. Die App erkennt jeden Eintrag wieder:
 
 - **In der Datei geändert** wird übernommen.
-- **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben.
+- **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben: Vor dem Ausführen nennt die Rückfrage, bei wie vielen Einträgen die Datei ersetzt, was in der App geändert wurde.
 - **Fehlt in der Datei** bleibt erhalten. Gelöscht wird nur, was du einzeln ankreuzt und beim Ausführen noch einmal bestätigst.
 
 Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen.

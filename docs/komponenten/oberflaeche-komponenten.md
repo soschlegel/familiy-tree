@@ -1950,7 +1950,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - **Hinweise:** Vollständigkeit (wie viele Zeilen gedeutet, als Rohdaten erhalten oder verloren sind), Prüfmeldungen, Übernahmehinweise, Lesewarnungen und nicht gedeutete Tags.
   - **Kasten „Was der Import tut“:** fasst die Entscheidungen in Sätzen zusammen, bei Zweifelsfällen deren Stand, bei Vorschlägen auch, wie viele Personen verknüpft werden bzw. dass ohne Wahl alle neu angelegt werden.
   - **Ausführen:**
-    - Zuerst kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und warnt, wenn Löschungen vorgemerkt sind (dann als gefährlich gekennzeichnet) oder Fotos heruntergeladen werden.
+    - Zuerst kommt eine Rückfrage („Import jetzt ausführen?“, Knopf „Import ausführen“). Sie nennt entschiedene Zweifelsfälle und die Zahl der Verknüpfungen und Fotos, die heruntergeladen werden. Sie warnt (rot, `danger`), wenn Einträge gelöscht werden oder die Dateiversion in der App Geändertes ersetzt — jeweils mit Zahl (`countOverwrites`: Vorgabe für alle und Ausnahmen je Eintrag).
     - Antwortet der Server mit `linkIssues` (Nachprüfung der Verknüpfungen, sofort als 409 oder aus dem Hintergrund), zeigt die Komponente sie im Abschnitt „Zusammenhang mit vorhandenen Daten“ bzw. bei Zweifelsfällen unter „Bitte entscheiden“, setzt genau diese Auswahl zurück und scrollt dorthin — es wurde nichts importiert.
     - Erst danach werden die Familienangaben geprüft: Name bzw. mindestens eine Familie muss gewählt sein.
     - Dann wird der Import gestartet; der Stand wird einmal je Sekunde abgefragt (`waitForImportJob` in `components/import-job.ts`, gemeinsam mit `ImportHistory`).

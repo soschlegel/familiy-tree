@@ -300,6 +300,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
     const del = Object.keys(toDelete).length;
     const { sameCount, linkCount } = countLinks(suggestions, doubtful);
     const newCount = Object.keys(different).length;
+    const overwrite = countOverwrites(total("edited"), editedDefault, overrides);
     const ok = await confirm({
       title: "Import jetzt ausführen?",
       text: (
@@ -316,6 +317,11 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
               (ergänzt, nicht überschrieben).
             </p>
           )}
+          {overwrite > 0 && (
+            <p className="font-medium text-red-700 dark:text-red-300">
+              Achtung: Bei {plural(overwrite, "Eintrag", "Einträgen")} ersetzt die Datei, was in der App geändert wurde.
+            </p>
+          )}
           {del > 0 && (
             <p className="font-medium text-red-700 dark:text-red-300">
               Achtung: {plural(del, "Eintrag wird", "Einträge werden")} endgültig gelöscht.
@@ -325,7 +331,7 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
         </>
       ),
       confirmLabel: "Import ausführen",
-      danger: del > 0,
+      danger: del > 0 || overwrite > 0,
     });
     if (!ok) return;
     if (family.mode === "new" && !family.name.trim()) return setError("Bitte einen Namen für die neue Familie angeben.");
@@ -457,6 +463,12 @@ export function GedcomImport({ families }: { families: { id: string; name: strin
       {result && <ResultView result={result} onAgain={() => { reset(); setFile(null); }} />}
     </section>
   );
+}
+
+/** Bei wie vielen in der App geänderten Einträgen gilt die Dateiversion (Vorgabe für alle, Ausnahmen je Eintrag)? */
+function countOverwrites(edited: number, standard: "keep" | "file", overrides: Record<string, "keep" | "file">) {
+  const choices = Object.values(overrides);
+  return standard === "file" ? edited - choices.filter((v) => v === "keep").length : choices.filter((v) => v === "file").length;
 }
 
 /** Gewählte Verknüpfungen: „dieselbe Person“ bei Zweifelsfällen und alle übrigen. */

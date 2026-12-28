@@ -348,7 +348,22 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
   // In der App geändert: für alle die Dateiversion, Carl als Ausnahme App-Version.
   const edited = group(page, "edited");
   await expect(edited.getByTestId("gedcom-item")).toHaveCount(2);
+  // Die Rückfrage warnt nur, wenn wirklich etwas überschrieben wird.
+  const overwrites = "ersetzt die Datei, was in der App geändert wurde";
+  const run = page.getByRole("button", { name: "GEDCOM-Import ausführen" });
+  await run.click();
+  await expect(confirmBox(page)).toContainText("Import jetzt ausführen?");
+  await expect(confirmBox(page)).not.toContainText(overwrites);
+  await expect(confirmBox(page)).not.toHaveAttribute("data-danger", "true");
+  await cancelConfirm(page);
+  await edited.getByRole("combobox", { name: /^Version für Berta/ }).selectOption("file");
+  await run.click();
+  await expect(confirmBox(page)).toHaveAttribute("data-danger", "true");
+  await shootConfirm(page, info, "rueckfrage-ueberschreiben");
+  await cancelConfirm(page, `Achtung: Bei 1 Eintrag ${overwrites}.`);
   await edited.getByRole("radio", { name: "Dateiversion übernehmen" }).check();
+  await run.click();
+  await cancelConfirm(page, `Achtung: Bei 2 Einträgen ${overwrites}.`);
   await edited.getByRole("combobox", { name: /^Version für Carl/ }).selectOption("keep");
   await expect(page.getByTestId("gedcom-what")).toContainText("2 in der App geänderte Einträge übernehmen die Dateiversion — 1 davon nach deiner Einzelwahl andersherum");
 
@@ -366,7 +381,7 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
   const photos = page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ });
   await photos.check();
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
-  for (const text of ["Die Angaben der Datei werden in den Stammbaum übernommen.", "Achtung: 1 Eintrag wird endgültig gelöscht.", "Fotos werden von fremden Servern heruntergeladen."]) {
+  for (const text of ["Die Angaben der Datei werden in den Stammbaum übernommen.", `Achtung: Bei 1 Eintrag ${overwrites}.`, "Achtung: 1 Eintrag wird endgültig gelöscht.", "Fotos werden von fremden Servern heruntergeladen."]) {
     await expect(confirmBox(page)).toContainText(text);
   }
   await expect(confirmBox(page)).toHaveAttribute("data-danger", "true");
