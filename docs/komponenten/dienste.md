@@ -75,10 +75,11 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
   Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
-  anlegen/ändern — beide unter derselben Sperre `lockFamilyGraph`
-  (`graph-lock.ts`), Massenimport (`applyGenealogyImport`, bis
-  5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, Lock je
-  Lauf), Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
+  anlegen/ändern, Massenimport (`applyGenealogyImport`, bis
+  5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, dazu ein Lock
+  je Lauf) und JSON/ZIP-Import (`applyExchangeImport`, bis 10 Minuten) — alle
+  unter derselben Sperre `lockFamilyGraph` (`graph-lock.ts`), immer als erste
+  Anweisung der Transaktion; dazu Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
   (`setPersonFamilies`), Orte (Aktualisierungen stückweise).
 - **Bilder aufräumen.** Wer Personen, Beziehungen, Ereignisse, Belege oder
   Quellen löscht, merkt sich vorher die angehängten Bilder und entfernt danach
@@ -97,6 +98,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
 | `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
+| `relationship-rules.ts` | Beziehungsregeln für viele Beziehungen auf einmal (beide Importe) |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
 | `names.ts` | Weitere Namen einer Person |
 | `sources.ts` | Quellen und Belege |
@@ -519,8 +521,18 @@ löschen — mit allen Strukturregeln.
   gemeinsame Person, und mit nur einer Sperre gibt es keine Reihenfolge, die
   zu einem Deadlock führen könnte. In der Transaktion wird nur deren
   Verbindung benutzt. Die Importe (`import-apply.ts`, `exchange-import.ts`)
-  schreiben Beziehungen gesammelt mit eigener Regelprüfung und nehmen diese
-  Sperre **nicht**.
+  nehmen dieselbe Sperre und prüfen gesammelt (`relationship-rules.ts`).
+  **Während eines Imports warten Anlegen, Ändern und Zusammenführen**, bis er
+  geschrieben ist. Ihre Transaktion hat dafür
+  `GRAPH_TX_OPTIONS` (11 Minuten, länger als jeder Import): Die Zeit läuft
+  schon beim Warten, und Prisma bricht einen wartenden Aufruf nicht vorher ab —
+  mit der früheren Grenze von 2 Minuten wartete er bis zum Ende und scheiterte
+  dann. Jeder wartende Aufruf hält eine Datenbankverbindung. Bricht ein
+  Reverse-Proxy vorher ab, sieht der Benutzer einen Fehler, obwohl die
+  Beziehung nach dem Import noch angelegt wird. Gemessen am 28.12.2026 auf dem
+  (stark ausgelasteten) Entwicklungsrechner, Dauer der Sperre: GEDCOM neu mit
+  5 000 Personen 55 s, mit 10 000 Personen 133 s, derselbe erneut 36 s;
+  JSON mit 10 000 Personen neu 61 s, unverändert unter 1 s.
 - Die verknüpften Personen sind beim Ändern fest: eine falsche Zuordnung wird
   gelöscht und neu angelegt, nicht umgebogen. Datumsregeln laufen auf dem
   zusammengeführten Stand.
@@ -547,6 +559,32 @@ Wunsch); MCP: `create_relationship`, `update_relationship`,
 `e2e/write/genealogy.spec.ts`, `e2e/write/person-lifecycle.spec.ts`.
 (`tests/graph.test.ts` prüft die Variante von `wouldCreateCycle` aus
 `lib/graph.ts`.)
+
+### lib/services/relationship-rules.ts
+
+**Zweck:** Dieselben Strukturregeln wie in `relationships.ts`, aber für viele
+Beziehungen auf einmal und im Speicher — für den GEDCOM-/Massenimport und den
+JSON/ZIP-Import.
+
+**Wichtige Funktionen:**
+- `loadRuleEdges(db)` — alle Beziehungen des Bestands (nur Typ, Art, Enden).
+- `checkRelationshipRules(bestand, neue, geänderteArten, fail)` — keine
+  Dubletten (auch umgekehrt), nicht zugleich Partner und Elternteil, höchstens
+  zwei leibliche Eltern (auch, wenn eine vorhandene Beziehung erst „leiblich“
+  wird), keine Zyklen. Was nicht geht, meldet `fail`; es zählt nicht mit.
+
+**Regeln und Entscheidungen:**
+- Geprüft wird das Ergebnis, nicht die Reihenfolge der Datei: Wer „leiblich“
+  verliert, macht Platz für einen neuen leiblichen Elternteil derselben Datei.
+- Eltern-Kind-Beziehungen gehen vor Partnerschaften; sonst gilt die
+  Reihenfolge der Datei.
+- Schon im Bestand verletzte Regeln werden nicht gemeldet.
+- Wer danach schreibt, lädt den Bestand unter `lockFamilyGraph`.
+
+**Benutzt von:** `import-apply.ts`, `exchange-import.ts`.
+
+**Tests:** `tests/import-race.db.test.ts`, `tests/genealogy.db.test.ts`,
+`tests/json-import.db.test.ts`.
 
 ### lib/services/events.ts
 
@@ -2981,7 +3019,14 @@ Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen und Rohdaten in
   umgekehrt), nicht zugleich Partner und Elternteil, höchstens zwei leibliche
   Eltern, keine Zyklen (über alle Eltern-Kind-Kanten). Eltern-Kind-Kanten
   werden zuerst geprüft: Widerspricht eine Partnerschaft einer Abstammung,
-  fällt die Partnerschaft weg.
+  fällt die Partnerschaft weg. Auch eine **geänderte Art** zählt: Würde
+  „leiblich“ aus der Datei einen dritten leiblichen Elternteil ergeben, ist der
+  Eintrag ungültig und die Beziehung bleibt, wie sie in der App ist.
+  Umsetzung: `relationship-rules.ts`.
+- **Sperre:** Außer beim Probelauf nimmt der Aufruf zuerst `lockFamilyGraph`.
+  Vorhandene Einträge und Beziehungen liest er erst danach; bis zum Ende der
+  Transaktion kann niemand sonst Beziehungen anlegen, ändern oder Personen
+  zusammenführen.
 - **Nichts geht verloren:** Rohdaten einer abgelehnten Beziehung bleiben bei
   einer beteiligten Person (mit Grund) erhalten. Rohdaten über 256 KB sind
   ungültig (die Originaldatei enthält sie). Mit `replace` werden ältere
@@ -3018,7 +3063,8 @@ Der Austausch-Import (`exchange-import.ts`, „Daten einspielen“) benutzt
 diesen Dienst **nicht**, sondern schreibt selbst.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/genealogy.test.ts`
-(`resolveBulkDate`), `tests/changelog.db.test.ts`, `tests/merge.db.test.ts`,
+(`resolveBulkDate`), `tests/import-race.db.test.ts` (gleichzeitige Eingaben),
+`tests/changelog.db.test.ts`, `tests/merge.db.test.ts`,
 indirekt alle GEDCOM-Import-Tests.
 
 ### lib/services/gedcom-import.ts
@@ -3143,6 +3189,14 @@ Administratoren.
 - Eine neue Familie darf nicht schon existieren.
 - Fremdkennungen werden nur ergänzt, wo sie fehlen; Rohdaten nur, wo sie sich
   geändert haben.
+- **Gleichzeitige Eingaben:** Die Transaktion nimmt zuerst `lockFamilyGraph`,
+  dann den Lock je Lauf. Der Abgleich lief vorher; deshalb prüft sie unter der
+  Sperre, dass es alle wiedererkannten Personen und gewählten Ziele noch gibt
+  (sonst `CONFLICT` „bitte erneut ausführen“, der Lauf bleibt offen; ein neuer
+  Abgleich findet die bleibende Person). Eine inzwischen angelegte Beziehung,
+  mit der eine der Datei nicht mehr zusammenpasst, bleibt; die der Datei wird
+  wie sonst als „nicht übernehmbar“ ausgelassen und gezählt. Vorschauen nehmen
+  die Sperre nicht.
 - **Doppeltes Absenden** ändert nichts: Lock je Lauf, abgeschlossener Lauf
   liefert das gespeicherte Ergebnis; wer währenddessen kommt, wartet auf die
   laufenden Nacharbeiten. Stehen nach einem Abbruch Nacharbeiten offen, holt
@@ -3192,7 +3246,8 @@ Hintergrund).
 `tests/import-linking.db.test.ts`, `tests/import-suggestions.db.test.ts`
 (Vorschläge, Verknüpfen, Nachprüfung, Rollback),
 `tests/import-falscher-baum.db.test.ts` (falscher Baum, neu nummeriert,
-echte Änderungen, Zweifelsfälle entscheiden), `tests/merge.db.test.ts`
+echte Änderungen, Zweifelsfälle entscheiden),
+`tests/import-race.db.test.ts` (gleichzeitige Eingaben), `tests/merge.db.test.ts`
 (Parser und Zuordnung: `tests/gedcom-*.test.ts`);
 `e2e/write/gedcom-import.spec.ts`, `e2e/write/import-suggestions.spec.ts`,
 `e2e/write/import-sources.spec.ts`.
@@ -3775,9 +3830,17 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
   Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
 - Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
   abgelegten Dateien wieder entfernt.
-- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM). Ändert sich
-  der Bestand zwischen Auswertung und Schreiben so, dass ein Schritt nicht
-  mehr passt, bricht der Import ab (`CONFLICT`, nichts geändert).
+- Beziehungsregeln wie in der App (`relationship-rules.ts`) prüft `evaluate`
+  am Ergebnis der ganzen Datei: Eine neue Beziehung, die eine Regel verletzt,
+  wird mit Hinweis übersprungen; ergäbe eine geänderte Art einen dritten
+  leiblichen Elternteil, bleibt nur die Art stehen (mit Hinweis).
+- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM), zuerst
+  `lockFamilyGraph`. `evaluate` lief vorher; unter der Sperre prüft
+  `assertStillValid` am heutigen Stand, dass es die Personen der Datei noch
+  gibt und die geplanten Beziehungen keine Regel verletzen. Sonst bricht der
+  Import ab (`CONFLICT` mit Grund, nichts geändert, „bitte … erneut“) — er
+  wertet nicht still neu aus, weil er sonst etwas anderes schriebe als die
+  Vorschau zeigte. Passt ein anderer Schritt nicht mehr, bricht er ebenso ab.
 - Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
   `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
   das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
@@ -3799,8 +3862,8 @@ Transaktion.
 
 **Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
 Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
-abgelehnte Dateien, Rechte),
-`e2e/write/import.spec.ts`.
+abgelehnte Dateien, Rechte), `tests/import-race.db.test.ts` (Regeln,
+gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
 
 ### lib/services/gedcom-export.ts
 

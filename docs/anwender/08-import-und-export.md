@@ -133,6 +133,12 @@ Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspie
 
 Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen.
 
+### Wenn während eines Imports jemand weiterarbeitet
+
+Solange ein Import schreibt, warten neue oder geänderte **Beziehungen** und das **Zusammenführen** von Personen, bis er fertig ist. Bei großen Dateien kann das ein paar Minuten dauern. Lass die Seite so lange offen. Kommt trotzdem eine Fehlermeldung, sieh nach dem Import zuerst nach, ob die Änderung doch angekommen ist, bevor du sie noch einmal machst.
+
+Umgekehrt achtet auch der Import auf das, was andere kurz vorher eingetragen haben: Es gibt nie mehr als zwei leibliche Eltern, und niemand wird sein eigener Vorfahre. Passt eine Angabe der Datei nicht mehr dazu, lässt der GEDCOM-Import sie aus und zählt sie im Ergebnis mit. Das Einspielen einer Sicherung bricht in diesem Fall ganz ab: Es ist nichts geändert, und du führst es einfach erneut aus. Dasselbe gilt für beide, wenn eine Person der Datei gerade zusammengeführt oder gelöscht wurde.
+
 ### Rohdaten der Importe
 
 Die unverändert aufbewahrten Angaben heißen in der App „Rohdaten“. Unter **Daten**, Abschnitt **Für Fachleute**, zeigt **Rohdaten der Importe** je Import eine Zeile: seinen Namen, die Datei, den Zeitpunkt und wie viele Rohdatensätze er hat. Unter **Importe** führt beim jeweiligen Import der Link **Rohdaten: unten unter „Für Fachleute“** direkt dorthin.
@@ -197,6 +203,7 @@ Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unte
 - **Eine Sicherung entfernt nie eine Angabe.** Was du erst nach der Sicherung eingetragen hast, bleibt stehen, wenn das Feld in der Datei leer ist. Auch „unbekannt“ oder „Sonstige“ in der Datei (zum Beispiel beim Geschlecht, beim Ehestand oder bei der Art einer Quelle) ersetzt keine genauere Angabe. Das Häkchen „verstorben“ nimmt ein Import nie zurück. Möchtest du ein Feld leeren, mach das von Hand beim jeweiligen Eintrag.
 - **Steht in der Datei etwas anderes, gilt die Datei.** Eine alte Sicherung kann also eine Angabe, die du später berichtigt hast, wieder auf den alten Stand setzen. Bei einem anderen Datum wird das ganze Datum ersetzt, auch das Ende eines Zeitraums.
 - **Zusammengeführte Personen kommen nicht zurück.** Hast du nach der Sicherung zwei Einträge zusammengeführt, bleibt es bei einem. Die Vorschau nennt diese Personen: Leere Felder werden aus der Datei ergänzt, abweichende Angaben bleiben, wie sie in der App stehen.
+- **Beziehungen folgen denselben Regeln wie in der App.** Gäbe die Datei einem Kind einen dritten leiblichen Elternteil oder machte sie jemanden zu seinem eigenen Vorfahren, wird diese Beziehung ausgelassen; die Vorschau nennt sie als Hinweis.
 - **Ganz oder gar nicht:** Bricht der Import ab, ist nichts geändert.
 
 Personen, die du nach der Sicherung **gelöscht** hast, legt der Import wieder an.

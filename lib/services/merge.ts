@@ -35,7 +35,7 @@ import { plural } from "../plural";
 import { loadImportDirectory, type ImportDirectory } from "./origin";
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { nameChangeSet } from "../change-sets";
-import { lockFamilyGraph } from "./graph-lock";
+import { GRAPH_TX_OPTIONS, lockFamilyGraph } from "./graph-lock";
 import { recordPersonRedirect } from "./redirects";
 
 /**
@@ -1353,7 +1353,7 @@ export async function mergePersons(scope: Scope, inputRaw: unknown, options: { t
     return parentMerges.length ? { ...result, parentMerges } : result;
   };
   if (options.tx) return run(options.tx);
-  return prisma.$transaction(run, { timeout: 120_000, maxWait: 15_000 });
+  return prisma.$transaction(run, GRAPH_TX_OPTIONS);
 }
 
 export type { FieldChoice, MergeChoices, MergeField };
