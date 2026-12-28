@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { inChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import { DUPLICATE_VERDICTS, REVIEW_REASON_MAX, REVIEW_REASON_MIN, VERDICT_LABEL, type DuplicateVerdict } from "../duplicate-verdicts";
 
@@ -48,8 +49,12 @@ export const reviewKey = (a: string, b: string) => canonicalPair(a, b).join("|")
  * zählen bewusst nicht mit (sie ändern die Frage nicht).
  */
 export async function personStates(ids: string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(ids)];
-  if (unique.length === 0) return new Map();
+  // Je Teil vollständig gerechnet: Die Beziehungen einer Person liegen so in
+  // derselben Abfrage und Reihenfolge — sonst änderte sich ihr Fingerabdruck.
+  return new Map(await inChunks(ids, async (part) => [...(await statesOf(part))]));
+}
+
+async function statesOf(unique: string[]): Promise<Map<string, string>> {
   const [persons, rels] = await Promise.all([
     prisma.person.findMany({
       where: { id: { in: unique } },
@@ -85,6 +90,15 @@ export async function personStates(ids: string[]): Promise<Map<string, string>> 
   return out;
 }
 
+/** „Kein Duplikat“-Markierungen, deren beide Personen unter den angegebenen sind. */
+export async function dismissalsAmong(ids: Iterable<string>): Promise<{ personAId: string; personBId: string }[]> {
+  const among = new Set(ids);
+  const rows = await inChunks(among, (part) =>
+    prisma.duplicateDismissal.findMany({ where: { personAId: { in: part } }, select: { personAId: true, personBId: true } }),
+  );
+  return rows.filter((d) => among.has(d.personBId));
+}
+
 /**
  * Gespeicherte Einschätzungen zu Paaren unter den angegebenen Personen, je
  * Paar-Schlüssel (reviewKey), fertig für die Anzeige samt „veraltet“.
@@ -94,12 +108,10 @@ export async function personStates(ids: string[]): Promise<Map<string, string>> 
  */
 export async function loadDuplicateReviews(personIds: string[], pairs?: (a: string, b: string) => boolean): Promise<Map<string, DuplicateReviewDto>> {
   if (personIds.length === 0) return new Map();
+  const among = new Set(personIds);
   const rows = (
-    await prisma.duplicateReview.findMany({
-      where: { personAId: { in: personIds }, personBId: { in: personIds } },
-      include: { user: { select: { name: true } } },
-    })
-  ).filter((r) => !pairs || pairs(r.personAId, r.personBId));
+    await inChunks(among, (part) => prisma.duplicateReview.findMany({ where: { personAId: { in: part } }, include: { user: { select: { name: true } } } }))
+  ).filter((r) => among.has(r.personBId) && (!pairs || pairs(r.personAId, r.personBId)));
   if (rows.length === 0) return new Map();
   const tokenIds = [...new Set(rows.map((r) => r.apiTokenId).filter((x): x is string => Boolean(x)))];
   const [states, tokens] = await Promise.all([

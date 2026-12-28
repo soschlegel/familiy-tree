@@ -46,6 +46,7 @@ import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { markImportInTx, withSearchHold } from "../search/hold";
 import { importStep } from "../gedcom-import/probe";
+import { inChunksById, sumInChunks } from "../in-chunks";
 import { pace } from "../pace";
 import { changeSetIdOf } from "../change-sets";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
@@ -1158,19 +1159,15 @@ async function applyInTx(
       sizeBytes: size,
     });
   }
-  const or: Prisma.ImportRawRecordWhereInput[] = [];
-  if (replaceTargets.personId.size) or.push({ personId: { in: [...replaceTargets.personId] } });
-  if (replaceTargets.relationshipId.size) or.push({ relationshipId: { in: [...replaceTargets.relationshipId] } });
-  if (replaceTargets.sourceId.size) or.push({ sourceId: { in: [...replaceTargets.sourceId] } });
-  if (or.length) {
+  for (const col of ["personId", "relationshipId", "sourceId"] as const) {
     // Abgelehnte Beziehungen, die bei einer Person liegen, überholt nur ein
     // neuer Stand derselben Familie (rehomeRejected), nicht der Personendatensatz.
     if (write) {
-      superseded += (
+      superseded += await sumInChunks(replaceTargets[col], async (part) => (
         await db.importRawRecord.updateMany({
           where: {
             AND: [
-              { OR: or },
+              { [col]: { in: part } },
               // Nur Rohdaten desselben Baums (bzw. ohne Lauf): Hat der Träger
               // auch Rohdaten eines anderen Imports (verknüpft oder
               // zusammengeführt), bleiben diese gültig — der GEDCOM-Export
@@ -1182,7 +1179,7 @@ async function applyInTx(
           },
           data: { supersededAt: now },
         })
-      ).count;
+      ).count);
     }
   }
   // Rohdaten sind groß (ganze Datensätze als JSON): Stücke nach Größe.
@@ -1664,10 +1661,12 @@ async function checkRelationshipRules(
 ): Promise<void> {
   if (edges.length === 0) return;
   const involved = [...new Set(edges.flatMap((e) => [e.from, e.to]))];
-  const existing = await db.relationship.findMany({
-    where: { OR: [{ fromPersonId: { in: involved } }, { toPersonId: { in: involved } }] },
-    select: { id: true, type: true, subtype: true, fromPersonId: true, toPersonId: true },
-  });
+  const existing = await inChunksById(involved, (part) =>
+    db.relationship.findMany({
+      where: { OR: [{ fromPersonId: { in: part } }, { toPersonId: { in: part } }] },
+      select: { id: true, type: true, subtype: true, fromPersonId: true, toPersonId: true },
+    }),
+  );
   const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const seenTyped = new Set(existing.map((r) => `${r.type}|${pairKey(r.fromPersonId, r.toPersonId)}`));
   const partnerPairs = new Set(existing.filter((r) => r.type === "PARTNER_OF").map((r) => pairKey(r.fromPersonId, r.toPersonId)));

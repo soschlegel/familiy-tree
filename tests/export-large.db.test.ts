@@ -10,7 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inChunks, inChunksById, sumInChunks } from "@/lib/in-chunks";
 import { prisma } from "@/lib/prisma";
 import type { Scope } from "@/lib/scope";
-import { scopeForEmail } from "@/lib/services";
+import { getFamilyTimeline, getStatistics, scopeForEmail } from "@/lib/services";
+import { dismissalsAmong, loadDuplicateReviews, personStates } from "@/lib/services/duplicate-reviews";
 import { buildExport } from "@/lib/services/exchange-export";
 import { parseExportRequest } from "@/lib/services/export-selection";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
@@ -130,5 +131,24 @@ describe.skipIf(Boolean(skipReason))("Großer Bestand (Testdatenbank)", () => {
   it("GEDCOM: alle Personen, Quellen und Bilder", async () => {
     const { stats } = await buildGedcomExport(stock.viewer);
     expect(stats).toMatchObject({ persons: PERSONS, sources: stock.counts.sources, media: stock.counts.media, droppedPointers: 0 });
+  }, 120_000);
+
+  it("Zeitleiste einer großen Familie und Statistik", async () => {
+    expect(await getFamilyTimeline(stock.viewer, stock.familyId, { limit: 5 })).not.toBeNull();
+    const s = await getStatistics(stock.viewer);
+    expect(s.persons.total).toBe(PERSONS);
+    expect(s.media.personImages).toBe(stock.counts.media);
+  }, 120_000);
+
+  it("Dubletten: Markierungen, Einschätzungen und Fingerabdrücke über Teile hinweg", async () => {
+    const [a, b] = [stock.personIds[0], stock.personIds[PERSONS - 1]]; // liegen in verschiedenen Teilen
+    await prisma.duplicateDismissal.create({ data: { personAId: a, personBId: b } });
+    expect(await dismissalsAmong(stock.personIds)).toEqual([{ personAId: a, personBId: b }]);
+    expect(await dismissalsAmong(stock.personIds.slice(0, -1))).toEqual([]);
+    expect((await loadDuplicateReviews(stock.personIds)).size).toBe(0);
+    const all = await personStates(stock.personIds);
+    expect(all.size).toBe(PERSONS);
+    expect(all.get(b)).toBe((await personStates([b])).get(b));
+    expect(all.get(a)).toBe((await personStates([a])).get(a));
   }, 120_000);
 });

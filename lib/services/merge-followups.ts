@@ -1,8 +1,8 @@
-import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
 import { lineageOf, reasonTexts, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
 import { evidenceSentence, relaxedMatch } from "../import-linking";
 import { fullName, toPersonBrief, type PersonBrief } from "./dto";
+import { dismissalsAmong } from "./duplicate-reviews";
 import { loadDuplicatePeople } from "./duplicates";
 import { validationError } from "./errors";
 
@@ -125,12 +125,7 @@ export async function listFollowUpDuplicates(scope: Scope, personIds: unknown): 
 
   const involved = [...new Set([...found.values()].flatMap((f) => [f.a, f.b]))];
   const dismissed = new Set(
-    (
-      await prisma.duplicateDismissal.findMany({
-        where: { personAId: { in: involved }, personBId: { in: involved } },
-        select: { personAId: true, personBId: true },
-      })
-    ).map((d) => pairKey(d.personAId, d.personBId)),
+    (await dismissalsAmong(involved)).map((d) => pairKey(d.personAId, d.personBId)),
   );
   const items = [...found.values()]
     .filter((f) => !dismissed.has(pairKey(f.a, f.b)))

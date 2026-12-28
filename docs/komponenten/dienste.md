@@ -83,6 +83,12 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 - **Bilder aufräumen.** Wer Personen, Beziehungen, Ereignisse, Belege oder
   Quellen löscht, merkt sich vorher die angehängten Bilder und entfernt danach
   mit `removeOrphanedMedia` (`media.ts`) die, die an nichts mehr hängen.
+- **Lange Kennungslisten nur in Teilen.** Eine Liste, die mit dem Bestand
+  wachsen kann, geht nie am Stück in eine Bedingung: `inChunks`,
+  `inChunksById` bzw. `sumInChunks` (`lib/in-chunks.ts`,
+  [bibliotheken.md](bibliotheken.md)) — oder statt der Liste eine Bedingung
+  über die Sichtbarkeit (`personVisibilityFilter`). Sonst scheitert die
+  Abfrage ab etwa 32 000 Kennungen, bei mehreren Listen an deren Summe.
 
 ## Übersicht
 
@@ -273,9 +279,11 @@ nutzt stattdessen `authorizeAiCall` (`ai-access.ts`).
 
 ### lib/services/graph-data.ts
 
-**Zweck:** Lädt den kompletten Stammbaumgraphen in zwei Abfragen (alle
-Personen mit Lebensdaten, Hauptbild, Familien; alle Beziehungen mit Daten,
-Orten, Hauptbild) und berechnet je Person `visible`.
+**Zweck:** Lädt den kompletten Stammbaumgraphen in wenigen Abfragen (alle
+Personen mit Lebensdaten und Familien; alle Beziehungen mit Daten und Orten;
+die Hauptbilder beider) und berechnet je Person `visible`. Die Hauptbilder
+sind eigene Abfragen: Als Unterabfrage mit Bedingung scheiterten sie ab
+32 767 Personen an der Parametergrenze.
 
 **Wichtige Funktionen:**
 - `loadGraph(scope)` — liefert `persons` (Map), `relationships` und einen
@@ -1163,7 +1171,8 @@ MCP) und die Markierung „kein Duplikat“. Bewertung und Klassen
   Paares (MCP `review_duplicate`) samt Fingerabdruck beider Personen; eine
   neue ersetzt die alte (`replacedVerdict` im Ergebnis). Begründung 10 bis
   2000 Zeichen; `suggestedKeepId` nur bei `MERGE` und nur eine der beiden.
-- Bausteine in `lib/services/duplicate-reviews.ts`: `personStates`
+- Bausteine in `lib/services/duplicate-reviews.ts`: `dismissalsAmong` („Kein
+  Duplikat“-Markierungen unter beliebig vielen Personen), `personStates`
   (Fingerabdruck je Person aus Stammdaten-`updatedAt`, Namensvarianten,
   Ereignissen, Familien und Beziehungen — Belege und Bilder zählen bewusst
   nicht), `loadDuplicateReviews` (Einschätzungen mit `stale`, Name des
