@@ -10,8 +10,8 @@ export type OpenConflict<F extends string> = FieldConflict<F> & { choice: "mine"
 
 export type Saved = { data: { id: string }; changed: boolean };
 
-/** Meldung nach dem Speichern eines Eintrags in einer Liste. */
-export const savedNotice = (changed: boolean) => (changed ? "Änderung gespeichert." : "Nichts geändert.");
+/** Meldung nach dem Speichern eines Eintrags in einer Liste; ohne Änderung keine — das Formular schließt dann still. */
+export const savedNotice = (changed: boolean) => (changed ? "Änderung gespeichert." : "");
 
 /**
  * Zustand eines Bearbeitungsformulars mit Schutz vor gleichzeitigen

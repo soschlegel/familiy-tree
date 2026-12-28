@@ -673,7 +673,7 @@ Personenseite:
   nur Geändertes senden, bei gleichzeitigen Änderungen nachfragen. Die Zeile
   bringt dafür die Stand-Kennungen mit (`base`, nur für Bearbeiter). Meldungen
   dazu stehen im Formular selbst. Speichern ohne Änderung sendet nichts und
-  meldet „Nichts geändert.“
+  schließt das Formular ohne Meldung.
 - Zustände `busy` (sperrt Knöpfe, verhindert Doppelklick), `error`
   (Gesamtmeldung mit `role="alert"`), `fields` (Feldfehler vom Server,
   Rückgabe `res.fields`), `notice` (Erfolgsmeldung). Meldungen stehen in einem

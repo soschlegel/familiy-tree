@@ -142,7 +142,7 @@ function EventForm({
       : await form.create(ownerKey === "person" ? `/api/persons/${personId}/events` : `/api/relationships/${ownerKey}/events`);
     if (!res) return;
     const choiceErrors = await savePlaceChoices({ eventId: res.data.id }, [placeChoice]);
-    onDone([edit ? savedNotice(res.changed || Boolean(placeChoice)) : "Ereignis gespeichert.", ...choiceErrors].join(" "));
+    onDone([edit ? savedNotice(res.changed || Boolean(placeChoice)) : "Ereignis gespeichert.", ...choiceErrors].filter(Boolean).join(" "));
   }
 
   const input = (k: "place" | "value" | "cause" | "age" | "agency" | "address" | "label", label: string, className = "") => (
