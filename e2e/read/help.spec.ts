@@ -1,10 +1,9 @@
 import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
-import { L } from "../support/mock";
 
 /**
  * Anwender-Hilfe (/hilfe, Texte aus docs/anwender/): Themenliste, jedes
- * Thema, Links, Telefonbreite, dunkles Farbschema, Barrierefreiheit und die
- * Kontexthilfe-Links in der App. Nur lesend.
+ * Thema, Links, Telefonbreite, dunkles Farbschema, Barrierefreiheit. Nur
+ * lesend. Die Kontexthilfe in der App prüft help-window.spec.ts.
  */
 const TOPICS = [
   "erste-schritte",
@@ -81,25 +80,6 @@ test.describe("Hilfe als Betrachter", () => {
     const res = await page.goto("/hilfe/gibt-es-nicht");
     expect(res?.status()).toBe(404);
   });
-
-  test("Kontexthilfe: Karte und KI-Zugang verlinken die passende Seite", async ({ page }) => {
-    await page.goto("/map");
-    await page.getByTestId("map-rules").locator("summary").click();
-    await page.getByTestId("map-rules").getByTestId("help-link").click();
-    await expect(page).toHaveURL(/\/hilfe\/karte#wie-wird-gezaehlt$/);
-    await expect(page.locator("#wie-wird-gezaehlt")).toBeVisible();
-
-    await page.goto("/ai-access");
-    await page.getByTestId("help-link").first().click();
-    await expect(page).toHaveURL(/\/hilfe\/ki-zugang$/);
-  });
-
-  test("Kontexthilfe: Personenseite (Bezugsperson)", async ({ page }) => {
-    await page.goto(`/people/${L.founders.A}`);
-    await page.getByTestId("person-reference").getByTestId("help-link").click();
-    await expect(page).toHaveURL(/\/hilfe\/stammbaum#bezugsperson$/);
-    await expect(page.locator("#bezugsperson")).toBeVisible();
-  });
 });
 
 test("ohne Anmeldung: Weiterleitung zur Anmeldung", async ({ browser }) => {
@@ -110,26 +90,8 @@ test("ohne Anmeldung: Weiterleitung zur Anmeldung", async ({ browser }) => {
   await context.close();
 });
 
-test.describe("Hilfe als Admin: Kontexthilfe Dubletten und Orte", () => {
+test.describe("Hilfe als Admin", () => {
   test.use({ storageState: authFile("admin") });
-
-  test("Mögliche Dubletten und Daten verlinken die Hilfe", async ({ page }) => {
-    await page.goto("/research/duplicates");
-    await page.getByTestId("help-link").first().click();
-    await expect(page).toHaveURL(/\/hilfe\/dubletten$/);
-
-    await page.goto("/admin/data");
-    await page.getByTestId("data-places-link").getByTestId("help-link").click();
-    await expect(page).toHaveURL(/\/hilfe\/orte-zuordnen$/);
-  });
-
-  test("Dubletten-Hinweis auf der Personenseite erklärt die Klassen", async ({ page }) => {
-    await page.goto(`/people/${L.duplicates[0][0]}`);
-    const banner = page.getByTestId("duplicate-banner");
-    await expect(banner).toBeVisible();
-    await banner.getByTestId("help-link").click();
-    await expect(page).toHaveURL(/\/hilfe\/dubletten#was-bedeuten-sicher-wahrscheinlich-und-unklar$/);
-  });
 
   test("Menü „Verwaltung“ enthält „Hilfe“", async ({ page }) => {
     await page.goto("/sources");

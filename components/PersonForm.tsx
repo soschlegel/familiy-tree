@@ -97,11 +97,15 @@ export function PersonForm({
       : await form.create("/api/persons", { familyIds });
     if (!res) return;
 
-    const choiceErrors = await savePlaceChoices({ personId: res.data.id }, [placeChoice.birthPlace, placeChoice.deathPlace]);
-    if (choiceErrors.length) window.alert(`Gespeichert. ${choiceErrors.join(" ")}`);
+    // Klappt eine Ortswahl nicht, ist die Person trotzdem gespeichert: Die
+    // Personenseite nennt das betroffene Feld (Suchparameter `ortswahl`).
+    const failed: string[] = [];
+    for (const key of ["birthPlace", "deathPlace"] as const) {
+      if ((await savePlaceChoices({ personId: res.data.id }, [placeChoice[key]])).length) failed.push(key);
+    }
 
     // `saving` bleibt gesetzt, bis die Folgeseite da ist — kein Doppelklick.
-    router.push(`/people/${res.data.id}`);
+    router.push(`/people/${res.data.id}${failed.length ? `?ortswahl=${failed.join(",")}` : ""}`);
     router.refresh();
   }
 

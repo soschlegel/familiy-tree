@@ -86,6 +86,16 @@ test("dieselben Felder: Meldung, Entscheidung je Feld, erneut speichern", async 
   await expect(page.getByRole("alert").filter({ hasText: "Bitte entscheide bei jedem genannten Feld" })).toBeVisible();
   await expect(page).toHaveURL(`/people/${id}/edit`);
 
+  // Hilfe im Fenster: Eingaben und offene Rückfrage bleiben.
+  await page.getByTestId("help-link").click();
+  const help = page.getByTestId("help-window");
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Wenn jemand anderes gleichzeitig etwas ändert");
+  await page.goBack();
+  await expect(help).toHaveCount(0);
+  await expect(page).toHaveURL(`/people/${id}/edit`);
+  await expect(page.getByLabel("Geburtsort")).toHaveValue("Beispielstadt");
+  await expect(page.getByLabel("Notizen")).toHaveValue("Meine Notiz.");
+
   // Umentscheiden holt die eigene Eingabe zurück.
   await place.getByLabel("Heutigen Wert übernehmen").check();
   await expect(page.getByLabel("Geburtsort")).toHaveValue("Musterdorf");
