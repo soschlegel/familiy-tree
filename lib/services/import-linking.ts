@@ -4,12 +4,14 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "../prisma";
+import { inChunks } from "../in-chunks";
 import type { Scope } from "../scope";
 import { formatFuzzyYear } from "../dates";
 import { reasonTexts, type Confidence } from "../duplicates";
 import { dismissedPairIn, linkImportsPaced, type LinkPair, type LinkPerson, type LinkResult } from "../import-linking";
 import { getObjectBuffer, putObject } from "../storage";
 import { conflictError, forbiddenError, notFoundError, parseOrThrow, ServiceError } from "./errors";
+import { dismissalsAmong } from "./duplicate-reviews";
 import { loadDuplicatePeople } from "./duplicates";
 import { loadImportDirectory } from "./origin";
 import { loadMergeSnapshot, mergePersons, planMerge, summarizePlan } from "./merge";
@@ -205,8 +207,7 @@ const dismissalKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}
 
 /** „Kein Duplikat“-Markierungen unter den angegebenen Personen. */
 async function dismissedAmong(ids: string[]): Promise<Set<string>> {
-  const rows = await prisma.duplicateDismissal.findMany({ where: { personAId: { in: ids }, personBId: { in: ids } }, select: { personAId: true, personBId: true } });
-  return new Set(rows.map((d) => dismissalKey(d.personAId, d.personBId)));
+  return new Set((await dismissalsAmong(ids)).map((d) => dismissalKey(d.personAId, d.personBId)));
 }
 
 /** Abgleich mit dem heutigen Stand — beim Start eines Laufs und zur Prüfung vor dem Zusammenführen. */
@@ -358,10 +359,12 @@ async function clustersOf(run: ConnectRun): Promise<{ clusters: { keep: string; 
   const groups = new Map<string, string[]>();
   for (const id of new Set(acc.flatMap((p) => [p.a.id, p.b.id]))) groups.set(find(id), [...(groups.get(find(id)) ?? []), id]);
   const ids = [...groups.values()].flat();
-  const rows = await prisma.person.findMany({
-    where: { id: { in: ids } },
-    select: { id: true, createdAt: true, birthDate: true, _count: { select: { events: true, citations: true, names: true, relationsFrom: true, relationsTo: true, media: true } } },
-  });
+  const rows = await inChunks(ids, (part) =>
+    prisma.person.findMany({
+      where: { id: { in: part } },
+      select: { id: true, createdAt: true, birthDate: true, _count: { select: { events: true, citations: true, names: true, relationsFrom: true, relationsTo: true, media: true } } },
+    }),
+  );
   const info = new Map(rows.map((r) => [r.id, r]));
   const dismissed = await dismissedAmong(ids);
   const personOf = new Map(acc.flatMap((p) => [p.a, p.b]).map((p) => [p.id, p]));

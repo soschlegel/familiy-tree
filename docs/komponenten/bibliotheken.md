@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `in-chunks`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -3634,6 +3634,27 @@ dasselbe, nur die Pausen unterscheiden sich.
 **Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom-import/mapping.ts`,
 `lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
 `import-apply`, `import-suggestions`, `imports`.
+
+### lib/in-chunks.ts
+**Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000
+(`IN_CHUNK`), weil Postgres höchstens 32 767 Werte je Anweisung nimmt.
+
+**Wichtige Funktionen:** `inChunks(kennungen, laden)` (Zeilen aller Teile;
+doppelte Kennungen zählen einmal), `inChunksById` (jede Zeile einmal — nötig,
+wenn eine Abfrage mehrere Spalten mit derselben Liste vergleicht),
+`sumInChunks` (`count`, `updateMany`, `deleteMany`).
+
+**Regeln:** Prisma teilt nur `findMany` mit einer einzigen langen Liste und
+ohne weitere Werte selbst auf. Zwei Listen, eine Liste mit weiteren
+Bedingungen, `count`, `updateMany`, `deleteMany` und `notIn` scheitern. In
+rohem SQL zählt `= ANY(liste)` als ein Wert und braucht keine Teile. Sortiert
+ist nur innerhalb eines Teils. `notIn` lässt sich nicht aufteilen (jeder Teil
+träfe, was die anderen ausschließen) — dort die Gegenmenge im Code bilden.
+
+**Benutzt von:** Dienste `exchange-export`, `gedcom-export`, `place-export`,
+`exchange-import`, `gedcom-import`, `gedcom-photos`, `import-apply`,
+`import-linking`, `imports`, `duplicates`, `duplicate-reviews`, `events`,
+`map`, `origin`, `places`. **Tests:** `tests/export-large.db.test.ts`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.

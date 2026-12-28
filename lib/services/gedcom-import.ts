@@ -19,6 +19,7 @@ import {
   type MappedImport,
 } from "../gedcom-import/mapping";
 import type { ImportEntity } from "../import-fingerprint";
+import { inChunks as inChunksOf, sumInChunks } from "../in-chunks";
 import { fuzzyColumns } from "../dates";
 import { personNameKey } from "../merge-rules";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey } from "../import-equality";
@@ -423,10 +424,12 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
   let otherTreeHits = 0;
   const pending = mapped.personMeta.filter((m) => !ids.persons.has(m.ref) && m.uid);
   if (pending.length) {
-    const hits = await prisma.externalId.findMany({
-      where: { system: "UID", value: { in: pending.map((m) => m.uid!) }, personId: { not: null } },
-      select: { value: true, personId: true, person: { select: { importLinks: { select: { sourceTreeId: true, id: true } } } } },
-    });
+    const hits = await inChunks(pending.map((m) => m.uid!), (c) =>
+      prisma.externalId.findMany({
+        where: { system: "UID", value: { in: c }, personId: { not: null } },
+        select: { value: true, personId: true, person: { select: { importLinks: { select: { sourceTreeId: true, id: true } } } } },
+      }),
+    );
     const byUid = new Map<string, (typeof hits)[number]>();
     for (const h of hits) byUid.set(h.value.toUpperCase(), h);
     for (const m of pending) {
@@ -487,10 +490,15 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
   const existingRels = new Set<string>();
   const appPersonIds = [...ids.persons.values()];
   if (appPersonIds.length) {
-    const rels = await prisma.relationship.findMany({
-      where: { fromPersonId: { in: appPersonIds }, toPersonId: { in: appPersonIds } },
-      select: { id: true, type: true, fromPersonId: true, toPersonId: true, importLinks: { select: { id: true, sourceTreeId: true } } },
-    });
+    const among = new Set(appPersonIds);
+    const rels = (
+      await inChunks(appPersonIds, (c) =>
+        prisma.relationship.findMany({
+          where: { fromPersonId: { in: c } },
+          select: { id: true, type: true, fromPersonId: true, toPersonId: true, importLinks: { select: { id: true, sourceTreeId: true } } },
+        }),
+      )
+    ).filter((r) => among.has(r.toPersonId));
     const relKey = (type: string, a: string, b: string) => (type === "PARTNER_OF" ? `${type}|${[a, b].sort().join("|")}` : `${type}|${a}|${b}`);
     const byPair = new Map(rels.map((r) => [relKey(r.type, r.fromPersonId, r.toPersonId), r]));
     for (const r of mapped.relationships) {
@@ -917,13 +925,14 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
         .filter((x): x is string => Boolean(x));
     const or = (["persons", "relationships", "events", "names", "citations"] as const)
       .map((k) => ({ col: ({ persons: "personId", relationships: "relationshipId", events: "eventId", names: "personNameId", citations: "citationId" } as const)[k], ids: editedIds(k) }))
-      .filter((x) => x.ids.length)
-      .map((x) => ({ [x.col]: { in: x.ids } }));
-    if (or.length) {
-      for (const l of await prisma.importLink.findMany({
-        where: { mergedAt: { not: null }, OR: or },
-        select: { personId: true, relationshipId: true, eventId: true, personNameId: true, citationId: true },
-      })) {
+      .filter((x) => x.ids.length);
+    for (const x of or) {
+      for (const l of await inChunks(x.ids, (c) =>
+        prisma.importLink.findMany({
+          where: { mergedAt: { not: null }, [x.col]: { in: c } },
+          select: { personId: true, relationshipId: true, eventId: true, personNameId: true, citationId: true },
+        }),
+      )) {
         const id = l.personId ?? l.relationshipId ?? l.eventId ?? l.personNameId ?? l.citationId;
         if (id) mergedIds.add(id);
       }
@@ -1013,9 +1022,9 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
   importStep("Prüfberichte");
   const privacyMarked = mapped.personMeta.filter((m) => m.privacyMarked);
   const recentNew = recentWithoutDeath(mapped.personMeta.filter((m) => newPersons.has(m.ref)));
-  const storedPhotos = await prisma.importLink.count({
-    where: { sourceTreeId, entityType: "MEDIA", externalKey: { in: mapped.photos.map((p) => p.key) } },
-  });
+  const storedPhotos = await sumInChunks(mapped.photos.map((p) => p.key), (c) =>
+    prisma.importLink.count({ where: { sourceTreeId, entityType: "MEDIA", externalKey: { in: c } } }),
+  );
 
   return {
     version: PLAN_VERSION,
@@ -1419,7 +1428,7 @@ async function applyGedcomImportHeld(
       // Ziele der Verknüpfungen gibt es noch (zwischen Prüfung und Transaktion
       // gelöscht oder zusammengeführt → alles zurück, neu entscheiden).
       const targets = Object.values(decisions.suggestions).map((s) => s.personId);
-      if (targets.length && (await tx.person.count({ where: { id: { in: targets } } })) !== targets.length) {
+      if (targets.length && (await sumInChunks(targets, (c) => tx.person.count({ where: { id: { in: c } } }))) !== targets.length) {
         throw conflictError("Eine gewählte vorhandene Person gibt es inzwischen nicht mehr. Bitte die Vorschau neu berechnen und neu entscheiden.");
       }
       // Dasselbe für die wiedererkannten Personen: Fehlt eine, ließe der Import
@@ -1670,9 +1679,7 @@ const ID_CHUNK = 2000;
 
 /** IDs in Stücken abfragen (große Importe: keine riesigen IN-Listen). */
 async function inChunks<T>(ids: string[], load: (chunk: string[]) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) out.push(...(await load(ids.slice(i, i + ID_CHUNK))));
-  return out;
+  return inChunksOf(ids, load, ID_CHUNK);
 }
 
 /** Was reuseEqualSubRecords wiederverwendet hat (Zähler für Vorschau und Ergebnis). */
@@ -1787,7 +1794,7 @@ async function reuseEqualSubRecords(
     const uidOf = new Map<string, string>();
     for (const x of mapped.externalIds) if (x.sourceRef && pendingRefs.has(x.sourceRef) && x.system === "UID") uidOf.set(x.sourceRef, x.value.toUpperCase());
     const uidHits = uidOf.size
-      ? await prisma.externalId.findMany({ where: { system: "UID", value: { in: [...uidOf.values()] }, sourceId: { not: null } }, select: { value: true, sourceId: true } })
+      ? await inChunks([...uidOf.values()], (c) => prisma.externalId.findMany({ where: { system: "UID", value: { in: c }, sourceId: { not: null } }, select: { value: true, sourceId: true } }))
       : [];
     const byUid = new Map<string, string[]>();
     for (const h of uidHits) byUid.set(h.value.toUpperCase(), [...(byUid.get(h.value.toUpperCase()) ?? []), h.sourceId!]);

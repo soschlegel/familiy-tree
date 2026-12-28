@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type ImportBatch, type ImportStatus } from "@prisma/client";
 import { z } from "zod";
 
+import { inChunks, sumInChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import { audit, auditActor } from "../audit";
 import { canViewPerson, type Scope } from "../scope";
@@ -379,11 +380,11 @@ export async function markMissingInSource(
   linkIds: string[],
 ): Promise<{ count: number }> {
   assertAdmin(scope, "Importherkunft zu ändern");
-  const r = await prisma.importLink.updateMany({
-    where: { id: { in: linkIds } },
-    data: { missingSinceBatchId: batchId },
-  });
-  return { count: r.count };
+  const count = await sumInChunks(
+    linkIds,
+    async (part) => (await prisma.importLink.updateMany({ where: { id: { in: part } }, data: { missingSinceBatchId: batchId } })).count,
+  );
+  return { count };
 }
 
 // ---------------------------------------------------------------------------
@@ -409,13 +410,15 @@ export async function findExternalIds(
 ): Promise<ExternalIdMatch[]> {
   assertAdmin(scope, "Fremdkennungen zu lesen");
   if (query.values.length === 0) return [];
-  const rows = await prisma.externalId.findMany({
-    where: {
-      system: query.system,
-      value: { in: query.values },
-      ...(query.batchId ? { batchId: query.batchId } : {}),
-    },
-  });
+  const rows = await inChunks(query.values, (part) =>
+    prisma.externalId.findMany({
+      where: {
+        system: query.system,
+        value: { in: part },
+        ...(query.batchId ? { batchId: query.batchId } : {}),
+      },
+    }),
+  );
   const out: ExternalIdMatch[] = [];
   for (const r of rows) {
     const [entityType, entityId] = r.personId

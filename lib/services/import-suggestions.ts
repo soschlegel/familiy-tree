@@ -1,4 +1,3 @@
-import { prisma } from "../prisma";
 import { canEditPerson, type Scope } from "../scope";
 import { formatFuzzyDate, formatFuzzyYear, sameFuzzyDate, type FuzzyDate } from "../dates";
 import { reasonTexts, relativeNameKey, TooManyPairsError, type Confidence, type DupPerson } from "../duplicates";
@@ -8,6 +7,7 @@ import { evidenceSentence, linkImportsPaced, type LinkPair, type LinkPerson } fr
 import { nameKey, placeCompareKey } from "../name-keys";
 import { bulkToFuzzy } from "../gedcom-import/dates";
 import type { MappedImport } from "../gedcom-import/mapping";
+import { dismissalsAmong } from "./duplicate-reviews";
 import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
 import { importStep } from "../gedcom-import/probe";
@@ -241,11 +241,7 @@ export async function suggestImportLinks(
     if (ap.partners.some((x) => x.startsWith(`${FILE_GROUP}:`))) ap.partnerNames = ap.partners.map(nameOfId).filter(Boolean);
   }
 
-  const ids = appPeople.map((p) => p.id);
-  const dismissedRows = await prisma.duplicateDismissal.findMany({
-    where: { personAId: { in: ids }, personBId: { in: ids } },
-    select: { personAId: true, personBId: true },
-  });
+  const dismissedRows = await dismissalsAmong(appPeople.map((p) => p.id));
   const dismissed = new Set(dismissedRows.map((d) => `${d.personAId}|${d.personBId}`));
   const all = [...appPeople, ...filePeople.values()];
   const focus = new Set([...filePeople.values()].map((p) => p.id));

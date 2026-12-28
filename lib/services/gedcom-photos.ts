@@ -1,3 +1,4 @@
+import { inChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { importFingerprint } from "../import-fingerprint";
@@ -54,10 +55,12 @@ export async function downloadImportPhotos(
   const wanted = args.photos.filter((p) => args.personIds.has(p.personRef));
   const known = new Map(
     (
-      await prisma.importLink.findMany({
-        where: { sourceTreeId: args.sourceTreeId, entityType: "MEDIA", externalKey: { in: wanted.map((p) => p.key) } },
-        select: { externalKey: true, firstBatchId: true },
-      })
+      await inChunks(wanted.map((p) => p.key), (part) =>
+        prisma.importLink.findMany({
+          where: { sourceTreeId: args.sourceTreeId, entityType: "MEDIA", externalKey: { in: part } },
+          select: { externalKey: true, firstBatchId: true },
+        }),
+      )
     ).map((l) => [l.externalKey, l.firstBatchId]),
   );
   const seen = new Set<string>();

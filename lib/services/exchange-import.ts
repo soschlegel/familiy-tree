@@ -6,6 +6,7 @@ import { nameChangeSet } from "../change-sets";
 import { fuzzyField, sameFuzzyDate, type FuzzyKey } from "../dates";
 import { eventIssues } from "../events";
 import { exchangeDateColumns, exchangeSchema, type ExchangeFile } from "../exchange";
+import { inChunks } from "../in-chunks";
 import { citationKeyExact, compareEvents, type CitationLike, type EventLike } from "../import-equality";
 import { isRecordedDeceased, type DeathFacts } from "../life-status";
 import { processAndStoreImage, type StoredImage } from "../media-processing";
@@ -369,18 +370,12 @@ type Evaluation = {
 
 const CHUNK = 5000;
 
-/** Abfrage über beliebig viele Kennungen in Teilen (Grenze für Parameter). */
-async function inChunks<T>(ids: Iterable<string>, load: (part: string[]) => Promise<T[]>): Promise<T[]> {
-  const all = [...new Set(ids)];
-  const out: T[] = [];
-  for (let i = 0; i < all.length; i += CHUNK) for (const row of await load(all.slice(i, i + CHUNK))) out.push(row);
-  return out;
-}
+export { inChunks };
 
 /** Zeilen über die eigene Kennung oder über einen Träger, jede einmal. */
 async function loadRows(ids: string[], owners: Record<string, Set<string>>, find: (where: Row) => Promise<object[]>): Promise<object[]> {
   const out = await inChunks(ids, (part) => find({ id: { in: part } }));
-  for (const [col, set] of Object.entries(owners)) out.push(...(await inChunks(set, (part) => find({ [col]: { in: part } }))));
+  for (const [col, set] of Object.entries(owners)) for (const row of await inChunks(set, (part) => find({ [col]: { in: part } }))) out.push(row);
   return out;
 }
 

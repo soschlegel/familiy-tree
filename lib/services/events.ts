@@ -1,4 +1,4 @@
-import type { Event as EventRow, Prisma } from "@prisma/client";
+import type { Event as EventRow } from "@prisma/client";
 
 import { prisma } from "../prisma";
 import { audit, auditActor, fieldChanges } from "../audit";
@@ -17,6 +17,7 @@ import {
   type DatePrecision,
   type DateQualifier,
 } from "../dates";
+import { inChunks } from "../in-chunks";
 import { eventIssues, eventTitle, type EventOwner, type EventTypeName } from "../events";
 import { EVENT_FORM, eventFormValues, type EventFormState } from "../event-form";
 import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields, withCurrent } from "./form-base";
@@ -207,14 +208,14 @@ export async function loadEventsFor(
   where: { personIds?: string[]; relationshipIds?: string[] },
   options: { includeAlternatives?: boolean } = {},
 ): Promise<EventRow[]> {
-  const or: Prisma.EventWhereInput[] = [];
-  if (where.personIds?.length) or.push({ personId: { in: where.personIds } });
-  if (where.relationshipIds?.length) or.push({ relationshipId: { in: where.relationshipIds } });
-  if (or.length === 0) return [];
-  const rows = await prisma.event.findMany({
-    where: { OR: or, ...(options.includeAlternatives === false ? { isAlternative: false } : {}) },
-  });
-  return rows.sort(compareEvents);
+  // In Teilen und je Träger (ein Ereignis hat genau einen): Die Zeitleiste
+  // einer großen Familie fragt hier Tausende Kennungen ab.
+  const alternatives = options.includeAlternatives === false ? { isAlternative: false } : {};
+  const atPersons = await inChunks(where.personIds ?? [], (part) => prisma.event.findMany({ where: { personId: { in: part }, ...alternatives } }));
+  const atRelationships = await inChunks(where.relationshipIds ?? [], (part) =>
+    prisma.event.findMany({ where: { relationshipId: { in: part }, ...alternatives } }),
+  );
+  return [...atPersons, ...atRelationships].sort(compareEvents);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import type { GedcomPlace } from "../gedcom/types";
+import { inChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import type { Gazetteer, GeoEntry } from "../places/gazetteer";
 import { getGazetteer } from "../places/gazetteer-file";
@@ -48,12 +49,12 @@ const plain = (text: string): GedcomPlace => ({
  */
 export async function gedcomPlaceResolver(texts: (string | null | undefined)[], db: Pick<typeof prisma, "place"> = prisma): Promise<(text: string) => GedcomPlace> {
   const keys = [...new Set(texts.filter((t): t is string => Boolean(t?.trim())).map(placeKey))];
-  const rows = keys.length
-    ? await db.place.findMany({
-        where: { key: { in: keys }, unresolvable: false, latitude: { not: null }, longitude: { not: null } },
-        select: { key: true, gazetteerId: true, latitude: true, longitude: true, label: true, text: true },
-      })
-    : [];
+  const rows = await inChunks(keys, (part) =>
+    db.place.findMany({
+      where: { key: { in: part }, unresolvable: false, latitude: { not: null }, longitude: { not: null } },
+      select: { key: true, gazetteerId: true, latitude: true, longitude: true, label: true, text: true },
+    }),
+  );
   if (!rows.length) return plain;
   const gaz = rows.some((r) => r.gazetteerId) ? await getGazetteer() : null;
   const byId = new Map<string, GeoEntry>();

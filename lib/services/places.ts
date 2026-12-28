@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { nameChangeSet } from "../change-sets";
+import { inChunks, sumInChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { distanceKm, labelForText, nameKindOf, searchGazetteer, type GeoEntry, type NameKind } from "../places/gazetteer";
@@ -458,15 +459,13 @@ export async function autoAssignPlaces(scope: Scope): Promise<AutoAssignResult> 
   for (const p of places) if (p.source === "AUTO" && !texts.has(p.key)) removals.push(p);
 
   if (creates.length) await prisma.place.createMany({ data: creates, skipDuplicates: true });
-  const createdRows = creates.length
-    ? await prisma.place.findMany({ where: { key: { in: creates.map((c) => c.key) }, source: "AUTO" } })
-    : [];
+  const createdRows = await inChunks(creates.map((c) => c.key), (part) => prisma.place.findMany({ where: { key: { in: part }, source: "AUTO" } }));
   for (const chunk of chunks(updates, 200)) {
     await prisma.$transaction(
       chunk.map((u) => prisma.place.update({ where: { id: u.existing.id }, data: { text: u.text, ...u.next } })),
     );
   }
-  if (removals.length) await prisma.place.deleteMany({ where: { id: { in: removals.map((p) => p.id) }, source: "AUTO" } });
+  await sumInChunks(removals.map((p) => p.id), async (part) => (await prisma.place.deleteMany({ where: { id: { in: part }, source: "AUTO" } })).count);
 
   result.created = createdRows.length;
   result.updated = updates.length;
@@ -575,9 +574,9 @@ export async function assignNewPlaceTexts(
   await prisma.place.createMany({ data: creates, skipDuplicates: true });
   // Nur selbst angelegte Zeilen protokollieren (ein paralleler Lauf kann
   // denselben Text schon angelegt haben).
-  const createdRows = await prisma.place.findMany({
-    where: { key: { in: creates.map((c) => c.key) }, source: "AUTO", createdAt: { gte: started } },
-  });
+  const createdRows = await inChunks(creates.map((c) => c.key), (part) =>
+    prisma.place.findMany({ where: { key: { in: part }, source: "AUTO", createdAt: { gte: started } } }),
+  );
   result.created = createdRows.length;
 
   const handle: ChangeSetHandle = { kind: "APP", title: "Orte automatisch zugeordnet" };
