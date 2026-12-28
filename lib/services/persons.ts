@@ -47,7 +47,7 @@ import {
   parseOrThrow,
   validationError,
 } from "./errors";
-import { assertNotStale, parseFormBase, staleFields, withCurrent } from "./form-base";
+import { assertNotStale, FORM_TX, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { personFieldStamp, personFormState } from "./person-form";
 import { PERSON_FORM, type PersonFieldConflict } from "../person-form";
 import { listPersonCitations, type PersonCitation } from "./sources";
@@ -892,8 +892,7 @@ export async function updatePerson(
       await tx.person.update({ where: { id }, data: columns as Prisma.PersonUncheckedUpdateInput });
       return fieldChanges(existing, columns);
     },
-    // Ein laufender Import kann die Zeile länger sperren — warten statt abbrechen.
-    { timeout: 60_000, maxWait: 15_000 },
+    FORM_TX,
   );
 
   if (Object.keys(changes).length > 0) {

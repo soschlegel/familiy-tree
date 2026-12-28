@@ -14,6 +14,12 @@ import { z } from "zod";
 import type { FieldConflict, FormBase, FormRules, FormState } from "../form-state";
 import { parseOrThrow, ServiceError } from "./errors";
 
+/**
+ * Grenzen der Transaktion, in der ein Formular gespeichert wird: Ein
+ * laufender Import kann die Zeile länger sperren — warten statt abbrechen.
+ */
+export const FORM_TX = { timeout: 60_000, maxWait: 15_000 };
+
 /** Kurze Kennung eines gespeicherten Werts. */
 export const formStamp = (key: string) => createHash("sha256").update(key).digest("hex").slice(0, 16);
 
@@ -81,5 +87,7 @@ export function assertNotStale(conflicts: FieldConflict[], current: FormState<ob
 }
 
 /** Regelverstoß samt heutigem Stand (nur für Formulare, sonst unverändert). */
-export const withCurrent = (err: ServiceError, current: FormState<object> | undefined): ServiceError =>
-  current ? new ServiceError(err.code, err.message, { issues: err.issues, details: { ...err.details, current } }) : err;
+export const withCurrent = (err: unknown, current: FormState<object> | undefined): unknown =>
+  current && err instanceof ServiceError
+    ? new ServiceError(err.code, err.message, { issues: err.issues, details: { ...err.details, current } })
+    : err;

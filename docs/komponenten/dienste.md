@@ -487,9 +487,10 @@ gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
 
 **Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
 
-**Benutzt von:** `persons.ts`, `person-form.ts`.
+**Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
+`persons.ts` (mit `person-form.ts`), `events.ts`.
 
-**Tests:** `tests/person-form.db.test.ts`.
+**Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
 
 ### lib/services/person-form.ts
 
@@ -598,12 +599,17 @@ an einer Person oder Beziehung. Welche Angabe wo steht, regelt
 - `toEventDto(row, canEdit)`, `compareEvents(a, b)` — Darstellung (mit
   deutschem Titel und Datumstext) und Reihenfolge (datierte nach Anker, dann
   `sortOrder`, undatierte zuletzt).
+- `eventFormState(dto)` — Stand für das Formular „Ereignis ändern“.
 
 **Regeln und Entscheidungen:** Die Fachregeln aus `lib/events.ts`
 (`eventIssues`) gelten bei Anlegen und Ändern — u.a. dass Geburt, Tod, Heirat
 und Scheidung nur als abweichende Zweitangabe (`isAlternative`) erlaubt sind
 und `CUSTOM` eine Bezeichnung braucht. Der Träger eines Ereignisses bleibt
-beim Ändern fest. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
+beim Ändern fest. **Gleichzeitige Änderungen:** `updateEvent` liest, prüft und
+schreibt in einer Transaktion mit gesperrter Zeile; mit `base` (Formular)
+`CONFLICT`, wenn ein Feld der Änderung inzwischen anders gespeichert ist, und
+ein Verstoß gegen die Fachregeln nennt den heutigen Stand (`form-base.ts`).
+Ohne `base` gilt die letzte Änderung. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
 Bilder, die danach an nichts mehr hängen, werden entfernt.
 
 **Rechte/Datenschutz:** Wie bei Belegen: An einer Person gelten deren
@@ -619,7 +625,8 @@ Titel und Feldänderungen, `DELETE Event` (vorheriger Stand).
 `gedcom-import.ts`; MCP: `add_event`, `update_event`, `delete_event`,
 `list_events`.
 
-**Tests:** `tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
 `tests/media-links.db.test.ts`, MCP-Tests; `e2e/write/genealogy.spec.ts`.
 
 ### lib/services/names.ts

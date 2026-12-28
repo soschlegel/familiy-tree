@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -655,6 +655,20 @@ Formular steht.
 `lib/services/persons.ts`.
 
 **Tests:** `tests/person-form.test.ts`.
+
+### lib/event-form.ts
+**Zweck:** Felder des Formulars „Ereignis ändern“ (`EVENT_FORM`,
+`eventFormValues`, `isAltOnly`); gemeinsame Regeln: `lib/form-state.ts`.
+
+**Regeln:** Bei Geburt, Tod, Heirat und Scheidung ergibt sich „Abweichende
+Angabe“ aus der Art. Das Wertfeld heißt in Meldungen wie im Formular
+(„Beruf“). Ein GEDCOM-Kürzel in der Bezeichnung erscheint übersetzt; solange
+der Benutzer sie nicht ändert, wird sie nicht gesendet und bleibt gespeichert,
+wie sie in der Datei stand.
+
+**Benutzt von:** `components/EventSection.tsx`, `lib/services/events.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
 
 ### lib/picker.ts
 **Zweck:** Regeln der Auswahlfelder für Person und Quelle, gemeinsam für

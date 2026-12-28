@@ -16,6 +16,9 @@ import { formatDateWithPhrase, formatFuzzyDate, parseFuzzyDate, sameFuzzyDate, t
 /** Kennung je Feld für den Stand, auf dem ein Formular beruht (lib/services/form-base.ts). */
 export type FormBase<F extends string = string> = Record<F, string>;
 
+/** Felder zu Formularwerten: alles außer den Nebenangaben eines Datums. */
+export type FieldOf<V> = Exclude<keyof V & string, `${string}Phrase`>;
+
 /** Gespeicherter Stand in Formularform samt Kennungen. */
 export type FormState<V, F extends string = string> = { values: V; base: FormBase<F> };
 

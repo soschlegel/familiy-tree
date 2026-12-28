@@ -666,7 +666,14 @@ Personenseite:
   `components/api-client` gegen die REST-Routen unter `app/api/`; Server
   Actions werden nirgends verwendet.
 - Nach Erfolg `router.refresh()` – die Server-Seite lädt die Daten neu, die
-  Komponente hält keinen eigenen Datenbestand.
+  Komponente hält keinen eigenen Datenbestand. Bis die Liste neu geladen ist,
+  sind die „ändern“-Knöpfe gesperrt: Sonst begänne ein Formular mit dem alten
+  Stand.
+- Ändern eines Eintrags läuft über [`useEditForm`](#componentsuseeditformts):
+  nur Geändertes senden, bei gleichzeitigen Änderungen nachfragen. Die Zeile
+  bringt dafür die Stand-Kennungen mit (`base`, nur für Bearbeiter). Meldungen
+  dazu stehen im Formular selbst. Speichern ohne Änderung sendet nichts und
+  meldet „Nichts geändert.“
 - Zustände `busy` (sperrt Knöpfe, verhindert Doppelklick), `error`
   (Gesamtmeldung mit `role="alert"`), `fields` (Feldfehler vom Server,
   Rückgabe `res.fields`), `notice` (Erfolgsmeldung). Meldungen stehen in einem
@@ -702,9 +709,10 @@ Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
   Feld, das eine andere Auswahl gerade ausblendet: Es wird nicht geleert.
 - 404 setzt `gone` (den Eintrag gibt es nicht mehr).
 
-**Benutzt von:** `PersonForm`; Anzeige in `EditConflict`.
+**Benutzt von:** `PersonForm`, `EventSection`; Anzeige in `EditConflict`.
 
-**Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts`.
+**Tests:** über die Formulare, `e2e/write/person-conflict.spec.ts` und
+`e2e/write/entry-conflict.spec.ts`.
 
 ### components/EditConflict.tsx
 
@@ -725,7 +733,8 @@ Formulare, die einen bestehenden Eintrag ändern. Regeln je Feld:
 
 **Server oder Client:** Client.
 
-**Benutzt von:** `PersonForm` (nur der Kasten).
+**Benutzt von:** `PersonForm` (nur der Kasten), alle Formulare für einzelne
+Einträge (`EditMessages`).
 
 ### components/PersonForm.tsx
 
@@ -879,7 +888,8 @@ Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
   (`valueCaption`); Häkchen „Abweichende Angabe“ (bei Nur-abweichend-Arten
   fest gesetzt und gesperrt); aufklappbare weitere Felder (Ursache, Alter,
   Institution, Anschrift, Notizen – offen, wenn belegt oder fehlerhaft).
-  Lokale Prüfung von Datum und Bezeichnung vor dem Senden.
+  Lokale Prüfung von Datum und Bezeichnung vor dem Senden. Konflikt beim
+  Ändern: Kasten `event-conflict`.
 - Ist beim Ändern der Träger nicht in `owners` (z. B. Eltern-Kind-Beziehung),
   wird er per Fallback ergänzt.
 - Aktionsknöpfe tragen sprechende `aria-label` („<Titel> ändern/entfernen“);
@@ -892,7 +902,8 @@ Verknüpfen). Exportiert `EventRow`, `EventOwnerOption`.
 `POST /api/relationships/<id>/events`, `PATCH /api/events/<id>`,
 `DELETE /api/events/<id>`; Bilder über `AttachedMedia`.
 
-**Tests:** `e2e/write/genealogy.spec.ts` (Ereignisse anlegen inkl. Bereich und
+**Tests:** `e2e/write/entry-conflict.spec.ts` (gleichzeitige Änderungen),
+`e2e/write/genealogy.spec.ts` (Ereignisse anlegen inkl. Bereich und
 Verlobung an der Ehe, ändern und löschen, abweichende Geburtsangabe, Wortlaut,
 Beleg an einem Ereignis, Betrachter ohne Bedienelemente),
 `e2e/read/quality.spec.ts` (axe mit offenem Ereignisformular, auch auf dem

@@ -199,3 +199,12 @@ export function forbidden(what = "diese Aktion") {
 export function notFound() {
   return NextResponse.json({ error: "Nicht gefunden" }, { status: 404 });
 }
+
+/**
+ * Teil-Update aus einem Bearbeitungsformular: Änderung und — optional — der
+ * Stand, auf dem sie beruht (`base`, Kennung je Feld; lib/services/form-base.ts).
+ */
+export async function readPatch(req: Request): Promise<{ patch: unknown; base: unknown }> {
+  const patch: unknown = await req.json();
+  return { patch, base: patch && typeof patch === "object" ? (patch as { base?: unknown }).base : undefined };
+}

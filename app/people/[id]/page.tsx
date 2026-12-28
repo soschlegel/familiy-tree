@@ -11,6 +11,7 @@ import { editableFamilyIds } from "@/lib/scope";
 import {
   canCreateSources,
   compareEvents,
+  eventFormState,
   getPersonDetail,
   listDuplicatesOfPerson,
   listFamilies,
@@ -419,6 +420,7 @@ export default async function PersonPage({
       .filter((c) => c.eventId === e.id)
       .map((c) => ({ id: c.id, sourceId: c.source.id, sourceTitle: c.source.title, detail: c.detail })),
     media: (e.media ?? []).map((m) => ({ mediaId: m.mediaId, caption: m.caption })),
+    base: canEdit && e.canEdit ? eventFormState(e).base : null,
     documentImages: documentImagesOf(e.id, new Set((e.media ?? []).map((m) => m.mediaId))),
   }));
 
