@@ -30,7 +30,7 @@ export type Scope = {
   via?: ScopeVia;
   /**
    * Changelog-Paket dieses Aufrufs (lib/change-sets.ts). Die Web-API setzt
-   * es je Anfrage (lib/api.ts), der KI-Zugang je Werkzeugaufruf (mcp/tools.ts).
+   * es je Anfrage (lib/api.ts), der KI-Zugang je Werkzeugaufruf (mcp/tools/).
    * Ein Verweis — Kopien des Scopes (`{ ...scope }`) teilen dasselbe Paket.
    */
   changeSet?: ChangeSetHandle;

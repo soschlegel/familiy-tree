@@ -935,6 +935,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Jahres, Zeitreise (Spanne des Reglers, Alter, wer lebte, Gruppen und
   Sortierung, In diesem Jahr, Hochzeiten), Projektion, Laufzeit bei vielen
   Personen.
+- **`mcp-tools-contract.test.ts`** — Namen, Reihenfolge, Beschreibungen und
+  Schemata aller MCP-Werkzeuge als Prüfwerte (unverändert nach Umbauten).
 - **`mcp-format.test.ts`** — Formatierungshilfen der MCP-Antworten.
 - **`media-links.test.ts`** — base64-Eingang, Abruf per Adresse mit
   SSRF-Schutz (ohne echtes Netz) und die Belegbild-Regel.

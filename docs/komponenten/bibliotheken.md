@@ -391,7 +391,7 @@ Benutzer diese Person sehen/ändern?“).
 - Kopien des Scopes teilen dasselbe Paket-Objekt (Verweis).
 
 **Benutzt von:** `lib/api.ts`, `lib/session.ts`, `lib/audit.ts`,
-`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools.ts`,
+`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools/`,
 mehreren Seiten und `components/ReferencePanel.tsx`.
 
 **Tests:** `tests/scope.test.ts`; indirekt alle Dienst-Datenbanktests.
@@ -512,7 +512,7 @@ Stunden), `CHANGE_SET_TITLE_MAX` (200).
   älter als 24 Stunden sein — sonst wird der Aufruf abgelehnt, bevor etwas
   geändert ist. Der Titel steht dann fest.
 
-**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools.ts`, Dienste für
+**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools/`, Dienste für
 Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
@@ -591,7 +591,7 @@ Rein und ohne Abhängigkeiten (Browser, Dienste, MCP, Tests).
 `EventSection`, `RelationshipEditor`), Bearbeitungsseiten, `audit`,
 `consistency`, `duplicates`, `merge-rules`, `import-linking`,
 `partner-labels`, `tree-layout`, `validation`, `map/build`, `map/life-path`,
-`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools.ts`.
+`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools/`.
 
 **Tests:** `tests/dates.test.ts`; indirekt `duplicates`, `merge-rules`,
 `map`, `genealogy`, `changelog`.
@@ -781,7 +781,7 @@ Einäscherung, Testamentseröffnung), `EARLY_EVENT_TYPES`,
 **Benutzt von:** `biography`, `consistency`, `event-labels`, `exchange`,
 `gedcom-import/mapping`, `validation`, Dienste für Ereignisse, Namen,
 Personen, Quellen, Import, Export, Zusammenführen, Zeitleiste;
-`mcp/tools.ts`; Personenseite, `EventSection`, `NameVariants`.
+`mcp/tools/`; Personenseite, `EventSection`, `NameVariants`.
 
 **Tests:** `tests/genealogy.test.ts`, `tests/life-path.test.ts`
 (`lifeOrderRank`), `tests/biography.test.ts`.
@@ -834,7 +834,7 @@ Dienste und MCP.
   http/https ohne Zugangsdaten (`safeHttpUrl`).
 
 **Benutzt von:** API-Routen (Import, Quellen, Benutzer), Formulare
-(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools.ts`,
+(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools/`,
 `gedcom-import/*`, `source-labels`.
 
 **Tests:** `tests/validation.test.ts`, `tests/genealogy.test.ts`,
@@ -870,7 +870,7 @@ eines Partners; Scheidung ohne Datum wird nicht gemeldet). Alternativen
 werden ignoriert. Sortiert nach Schwere.
 
 **Benutzt von:** `lib/services/consistency.ts`, `app/research/page.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/consistency.test.ts`, `tests/genealogy.test.ts`.
 
@@ -961,7 +961,7 @@ Verlässlichkeit.
 `SOURCE_KIND_HINT`, `CITATION_FACT_LABEL`, `CONFIDENCE_LABEL`.
 
 **Benutzt von:** Quellenseiten, `CitationSection`, `SourceForm`,
-`lib/services/changes.ts`, `mcp/tools.ts`.
+`lib/services/changes.ts`, `mcp/tools/`.
 
 **Tests:** keine.
 
@@ -2127,7 +2127,7 @@ Bezeichnungen in der Oberfläche (`VERDICT_LABEL`: „zusammenführen“,
 Zeichen). Rein, ohne Datenbank — auch für Client-Komponenten.
 
 **Benutzt von:** `lib/services/duplicate-reviews.ts`,
-`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools.ts`,
+`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools/`,
 `components/DuplicateList.tsx`, `components/DuplicateBanner.tsx`.
 
 **Tests:** indirekt `tests/duplicate-review.db.test.ts`.
@@ -2826,7 +2826,7 @@ TOO_LARGE, TIMEOUT, NETWORK), `defaultResolver`, `httpsTransport`,
 - Die eigentliche Bildprüfung macht danach sharp (`media-processing`).
 
 **Benutzt von:** Dienste `gedcom-import`, `gedcom-photos`, `media-links`;
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/safe-fetch.test.ts`, `tests/media-links.test.ts`,
 `tests/media-links.db.test.ts`.
@@ -3415,7 +3415,7 @@ Verwaltung).
 `lib/history/builtin.ts`, `lib/services/history.ts`,
 `lib/services/history-areas.ts`, `components/MapExplorer.tsx`,
 `components/HistoryAreaPicker.tsx`, `components/HistoryAdmin.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 ### lib/history/events.ts
 **Zweck:** Reine Funktionen ohne Datenbank, auch im Browser benutzt
@@ -3523,7 +3523,7 @@ und Dublettenschutz für die KI — reine Funktionen, auch im Browser
 
 **Benutzt von:** `lib/history/events.ts` (`mergeHistory`),
 `lib/services/history.ts`, `lib/services/changes.ts` (Herkunft in der
-Änderungsübersicht), `mcp/tools.ts`, `components/HistoryAdmin.tsx`,
+Änderungsübersicht), `mcp/tools/`, `components/HistoryAdmin.tsx`,
 `components/HistoryAiNote.tsx`, `components/TimelineHistory.tsx`,
 `components/MapExplorer.tsx`.
 

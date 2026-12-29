@@ -54,7 +54,7 @@ export type MediaUploadRequest = {
   fileName?: string | null;
   declaredMime?: string | null;
   caption?: string | null;
-  /** Schon geprüftes Changelog-Paket (mcp/tools.ts, runWrite). */
+  /** Schon geprüftes Changelog-Paket (mcp/tools/, runWrite). */
   changeSetId?: string | null;
 };
 

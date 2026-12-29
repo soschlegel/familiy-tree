@@ -47,7 +47,7 @@ import { conflictError, forbiddenError, notFoundError, validationError } from ".
  *   bestätigen): nur Administratoren (Recht `history:manage`; hier
  *   `scope.isAdmin`). Die KI pflegt über eigene Funktionen (`ai…`), die
  *   zusätzlich Herkunft „von KI“, Pflicht-Begründung und Dublettenschutz
- *   durchsetzen (lib/history/origin.ts); nur mit Schreibstufe (mcp/tools.ts).
+ *   durchsetzen (lib/history/origin.ts); nur mit Schreibstufe (mcp/tools/).
  * - Geltungsbereich (`areas`, lib/history/areas.ts): Schlüssel werden gegen
  *   das Ortsverzeichnis geprüft (lib/services/history-areas.ts). Für die
  *   Reihenfolge zählen nur Orte, die der Benutzer sehen darf: im Lebenslauf

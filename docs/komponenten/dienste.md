@@ -18,7 +18,7 @@ Funktionen bedienen
 - die **Route-Handler** unter `app/api/**` (über `route()` in `lib/api.ts`),
 - die **Server-Komponenten** der Seiten (`app/**/page.tsx`, einzelne
   Server-Komponenten in `components/`),
-- den **MCP-Server** (`mcp/tools.ts`, `mcp/http.ts`, `mcp/server.ts`),
+- den **MCP-Server** (`mcp/tools/`, `mcp/http.ts`, `mcp/server.ts`),
 - Tests und Skripte in einem einfachen Node-Prozess.
 
 Validierung, Rechteprüfung und Protokoll liegen deshalb an genau einer Stelle.
@@ -44,7 +44,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   Fehlschläge in `VALIDATION`.
 - **Fehlerklassen** (`errors.ts`): `ServiceError` mit Code `NOT_FOUND`,
   `FORBIDDEN`, `CONFLICT`, `VALIDATION`; `lib/api.ts` bildet sie auf 404, 403,
-  409, 400 ab, `mcp/tools.ts` auf eigene Fehlerantworten.
+  409, 400 ab, `mcp/tools/` auf eigene Fehlerantworten.
   **Unsichtbar = nicht vorhanden:** Eine Person, Beziehung, Quelle usw., die
   der Benutzer nicht sehen darf, ergibt `NOT_FOUND` (nie `FORBIDDEN`), damit
   ihre Existenz nicht bestätigt wird. Lesende Einzelabfragen liefern statt
@@ -71,7 +71,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   Der erste Aufruf gewinnt, deshalb benennt das Sammel-Zusammenführen sein
   Paket, bevor die einzelnen Zusammenführungen es versuchen. Ohne Titel ergibt
   er sich aus dem ersten Eintrag. Über MCP bündelt `mcpChangeSet` (in
-  `mcp/tools.ts` aufgerufen) die Änderungen.
+  `mcp/tools/` aufgerufen) die Änderungen.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
   Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
@@ -188,7 +188,7 @@ mitzuladen).
 
 **Rechte/Datenschutz, Protokoll:** —
 
-**Benutzt von:** fast allen Route-Handlern und Seiten, `mcp/tools.ts`,
+**Benutzt von:** fast allen Route-Handlern und Seiten, `mcp/tools/`,
 `mcp/http.ts`, `mcp/server.ts`, Tests.
 
 **Tests:** indirekt über alle Dienst-Tests.
@@ -214,7 +214,7 @@ Existenz bestätigen.
 
 **Rechte/Datenschutz:** siehe oben. **Protokoll:** —
 
-**Benutzt von:** allen Diensten; `lib/api.ts` (Statuscodes), `mcp/tools.ts`,
+**Benutzt von:** allen Diensten; `lib/api.ts` (Statuscodes), `mcp/tools/`,
 `app/api/import/gedcom/route.ts`, `app/api/import/batches/prune/route.ts`.
 
 **Tests:** indirekt in fast allen `tests/*.db.test.ts` (Erwartung der Codes,
@@ -254,7 +254,7 @@ der Benutzer selbst kennt (`visibleFamilyIds`).
 **Protokoll:** —
 
 **Benutzt von:** den meisten Diensten; `fullName` und `iso` auch in Seiten,
-Komponenten, `mcp/format.ts`, `mcp/tools.ts` und mehreren `lib/*`-Modulen.
+Komponenten, `mcp/format.ts`, `mcp/tools/` und mehreren `lib/*`-Modulen.
 
 **Tests:** keine eigenen; indirekt über alle Dienst-Tests.
 
@@ -985,7 +985,7 @@ Ablauf und Statuscodes der Route: [mcp.md](mcp.md#upload-adresse-put-apimedia-up
 - Anfordern schreibt kein Audit (es ändert keine Stammbaumdaten); das
   gespeicherte Bild steht wie bei `add_media` im Protokoll.
 
-**Benutzt von:** `mcp/tools.ts`, `mcp/media-upload.ts`.
+**Benutzt von:** `mcp/tools/`, `mcp/media-upload.ts`.
 **Tests:** `tests/media-upload.db.test.ts`.
 
 ---
@@ -1622,7 +1622,7 @@ sonst, dass es eine verborgene Person gibt.
 **Benutzt von:** `merge.ts`; `changes.ts` (Vorgänger im Personenverlauf);
 `app/people/[id]/page.tsx`,
 `app/people/[id]/edit/page.tsx`, `app/tree/page.tsx`,
-`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`;
+`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools/`;
 `exchange-import.ts` (alte Kennungen einer Sicherung).
 
 **Tests:** `tests/person-redirect.db.test.ts` (Anlegen, Kette, Sichtbarkeit,
@@ -1886,7 +1886,7 @@ Schlüssel-ID. Im Changelog heißt die Herkunft `AI` „KI-Vorschlag“.
 `app/api/places/search/route.ts`, `app/api/places/auto/route.ts`,
 `app/api/places/suggest/route.ts`; Dienste `exchange-import`,
 `persons`, `relationships`, `events`, `gedcom-import` (Anstoß nach dem
-Speichern); `mcp/tools.ts` (`suggest_place`, `list_places`, `assign_place`);
+Speichern); `mcp/tools/` (`suggest_place`, `list_places`, `assign_place`);
 Typen in `components/PlaceAdmin.tsx`, `components/PlaceHint.tsx`.
 
 **Tests:** `tests/map.db.test.ts`, `tests/places-ai.db.test.ts` (Vorschlag
@@ -1937,7 +1937,7 @@ Nicht-Admins als nicht vorhanden (404), damit die Seite nichts über
 verborgene Personen verrät. Admins sehen alles samt Begründungen.
 
 **Benutzt von:** `app/places/[ref]/page.tsx`, `app/people/[id]/page.tsx`,
-`mcp/tools.ts` (`get_place`, `places` in `get_person`/`list_events`).
+`mcp/tools/` (`get_place`, `places` in `get_person`/`list_events`).
 
 **Tests:** `tests/place-pages.db.test.ts`; `e2e/write/places.spec.ts`.
 
@@ -2595,7 +2595,7 @@ beim KI-Recht (vorher → nachher).
 
 **Benutzt von:** `app/ai-access/page.tsx`, `app/api/ai-tokens/route.ts`,
 `app/api/ai-tokens/[id]/route.ts`, `app/api/users/[id]/ai-access/route.ts`;
-`mcp/http.ts`, `mcp/server.ts`, `mcp/tools.ts` (`authorizeAiCall`, Typen).
+`mcp/http.ts`, `mcp/server.ts`, `mcp/tools/` (`authorizeAiCall`, Typen).
 
 **Tests:** `tests/ai-access.db.test.ts`, `tests/ai-access.test.ts`,
 `tests/media-links.db.test.ts`, MCP-Tests; `e2e/write/ai-access.spec.ts`,
@@ -2892,7 +2892,7 @@ Personen- und Familienbezug, daher nur für Administratoren sichtbar.
 `app/tree/page.tsx` (ganzer Baum) und `app/map/page.tsx`;
 `listHistoryEventsForTree` in `app/tree/page.tsx`;
 `getLifetimeHistory` in `app/people/[id]/page.tsx`; die `ai…`-Funktionen und
-`listHistoryEventsForAi` in `mcp/tools.ts`.
+`listHistoryEventsForAi` in `mcp/tools/`.
 
 **Tests:** `tests/history.db.test.ts` (Dienst, Rechte, Protokoll, Routen),
 `tests/history-ai.db.test.ts` (MCP-Werkzeuge, Herkunft, Bestätigen, Route
@@ -2927,7 +2927,7 @@ und Ortsverzeichnis (Regeln: `lib/history/areas.ts`).
 die der Benutzer sehen darf; heraus kommen nur Länder- und
 Regionsschlüssel.
 
-**Benutzt von:** `lib/services/history.ts`, `mcp/tools.ts`,
+**Benutzt von:** `lib/services/history.ts`, `mcp/tools/`,
 `app/api/history-events/areas/route.ts`.
 
 **Tests:** `tests/history-areas.db.test.ts`, `tests/history-ai.db.test.ts`.
@@ -3809,7 +3809,7 @@ protokolliert.
 **Benutzt von:** `app/tree/page.tsx` (Schalter), `app/people/[id]/page.tsx`
 (Block „Herkunft“, Chips), `app/research/connect/page.tsx` (Übersicht),
 `app/api/origin/overview/route.ts`, `app/api/import/sources/route.ts`,
-`mcp/tools.ts` (`get_person.origin`); `duplicates.ts`, `merge.ts`,
+`mcp/tools/` (`get_person.origin`); `duplicates.ts`, `merge.ts`,
 `import-linking.ts`, `gedcom-import.ts` (Bezeichnung der Importe).
 
 **Tests:** `tests/origin.test.ts` (Buchstaben, Farben, Kontrast),
