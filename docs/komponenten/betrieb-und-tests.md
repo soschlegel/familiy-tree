@@ -1118,6 +1118,12 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   erzeugten Personen mit Paaren und an den Mock-Daten (unabhängig von der
   Reihenfolge der Beziehungen); längste Zeit am Stück. Nach gewollten
   Änderungen an Format oder Mock-Daten die Prüfwerte nachziehen.
+- **`family-timeline.db.test.ts`** — Familienzeitleiste: jede Seite Eintrag
+  für Eintrag gleich der früheren Fassung, die alles im Speicher baute
+  (`family-timeline-reference.ts`), mit Jahresfilter, als Administrator und
+  Betrachter; an den Mock-Daten und 3000 erzeugten Personen mit gleichen
+  Tagen und Namen, ungenauen Daten, Umlauten und verborgenen Beteiligten.
+  Ändert sich die Zeitleiste gewollt, die Vergleichsfassung nachziehen.
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.

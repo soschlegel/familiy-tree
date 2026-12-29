@@ -294,6 +294,9 @@ sind eigene Abfragen: Als Unterabfrage mit Bedingung scheiterten sie ab
 **Wichtige Funktionen:**
 - `loadGraph(scope)` — liefert `persons` (Map), `relationships` und einen
   Index (`buildGraphIndex` aus `lib/graph.ts`) für Eltern/Kinder/Partner.
+- `loadGraphPersons(scope, ids)`, `loadGraphRelationships(ids)` — nur die
+  genannten Personen bzw. Beziehungen, mit denselben Angaben und derselben
+  Sichtbarkeit, ohne Porträt; für die Seite der Familienzeitleiste.
 
 **Regeln und Entscheidungen:** Je Person steht `deceased` als wirksamer Wert
 bereit (Häkchen oder Sterbeangabe, `isRecordedDeceased` aus
@@ -1182,10 +1185,23 @@ Umweg, Übereinstimmung mit der Bezugsperson für jedes Paar, Abgleich mit
 - `getFamilyTimeline(scope, familyId, {fromYear, toYear, limit, offset})` —
   Geburten und Todesfälle der sichtbaren Mitglieder, ihre Ereignisse,
   Beziehungen und Beziehungsereignisse; seitenweise (Standard 100, höchstens
-  1000). Berechnet wird immer die ganze Familie, geliefert die Seite. Die
-  Ereignisse werden einmal nach Träger gruppiert (`lib/group-by.ts`), die
-  Schleifen machen Pausen (`lib/pace.ts`) — je Mitglied alle Ereignisse zu
-  durchsuchen dauerte bei 17 000 Personen Minuten statt Sekunden.
+  1000). Eine Abfrage zählt, ordnet und blättert in der Datenbank
+  (`familyEntryKeys`: nur Art und Kennungen); Angaben, Namen und Texte lädt
+  der Server allein für die Seite.
+
+**Seitenweise (Familie):** Die Reihenfolge ist Ankertag, Art, Text, dann
+Träger (Personen nach Namen, danach Beziehungen nach Anlage), zuletzt
+`compareEvents`. Tag und Art ordnet die Datenbank. Den Text setzt erst der
+Server zusammen, und Umlaute sortiert die Datenbank anders als
+`localeCompare` — deshalb liefert die Abfrage alle Einträge der Gruppen
+(gleicher Tag, gleiche Art), die die Seite berühren, und der Server ordnet
+diese und schneidet die Seite heraus. Bei Jahresangaben liegen alle Einträge
+eines Jahres auf dem 1. Januar, eine Gruppe kann also größer sein als die
+Seite. Mit dem Bestand wächst weiter die Abfrage selbst: Sie liest für jede
+Seite die Datumsangaben aller Mitglieder, ihrer Beziehungen und Ereignisse —
+in der Datenbank, nicht im Speicher des Servers. Welche Arten es gibt und
+wann, steht in der Abfrage und in `lifeEvents`, `relationshipEvents`,
+`storedEvent`: beides gemeinsam ändern (der Vergleichstest fällt sonst auf).
 
 **Regeln und Entscheidungen:** Abweichende Zweitangaben und undatierte
 Ereignisse erscheinen nicht. Ist die Person als verstorben erfasst, aber ohne
@@ -1197,7 +1213,10 @@ Beziehungsereignisse werden entfernt.
 
 **Rechte/Datenschutz:** Geburt und Tod nur für sichtbare Personen;
 Beziehungsereignisse, sobald eine Seite sichtbar ist (andere Seite als
-Platzhalter, im Text „(nicht freigegeben)“). Eine unsichtbare Person bzw.
+Platzhalter, im Text „(nicht freigegeben)“). In der Familienzeitleiste
+genügt der Abfrage die Mitgliedschaft: Wer die Familie lesen darf, sieht alle
+ihre Mitglieder. Ob ein Beteiligter von außerhalb sichtbar ist, entscheidet
+`canViewPerson` beim Laden der Seite (`loadGraphPersons`). Eine unsichtbare Person bzw.
 fremde Familie ergibt `null` — auch eine nicht existierende Familie sieht
 gleich aus.
 
@@ -1206,6 +1225,8 @@ gleich aus.
 **Benutzt von:** MCP `get_timeline`. Keine Seite der Web-App.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/research.db.test.ts`,
+`tests/family-timeline.db.test.ts` (jede Seite gleich der früheren Fassung in
+`tests/family-timeline-reference.ts`, mit Jahresfilter und je Rolle),
 `tests/export-unchanged.db.test.ts` (Prüfwerte, längste Zeit am Stück),
 `tests/sources.db.test.ts`, MCP-Tests.
 
