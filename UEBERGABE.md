@@ -13,7 +13,12 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-29.3** (PRUEFSTAND): sieben Pakete in einem Zug, vom
+- Release **2026-12-29.3** über Pull Request #16 (Vitest 2100 bestanden,
+  keiner übersprungen — auf dem Endstand ohne die 22 Zeittests, weil der
+  Rechner von einem anderen Projekt voll ausgelastet war; mit Zeittests
+  lief derselbe Code vorher im Worktree vollständig durch; E2E 667
+  bestanden, 1 übersprungen, im zweiten Versuch nach einer Korrektur an
+  `e2e/read/help-window.spec.ts`): sieben Pakete in einem Zug, vom
   Eigentümer vorab per Formular entschieden (Brain, „Stammbaum –
   Entscheidungen“). Keine Migration.
   - Aufräumen: MCP-Werkzeuge nach Themen unter `mcp/tools/` (Vertragstest

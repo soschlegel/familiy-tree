@@ -113,7 +113,9 @@ describe("Anordnung im Ganzen", () => {
     expect(data.persons.length).toBeGreaterThan(3000);
     const start = performance.now();
     const layout = layoutGenerations(data);
-    expectTiming("Generationenansicht mit gut 4000 Personen", performance.now() - start, 2000);
+    // Unbelastet rund 1,7 s. Die Grenze fängt grobe Ausreißer; mit 2 s
+    // scheiterte der Test, sobald der Rechner nebenbei ausgelastet war.
+    expectTiming("Generationenansicht mit gut 4000 Personen", performance.now() - start, 4000);
     // Alphabetisch begonnen: 51 307; vor der Ordnung entlang der Verwandtschaft 25 470.
     expect(measureWhole(layout).crossings).toBeLessThanOrEqual(10_800);
   });
