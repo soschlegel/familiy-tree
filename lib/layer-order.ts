@@ -1,25 +1,30 @@
+import { placeLayers } from "./layer-place";
+
 /**
  * Reihenfolge der Kästen je Ebene im Baumlayout (lib/layout-generations.ts):
- * möglichst wenige Kreuzungen, auch wenn weit entfernte Zweige untereinander
- * heiraten. Reine Rechnung auf Nummern, ohne Personen und Maße.
+ * wenige Kreuzungen und kurze Wege, auch wenn weit entfernte Zweige
+ * untereinander heiraten. Reine Rechnung auf Nummern, ohne Personen.
  *
  * Das Baryzentrum-Verfahren allein (jeder Kasten rückt an die mittlere Stelle
- * seiner Nachbarn) bleibt von der alphabetischen Ausgangsreihenfolge aus oft
- * weit vor dem Ziel stecken. Deshalb:
+ * seiner Nachbarn) sieht nur eine Ebene auf einmal und bleibt in großen Bäumen
+ * weit vor dem Ziel stecken: Zweige, die zusammengehören, stehen dann an
+ * verschiedenen Enden. Deshalb:
  *
- * 1. Nicht verbundene Gruppen getrennt ordnen und nebeneinanderstellen.
- * 2. Zwei Ausgangsreihenfolgen: die übergebene und eine Tiefensuche entlang der
- *    Verwandtschaft, die jeden Zweig von Anfang an zusammenhält.
- * 3. Von jeder aus Baryzentrum, einmal abwärts und einmal aufwärts beginnend.
- * 4. Nachbessern: jeden Kasten an die beste Stelle seiner Ebene schieben, bis
- *    sich nichts mehr verbessert („Sifting“).
- * 5. Das Ergebnis mit den wenigsten Kreuzungen steht vorn, bei Gleichstand das
- *    frühere. Kein Zufall: gleiche Daten, gleiches Bild.
+ * 1. Nicht verbundene Gruppen getrennt ordnen und nebeneinanderstellen, die
+ *    größte zuerst.
+ * 2. Mehrere Ausgangsreihenfolgen. Die wichtigste ordnet den ganzen Baum auf
+ *    einmal entlang einer Linie, auf der Verwandte nah beieinanderliegen
+ *    (`smoothOrder`). In kleinen Gruppen kommen die übergebene und eine
+ *    Tiefensuche entlang der Verwandtschaft dazu, je mit Baryzentrum.
+ * 3. Nachbessern („Sifting“): jeden Kasten an die beste Stelle seiner Ebene
+ *    schieben. Gewertet werden Kreuzungen und die Länge der Wege (`PRICES`).
+ * 4. Vorn steht der günstigste Vorschlag, bei Gleichstand der frühere. Kein
+ *    Zufall: gleiche Daten, gleiches Bild.
  *
- * Gezählt wird hier an gedachten geraden Linien zwischen den Stellen. Gezeichnet
- * laufen sie rechtwinklig, Geschwister teilen sich ein Stück — die wenigsten
- * Kreuzungen auf dem Papier sind deshalb nicht immer die wenigsten im Bild. Wer
- * es genau wissen will, nimmt alle Vorschläge (`layerOrders`) samt dem früheren
+ * Gezählt wird hier an gedachten geraden Linien. Gezeichnet laufen sie
+ * rechtwinklig, Geschwister teilen sich ein Stück — die wenigsten Kreuzungen
+ * auf dem Papier sind deshalb nicht immer die wenigsten im Bild. Wer es genau
+ * wissen will, nimmt alle Vorschläge (`layerOrders`) samt dem früheren
  * Verfahren (`alphabeticalOrder`) und misst die gezeichneten Linien nach.
  */
 
@@ -28,18 +33,25 @@ export type LayerGraph = {
   layer: number[];
   /** Linienstücke [oben, unten] zwischen zwei benachbarten Ebenen. */
   links: [number, number][];
+  /** Platz je Knoten samt Abstand zum nächsten (Standard 1). */
+  space?: number[];
+  /** Gewicht je Linienstück: Wie wichtig ist ein kurzer Weg (Standard 1)? */
+  weight?: number[];
 };
 
 /** Durchläufe des Baryzentrum-Verfahrens je Start. */
 const SWEEPS = 12;
-/**
- * Bis zu so vielen Kästen (samt Korridoren) wird jeder Start voll nachgebessert.
- * Darüber nur der beste — sonst dauerte das Layout bei einigen tausend Personen
- * spürbar länger.
- */
+/** Bis zu so vielen Kästen (samt Korridoren) werden alle Ausgangsreihenfolgen verfolgt, darüber nur `smoothOrder`. */
 const THOROUGH = 300;
 /** So viele Stellen weit wird ein Kasten beim Nachbessern höchstens geschoben. */
 const REACH = 60;
+/** Durchläufe von `smoothOrder`: genug, dass sich auch in Bäumen mit einigen tausend Kästen die großen Zweige trennen. */
+const SMOOTH_ROUNDS = 3000;
+/**
+ * So viele durchschnittliche Kastenbreiten Weg ist es wert, eine Kreuzung zu
+ * vermeiden. Kleine Gruppen versuchen zusätzlich, fast nur auf Kreuzungen zu achten.
+ */
+const PRICES = [4, 40];
 
 /** Stelle je Knoten innerhalb seiner Ebene, bei 0 beginnend. */
 export const orderLayers = (graph: LayerGraph): number[] => layerOrders(graph)[0];
@@ -47,13 +59,13 @@ export const orderLayers = (graph: LayerGraph): number[] => layerOrders(graph)[0
 /** Alle Vorschläge, der beste zuerst; mindestens einer. */
 export function layerOrders(graph: LayerGraph): number[][] {
   const n = graph.layer.length;
-  const neighbours: number[][] = Array.from({ length: n }, () => []);
-  for (const [a, b] of graph.links) {
-    neighbours[a].push(b);
-    neighbours[b].push(a);
-  }
+  const linksOf: number[][] = Array.from({ length: n }, () => []);
+  graph.links.forEach(([a, b], i) => {
+    linksOf[a].push(i);
+    linksOf[b].push(i);
+  });
 
-  const groups: { nodes: number[]; layer: number[]; orders: Int32Array[] }[] = [];
+  const groups: number[][] = [];
   const local = new Int32Array(n).fill(-1);
   for (let first = 0; first < n; first++) {
     if (local[first] >= 0) continue;
@@ -61,26 +73,39 @@ export function layerOrders(graph: LayerGraph): number[][] {
     const group = [first];
     local[first] = 0;
     for (let i = 0; i < group.length; i++) {
-      for (const w of neighbours[group[i]]) {
-        if (local[w] >= 0) continue;
-        local[w] = 0;
-        group.push(w);
+      for (const link of linksOf[group[i]]) {
+        for (const w of graph.links[link]) {
+          if (local[w] >= 0) continue;
+          local[w] = 0;
+          group.push(w);
+        }
       }
     }
-    group.sort((a, b) => a - b).forEach((v, i) => (local[v] = i));
-
-    const links: [number, number][] = [];
-    for (const v of group) for (const w of neighbours[v]) if (graph.layer[w] > graph.layer[v]) links.push([local[v], local[w]]);
-    const layer = group.map((v) => graph.layer[v]);
-    groups.push({ nodes: group, layer, orders: orderConnected({ layer, links }) });
+    groups.push(group.sort((a, b) => a - b));
   }
+  // Die größte Familie zuerst: Kleine finden daneben Platz, wo deren Umriss zurückspringt.
+  groups.sort((a, b) => b.length - a.length);
+
+  const ordered = groups.map((nodes) => {
+    nodes.forEach((v, i) => (local[v] = i));
+    // Jedes Linienstück einmal, von seinem oberen Ende aus.
+    const own = nodes.flatMap((v) => linksOf[v].filter((i) => graph.links[i][0] === v));
+    const layer = nodes.map((v) => graph.layer[v]);
+    const orders = orderConnected({
+      layer,
+      links: own.map((i): [number, number] => [local[graph.links[i][0]], local[graph.links[i][1]]]),
+      space: nodes.map((v) => graph.space?.[v] ?? 1),
+      weight: own.map((i) => graph.weight?.[i] ?? 1),
+    });
+    return { nodes, layer, orders };
+  });
 
   // Der k-te Vorschlag nimmt von jeder Gruppe den k-ten (oder ihren letzten).
-  const count = groups.reduce((most, g) => Math.max(most, g.orders.length), 1);
+  const count = ordered.reduce((most, g) => Math.max(most, g.orders.length), 1);
   return Array.from({ length: count }, (_, k) => {
     const position = new Array<number>(n).fill(0);
     const used: number[] = [];
-    for (const { nodes, layer, orders } of groups) {
+    for (const { nodes, layer, orders } of ordered) {
       const placed = orders[Math.min(k, orders.length - 1)];
       nodes.forEach((v, i) => (position[v] = (used[layer[i]] ?? 0) + placed[i]));
       for (const g of layer) used[g] = (used[g] ?? 0) + 1;
@@ -178,8 +203,23 @@ function workbench({ layer: layerOf, links }: LayerGraph) {
   return { n, layerCount, up, down, fromSequence, copy, count, sweep, gain, lookAround };
 }
 
-function orderConnected(graph: LayerGraph): Int32Array[] {
+function orderConnected(graph: Required<LayerGraph>): Int32Array[] {
+  const { links, space, weight } = graph;
   const { n, layerCount, up, down, fromSequence, copy, count, sweep, gain, lookAround } = workbench(graph);
+  if (n === 1) return [new Int32Array(1)];
+
+  // Verwandte je Knoten mit Gewicht, hintereinander in einem Feld.
+  const start = new Int32Array(n + 1);
+  for (let v = 0; v < n; v++) start[v + 1] = start[v] + up[v].length + down[v].length;
+  const near = new Int32Array(start[n]);
+  const pull = new Float64Array(start[n]);
+  const next = start.slice();
+  links.forEach(([a, b], i) => {
+    near[next[a]] = b;
+    pull[next[a]++] = weight[i];
+    near[next[b]] = a;
+    pull[next[b]++] = weight[i];
+  });
 
   /** Zweige zusammenhalten: Tiefensuche, Kinder vor Eltern. */
   const alongBranches = (): number[] => {
@@ -197,68 +237,129 @@ function orderConnected(graph: LayerGraph): Int32Array[] {
     return sequence;
   };
 
+  /**
+   * Alle Knoten auf einer Linie, Verwandte nah beieinander: Jeder rückt immer
+   * wieder ein Stück zum Mittel seiner Nachbarn, der ganze Baum wird dabei auf
+   * gleicher Weite gehalten. Übrig bleibt die langsamste Schwingung des Baums
+   * (zweiter Eigenvektor) — die großen Zweige liegen an ihren Enden, was sie
+   * verbindet dazwischen.
+   */
+  const smoothOrder = (): number[] => {
+    const mass = new Float64Array(n);
+    let total = 0;
+    for (let v = 0; v < n; v++) for (let i = start[v]; i < start[v + 1]; i++) mass[v] += pull[i];
+    for (const m of mass) total += m;
+    let at = new Float64Array(n);
+    let moved = new Float64Array(n);
+    alongBranches().forEach((v, i) => (at[v] = i / n - 0.5));
+    for (let round = 0; round < SMOOTH_ROUNDS; round++) {
+      if (round % 10 === 0) {
+        let mean = 0;
+        for (let v = 0; v < n; v++) mean += (mass[v] * at[v]) / total;
+        let spread = 0;
+        for (let v = 0; v < n; v++) spread += (mass[v] * (at[v] - mean) ** 2) / total;
+        const scale = 1 / Math.sqrt(spread || 1);
+        for (let v = 0; v < n; v++) at[v] = (at[v] - mean) * scale;
+      }
+      for (let v = 0; v < n; v++) {
+        let s = 0;
+        for (let i = start[v]; i < start[v + 1]; i++) s += pull[i] * at[near[i]];
+        moved[v] = (at[v] + s / mass[v]) / 2;
+      }
+      [at, moved] = [moved, at];
+    }
+    // Welches Ende links liegt, ist offen — die Ausgangsreihenfolge entscheidet,
+    // damit eine kleine Änderung den Baum nicht spiegelt.
+    let lean = 0;
+    for (let v = 0; v < n; v++) lean += mass[v] * at[v] * v;
+    const key = lean < 0 ? at.map((x) => -x) : at;
+    return Array.from({ length: n }, (_, v) => v).sort((a, b) => key[a] - key[b] || a - b);
+  };
+
+  const average = space.reduce((sum, s) => sum + s, 0) / n;
+  const place = (o: Ordering) => placeLayers({ layers: o.layers, width: space, pitch: (left) => space[left], links, weight }, { mean: 20, median: 4 });
+  /** Summe der waagerechten Wege, wenn v an der Stelle x stünde. */
+  const way = (x: Float64Array, v: number, to: number) => {
+    let sum = 0;
+    for (let i = start[v]; i < start[v + 1]; i++) sum += pull[i] * Math.abs(to - x[near[i]]);
+    return sum;
+  };
+  const judge = (order: Ordering) => {
+    const x = place(order);
+    let ways = 0;
+    links.forEach(([a, b], i) => (ways += weight[i] * Math.abs(x[a] - x[b])));
+    return { order, cost: count(order) * PRICES[0] * average + ways };
+  };
+
   /** Jeden Kasten an die beste Stelle seiner Ebene schieben, höchstens REACH Stellen weit. */
-  const sift = (o: Ordering, rounds: number) => {
+  const sift = (o: Ordering, rounds: number, price: number) => {
     for (let round = 0; round < rounds; round++) {
-      // Jede zweite Runde sind gleichwertige Stellen erlaubt: Manche Kreuzung
-      // löst sich erst, wenn zwei Ebenen gemeinsam umsortiert werden.
-      const sideways = round % 2 === 1;
+      // Lage der Kästen; beim Schieben wird sie nachgeführt, danach neu bestimmt.
+      if (round % 2 === 0) x = place(o);
+      const upwards = round % 2 === 1;
       let moved = false;
       for (let k = 0; k < layerCount; k++) {
-        const layer = o.layers[sideways ? layerCount - 1 - k : k];
+        const layer = o.layers[upwards ? layerCount - 1 - k : k];
         lookAround(layer, o.pos);
         for (const v of [...layer]) {
           const from = o.pos[v];
+          const here = way(x, v, x[v]);
           let best = from;
-          let bestGain = 0;
-          for (let to = from - 1, sum = 0; to >= 0 && from - to <= REACH; to--) {
-            sum += gain(layer[to], v);
-            if (sum > bestGain) [best, bestGain] = [to, sum];
-          }
-          for (let to = from + 1, sum = 0; to < layer.length && to - from <= REACH; to++) {
-            sum += gain(v, layer[to]);
-            if (sum > bestGain || (sideways && best === from && sum === 0)) [best, bestGain] = [to, sum];
+          let bestWon = 1e-6 * average;
+          let bestAt = x[v];
+          for (const step of [-1, 1]) {
+            let won = 0;
+            let at = x[v];
+            for (let to = from + step; to >= 0 && to < layer.length && Math.abs(to - from) <= REACH; to += step) {
+              const u = layer[to];
+              // u macht Platz und rückt um die Breite von v; v steht dann, wo u stand.
+              won += price * average * (step < 0 ? gain(u, v) : gain(v, u)) + way(x, u, x[u]) - way(x, u, x[u] - step * space[v]);
+              at = step * Math.max(step * at, step * (x[u] + (step * (space[u] - space[v])) / 2));
+              const total = won + here - way(x, v, at);
+              if (total > bestWon) [best, bestWon, bestAt] = [to, total, at];
+            }
           }
           if (best === from) continue;
           const step = best > from ? 1 : -1;
           for (let i = from; i !== best; i += step) {
             layer[i] = layer[i + step];
             o.pos[layer[i]] = i;
+            x[layer[i]] -= step * space[v];
           }
           layer[best] = v;
           o.pos[v] = best;
+          x[v] = bestAt;
           moved = true;
         }
       }
       if (!moved) break;
     }
+    return o;
   };
+  let x: Float64Array;
 
-  const starts: { order: Ordering; crossings: number }[] = [];
-  for (const sequence of [Array.from({ length: n }, (_, i) => i), alongBranches()]) {
-    for (const downFirst of [true, false]) {
-      const o = fromSequence(sequence);
-      let best = { order: copy(o), crossings: count(o) };
-      for (let s = 0; s < SWEEPS && best.crossings > 0; s++) {
-        sweep(o, (s % 2 === 0) === downFirst);
-        const crossings = count(o);
-        if (crossings < best.crossings) best = { order: copy(o), crossings };
+  const starts: Ordering[] = [];
+  if (n <= THOROUGH) {
+    for (const sequence of [Array.from({ length: n }, (_, i) => i), alongBranches()]) {
+      for (const downFirst of [true, false]) {
+        const o = fromSequence(sequence);
+        let best = { order: copy(o), crossings: count(o) };
+        for (let s = 0; s < SWEEPS && best.crossings > 0; s++) {
+          sweep(o, (s % 2 === 0) === downFirst);
+          const crossings = count(o);
+          if (crossings < best.crossings) best = { order: copy(o), crossings };
+        }
+        starts.push(best.order);
       }
-      if (best.crossings === 0) return [best.order.pos];
-      starts.push(best);
     }
   }
+  starts.push(fromSequence(smoothOrder()));
 
-  // `sort` ist stabil: Bei Gleichstand bleibt der frühere Start vorn.
-  const ranked = (list: typeof starts) => [...list].sort((a, b) => a.crossings - b.crossings);
-  const improve = (from: Ordering, rounds: number) => {
-    const order = copy(from);
-    sift(order, rounds);
-    return { order, crossings: count(order) };
-  };
-  if (n > THOROUGH) return [improve(ranked(starts)[0].order, 4).order.pos];
-
-  return ranked(starts.map((s) => improve(s.order, 6))).map((s) => s.order.pos);
+  // `sort` ist stabil: Bei Gleichstand bleibt der frühere Vorschlag vorn.
+  return starts
+    .flatMap((s) => (n <= THOROUGH ? PRICES : PRICES.slice(0, 1)).map((price) => judge(sift(copy(s), n <= THOROUGH ? 6 : 4, price))))
+    .sort((a, b) => a.cost - b.cost)
+    .map((j) => j.order.pos);
 }
 
 /** Bis zu so vielen Kästen (samt Korridoren) hat das frühere Verfahren Nachbarn getauscht. */

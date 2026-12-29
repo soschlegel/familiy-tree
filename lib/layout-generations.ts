@@ -1,5 +1,7 @@
+import { estimateBirthYears, GENERATION_YEARS, yearOf } from "./birth-estimate";
 import { alphabeticalOrder, layerOrders, orderLayers, type LayerGraph } from "./layer-order";
-import { crossingPairs, misleadingSpots, stackedPairs, type Misleading } from "./line-check";
+import { placeLayers } from "./layer-place";
+import { crossingCount, misleadingSpots, stackedPairs, type Misleading } from "./line-check";
 import {
   indexTree,
   NODE_HEIGHT,
@@ -15,7 +17,7 @@ import {
   type Waypoint,
 } from "./tree-layout";
 import { TimelineRouter, type TimelineNet } from "./timeline-lines";
-import { assignDrops, HANDLE_OFFSET, HANDLE_TOP, JUNCTION_SIZE, layoutLines, marriageAnchorX, type LineNet, type Point } from "./tree-lines";
+import { HANDLE_OFFSET, HANDLE_TOP, JUNCTION_SIZE, layLanes, layoutLines, marriageAnchorX, type LineNet, type Point } from "./tree-lines";
 
 /**
  * Generationen-Layout.
@@ -40,7 +42,7 @@ const H_GAP = 40;
  * Abstand zwischen zwei Kartenreihen. Er trägt: die Sammelschienen der
  * Abstammungslinien, die unter der Reihe geführten Ehe-Kanten samt Marker und
  * die Treffpunkte — auf so vielen Höhen, wie sich überlappende Linien brauchen
- * (assignDrops in lib/tree-lines.ts). 112 reicht dafür mit Luft; vorher 130
+ * (layLanes in lib/tree-lines.ts). 112 reicht dafür mit Luft; vorher 130
  * plus 26px ungenutzte Knotenhöhe.
  */
 const V_GAP = 112;
@@ -86,11 +88,19 @@ const STAGGER = NODE_WIDTH / 2 + 20;
 /** Breite des Korridors, den eine durchlaufende Linie beansprucht. */
 const DUMMY_WIDTH = 24;
 
+/** Zusätzlicher Abstand zwischen Familien, die nichts verbindet. */
+const FAMILY_GAP = 40;
+
 const unitWidth = (u: Unit) =>
   u.dummy ? DUMMY_WIDTH : u.partner ? NODE_WIDTH * 2 + CONNECTOR : NODE_WIDTH;
 
 /** Ein Stück Linie zwischen zwei benachbarten Ebenen. */
-type Segment = { upper: Unit; lower: Unit };
+type Segment = {
+  upper: Unit;
+  lower: Unit;
+  /** Führt von einem Vorfahren der Bezugsperson zum nächsten. */
+  lineage: boolean;
+};
 
 /**
  * Generation = längster Weg von einer elternlosen Person. Der längste (nicht
@@ -132,63 +142,21 @@ function computeGenerations(data: TreeData): Map<string, number> {
    * Jahrgangs gehören auf eine Ebene, unabhängig davon, wie weit die Ahnen
    * erforscht sind.
    */
-  const yearOfBirth = (id: string): number | null => {
-    const person = idx.byId.get(id);
-    if (!person?.birthDate) return null;
-    const y = new Date(person.birthDate).getUTCFullYear();
-    return Number.isFinite(y) ? y : null;
-  };
-
-  const known = data.persons
-    .map((p) => yearOfBirth(p.id))
-    .filter((y): y is number => y !== null);
-
-  if (known.length >= 2) {
-    const reference = Math.min(...known);
-    // Abstand zweier Generationen. 28 Jahre ist ein üblicher Mittelwert; die
-    // Regeln unten korrigieren Ausreißer ohnehin.
-    const SPAN = 28;
-
-    for (const p of data.persons) {
-      const year = yearOfBirth(p.id);
-      if (year !== null) {
-        gen.set(p.id, Math.round((year - reference) / SPAN));
-      }
-    }
-
-    // Personen ohne Geburtsjahr aus ihren Nachbarn ableiten, statt sie auf
-    // der alten Ahnentiefe stehen zu lassen — die passt nicht mehr zur neuen
-    // Skala und risse sie aus ihrer Familie heraus.
-    for (let round = 0; round < 10; round++) {
-      let changed = false;
-      for (const p of data.persons) {
-        if (yearOfBirth(p.id) !== null) continue;
-
-        const hints: number[] = [];
-        for (const parent of idx.parentsOf.get(p.id) ?? []) {
-          const g = gen.get(parent);
-          if (g !== undefined && yearOfBirth(parent) !== null) hints.push(g + 1);
-        }
-        for (const child of idx.childrenOf.get(p.id) ?? []) {
-          const g = gen.get(child);
-          if (g !== undefined && yearOfBirth(child) !== null) hints.push(g - 1);
-        }
-        for (const partner of idx.partnersOf.get(p.id) ?? []) {
-          const g = gen.get(partner);
-          if (g !== undefined && yearOfBirth(partner) !== null) hints.push(g);
-        }
-
-        if (hints.length === 0) continue;
-        const value = Math.round(
-          hints.reduce((a, b) => a + b, 0) / hints.length,
-        );
-        if (gen.get(p.id) !== value) {
-          gen.set(p.id, value);
-          changed = true;
-        }
-      }
-      if (!changed) break;
-    }
+  const estimates = estimateBirthYears(data, { first: "kin" });
+  const years = new Map<string, number>();
+  let known = 0;
+  for (const p of data.persons) {
+    const own = yearOf(p.birthDate);
+    // Ohne Geburtsdatum geschätzt, statt auf der alten Ahnentiefe stehen zu
+    // bleiben — die passt nicht zur neuen Skala und risse sie aus ihrer Familie.
+    const year = own ?? estimates.get(p.id);
+    if (own !== null) known++;
+    if (year !== undefined) years.set(p.id, year);
+  }
+  if (known >= 2) {
+    const reference = Math.min(...years.values());
+    // Die Regeln unten korrigieren Ausreißer ohnehin.
+    for (const [id, year] of years) gen.set(id, Math.round((year - reference) / GENERATION_YEARS));
   }
 
   // Geschwisterpaare vorbereiten: wer einen Elternteil teilt, gehört
@@ -338,134 +306,49 @@ function buildUnits(
 function layerGraph(units: Unit[], segments: Segment[], couples: [Unit, Unit][]): LayerGraph {
   const number = new Map(units.map((u, i) => [u, i]));
   const layer = units.map((u) => u.generation);
-  const links = segments
-    // Widersprüchliche Daten: Kind auf oder über der Ebene der Eltern.
-    .filter(({ upper, lower }) => lower.generation === upper.generation + 1)
-    .map(({ upper, lower }): [number, number] => [number.get(upper)!, number.get(lower)!]);
+  const space = units.map((u) => unitWidth(u) + H_GAP);
+  // Widersprüchliche Daten: Kind auf oder über der Ebene der Eltern.
+  const drawn = segments.filter(({ upper, lower }) => lower.generation === upper.generation + 1);
+  const links = drawn.map(({ upper, lower }): [number, number] => [number.get(upper)!, number.get(lower)!]);
+  const weight = drawn.map(linkWeight);
   for (const [a, b] of couples) {
     links.push([number.get(a)!, layer.length], [number.get(b)!, layer.length]);
+    weight.push(1, 1);
     layer.push(a.generation + 1);
+    space.push(0);
   }
-  return { layer, links };
+  return { layer, links, space, weight };
 }
 
 /**
  * Weist die waagerechten Positionen zu — der Schritt, der Eltern über ihren
- * Kindern ausrichtet.
- *
- * Ohne ihn werden die Kästen je Generation nur von links nach rechts gepackt.
- * Dann trifft die senkrechte Linie ins Kind irgendwo auf, und weil sie
- * womöglich unter einem ganz anderen Kasten der Elterngeneration ankommt,
- * scheint das Kind zu diesem zu gehören — genau die irreführende Darstellung,
- * bei der Anne unter Norbert+Petra hing, obwohl sie Evas Tochter ist.
- *
- * Verfahren: abwechselnd von oben nach unten und zurück jeden Kasten an die
- * mittlere Position seiner Nachbarn ziehen, anschließend Überlappungen in
- * beiden Richtungen auflösen. Die Reihenfolge innerhalb einer Generation —
- * und damit die zuvor minimierte Zahl der Kreuzungen — bleibt dabei erhalten.
+ * Kindern ausrichtet (Verfahren: lib/layer-place.ts). Ohne ihn träfe die
+ * senkrechte Linie ins Kind irgendwo auf, womöglich unter einem ganz anderen
+ * Kasten der Elterngeneration, und das Kind schiene zu diesem zu gehören. Die
+ * Reihenfolge innerhalb einer Generation bleibt dabei erhalten.
  */
 function placeHorizontally(
   byGeneration: Map<number, Unit[]>,
   units: Unit[],
   segments: Segment[],
-  staggered: GenerationsOptions["staggered"],
-  shifts: Shifts,
+  options: GenerationsOptions,
+  { shifts, center }: Placing,
 ): void {
   /** Abstand der linken Kanten zweier Nachbarn. */
   const pitchOf = (left: Unit, right: Unit) =>
-    left.person && right.person && staggered?.(left.person, right.person) ? STAGGER : unitWidth(left) + H_GAP;
-  const parentsOfUnit = new Map<string, Set<Unit>>();
-  const childrenOfUnit = new Map<string, Set<Unit>>();
-  const add = (m: Map<string, Set<Unit>>, k: string, v: Unit) => {
-    const s = m.get(k);
-    if (s) s.add(v);
-    else m.set(k, new Set([v]));
-  };
-
-  for (const { upper, lower } of segments) {
-    add(childrenOfUnit, upper.id, lower);
-    add(parentsOfUnit, lower.id, upper);
-  }
-
+    left !== right && left.person && right.person && options.staggered?.(left.person, right.person) ? STAGGER : unitWidth(left) + H_GAP;
+  const number = new Map(units.map((u, i) => [u, i]));
   const generations = [...byGeneration.keys()].sort((a, b) => a - b);
-  const center = (u: Unit) => u.x + unitWidth(u) / 2;
-
-  // Ausgangsverteilung: dicht gepackt.
-  for (const g of generations) {
-    let x = 0;
-    byGeneration.get(g)!.forEach((u, i, layer) => {
-      if (i > 0) x += pitchOf(layer[i - 1], u);
-      u.x = x;
-    });
-  }
-
-  /**
-   * Überlappungen auflösen, ohne die Reihenfolge zu ändern — und dabei jeden
-   * Kasten so nah wie möglich an seiner Wunschposition lassen.
-   *
-   * Früher wurde erst nach rechts geschoben, dann nach links. Das ließ ganze
-   * Gruppen bei jedem Durchlauf nach außen wandern, und der Baum wurde fast
-   * doppelt so breit wie nötig. Jetzt: kleinste Quadrate unter der
-   * Abstandsbedingung (Pool-Adjacent-Violators). Kästen, die sich ins Gehege
-   * kommen, bilden einen Block, der mittig auf dem Durchschnitt ihrer Wünsche
-   * sitzt — statt einseitig verdrängt zu werden.
-   */
-  const separate = (layer: Unit[]) => {
-    if (layer.length < 2) return;
-    // Mit dem Versatz durch die Breiten wird die Bedingung zu "monoton
-    // steigend" — dafür ist PAV exakt und linear.
-    const offset: number[] = [];
-    let acc = 0;
-    layer.forEach((u, i) => {
-      if (i > 0) acc += pitchOf(layer[i - 1], u);
-      offset.push(acc);
-    });
-    const blocks: { sum: number; count: number }[] = [];
-    for (let i = 0; i < layer.length; i++) {
-      blocks.push({ sum: layer[i].x - offset[i], count: 1 });
-      while (blocks.length > 1) {
-        const last = blocks[blocks.length - 1];
-        const prev = blocks[blocks.length - 2];
-        if (prev.sum / prev.count <= last.sum / last.count) break;
-        prev.sum += last.sum;
-        prev.count += last.count;
-        blocks.pop();
-      }
-    }
-    let i = 0;
-    for (const b of blocks) {
-      const value = b.sum / b.count;
-      for (let k = 0; k < b.count; k++, i++) layer[i].x = value + offset[i];
-    }
-  };
-
-  for (let sweep = 0; sweep < 16; sweep++) {
-    const downward = sweep % 2 === 0;
-    const sequence = downward ? generations : [...generations].reverse();
-
-    for (const g of sequence) {
-      const layer = byGeneration.get(g)!;
-      const reference = downward ? parentsOfUnit : childrenOfUnit;
-
-      for (const u of layer) {
-        const neighbours = reference.get(u.id);
-        if (!neighbours || neighbours.size === 0) continue;
-        let sum = 0;
-        for (const n of neighbours) sum += center(n);
-        const desired = sum / neighbours.size;
-        u.x = desired - unitWidth(u) / 2;
-      }
-
-      separate(layer);
-    }
-  }
-
-  // Früher wurde hier zusätzlich jede Generation für sich mittig
-  // ausgerichtet. Das verschob die Ebenen gegeneinander und machte die eben
-  // hergestellte Ausrichtung Eltern-über-Kindern wieder zunichte; zugleich
-  // entstanden so die breiten Leerräume am Rand jeder Ebene. Stattdessen nur
-  // leere Spalten zusammenziehen.
-  compactColumns(units);
+  center.x ??= placeLayers({
+    layers: generations.map((g) => byGeneration.get(g)!.map((u) => number.get(u)!)),
+    width: units.map(unitWidth),
+    pitch: (a, b) => pitchOf(units[a], units[b]),
+    links: segments.map(({ upper, lower }) => [number.get(upper)!, number.get(lower)!] as const),
+    // Lange Linien sollen in ihrem Korridor gerade durchlaufen.
+    weight: segments.map((s) => (s.upper.dummy && s.lower.dummy ? 8 : s.upper.dummy || s.lower.dummy ? 2 : 1) * linkWeight(s)),
+    apart: FAMILY_GAP,
+  });
+  units.forEach((u, i) => (u.x = center.x![i] - unitWidth(u) / 2));
 
   // Einzelne Kästen zur Seite rücken; Nachbarn weichen nur so weit wie nötig.
   if (shifts.size > 0) {
@@ -480,42 +363,13 @@ function placeHorizontally(
     }
   }
 
-  const minX = Math.min(...units.map((u) => u.x));
+  const minX = units.reduce((least, u) => Math.min(least, u.x), Infinity);
   for (const u of units) u.x -= minX;
 }
 
-/** Größte erlaubte Lücke zwischen zwei Spalten, die keine Ebene belegt. */
-export const MAX_COLUMN_GAP = H_GAP * 3;
-
-/**
- * Zieht senkrechte Streifen zusammen, in denen auf KEINER Ebene ein Kasten
- * steht. Alles rechts eines solchen Streifens rückt geschlossen nach links —
- * Reihenfolge, Ausrichtung zwischen den Ebenen und Abstände bleiben dadurch
- * erhalten, es entfällt nur leere Fläche (typisch zwischen nicht verbundenen
- * Familienzweigen oder neben einem einzelnen, weit ausgreifenden Zweig).
- */
-function compactColumns(units: Unit[]): void {
-  if (units.length === 0) return;
-  const spans = units
-    .map((u) => [u.x, u.x + unitWidth(u)] as const)
-    .sort((a, b) => a[0] - b[0]);
-
-  const shifts: { at: number; by: number }[] = [];
-  let end = spans[0][1];
-  for (const [start, stop] of spans) {
-    if (start - end > MAX_COLUMN_GAP) {
-      shifts.push({ at: start, by: start - end - MAX_COLUMN_GAP });
-    }
-    end = Math.max(end, stop);
-  }
-  if (shifts.length === 0) return;
-
-  for (const u of units) {
-    let by = 0;
-    for (const s of shifts) if (u.x >= s.at) by += s.by;
-    u.x -= by;
-  }
-}
+/** So viel wichtiger ist ein kurzer Weg auf den Ahnenlinien der Bezugsperson. */
+const LINEAGE_PULL = 8;
+const linkWeight = (s: Segment) => (s.lineage ? LINEAGE_PULL : 1);
 
 /** Kennung der Ehe-Linie zwischen zwei Kästen, unabhängig von der Richtung. */
 export const partnerEdgeId = (a: string, b: string) => `partner:${a < b ? `${a}-${b}` : `${b}-${a}`}`;
@@ -616,8 +470,13 @@ export type GenerationsOptions = {
    * Zeitstrahl, in dem sie auf verschiedener Höhe stehen können.
    */
   staggered?: (left: TreePerson, right: TreePerson) => boolean;
-  /** Senkrechter Abstand zwischen zwei Kartenreihen (Standard: V_GAP). */
+  /** Senkrechter Mindestabstand zwischen zwei Kartenreihen (Standard: V_GAP). */
   rowGap?: number;
+  /**
+   * Bezugsperson samt ihren Vorfahren: Ihre Verbindungen werden bevorzugt kurz
+   * und gerade geführt, denn der Schalter „Linien“ färbt sie ein.
+   */
+  lineage?: ReadonlySet<string>;
   /**
    * Reihenfolge der Kästen: `best` (Standard) vergleicht mehrere an den
    * gezeichneten Linien, `quick` nimmt den ersten Vorschlag — für den
@@ -636,28 +495,39 @@ export type GenerationsLayout = {
 /** Kästen, die nach dem Anordnen um so viele Pixel zur Seite rücken, je Person. */
 type Shifts = ReadonlyMap<string, number>;
 
+/** `center`: Lage der Kästen ohne Verschiebungen — einmal gerechnet, gilt sie für jeden Versuch mit derselben Reihenfolge. */
+type Placing = { shifts: Shifts; center: { x?: Float64Array } };
+
 /**
- * Bis zu so vielen Kästen (samt Korridoren) wird verglichen. Darüber gilt die
- * Reihenfolge aus `orderLayers` ohne Gegenprobe: Jeder Vergleich legt den Baum
- * noch einmal ganz aus, und so große Bäume liegen ohnehin weit unter dem
- * früheren Verfahren.
+ * Bis zu so vielen Kästen (samt Korridoren) wird mit dem früheren Verfahren
+ * verglichen. Darüber kostet allein das spürbar Zeit, und der Baum liegt
+ * ohnehin bei einem Bruchteil von dessen Kreuzungen.
  */
 export const COMPARE_LIMIT = 2000;
+/** Bis zu so vielen Kästen wird überhaupt an den gezeichneten Linien nachgebessert, darüber gilt der erste Vorschlag. */
+const JUDGE_LIMIT = 6000;
 /** So viele Kreuzungen wiegt eine Stelle auf, die eine falsche Abstammung vortäuscht. */
 const FAULT = 20;
-/** So viele Verschiebungen werden je Layout höchstens probiert; bei vielen Kästen entsprechend weniger. */
+/** So viele Pixel waagerechter Weg oder Breite des ganzen Baums wiegen eine Kreuzung auf. */
+const WAY = 1500;
+/** Ab so vielen Kästen werden täuschende Stellen nur noch beim besten Vorschlag aufgelöst. */
+const MANY = 500;
+/** So viele Verschiebungen werden je Layout höchstens einzeln probiert; bei vielen Kästen entsprechend weniger. */
 const MAX_SHIFTS = 60;
-const SHIFT_BUDGET = 24_000;
+const SHIFT_BUDGET = 8000;
+/** Runden, in denen alle täuschenden Stellen auf einmal angegangen werden: Versatz und der wievielte Kasten rückt. */
+const SPREAD: [by: number, choice: number][] = [[16, 0], [-16, 0], [28, 1], [-16, 2], [16, 3]];
 
 /**
  * Generationen-Layout mit Gegenprobe: ausgelegt wird jeder Vorschlag für die
- * Reihenfolge der Kästen, auch der des früheren Verfahrens, und gezählt wird
+ * Reihenfolge der Kästen, auch der des früheren Verfahrens, und gemessen wird
  * an den gezeichneten Linien.
  *
  * - Nie mehr Kreuzungen als mit dem früheren Verfahren.
  * - Stellen, die eine falsche Abstammung vortäuschen (`misleadingSpots`), sind
  *   schwere Fehler; um sie aufzulösen, rücken einzelne Kästen zur Seite.
- * - Sonst gewinnen die wenigsten Kreuzungen, bei Gleichstand der erste Vorschlag.
+ * - Sonst gewinnt, was zusammen am wenigsten kostet: Kreuzungen und lange Wege.
+ *   Bei Gleichstand der erste Vorschlag.
  */
 export function layoutGenerations(data: TreeData, options: GenerationsOptions = {}): GenerationsLayout {
   const gen = options.generations
@@ -665,35 +535,68 @@ export function layoutGenerations(data: TreeData, options: GenerationsOptions = 
     : computeGenerations(data);
   const { units, segments, couples } = prepareUnits(data, gen, options);
   const graph = layerGraph(units, segments, couples);
-  const arrange = (order: number[], shifts: Shifts = new Map()) => arrangeUnits(data, gen, options, order, shifts);
+  const arrange = (order: number[], placing: Placing = { shifts: new Map(), center: {} }) => arrangeUnits(data, gen, options, order, placing);
   // Früher zählten Ehe-Linien zwischen zwei Karten beim Ordnen nicht mit.
   const formerOrder = () => alphabeticalOrder(layerGraph(units, segments, []));
-  if (options.order === "former") return arrange(formerOrder());
-  if (options.order === "quick" || units.length > COMPARE_LIMIT) return arrange(orderLayers(graph));
+  if (options.order === "quick" || (units.length > JUDGE_LIMIT && options.order !== "former")) return arrange(orderLayers(graph));
 
-  type Judged = { order: number[]; layout: GenerationsLayout; shifts: Shifts; crossings: number; faults: number; spots: Misleading[] };
-  const judge = (order: number[], shifts?: Shifts): Judged => {
-    const layout = arrange(order, shifts);
+  type Judged = { order: number[]; layout: GenerationsLayout; placing: Placing; crossings: number; ways: number; width: number; faults: number; spots: Misleading[] };
+  const judge = (order: number[], placing: Placing = { shifts: new Map(), center: {} }): Judged => {
+    const layout = arrange(order, placing);
     const lines = layoutLines(layout);
     const spots = misleadingSpots(lines, layout.junctions);
-    return { order, layout, shifts: shifts ?? new Map(), crossings: crossingPairs(lines).length, faults: spots.length + stackedPairs(lines).length, spots };
+    const ways = lines.reduce((sum, { points }) => sum + Math.abs(points[0][0] - points[points.length - 1][0]), 0);
+    // Der Baum beginnt bei 0.
+    const width = layout.nodes.reduce((most, n) => Math.max(most, n.x + NODE_WIDTH), 0);
+    return { order, layout, placing, crossings: crossingCount(lines), ways, width, faults: spots.length + stackedPairs(lines).length, spots };
   };
-  const cost = (j: Judged) => j.crossings + FAULT * j.faults;
+  /** Dieselbe Reihenfolge, einzelne Kästen anders gerückt. */
+  const nudge = (j: Judged, shifts: Shifts) => judge(j.order, { shifts, center: j.placing.center });
+  const cost = (j: Judged) => j.crossings + (j.ways + j.width) / WAY + FAULT * j.faults;
 
   const judged: Judged[] = [];
   const seen = new Set<string>();
-  for (const order of layerOrders(graph)) {
+  for (const order of options.order === "former" ? [] : layerOrders(graph)) {
     // Zahlen gedachter Punkte (Ehepaare) am Ende spielen keine Rolle.
     const key = order.slice(0, units.length).join();
     if (seen.has(key)) continue;
     seen.add(key);
     judged.push(judge(order));
-    if (cost(judged.at(-1)!) === 0) return judged.at(-1)!.layout;
   }
-  const former = judge(formerOrder());
-  judged.push(former);
 
-  let tries = Math.min(MAX_SHIFTS, Math.floor(SHIFT_BUDGET / units.length));
+  /** Mehr Kreuzungen darf kein Ergebnis haben. */
+  let limit = Infinity;
+  /**
+   * Alle täuschenden Stellen auf einmal angehen. Danach bleiben nur die
+   * Verschiebungen, die ihre Stelle aufgelöst und keine neue geschaffen haben.
+   */
+  const spread = (from: Judged): Judged => {
+    let current = from;
+    for (const [by, choice] of SPREAD) {
+      if (current.spots.length === 0) break;
+      const moves = new Map<string, string[]>();
+      const taken = new Set<string>();
+      for (const { id, movable } of current.spots) {
+        const cards = movable[choice % movable.length];
+        if (cards.some((c) => taken.has(c))) continue;
+        for (const c of cards) taken.add(c);
+        moves.set(id, cards);
+      }
+      const attempt = (keep: (cards: string[]) => boolean) => {
+        const shifts = new Map(current.placing.shifts);
+        for (const cards of moves.values()) if (keep(cards)) for (const id of cards) shifts.set(id, (shifts.get(id) ?? 0) + by);
+        return nudge(current, shifts);
+      };
+      const all = attempt(() => true);
+      const involved = new Set(all.spots.flatMap((s) => s.movable.flat()));
+      const better = all.spots.length === 0 ? all : attempt((cards) => !cards.some((id) => involved.has(id)));
+      for (const next of [all, better]) if (next.crossings <= limit && cost(next) < cost(current)) current = next;
+    }
+    return current;
+  };
+
+  const allowance = Math.min(MAX_SHIFTS, Math.floor(SHIFT_BUDGET / units.length));
+  let tries = allowance;
   /** Kästen rücken, solange das täuschende Stellen auflöst — möglichst ohne neue Kreuzung. */
   const straighten = (from: Judged): Judged => {
     let current = from;
@@ -710,10 +613,10 @@ export function layoutGenerations(data: TreeData, options: GenerationsOptions = 
           if (tried.has(key)) continue;
           tried.add(key);
           if (tries-- <= 0) return better ?? current;
-          const shifts = new Map(current.shifts);
+          const shifts = new Map(current.placing.shifts);
           for (const id of cards) shifts.set(id, (shifts.get(id) ?? 0) + by);
-          const next = judge(current.order, shifts);
-          if (next.faults >= current.faults || next.crossings > former.crossings || cost(next) >= cost(better ?? current)) continue;
+          const next = nudge(current, shifts);
+          if (next.faults >= current.faults || next.crossings > limit || cost(next) >= cost(better ?? current)) continue;
           better = next;
           if (next.crossings <= current.crossings) break search;
         }
@@ -725,11 +628,25 @@ export function layoutGenerations(data: TreeData, options: GenerationsOptions = 
     }
   };
 
+  // Vergleichsmaß ist das frühere Verfahren ohne täuschende Stellen: Liegen
+  // zwei Linien aufeinander, verdecken sie Kreuzungen, die dann nicht zählen.
+  if (options.order === "former" || units.length <= COMPARE_LIMIT) {
+    const drafted = judge(formerOrder());
+    const former = units.length > MANY ? drafted : straighten(spread(drafted));
+    if (options.order === "former") return former.layout;
+    limit = former.crossings;
+    judged.push(former);
+    tries = allowance;
+  }
+
+  /** Kosten, wenn sich alle täuschenden Stellen auflösen ließen. */
+  const atBest = (j: Judged) => cost(j) - FAULT * j.faults;
   let best: Judged | null = null;
-  for (const candidate of judged.filter((j) => j.crossings <= former.crossings).sort((a, b) => a.crossings - b.crossings)) {
-    const j = straighten(candidate);
+  for (const candidate of judged.filter((j) => j.crossings <= limit).sort((a, b) => atBest(a) - atBest(b))) {
+    if (best && atBest(candidate) >= cost(best)) break;
+    const j = straighten(spread(candidate));
     if (!best || cost(j) < cost(best)) best = j;
-    if (best.faults === 0) break;
+    if (best.faults === 0 || units.length > MANY) break;
   }
   return best!.layout;
 }
@@ -774,12 +691,16 @@ function prepareUnits(data: TreeData, gen: Map<string, number>, options: Generat
   const units: Unit[] = [...realUnits];
   const segments: Segment[] = [];
 
+  const { lineage: ancestors } = options;
+  const among = (ids: Set<string>) => ancestors !== undefined && [...ids].some((id) => ancestors.has(id));
+
   for (const pair of pairs.values()) {
     const from = pair.source.generation;
     const to = pair.target.generation;
+    const lineage = among(pair.from) && among(pair.to);
 
     if (to - from <= 1) {
-      segments.push({ upper: pair.source, lower: pair.target });
+      segments.push({ upper: pair.source, lower: pair.target, lineage });
       continue;
     }
 
@@ -796,10 +717,10 @@ function prepareUnits(data: TreeData, gen: Map<string, number>, options: Generat
       };
       units.push(dummy);
       pair.via.push(dummy);
-      segments.push({ upper: previous, lower: dummy });
+      segments.push({ upper: previous, lower: dummy, lineage });
       previous = dummy;
     }
-    segments.push({ upper: previous, lower: pair.target });
+    segments.push({ upper: previous, lower: pair.target, lineage });
   }
 
   const couples: [Unit, Unit][] = [];
@@ -818,10 +739,9 @@ function arrangeUnits(
   gen: Map<string, number>,
   options: GenerationsOptions,
   order: number[],
-  shifts: Shifts,
+  placing: Placing,
 ): GenerationsLayout {
   const idx = indexTree(data);
-  const pitch = NODE_HEIGHT + (options.rowGap ?? V_GAP);
   const { realUnits, units, segments, pairs, anchorOf, unitById } = prepareUnits(data, gen, options);
   units.forEach((u, i) => (u.order = order[i]));
 
@@ -835,7 +755,7 @@ function arrangeUnits(
     layer.sort((a, b) => a.order - b.order);
   }
 
-  placeHorizontally(byGeneration, units, segments, options.staggered, shifts);
+  placeHorizontally(byGeneration, units, segments, options, placing);
 
   // Seiten der Partner erst jetzt festlegen: dafür müssen die Eltern stehen.
   // Ein Kasten heißt wie seine linke Person, danach also neu verankern.
@@ -896,7 +816,8 @@ function arrangeUnits(
       person,
       partner: u.partner,
       x: u.x,
-      y: u.generation * pitch,
+      // Die Höhe der Reihe steht erst fest, wenn die Linien geführt sind.
+      y: 0,
       marriage,
       hasDescendants:
         u.partner ? centered.has(u) : (idx.childrenOf.get(person.id)?.length ?? 0) > 0,
@@ -914,11 +835,6 @@ function arrangeUnits(
       kind: "parent",
       sourceSide: sideIn(pair.source, pair.from),
       targetSide: sideIn(pair.target, pair.to),
-      // Korridor durch die übersprungenen Ebenen.
-      waypoints: pair.via.map((v) => ({
-        x: v.x + DUMMY_WIDTH / 2,
-        y: v.generation * pitch + NODE_HEIGHT / 2,
-      })),
     });
   }
 
@@ -957,7 +873,7 @@ function arrangeUnits(
     }
   }
 
-  const junctions = buildJunctions(data, realUnits, anchorOf, pitch);
+  const junctions = buildJunctions(data, realUnits, anchorOf);
 
   // Kanten entfernen, die ein Treffpunkt ersetzt: sonst liefe zusätzlich zur
   // Gabelung noch je eine Einzellinie von jedem Elternteil zu jedem Kind.
@@ -971,31 +887,35 @@ function arrangeUnits(
   }
 
   const drawn = edges.filter((e) => !superseded.has(e.id));
-  routeLines({ edges: drawn, junctions, pairs, unitById, pitch });
+  const rowY = routeLines({ edges: drawn, junctions, pairs, unitById, rowGap: options.rowGap ?? V_GAP });
+  realUnits.forEach((u, i) => (nodes[i].y = rowY(u.generation)));
   return { nodes, edges: drawn, junctions };
 }
 
 /**
  * Höhe aller waagerechten Stücke festlegen — je Zwischenraum gemeinsam für
- * Abstammungslinien, Treffpunkte und Ehe-Linien (assignDrops), damit sie sich
- * möglichst nicht kreuzen und nie aufeinanderliegen. Trägt die Höhen in
- * Kanten und Treffpunkte ein.
+ * Abstammungslinien, Treffpunkte und Ehe-Linien (layLanes), damit sie sich
+ * möglichst nicht kreuzen und nie aufeinanderliegen. Wo viele Linien
+ * nebeneinander laufen, wächst der Zwischenraum, statt sie zusammenzudrängen.
+ * Trägt die Höhen in Kanten und Treffpunkte ein; Ergebnis ist die Oberkante
+ * jeder Kartenreihe.
  */
 function routeLines({
   edges,
   junctions,
   pairs,
   unitById,
-  pitch,
+  rowGap,
 }: {
   edges: LayoutEdge[];
   junctions: ParentJunction[];
   pairs: Map<string, Pair>;
   unitById: Map<string, Unit>;
-  pitch: number;
-}): void {
+  rowGap: number;
+}): (row: number) => number {
   const gaps = new Map<number, Map<string, LineNet>>();
   const apply: ((dropOf: (gap: number, key: string) => number) => void)[] = [];
+  const rows: number[] = [];
   const netOf = (gap: number, key: string): LineNet => {
     const nets = gaps.get(gap) ?? new Map<string, LineNet>();
     gaps.set(gap, nets);
@@ -1003,7 +923,12 @@ function routeLines({
     nets.set(key, net);
     return net;
   };
-  const corridor = (v: Unit): Waypoint => ({ x: v.x + DUMMY_WIDTH / 2, y: v.generation * pitch + NODE_HEIGHT / 2 });
+  // Die Höhe folgt, sobald alle Reihen stehen.
+  const corridor = (v: Unit): Waypoint => {
+    const point = { x: v.x + DUMMY_WIDTH / 2, y: 0 };
+    apply.push(() => (point.y = rows[v.generation] + NODE_HEIGHT / 2));
+    return point;
+  };
   const cx = (v: Unit) => v.x + DUMMY_WIDTH / 2;
 
   /**
@@ -1075,14 +1000,23 @@ function routeLines({
     }
     apply.push((dropOf) => {
       const drop = dropOf(row, j.id);
-      j.y = row * pitch + NODE_HEIGHT + HANDLE_OFFSET + drop - JUNCTION_SIZE / 2;
+      j.y = rows[row] + NODE_HEIGHT + HANDLE_OFFSET + drop - JUNCTION_SIZE / 2;
       // Die Linien zu den Kindern beginnen unter dem Punkt, laufen aber auf seiner Höhe.
       for (const r of Object.values(j.childRoutes!)) r.drop = -JUNCTION_SIZE / 2;
     });
   }
 
-  const drops = new Map([...gaps].map(([gap, nets]) => [gap, assignDrops([...nets.values()], pitch - NODE_HEIGHT)]));
+  const last = [...unitById.values()].reduce((most, u) => Math.max(most, u.generation), 0);
+  const drops = new Map<number, Map<string, number>>();
+  let y = 0;
+  for (let row = 0; row <= last; row++) {
+    rows.push(y);
+    const lanes = layLanes([...(gaps.get(row)?.values() ?? [])], rowGap);
+    drops.set(row, lanes.drops);
+    y += NODE_HEIGHT + lanes.gap;
+  }
   for (const run of apply) run((gap, key) => drops.get(gap)!.get(key)!);
+  return (row) => rows[row];
 }
 
 /**
@@ -1095,7 +1029,6 @@ function buildJunctions(
   data: TreeData,
   units: Unit[],
   anchorOf: Map<string, string>,
-  pitch: number,
 ): ParentJunction[] {
   const unitById = new Map(units.map((u) => [u.id, u]));
 
@@ -1144,18 +1077,13 @@ function buildJunctions(
     const parentSides = sides(parentUnits, group.parents);
     const childSides = sides(childUnits, group.children);
 
-    const lowestParent = Math.max(...parentUnits.map((u) => u.generation));
-    const highestChild = Math.min(...childUnits.map((u) => u.generation));
-
     junctions.push({
       id: `junction:${key}`,
       // Über der Mitte der Kinder: die Elternlinien laufen dort zusammen und
       // gehen ohne Umweg nach unten weiter.
       x: childUnits.reduce((sum, u) => sum + sideX(u, childSides[u.id]), 0) / childUnits.length,
-      // Mittig zwischen der unteren Elternebene und der oberen Kindebene.
-      y:
-        (lowestParent * pitch + NODE_HEIGHT + highestChild * pitch) /
-        2,
+      // Auf der Höhe des waagerechten Stücks (routeLines).
+      y: 0,
       parentUnitIds: parentUnits.map((u) => u.id),
       childUnitIds: childUnits.map((u) => u.id),
       parentSides,
@@ -1175,32 +1103,27 @@ function buildJunctions(
 const PX_PER_YEAR = 30;
 const TIMELINE_TOP = 60;
 
-const yearOf = (iso: string | null | undefined): number | null => {
-  if (!iso) return null;
-  const y = new Date(iso).getUTCFullYear();
-  return Number.isFinite(y) ? y : null;
-};
-
 /**
  * Zeitliche Ansicht: die Höhe ergibt sich aus dem Jahr, nicht aus der
  * Generation. Die waagerechte Position wird aus der Generationenansicht
  * übernommen — so bleiben Familienstränge als Spalten beieinander, statt dass
  * Verwandte quer über die Fläche verstreut werden.
  *
- * Personen ohne Geburtsdatum haben auf einer Zeitachse keinen Platz; sie
- * kommen in ein eigenes Band unterhalb der Achse, statt stillschweigend bei
- * Jahr 0 zu landen.
+ * Wer kein Geburtsdatum hat, steht auf seinem geschätzten Jahr
+ * (lib/birth-estimate.ts) und ist als geschätzt gekennzeichnet (`estimated`).
+ * Nur wer gar keinen Anhaltspunkt hat, kommt in ein eigenes Band unterhalb der
+ * Achse; die Jahre laufen dort nicht weiter.
  */
-export function layoutTimeline(data: TreeData) {
+export function layoutTimeline(data: TreeData, { lineage }: Pick<GenerationsOptions, "lineage"> = {}) {
   // Ohne Zusammenfassen der Ehepaare: auf einer Zeitachse bestimmt das
   // Geburtsjahr die Höhe, und eine gemeinsame Karte zwänge beide Partner auf
   // dieselbe — bei Norbert (*1962) und Petra (*1967) sichtbar falsch. Die Ehe
   // erscheint hier ohnehin als eigener Knoten an ihrem Datum.
   const idx = indexTree(data);
 
-  const years = data.persons
-    .map((p) => yearOf(p.birthDate))
-    .filter((y): y is number => y !== null);
+  const estimates = estimateBirthYears(data);
+  const yearFor = (p: TreePerson) => yearOf(p.birthDate) ?? estimates.get(p.id) ?? null;
+  const years = data.persons.map(yearFor).filter((y): y is number => y !== null);
 
   const marriageYears = data.relationships
     .filter((r) => r.type === "PARTNER_OF")
@@ -1208,8 +1131,9 @@ export function layoutTimeline(data: TreeData) {
     .filter((y): y is number => y !== null);
 
   const allYears = [...years, ...marriageYears];
-  const minYear = allYears.length ? Math.min(...allYears) : 1900;
-  const maxYear = allYears.length ? Math.max(...allYears) : 2000;
+  // Ohne ein einziges Jahr bleibt die Achse leer.
+  const minYear = allYears.reduce((a, b) => Math.min(a, b), Infinity);
+  const maxYear = allYears.reduce((a, b) => Math.max(a, b), -Infinity);
 
   /**
    * Jahre ohne Einträge zusammenstauchen.
@@ -1244,36 +1168,33 @@ export function layoutTimeline(data: TreeData) {
   // Wie weit zwei Karten senkrecht mindestens auseinander sein müssen, damit
   // sie übereinander stehen dürfen und eine Linie dazwischen Platz hat.
   const BAND = NODE_HEIGHT + LINE_ROOM;
+  // Eine Ehe ohne Datum wird als Bogen unter den Karten gezeichnet: Überdeckten
+  // sich die Partner, liefe er durch die untere Karte.
+  const undatedCouples = new Set(data.relationships.filter((r) => r.type === "PARTNER_OF" && yearOf(r.startDate) === null).map((r) => partnerEdgeId(r.fromPersonId, r.toPersonId)));
   const base = layoutGenerations(data, {
     mergeCouples: false,
     order: "quick",
+    lineage,
     staggered: (a, b) => {
-      const [ya, yb] = [yearOf(a.birthDate), yearOf(b.birthDate)];
+      if (undatedCouples.has(partnerEdgeId(a.id, b.id))) return false;
+      const [ya, yb] = [yearFor(a), yearFor(b)];
       return ya !== null && yb !== null && Math.abs(toY(ya) - toY(yb)) >= BAND;
     },
   });
 
-  const undatedBandY = toY(maxYear) + NODE_HEIGHT + 140;
+  const bandY = cursor + NODE_HEIGHT + 140;
 
   const nodes: LayoutNode[] = [];
   const undated: LayoutNode[] = [];
-
   for (const node of base.nodes) {
-    // Bei einer Doppelkarte bestimmt der frühere der beiden Geburtsjahrgänge
-    // die Höhe — sonst säße das Paar willkürlich beim Erstgenannten.
-    const own = yearOf(node.person.birthDate);
-    const partner = node.partner ? yearOf(node.partner.birthDate) : null;
-    const year =
-      own !== null && partner !== null
-        ? Math.min(own, partner)
-        : (own ?? partner);
-
-    if (year === null) {
-      undated.push({ ...node, y: undatedBandY });
-      continue;
-    }
-    nodes.push({ ...node, y: toY(year) });
+    const year = yearFor(node.person);
+    if (year === null) undated.push(node);
+    else nodes.push({ ...node, y: toY(year), ...(estimates.has(node.person.id) ? { estimated: true } : {}) });
   }
+  // Im Band stehen Verwandte wie in der Generationenansicht untereinander, die
+  // Reihen beginnen für jede Familie oben.
+  const bandRow = rowsWithinFamilies(undated, idx);
+  undated.forEach((node, i) => (undated[i] = { ...node, y: bandY + bandRow(node) * (NODE_HEIGHT + V_GAP) }));
 
   nodes.push(...undated);
 
@@ -1339,16 +1260,39 @@ export function layoutTimeline(data: TreeData) {
     maxYear,
     toY,
     ticks: [] as { year: number; y: number }[],
-    undatedY: undated.length > 0 ? undatedBandY : null,
+    /** Band „ohne Datum“: Oberkante seiner Fläche und Anzahl der Personen darin; sonst null. */
+    undated: undated.length > 0 ? { y: bandY - 70, count: undated.length } : null,
   };
 
-  // Beschriftung alle 10 Jahre, auf glatte Jahrzehnte gerundet.
-  for (let y = Math.floor(minYear / 10) * 10; y <= maxYear + 10; y += 10) {
-    if (y < minYear - 10) continue;
-    axis.ticks.push({ year: y, y: toY(y) });
-  }
+  // Beschriftung alle 10 Jahre, auf glatte Jahrzehnte gerundet — nur so weit,
+  // wie es Einträge gibt.
+  for (let y = Math.ceil(minYear / 10) * 10; y <= maxYear; y += 10) axis.ticks.push({ year: y, y: toY(y) });
+  if (axis.ticks.length === 0 && allYears.length > 0) axis.ticks.push({ year: minYear, y: toY(minYear) });
 
   return { nodes, edges, events, eventPositions, eventRoutes, axis, junctions };
+}
+
+/** Reihe jeder Karte innerhalb ihrer verbundenen Familie, gezählt ab deren oberster. */
+function rowsWithinFamilies(nodes: LayoutNode[], idx: ReturnType<typeof indexTree>): (node: LayoutNode) => number {
+  const byId = new Map(nodes.map((n) => [n.person.id, n]));
+  const rows = new Map<LayoutNode, number>();
+  for (const first of nodes) {
+    if (rows.has(first)) continue;
+    const family = [first];
+    rows.set(first, 0);
+    for (let i = 0; i < family.length; i++) {
+      const { id } = family[i].person;
+      for (const other of [idx.parentsOf, idx.childrenOf, idx.partnersOf].flatMap((m) => m.get(id) ?? [])) {
+        const node = byId.get(other);
+        if (!node || rows.has(node)) continue;
+        rows.set(node, 0);
+        family.push(node);
+      }
+    }
+    const heights = [...new Set(family.map((n) => n.y))].sort((a, b) => a - b);
+    for (const n of family) rows.set(n, heights.indexOf(n.y));
+  }
+  return (node) => rows.get(node) ?? 0;
 }
 
 /**

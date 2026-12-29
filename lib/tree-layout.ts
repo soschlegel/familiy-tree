@@ -33,6 +33,12 @@ export type TreePerson = {
   deathDatePhrase?: string | null;
   /** Als verstorben erfasst (lib/life-status.ts) — auch ohne Sterbedatum. */
   deceased?: boolean;
+  /**
+   * Nur ohne eigenes Datum: Taufe bzw. abweichende Geburtsangabe und
+   * Beerdigung — Anhaltspunkte für die Einordnung (lib/birth-estimate.ts).
+   */
+  birthHint?: string;
+  deathHint?: string;
   primaryMediaId: string | null;
   /** Anonymer Platzhalter: der Benutzer darf diese Person nicht sehen. */
   restricted?: boolean;
@@ -134,6 +140,8 @@ export type LayoutNode = {
   /** Gehen von diesem Knoten Abstammungslinien aus? Steuert den Stiel, der
    *  die Ehe-Verbindung nach unten mit den Kindern zusammenführt. */
   hasDescendants: boolean;
+  /** Zeitstrahl: ohne Geburtsdatum, die Höhe ist geschätzt (lib/birth-estimate.ts). */
+  estimated?: boolean;
 };
 
 export type MarriageInfo = {
@@ -173,7 +181,7 @@ export type LayoutEdge = {
    */
   waypoints?: Waypoint[];
   /**
-   * Höhe des waagerechten Stücks unter der Karte (assignDrops in
+   * Höhe des waagerechten Stücks unter der Karte (layLanes in
    * lib/tree-lines.ts) — so gewählt, dass sich möglichst wenige Linien
    * kreuzen. Im Zeitstrahl nur an Ehe-Linien; Abstammung führt dort `points`.
    */

@@ -788,9 +788,14 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   an (gesperrte Zeile einer Person, die er ändert) und startet dann den Aufruf.
 - **`tree-metrics.ts`** — Kennzahlen der Linien im Stammbaum (Kreuzungen,
   Linien durch Kästen, Überlagerungen, täuschende Stellen, Breite,
-  Rechenzeit; gemessen mit `lib/line-check.ts`) und `distantMarriages`:
-  erzeugter Bestand mit Heiraten zwischen entfernten Zweigen, fester
-  Startwert, ohne Datenbank.
+  Rechenzeit; gemessen mit `lib/line-check.ts`), Ruhe des Bildes
+  (`measureCalm`: Länge aller waagerechten Stücke, die meisten nebeneinander,
+  Weg vom Kind zu den Eltern, Leerraum, Höhe; `measureLineage` dasselbe für die
+  farbigen Ahnenlinien) und erzeugte Bestände mit festem Startwert, ohne
+  Datenbank: `distantMarriages` (Heiraten zwischen entfernten Zweigen) und
+  `grownStock` (rund 2165 Personen und 3700 Beziehungen wie in einem über Jahre
+  gewachsenen Baum, mit Undatierten, zweiten Ehen, unverbundenen Familien und
+  einer Bezugsperson).
 - **`large-stock.ts`** — `createLargeStock(präfix, personen)`: großer
   erzeugter Bestand (eigene Familie, Beziehungen, Ereignisse, Quellen, Bilder,
   Herkunft) in Sammelanweisungen, mit Zahlen je Art und `remove()`.
@@ -933,16 +938,20 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Verbindung, Abgleich mit `findBloodRelation`, 12 000 Personen.
 - **`layout.test.ts`** — Generationen- und Zeitstrahl-Layout, auch mit
   Hochzeiten.
+- **`birth-estimate.test.ts`** — geschätzte Geburtsjahre (Reihenfolge der
+  Anhaltspunkte, „vor“/„nach“, Verwandte, Grenzen, Ringschlüsse).
 - **`tree-lines.test.ts`** — Linien in Fokus, ganzem Baum und Zeitstrahl:
   durch keine Karte und keine Hochzeit, nichts aufeinander, Obergrenzen der
-  Kreuzungen (nur senken, nie anheben), Doppelkarten, widersprüchliche Daten.
+  Kreuzungen (nur senken, nie anheben), Doppelkarten, widersprüchliche Daten,
+  geschätzte Lage und Band „Ohne Datum“ im Zeitstrahl.
   Für jede Familienauswahl (mit und ohne Ehen) und jede Fokusperson in jeder
   Tiefe der Mock-Daten: nie mehr Kreuzungen als mit dem früheren Verfahren
   (`order: "former"`) und keine Stelle, die eine falsche Abstammung vortäuscht
   (`misleadingSpots`), etwa ein Treffpunkt unter der Linie eines Dritten.
 - **`tree-order.test.ts`** — Reihenfolge der Kästen (`lib/layer-order.ts`):
-  Entwirren, mehrere Vorschläge, getrennte Gruppen, Beständigkeit, großer
-  Bestand. Die Kennzahlen
+  Entwirren, mehrere Vorschläge, getrennte Gruppen, Beständigkeit; Lage der
+  Kästen (`lib/layer-place.ts`); große Bestände mit Obergrenzen für Kreuzungen,
+  Linienlänge, Bündel und Ahnenlinien (nur senken, nie anheben). Die Kennzahlen
   aller Ansichten für den Vergleich zweier Stände gibt
   `TREE_METRICS=1 npx vitest run tests/tree-order.test.ts` als Tabelle aus.
 - **`life-status.test.ts`** — zentrale Regel lebend/verstorben
@@ -1093,7 +1102,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   „nicht freigegeben“ ohne Kennung oder Namen von ihm und seiner Tochter,
   Tiefe 3…7, Obergrenze, unsichtbare Mitte, Startperson (nur lesend).
 - **`focus.db.test.ts`** — Fokus-Ausschnitt mit Sichtbarkeit und Rückfall auf
-  die Startperson (nur lesend).
+  die Startperson; Taufe und Beerdigung als Anhaltspunkte (legt dafür kurz
+  Ereignisse an).
 - **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
   Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
   lesend).
@@ -1529,7 +1539,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Familie nur Hinweis, 390 px hell/dunkel mit Tippflächen, axe.
 - **`tree-focus.spec.ts`** — Fokus-Ansicht ab fester Person, Startperson;
   der Fokus wird nicht gemerkt (kein Cookie `tree-focus`).
-- **`tree-whole.spec.ts`** — Gesamtansichten Generationen und Zeitstrahl.
+- **`tree-whole.spec.ts`** — Gesamtansichten Generationen und Zeitstrahl,
+  darin geschätzte Lage und Band „Ohne Datum“.
 
 ### Ändernde Tests (`e2e/write/`, Dateien parallel, Tests einer Datei seriell)
 

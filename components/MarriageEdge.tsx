@@ -9,7 +9,7 @@ import { PARTNER_SYMBOL, partnerLineStyle, partnerMarkerLabel, shortYear } from 
 
 export type MarriageEdgeData = MarriageInfo & {
   dimmed: boolean;
-  /** Wie weit die Kante unter die Kartenreihe absinkt (assignDrops in lib/tree-lines.ts). */
+  /** Wie weit die Kante unter die Kartenreihe absinkt (layLanes in lib/tree-lines.ts). */
   drop?: number;
 };
 

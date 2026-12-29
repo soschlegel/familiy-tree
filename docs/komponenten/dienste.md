@@ -343,7 +343,10 @@ Unbekannt und gesperrt sehen bei `loadFocusTree` gleich aus. Der Ausschnitt
 baut auf demselben maskierten Graphen auf wie `loadTree`, kann also nichts
 zeigen, was dort nicht steht.
 Der Wortlaut der Lebensdaten geht bei sichtbaren Personen mit (nur wenn
-vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt.
+vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt. Fehlt
+Geburts- bzw. Sterbedatum, gehen bei sichtbaren Personen Taufe oder abweichende
+Geburtsangabe (`birthHint`) bzw. Beerdigung (`deathHint`) mit, je die früheste
+Angabe — danach ordnet der Baum sie ungefähr ein (`lib/birth-estimate.ts`).
 
 **Rechte/Datenschutz:** Art, Datum und Bild einer Beziehung erscheinen nur,
 wenn wenigstens eine Seite sichtbar ist; sonst ein neutraler Platzhalter
