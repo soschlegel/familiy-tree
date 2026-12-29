@@ -185,7 +185,9 @@ Dienst über den `Scope`.
 | `GET /api/changes/[key]` | Einträge eines Pakets | `audit:read` |
 | `GET /api/export` | Export JSON/ZIP/GEDCOM | angemeldet (nur Sichtbares) |
 | `GET /api/export/count` | Zahlen der GEDCOM-Auswahl „Ab einer Person“ | angemeldet (nur Sichtbares; Person gesperrt → 404) |
-| `POST /api/import` | Austauschformat einspielen | `data:import` |
+| `POST, GET /api/import` | Hochgeladene Sicherung: Vorschau bzw. einspielen / Ergebnis abholen | `data:import` |
+| `POST /api/import/upload` | Hochladen einer Sicherung beginnen | `data:import` |
+| `PUT, DELETE /api/import/upload/[id]` | Ein Stück der Datei / Datei verwerfen | `data:import` |
 | `POST /api/import/gedcom` | GEDCOM hochladen, Vorschau | `data:import` |
 | `GET, POST, DELETE /api/import/gedcom/[id]` | Vorschau lesen / neu berechnen / verwerfen | `data:import` |
 | `GET /api/import/gedcom/[id]/items` | Vorschau-Einträge seitenweise | `data:import` |
@@ -469,6 +471,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Bezugsperson nicht, siehe `ReferenceBar`), `mode` = `vorfahren` (Standard), `alle` oder `lebensweg`,
   `jahr` (Startjahr; sonst das Jahr mit den meisten Personen), beim
   Lebensweg `art` = `person` (Standard), `vaterlinie` oder `mutterlinie`.
+  `vollbild=1` — Karte bildschirmfüllend, alle Betriebsarten; wie beim Baum
+  nur im Browser ausgewertet (`useTreeFullscreen`).
 - **Daten:** `loadMapView` (aus `lib/services/map.ts`) mit Person, Cookie
   der Bezugsperson und Modus, dazu `loadReferenceSummary` für die Leiste; beim Lebensweg stattdessen nur
   `loadLifePathView` (`lib/services/life-path.ts`) — die Kartendaten der
@@ -1391,12 +1395,12 @@ geändertes Feld inzwischen anders gespeichert, 409 mit `conflicts` und
 
 - **`GET /api/export`** (angemeldet; enthält nur, was der Benutzer sehen
   darf): Suchparameter `format` =
-  - `json` (Standard): Austauschformat (`buildExport`) als Download
+  - `json` (Standard): Austauschformat (`exchangeJson`) als Download
     `stammbaum_<Datum>.json`;
   - `zip`: dazu die Bilddateien unter `media/`; nicht lesbare Bilder werden
     übersprungen und in `HINWEIS.txt` gezählt;
-  - `gedcom`: GEDCOM 5.5.1 (`buildGedcomExport`);
-  - `gedzip`: GEDCOM mit Bildern als ZIP (`buildGedcomZip`);
+  - `gedcom`: GEDCOM 5.5.1 (`prepareGedcomExport`);
+  - `gedzip`: GEDCOM mit Bildern als ZIP (`gedcomArchive`);
   - bei GEDCOM optional Familienauswahl `families=<id>,<id>` und
     `withoutFamily=1` (`parseExportSelection`) **oder** „Ab einer Person“
     `person=<id>` mit `partners=1`, `siblings=1`, `siblingFamilies=1`,
@@ -1405,21 +1409,37 @@ geändertes Feld inzwischen anders gespeichert, 409 mit `conflicts` und
     zugleich oder ungültige Generationen → 400); Dateiname dann
     `…_auswahl-ab-person-<Anzahl>-personen.ged|zip`;
   - anderes Format → 400.
+
+  Alle vier Downloads gehen in Stücken hinaus (`downloadResponse`,
+  `lib/download.ts`), ohne Längenangabe — der Browser zeigt keine Restzeit.
+  Rechte, Auswahl und Umfang stehen vor dem ersten Byte fest und melden
+  Fehler mit Statuscode. Ein Fehler danach bricht die Verbindung ab (der
+  Download schlägt fehl) und steht als `[download] …` im Protokoll. Bricht
+  der Browser ab, hört der Server auf.
 - **`GET /api/export/count`** (angemeldet): Zahlen der Auswahl „Ab einer
   Person“ für den Exportdialog — dieselben Parameter wie oben, Antwort
   `{ person, ancestors, descendants, siblings, partners, siblingFamilies,
   total }`, keine Kennungen (`exportLineageCount`). Drosselung wie lesende
   Anfragen.
-- **`POST /api/import`** (`data:import`; Formular `file` = JSON oder ZIP
-  mit `stammbaum.json` und `media/`; Suchparameter `apply=true`): liest und
-  prüft die Datei gegen das Austauschschema (Fehler → 400), berechnet einen
+- **`POST /api/import/upload`** (`data:import`; `{ size }`): beginnt das
+  Hochladen einer Sicherung, liefert `{ upload, pieceBytes }` (201). Zu groß
+  oder leer → 400, zu wenig Platz auf dem Server → 409.
+- **`PUT /api/import/upload/[id]?offset=…`**: ein Stück der Datei als reiner
+  Rumpf (kein Formular — Next.js nähme das ganz in den Speicher), geht als
+  Strom auf die Platte; `{ received }`. **`DELETE`** verwirft die Datei (204).
+- **`POST /api/import`** (`{ upload, size, name, apply }`): liest und
+  prüft die hochgeladene Datei gegen das Austauschschema (Fehler → 400), berechnet einen
   Plan (anlegen/aktualisieren je Art, übersprungene Bilder, inzwischen
   zusammengeführte Personen `merged`, Warnungen; ungültige Beziehungen,
   Belege und Ereignisse werden nicht übernommen). Ohne `apply` nur Vorschau
   `{ preview: true, plan }`. Mit `apply` wird derselbe Plan in einer
-  Transaktion ausgeführt — bei einem Fehler 409, nichts geändert. Die Route
-  ist dünn; Regeln, Protokoll und Tests:
-  [exchange-import.ts](dienste.md#libservicesexchange-importts).
+  Transaktion ausgeführt — bei einem Fehler 409, nichts geändert. Dauert es
+  länger als 20 s, kommt 202 `{ running: true }`; dann fragt
+  **`GET /api/import?upload=…`** weiter (wartet ebenso, gleiche Antworten), damit
+  kein Reverse-Proxy die Verbindung wegen Zeitüberschreitung trennt. Die Routen
+  sind dünn; Regeln, Protokoll und Tests:
+  [exchange-import.ts](dienste.md#libservicesexchange-importts),
+  [exchange-upload.ts](dienste.md#libservicesexchange-uploadts).
 - **`POST /api/import/gedcom`** (Formular `file`, `.ged` oder `.zip` mit
   einer `.ged`): `startGedcomImport` — legt einen Lauf an, bewahrt das
   Original auf und berechnet die Vorschau; ändert keine Stammbaumdaten.
@@ -1605,7 +1625,7 @@ Route `areas`).
 |---|---|
 | Anmeldung, Navigation, Rechte | `e2e/read/auth.spec.ts`, `navigation.spec.ts`, `permissions.spec.ts`, `mobile.spec.ts` |
 | Baum | `e2e/read/tree-focus.spec.ts`, `tree-whole.spec.ts`, `reference.spec.ts`; `e2e/write/reference.spec.ts` |
-| Karte, Orte | `e2e/read/map.spec.ts`; `e2e/write/places.spec.ts` |
+| Karte, Orte | `e2e/read/map.spec.ts`, `map-fullscreen.spec.ts`; `e2e/write/places.spec.ts` |
 | Lebensweg | `e2e/read/lifepath.spec.ts`; Unit: `tests/life-path.test.ts`, `tests/life-path.db.test.ts` |
 | Personen | `e2e/read/people-list.spec.ts`, `person-families.spec.ts`, `dates.spec.ts`; `e2e/write/person-lifecycle.spec.ts`, `genealogy.spec.ts`, `dates.spec.ts` |
 | Statistik | `e2e/read/statistics.spec.ts`; Unit: `tests/statistics.test.ts`, `tests/statistics.db.test.ts` |

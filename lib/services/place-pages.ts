@@ -9,6 +9,7 @@ import { toPersonBrief, type PersonBrief } from "./dto";
 import { entryLabel, type Gazetteer, type GeoEntry } from "../places/gazetteer";
 import { getGazetteer } from "../places/gazetteer-file";
 import { normalizeForLookup, placeKey } from "../places/normalize";
+import { personName } from "../person-name";
 
 /**
  * Ortsseiten und Ortsverweise (docs/fachlich/karte-und-orte.md).
@@ -226,7 +227,7 @@ export async function getPlacePage(scope: Scope, ref: string, opts: { page?: num
     if (!person) {
       const brief = toPersonBrief(p);
       const lifespan = lifeSpan(brief);
-      people.set(p.id, (person = { id: p.id, name: [p.givenName, p.familyName].filter(Boolean).join(" "), lifespan, brief }));
+      people.set(p.id, (person = { id: p.id, name: personName(p), lifespan, brief }));
     }
     return person;
   };

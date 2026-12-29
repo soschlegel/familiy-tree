@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { apiFetch } from "./api-client";
+import { discardBackup, runBackupImport, uploadBackup, type Uploaded } from "./backup-upload";
 import { useConfirm } from "./ConfirmDialog";
 import { FoldedCard } from "./DataSection";
 
@@ -32,8 +32,30 @@ export function BackupImport() {
   const [file, setFile] = useState<File | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [applied, setApplied] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** Was gerade läuft (Text am Knopf), sonst null. */
+  const [step, setStep] = useState<string | null>(null);
+  const busy = step !== null;
+  /** Auf dem Server liegende Datei: Vorschau und Einspielen lesen dieselbe. */
+  const uploaded = useRef<Uploaded | null>(null);
+  /** Kennung auch während des Hochladens, zum Verwerfen. */
+  const uploadId = useRef<string | null>(null);
+  const uploading = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  /** Laufendes Hochladen abbrechen, hochgeladene Datei löschen. */
+  function discard() {
+    uploading.current?.abort();
+    if (uploadId.current) discardBackup(uploadId.current);
+    uploadId.current = null;
+    uploaded.current = null;
+  }
+  useEffect(() => {
+    window.addEventListener("pagehide", discard);
+    return () => {
+      window.removeEventListener("pagehide", discard);
+      discard();
+    };
+  }, []);
 
   async function send(apply: boolean) {
     if (!file || busy) return;
@@ -46,20 +68,36 @@ export function BackupImport() {
       });
       if (!ok) return;
     }
-    setBusy(true);
     setError(null);
-
-    const form = new FormData();
-    form.append("file", file);
-
-    const res = await apiFetch<{ plan: Plan }>(`/api/import?apply=${apply}`, {
-      method: "POST",
-      body: form,
-    });
-
-    setBusy(false);
+    setStep("Prüfe…");
+    if (!uploaded.current) {
+      const abort = new AbortController();
+      uploading.current = abort;
+      setStep("Lade hoch…");
+      const up = await uploadBackup(file, {
+        signal: abort.signal,
+        onStart: (id) => (uploadId.current = id),
+        onProgress: (share) => setStep(`Lade hoch… ${Math.floor(share * 100)} %`),
+      });
+      if (abort.signal.aborted) {
+        setStep(null);
+        return;
+      }
+      if (!up.ok) {
+        setStep(null);
+        setPlan(null);
+        setError(up.message);
+        return;
+      }
+      uploaded.current = up.data;
+    }
+    setStep(apply ? "Spiele ein…" : "Prüfe…");
+    const res = await runBackupImport<Plan>(uploaded.current, apply);
+    setStep(null);
 
     if (!res.ok) {
+      // Datei unbrauchbar oder nicht mehr da: Die nächste Vorschau lädt sie neu hoch.
+      if (res.status === 400 || res.status === 404) uploadId.current = uploaded.current = null;
       setError(res.message);
       setPlan(null);
       return;
@@ -68,6 +106,7 @@ export function BackupImport() {
     setPlan(res.data.plan);
     setApplied(apply);
     if (apply) {
+      uploadId.current = uploaded.current = null; // der Server hat sie nach dem Einspielen gelöscht
       setFile(null);
       router.refresh();
     }
@@ -110,8 +149,10 @@ export function BackupImport() {
       <input
         id="import-file"
         type="file"
+        disabled={busy}
         accept=".json,.zip,application/json,application/zip"
         onChange={(e) => {
+          discard();
           setFile(e.target.files?.[0] ?? null);
           setPlan(null);
           setApplied(false);
@@ -127,7 +168,7 @@ export function BackupImport() {
           disabled={!file || busy}
           className="btn-secondary"
         >
-          {busy ? "Prüfe…" : "Vorschau der JSON/ZIP-Datei"}
+          {step ?? "Vorschau der JSON/ZIP-Datei"}
         </button>
         <button
           type="button"
@@ -139,6 +180,14 @@ export function BackupImport() {
           Import ausführen
         </button>
       </div>
+
+      {busy && (
+        <p className="mt-2 text-sm muted">
+          {step?.startsWith("Lade")
+            ? "Bitte die Seite offen lassen, bis die Datei hochgeladen ist."
+            : "Bei einer großen Sicherung kann das viele Minuten dauern."}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="alert-error mt-3">

@@ -5,11 +5,11 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { PersonSummary } from "@/lib/services/dto";
 import { lifeSpan } from "@/lib/tree-layout";
+import { personName } from "@/lib/person-name";
 import { kinshipHref } from "./kinship-url";
 
 type Hit = PersonSummary;
 
-const hitName = (h: Hit) => [h.givenName, h.familyName].filter(Boolean).join(" ");
 
 /**
  * Auswahlfeld einer Person auf „Wie sind wir verwandt?“. Gewählt: Name mit
@@ -142,7 +142,7 @@ export function KinshipPersonField({
                     className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-900/5 max-md:min-h-11 dark:hover:bg-white/10"
                     onClick={() => choose(h.id)}
                   >
-                    <span className="font-medium">{hitName(h)}</span>
+                    <span className="font-medium">{personName(h)}</span>
                     {lifeSpan(h) && <span className="muted"> · {lifeSpan(h)}</span>}
                   </button>
                 </li>

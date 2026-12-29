@@ -36,6 +36,7 @@ import type { FuzzyDate } from "../dates";
 import { placeKey } from "../places/normalize";
 import { LINE_KEYS, type LineKey } from "../reference";
 import { lifeSpanOf } from "../tree-layout";
+import { groupBy } from "../group-by";
 
 export const LINE_BIT: Record<LineKey, number> = { FF: 1, FM: 2, MF: 4, MM: 8 };
 export const linesFromBits = (bits: number): LineKey[] => LINE_KEYS.filter((k) => bits & LINE_BIT[k]);
@@ -172,12 +173,7 @@ export function buildMapData(input: {
   marriages?: MapMarriageInput[];
 }): MapPayload {
   const { currentYear } = input;
-  const factsOf = new Map<string, MapFactInput[]>();
-  for (const f of input.facts) {
-    const list = factsOf.get(f.personId);
-    if (list) list.push(f);
-    else factsOf.set(f.personId, [f]);
-  }
+  const factsOf = groupBy(input.facts, (f) => f.personId);
 
   const places: MapPlace[] = [];
   const placeIndex = new Map<string, number>();

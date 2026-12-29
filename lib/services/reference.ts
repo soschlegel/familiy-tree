@@ -13,6 +13,7 @@ import {
   type RelativeInfo,
 } from "../reference";
 import { canViewPerson, familyIdsOfPerson, type Scope } from "../scope";
+import { personName } from "../person-name";
 import { notFoundError } from "./errors";
 import { loadGraph, type LoadedGraph } from "./graph-data";
 
@@ -85,7 +86,7 @@ export async function resolveReference(
 
 const nameOf = (graph: LoadedGraph, id: string) => {
   const p = graph.persons.get(id)!;
-  return [p.givenName, p.familyName].filter(Boolean).join(" ");
+  return personName(p);
 };
 
 /**
@@ -102,7 +103,7 @@ export async function summarizeReference(choice: ReferenceChoice, graph?: Loaded
   } else {
     const p = await prisma.person.findUnique({ where: { id: choice.id }, select: { givenName: true, familyName: true } });
     if (!p) return null;
-    name = [p.givenName, p.familyName].filter(Boolean).join(" ");
+    name = personName(p);
   }
   return { id: choice.id, name, source: choice.source ?? "self", selfId: choice.selfId };
 }

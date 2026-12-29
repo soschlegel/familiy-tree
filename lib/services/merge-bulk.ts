@@ -6,6 +6,7 @@ import { lineageOf, scoreDuplicate } from "../duplicates";
 import { formatFuzzyYear, fuzzyField } from "../dates";
 import { forbiddenError, parseOrThrow, ServiceError } from "./errors";
 import { nameChangeSet } from "../change-sets";
+import { personName } from "../person-name";
 import { loadDuplicatePeople } from "./duplicates";
 import { loadMergeSnapshot, mergePersons, planMerge, summarizePlan, type MergeBlocker, type MergeSummary } from "./merge";
 
@@ -55,7 +56,7 @@ export type BulkResult = {
 
 /** Name mit Lebensjahren — Dubletten heißen gleich, die Daten unterscheiden sie. */
 const nameOf = (p: { givenName: string; familyName: string | null }) => {
-  const name = [p.givenName, p.familyName].filter(Boolean).join(" ");
+  const name = personName(p);
   const b = formatFuzzyYear(fuzzyField(p, "birthDate"));
   const d = formatFuzzyYear(fuzzyField(p, "deathDate"));
   return b || d ? `${name} (${[b && `*${b}`, d && `†${d}`].filter(Boolean).join(" ")})` : name;

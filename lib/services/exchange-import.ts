@@ -1,11 +1,11 @@
 import { Prisma } from "@prisma/client";
-import JSZip from "jszip";
+import { createHash } from "node:crypto";
 
 import { auditActor, auditData } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { fuzzyField, sameFuzzyDate, type FuzzyKey } from "../dates";
 import { eventIssues } from "../events";
-import { exchangeDateColumns, exchangeSchema, type ExchangeFile } from "../exchange";
+import { exchangeDateColumns, type ExchangeFile } from "../exchange";
 import { inChunks } from "../in-chunks";
 import { citationKeyExact, compareEvents, type CitationLike, type EventLike } from "../import-equality";
 import { isRecordedDeceased, type DeathFacts } from "../life-status";
@@ -17,9 +17,12 @@ import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { markImportInTx, withSearchHold } from "../search/hold";
 import { safeHttpUrl } from "../source-classify";
+import type { Spool } from "../spool";
 import { deleteObject } from "../storage";
 import { MAX_BIOLOGICAL_PARENTS, PERSON_FACTS, relationshipFacts, subtypeMatchesType } from "../validation";
+import { personName } from "../person-name";
 import { conflictError, forbiddenError, ServiceError } from "./errors";
+import { openExchangeFile, type ExchangeUpload, type SpooledSection } from "./exchange-file";
 import { lockFamilyGraph } from "./graph-lock";
 import { placeRefsFor } from "./place-identity";
 import { queuePlaceAutoAssign } from "./places";
@@ -34,6 +37,11 @@ import { checkRelationshipRules, loadRuleEdges, type RuleEdge } from "./relation
  * den Bestand, vergleicht ihn mit der Datei und liefert neben den Zahlen und
  * Hinweisen genau die Schreibschritte. Die Ausführung schreibt sie in EINER
  * Transaktion samt Protokoll — alles oder nichts.
+ *
+ * Die Datei wird in Teilen gelesen (exchange-file.ts), ebenso der Bestand
+ * dazu; fertige Schreibschritte liegen bis zur Transaktion in Zwischendateien
+ * (`Table`). Im Speicher bleiben Kennungen und Verweise, nie alle Volltexte
+ * oder Bilder.
  *
  * Regeln (docs/fachlich/austauschformat.md):
  * - Ein Import leert nie: Fehlt ein Feld oder ist es ausdrücklich leer, bleibt
@@ -76,48 +84,6 @@ export type ExchangeImportPlan = {
   merged: ExchangeMerged[];
   warnings: string[];
 };
-
-export type ExchangeUpload = { data: ExchangeFile; files: Map<string, Buffer> };
-
-// ---------------------------------------------------------------------------
-// Datei lesen
-// ---------------------------------------------------------------------------
-
-/** Liest JSON bzw. ZIP und liefert Inhalt plus die enthaltenen Bilddateien. */
-export async function readExchangeUpload(buffer: Buffer): Promise<ExchangeUpload> {
-  const files = new Map<string, Buffer>();
-
-  // ZIP beginnt mit "PK" — verlässlicher als der Dateiname.
-  const isZip = buffer.length > 1 && buffer[0] === 0x50 && buffer[1] === 0x4b;
-  let json: string;
-
-  if (isZip) {
-    const zip = await JSZip.loadAsync(buffer);
-    const entry = zip.file("stammbaum.json");
-    if (!entry) throw new Error("Im Archiv fehlt stammbaum.json.");
-    json = await entry.async("string");
-
-    const jobs: Promise<void>[] = [];
-    zip.folder("media")?.forEach((relativePath, item) => {
-      if (item.dir) return;
-      jobs.push(item.async("nodebuffer").then((content) => void files.set(relativePath, content)));
-    });
-    await Promise.all(jobs);
-  } else {
-    json = buffer.toString("utf8");
-  }
-
-  const parsed = exchangeSchema.safeParse(JSON.parse(json));
-  if (!parsed.success) {
-    throw new Error(
-      `Datei entspricht nicht dem Austauschformat: ${parsed.error.issues
-        .slice(0, 3)
-        .map((i) => `${i.path.join(".")} ${i.message}`)
-        .join("; ")}`,
-    );
-  }
-  return { data: parsed.data, files };
-}
 
 // ---------------------------------------------------------------------------
 // Felder je Art
@@ -219,53 +185,172 @@ const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(canon(a)
 
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
 
-/** Einträge einer Art: Bestand, geplante neue Zeilen und geplante Änderungen. */
-class Table {
-  readonly rows = new Map<string, Row>();
-  readonly created = new Map<string, Row>();
-  readonly patches = new Map<string, Row>();
+type Created = { n: number; row: Row };
+type Patched = { id: string; patch: Row };
 
-  constructor(existing: object[]) {
-    for (const r of existing as Row[]) this.rows.set(r.id as string, r);
+/**
+ * Einträge einer Art: Bestand, geplante neue Zeilen und geplante Änderungen.
+ *
+ * Ganze Zeilen bleiben nur, solange sie gebraucht werden: Je Teil der Datei
+ * lädt `load` den Bestand dazu, `flush` legt die fertigen Schreibschritte in
+ * den Zwischendateien ab und vergisst die Zeilen. Dauerhaft im Speicher
+ * bleiben die Kennungen und die Spalten in `slim`. Zeilen, die später noch
+ * einmal drankommen (`hold`: Kennung steht mehrfach in der Datei,
+ * zusammengeführt), bleiben bis `finish`.
+ */
+class Table {
+  /** Ganze Zeilen: der laufende Teil und die gehaltenen. */
+  private readonly rows = new Map<string, Row>();
+  /** Alle bekannten Einträge mit den Spalten aus `slim`. */
+  private readonly known = new Map<string, Row>();
+  private readonly fresh = new Set<string>();
+  private readonly created = new Map<string, Created>();
+  private readonly patches = new Map<string, Row>();
+  private counter = 0;
+  /** Nachträglich herausgenommene neue Einträge bzw. Änderungen der Art. */
+  private readonly dropped = new Set<string>();
+  private readonly keptSubtype = new Set<string>();
+  /** Vorhandene Einträge, deren Art (`subtype`) der Import ändert: ID → neue Art. */
+  readonly subtypes = new Map<string, string>();
+  /** Beim Vergessen einer Zeile, mit ihrem Endstand. */
+  onForget: ((id: string, row: Row) => void) | null = null;
+
+  constructor(
+    private readonly find: (where: Row) => Promise<object[]>,
+    private readonly hold: (id: string, row: Row) => boolean,
+    private readonly slim: string[] = [],
+    /** Fehlt bei der Vorschau: Die Schritte werden nur gezählt. */
+    private readonly out: { created: Spool<Created>; patched: Spool<Patched> } | null = null,
+  ) {}
+
+  private slimmed(row: Row): Row {
+    return this.slim.length ? Object.fromEntries(this.slim.map((c) => [c, row[c]])) : NOTHING;
   }
+  /** Zeilen aus dem Bestand; schon geladene (womöglich geänderte) bleiben. */
+  private put(rows: object[]): void {
+    for (const r of rows as Row[]) {
+      const id = r.id as string;
+      if (this.rows.has(id) || this.fresh.has(id)) continue;
+      this.rows.set(id, r);
+      if (!this.known.has(id)) this.known.set(id, this.slimmed(r));
+    }
+  }
+  /** Bestand zu diesen Kennungen laden. */
+  async load(ids: Iterable<string>): Promise<void> {
+    this.put(await inChunks([...ids].filter((id) => !this.rows.has(id) && !this.fresh.has(id)), (part) => this.find({ id: { in: part } })));
+  }
+  /** Bestand an diesen Trägern laden, je Spalte. */
+  async loadOwned(owners: Record<string, Set<string>>): Promise<void> {
+    for (const [col, set] of Object.entries(owners)) this.put(await inChunks(set, (part) => this.find({ [col]: { in: part } })));
+  }
+  /** Vorhandene Einträge nur vormerken (`rows`: Kennung und die Spalten aus `slim`). */
+  note(rows: object[]): void {
+    for (const r of rows as Row[]) if (!this.known.has(r.id as string)) this.known.set(r.id as string, this.slimmed(r));
+  }
+
+  /** Ganze Zeile — nur aus dem laufenden Teil oder gehalten. */
   get(id: string): Row | null {
     return this.rows.get(id) ?? null;
   }
+  /** Spalten aus `slim`, für jeden bekannten Eintrag. */
+  brief(id: string): Row | null {
+    return this.known.get(id) ?? null;
+  }
   has(id: string): boolean {
-    return this.rows.has(id);
+    return this.known.has(id);
   }
   /** Schon im Bestand (nicht erst durch diesen Import)? */
   stored(id: string): boolean {
-    return this.rows.has(id) && !this.created.has(id);
+    return this.known.has(id) && !this.fresh.has(id);
   }
+  storedIds(): string[] {
+    return [...this.known.keys()].filter((id) => !this.fresh.has(id));
+  }
+  freshIds(): string[] {
+    return [...this.fresh];
+  }
+  loaded(): IterableIterator<[string, Row]> {
+    return this.rows.entries();
+  }
+
   create(id: string, row: Row): void {
     const full = { id, ...row };
     this.rows.set(id, full);
-    this.created.set(id, full);
+    this.known.set(id, this.slimmed(full));
+    this.fresh.add(id);
+    // Kennung mehrfach in der Datei: Der Platz des ersten bleibt.
+    this.created.set(id, { n: this.created.get(id)?.n ?? this.counter++, row: full });
   }
   /** Neuen Eintrag wieder herausnehmen. */
   drop(id: string): void {
     this.rows.delete(id);
-    this.created.delete(id);
+    this.known.delete(id);
+    this.fresh.delete(id);
+    this.dropped.add(id);
   }
-  /** Vorgemerkte Änderung eines Felds zurücknehmen (`old`: Wert im Bestand). */
-  keepField(id: string, field: string, old: unknown): void {
-    const { [field]: _dropped, ...rest } = this.patches.get(id) ?? {};
-    if (Object.keys(rest).length) this.patches.set(id, rest);
-    else this.patches.delete(id);
-    this.rows.set(id, { ...this.rows.get(id), [field]: old });
+  /** Vorgemerkte Änderung der Art zurücknehmen (`old`: Wert im Bestand). */
+  keepSubtype(id: string, old: string): void {
+    this.keptSubtype.add(id);
+    this.subtypes.delete(id);
+    this.known.set(id, { ...this.known.get(id), subtype: old });
   }
   /** Nur wirklich Geändertes vormerken. */
   patch(id: string, values: Row): void {
     const row = this.rows.get(id)!;
     const changed = Object.entries(values).filter(([k, v]) => v !== undefined && !sameValue(row[k], v));
     if (!changed.length) return;
-    if (!this.created.has(id)) this.patches.set(id, { ...this.patches.get(id), ...Object.fromEntries(changed) });
-    const next = { ...row, ...Object.fromEntries(changed) };
+    const patch = Object.fromEntries(changed);
+    const next = { ...row, ...patch };
     this.rows.set(id, next);
-    if (this.created.has(id)) this.created.set(id, next);
+    this.known.set(id, this.slimmed(next));
+    if (this.fresh.has(id)) this.created.get(id)!.row = next;
+    else {
+      this.patches.set(id, { ...this.patches.get(id), ...patch });
+      if (patch.subtype) this.subtypes.set(id, patch.subtype as string);
+    }
+  }
+
+  /** Ein Teil der Datei ist fertig: Schreibschritte ablegen, Zeilen vergessen. */
+  async flush(all = false): Promise<void> {
+    for (const [id, row] of [...this.rows]) {
+      if (!all && this.hold(id, row)) continue;
+      const created = this.created.get(id);
+      const patch = this.patches.get(id);
+      if (created) await this.out?.created.add(created);
+      if (patch) await this.out?.patched.add({ id, patch });
+      this.onForget?.(id, row);
+      this.created.delete(id);
+      this.patches.delete(id);
+      this.rows.delete(id);
+    }
+  }
+  /** Auch die gehaltenen Zeilen ablegen. */
+  finish(): Promise<void> {
+    return this.flush(true);
+  }
+
+  /**
+   * Neue Zeilen in Teilen. Aufsteigende Zeitstempel, die letzte Zeile zuletzt:
+   * Undatiertes behält die Reihenfolge der Datei.
+   */
+  async *newRows(base: number): AsyncGenerator<Row[]> {
+    for await (const part of this.out!.created.batches(WRITE_CHUNK)) {
+      yield part.filter(({ row }) => !this.dropped.has(row.id as string)).map(({ n, row }) => ({ ...row, createdAt: new Date(base - this.counter + n) }));
+    }
+  }
+  async *changes(): AsyncGenerator<Patched[]> {
+    for await (const part of this.out!.patched.batches(WRITE_CHUNK)) {
+      const kept = part.map(({ id, patch }) => {
+        if (!this.keptSubtype.has(id)) return { id, patch };
+        const { subtype: _dropped, ...rest } = patch;
+        return { id, patch: rest };
+      });
+      yield kept.filter(({ patch }) => Object.keys(patch).length > 0);
+    }
   }
 }
+
+const NOTHING: Row = Object.freeze({});
 
 // ---------------------------------------------------------------------------
 // Nur Leeres füllen (zusammengeführte Einträge)
@@ -314,8 +399,8 @@ function invalidRelationship(type: RelType, subtype: string, from: string, to: s
 }
 
 const ruleEdge = (r: Row): RuleEdge => ({ id: r.id as string, type: r.type as string, subtype: r.subtype as string, from: r.fromPersonId as string, to: r.toPersonId as string });
-/** Vorhandene Beziehungen, deren Art der Import ändert: ID → neue Art. */
-const subtypeChanges = (t: Table) => new Map([...t.patches].flatMap(([id, p]) => (p.subtype ? [[id, p.subtype as string] as const] : [])));
+/** Geplante neue Beziehungen, in der Reihenfolge der Datei. */
+const newEdges = (t: Table) => t.freshIds().map((id) => ruleEdge(t.brief(id)!));
 
 type FactName = (typeof PERSON_FACTS)[number];
 
@@ -349,9 +434,12 @@ function invalidEvent(e: ExchangeFile["events"][number], row: Row, type: RelType
 // Auswertung
 // ---------------------------------------------------------------------------
 
-type Tables = Record<"persons" | "relationships" | "sources" | "events" | "personNames" | "citations" | "externalIds" | "rawRecords", Table>;
+type Tables = Record<SpooledSection, Table>;
 type PrimaryLink = { ownerId: string; mediaId: string; isPrimary: boolean };
 type SortedLink = { ownerId: string; mediaId: string; sortOrder: number };
+type PrimaryMedia = { mediaId: string; isPrimary?: boolean };
+type SortedMedia = { mediaId: string; sortOrder: number };
+type Owner = { ownerId: string; media: PrimaryMedia[]; fixed: boolean };
 
 type Evaluation = {
   plan: ExchangeImportPlan;
@@ -372,18 +460,27 @@ const CHUNK = 5000;
 
 export { inChunks };
 
-/** Zeilen über die eigene Kennung oder über einen Träger, jede einmal. */
-async function loadRows(ids: string[], owners: Record<string, Set<string>>, find: (where: Row) => Promise<object[]>): Promise<object[]> {
-  const out = await inChunks(ids, (part) => find({ id: { in: part } }));
-  for (const [col, set] of Object.entries(owners)) for (const row of await inChunks(set, (part) => find({ [col]: { in: part } }))) out.push(row);
-  return out;
+/** Bilder eines Datensatzes; nur Einträge mit Bildern werden gemerkt. */
+type WithMedia<M> = { id: string; media: M[] };
+
+/** Kurzer Prüfwert eines Belegs für den Vergleich — statt seines ganzen Textes. */
+const citationHash = (r: Row) => createHash("sha256").update(citationKeyExact(r as CitationLike)).digest("base64");
+
+const AGAIN = "Es wurde nichts geändert — bitte prüfe die Datei noch einmal und führe den Import dann erneut aus.";
+
+/** Eine Zeile, die es bei der ersten Abfrage noch gab, ist inzwischen weg. */
+function assertStillThere(table: Table, id: string, row: Row | null): void {
+  if (!row && table.stored(id)) throw conflictError(`Ein Eintrag, der auch in der Datei steht, wurde gerade zusammengeführt oder gelöscht. ${AGAIN}`);
 }
 
 /**
  * Was der Import täte — schreibt nichts. `stored`: Bilder, deren Datei schon
  * verarbeitet ist (Ausführung); ohne zählt jede mitgelieferte Bilddatei.
  */
-async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: Map<string, StoredImage>): Promise<Evaluation> {
+async function evaluate(scope: Scope, data: ExchangeUpload, stored?: Map<string, StoredImage>): Promise<Evaluation> {
+  /** Zwischendateien der Schreibschritte; die Vorschau braucht keine. */
+  const out = (name: SpooledSection) => (stored ? { created: data.spool<Created>(`${name}-neu`), patched: data.spool<Patched>(`${name}-geaendert`) } : null);
+  const repeated = (name: SpooledSection) => (id: string) => data.repeated[name].has(id);
   const warnings: string[] = [];
   const zero = (): Count => ({ create: 0, update: 0 });
   const plan: ExchangeImportPlan = {
@@ -401,40 +498,49 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
   };
 
   // --- Personen und Umleitungen ---
-  const wanted = new Set<string>();
-  for (const p of data.persons) wanted.add(p.id);
+  const wanted = new Set<string>(data.refs.personId.persons);
   for (const r of data.relationships) wanted.add(r.fromPersonId).add(r.toPersonId);
-  for (const x of [...data.events, ...data.personNames, ...data.citations, ...data.externalIds, ...data.rawRecords]) if (x.personId) wanted.add(x.personId);
-  const persons = new Table(await inChunks(wanted, (ids) => prisma.person.findMany({ where: { id: { in: ids } } })));
+  for (const name of ["events", "personNames", "citations", "externalIds", "rawRecords"] as const) for (const id of data.refs.personId[name]) wanted.add(id);
+  /** Bleibende Personen: Für sie ist die Datei älter als das Zusammenführen. */
+  const survivors = new Set<string>();
+  const persons = new Table((where) => prisma.person.findMany({ where }), (id) => survivors.has(id) || data.repeated.persons.has(id), [], out("persons"));
+  persons.note(await inChunks(wanted, (ids) => prisma.person.findMany({ where: { id: { in: ids } }, select: { id: true } })));
   const unknown = [...wanted].filter((id) => !persons.has(id));
   const redirects = new Map<string, string>();
   for (let i = 0; i < unknown.length; i += CHUNK) {
     for (const [from, to] of await resolvePersonRedirects(scope, unknown.slice(i, i + CHUNK))) redirects.set(from, to);
   }
   const current = (id: string) => redirects.get(id) ?? id;
-  /** Bleibende Personen: Für sie ist die Datei älter als das Zusammenführen. */
-  const survivors = new Set(redirects.values());
-  for (const p of await inChunks([...survivors].filter((id) => !persons.has(id)), (ids) => prisma.person.findMany({ where: { id: { in: ids } } }))) persons.rows.set(p.id, p);
+  for (const id of redirects.values()) survivors.add(id);
+  await persons.load(survivors);
 
   const personRecords = new Map<string, Row[]>();
   const nameInFile = new Map<string, string>();
-  const nameOf = (p: Row) => [p.givenName, p.familyName].filter(Boolean).join(" ");
-  for (const p of data.persons) {
-    const id = current(p.id);
-    if (redirects.has(p.id)) nameInFile.set(p.id, nameOf(p));
-    else plan.persons[persons.stored(id) ? "update" : "create"]++;
-    if (survivors.has(id)) {
-      push(personRecords, id, p);
-      continue;
+  const personMedia: Owner[] = [];
+  for await (const batch of data.batches("persons")) {
+    await persons.load(batch.map((p) => p.id));
+    for (const p of batch) {
+      const id = current(p.id);
+      if (p.media.length) personMedia.push({ ownerId: id, media: p.media, fixed: survivors.has(id) });
+      if (redirects.has(p.id)) nameInFile.set(p.id, personName(p));
+      else plan.persons[persons.stored(id) ? "update" : "create"]++;
+      if (survivors.has(id)) {
+        push(personRecords, id, p);
+        continue;
+      }
+      const existing = persons.get(id);
+      assertStillThere(persons, id, existing);
+      // „Verstorben“ nimmt ein Import nie zurück.
+      if (existing) persons.patch(id, { ...columns(SPEC.person, p, existing), ...(p.deceased ? { deceased: true } : {}) });
+      else persons.create(id, { ...columns(SPEC.person, p, null), deceased: p.deceased ?? false });
     }
-    const existing = persons.get(id);
-    // „Verstorben“ nimmt ein Import nie zurück.
-    if (existing) persons.patch(id, { ...columns(SPEC.person, p, existing), ...(p.deceased ? { deceased: true } : {}) });
-    else persons.create(id, { ...columns(SPEC.person, p, null), deceased: p.deceased ?? false });
+    await persons.flush();
   }
   for (const id of survivors) {
     const records = personRecords.get(id) ?? [];
-    const existing = persons.get(id)!;
+    const row = persons.get(id);
+    assertStillThere(persons, id, row);
+    const existing = row!;
     const { patch, filled, kept } = fillEmpty(SPEC.person, existing, records);
     const dead = (r: Row) => isRecordedDeceased(r as DeathFacts);
     if (records.some(dead) && !dead({ ...existing, ...patch })) {
@@ -443,16 +549,26 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     }
     persons.patch(id, patch);
     plan.merged.push({
-      into: { id, name: nameOf(existing) },
+      into: { id, name: personName(existing) },
       from: [...redirects].filter(([, to]) => to === id).map(([from]) => ({ id: from, name: nameInFile.get(from) ?? null })),
       filled,
       kept,
     });
   }
+  await persons.finish();
 
   // --- Beziehungen ---
-  const relationships = new Table(await prisma.relationship.findMany());
-  const storedEdges = [...relationships.rows.values()].map(ruleEdge);
+  // Der ganze Bestand (für die Regeln), aber nur Verweise; ganze Zeilen je Teil der Datei.
+  const edgeColumns = { id: true, type: true, subtype: true, fromPersonId: true, toPersonId: true } as const;
+  const relationships: Table = new Table(
+    (where) => prisma.relationship.findMany({ where }),
+    (id, row) => data.repeated.relationships.has(id) || usedByOther(id, row),
+    Object.keys(edgeColumns),
+    out("relationships"),
+  );
+  const storedRelationships = await prisma.relationship.findMany({ select: edgeColumns });
+  relationships.note(storedRelationships);
+  const storedEdges = storedRelationships.map(ruleEdge);
   // Partnerschaften kanonisch (fromId < toId) wie die API — sonst umginge eine
   // umgekehrt gespeicherte Ehe die Eindeutigkeitsprüfung.
   const ends = (type: RelType, from: string, to: string): [string, string] => (type === "PARTNER_OF" && from > to ? [to, from] : [from, to]);
@@ -462,75 +578,98 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
   const countBio = (r: Row) => {
     if (r.type === "PARENT_OF" && r.subtype === "BIOLOGICAL") bioParents.set(r.toPersonId as string, (bioParents.get(r.toPersonId as string) ?? 0) + 1);
   };
-  for (const [id, r] of relationships.rows) {
-    relByKey.set(keyOf(r.type, r.fromPersonId, r.toPersonId), id);
+  for (const r of storedRelationships) {
+    relByKey.set(keyOf(r.type, r.fromPersonId, r.toPersonId), r.id);
     countBio(r);
   }
   const relInfo = data.relationships.map((r) => {
     const [from, to] = ends(r.type, current(r.fromPersonId), current(r.toPersonId));
-    return { r, from, to, moved: redirects.has(r.fromPersonId) || redirects.has(r.toPersonId), key: keyOf(r.type, from, to) };
+    return { id: r.id, from, to, moved: redirects.has(r.fromPersonId) || redirects.has(r.toPersonId), key: keyOf(r.type, from, to) };
   });
   // Mehrere Beziehungen der Datei sind durch das Zusammenführen eine geworden.
-  const idsByKey = new Map<string, Set<string>>();
-  for (const x of relInfo) idsByKey.set(x.key, (idsByKey.get(x.key) ?? new Set()).add(x.r.id));
-  const collapsed = new Set(relInfo.filter((x) => x.moved && idsByKey.get(x.key)!.size > 1).map((x) => x.key));
+  const idByKey = new Map<string, string>();
+  const sharedKeys = new Set<string>();
+  for (const { id, key } of relInfo) {
+    const first = idByKey.get(key);
+    if (first === undefined) idByKey.set(key, id);
+    else if (first !== id) sharedKeys.add(key);
+  }
+  const collapsed = new Set(relInfo.filter((x) => x.moved && sharedKeys.has(x.key)).map((x) => x.key));
+  /** Nennt die Datei diese Beziehung (auch) unter einer anderen Kennung? Dann kommt die Zeile womöglich noch einmal dran. */
+  const usedByOther = (id: string, row: Row) => {
+    const key = keyOf(row.type, row.fromPersonId, row.toPersonId);
+    return sharedKeys.has(key) || (idByKey.get(key) ?? id) !== id;
+  };
 
   /** Kennung in der Datei → heutige Beziehung. */
   const relAlias = new Map<string, string>();
   const relRecords = new Map<string, Row[]>();
-  for (const { r, from, to, moved, key } of relInfo) {
-    if (!persons.has(from) || !persons.has(to)) {
-      warnings.push(`Beziehung ${r.id} verweist auf unbekannte Personen und wird übersprungen.`);
-      continue;
-    }
-    if (moved && from === to) {
-      warnings.push(`Beziehung ${r.id} wird übersprungen: Beide Personen sind inzwischen zusammengeführt.`);
-      continue;
-    }
-    const existing = relationships.get(r.id);
-    const invalid = invalidRelationship(r.type, r.subtype ?? ((existing?.subtype as string | undefined) || "BIOLOGICAL"), from, to);
-    if (invalid) {
-      warnings.push(`Beziehung ${r.id} wird übersprungen: ${invalid}`);
-      continue;
-    }
-    if (!existing) {
-      const same = relByKey.get(key);
-      if (same && !(moved || collapsed.has(key) || survivors.has(from) || survivors.has(to))) {
-        warnings.push(`Beziehung ${r.id} übersprungen: bereits vorhanden.`);
+  const relationshipMedia: WithMedia<PrimaryMedia>[] = [];
+  let position = 0;
+  for await (const batch of data.batches("relationships")) {
+    await relationships.load(batch.map((r) => r.id));
+    for (const r of batch) {
+      const { from, to, moved, key } = relInfo[position++];
+      if (r.media.length) relationshipMedia.push({ id: r.id, media: r.media });
+      if (!persons.has(from) || !persons.has(to)) {
+        warnings.push(`Beziehung ${r.id} verweist auf unbekannte Personen und wird übersprungen.`);
         continue;
       }
-      if (same) {
-        plan.relationships.update++;
-        relAlias.set(r.id, same);
-        push(relRecords, same, r);
+      if (moved && from === to) {
+        warnings.push(`Beziehung ${r.id} wird übersprungen: Beide Personen sind inzwischen zusammengeführt.`);
         continue;
       }
-      const row = { ...columns(SPEC.relationship, r, null), type: r.type, fromPersonId: from, toPersonId: to };
-      if (moved && r.type === "PARENT_OF" && (row as Row).subtype === "BIOLOGICAL" && (bioParents.get(to) ?? 0) >= MAX_BIOLOGICAL_PARENTS) {
-        warnings.push(`Beziehung ${r.id} wird übersprungen: Nach dem Zusammenführen hätte das Kind mehr als ${MAX_BIOLOGICAL_PARENTS} leibliche Elternteile.`);
+      const existing = relationships.get(r.id);
+      assertStillThere(relationships, r.id, existing);
+      const invalid = invalidRelationship(r.type, r.subtype ?? ((existing?.subtype as string | undefined) || "BIOLOGICAL"), from, to);
+      if (invalid) {
+        warnings.push(`Beziehung ${r.id} wird übersprungen: ${invalid}`);
         continue;
       }
-      plan.relationships.create++;
-      relationships.create(r.id, row);
-      relByKey.set(key, r.id);
-      countBio(row);
-      continue;
+      if (!existing) {
+        const same = relByKey.get(key);
+        if (same && !(moved || collapsed.has(key) || survivors.has(from) || survivors.has(to))) {
+          warnings.push(`Beziehung ${r.id} übersprungen: bereits vorhanden.`);
+          continue;
+        }
+        if (same) {
+          plan.relationships.update++;
+          relAlias.set(r.id, same);
+          push(relRecords, same, r);
+          continue;
+        }
+        const row = { ...columns(SPEC.relationship, r, null), type: r.type, fromPersonId: from, toPersonId: to };
+        if (moved && r.type === "PARENT_OF" && (row as Row).subtype === "BIOLOGICAL" && (bioParents.get(to) ?? 0) >= MAX_BIOLOGICAL_PARENTS) {
+          warnings.push(`Beziehung ${r.id} wird übersprungen: Nach dem Zusammenführen hätte das Kind mehr als ${MAX_BIOLOGICAL_PARENTS} leibliche Elternteile.`);
+          continue;
+        }
+        plan.relationships.create++;
+        relationships.create(r.id, row);
+        relByKey.set(key, r.id);
+        countBio(row);
+        continue;
+      }
+      // Die verknüpften Personen und der Typ bleiben beim Aktualisieren fest.
+      plan.relationships[relationships.stored(r.id) ? "update" : "create"]++;
+      if (collapsed.has(key)) push(relRecords, r.id, r);
+      else relationships.patch(r.id, columns(SPEC.relationship, r, existing));
     }
-    // Die verknüpften Personen und der Typ bleiben beim Aktualisieren fest.
-    plan.relationships[relationships.stored(r.id) ? "update" : "create"]++;
-    if (collapsed.has(key)) push(relRecords, r.id, r);
-    else relationships.patch(r.id, columns(SPEC.relationship, r, existing));
+    await relationships.flush();
   }
+  await relationships.load(relRecords.keys());
   for (const [id, records] of relRecords) {
-    const { patch, kept } = fillEmpty(SPEC.relationship, relationships.get(id)!, records);
+    const row = relationships.get(id);
+    assertStillThere(relationships, id, row);
+    const { patch, kept } = fillEmpty(SPEC.relationship, row!, records);
     relationships.patch(id, patch);
     if (kept.length) warnings.push(`Beziehung ${id} ist inzwischen zusammengeführt — abweichende Angaben bleiben, wie sie sind: ${kept.join(", ")}.`);
   }
+  await relationships.finish();
   // Dieselben Regeln wie in der App, am Ergebnis aller Einträge der Datei
   // (die Ausführung prüft unter der Sperre noch einmal: assertStillValid).
-  await checkRelationshipRules(storedEdges, [...relationships.created.values()].map(ruleEdge), subtypeChanges(relationships), (id, message) => {
+  await checkRelationshipRules(storedEdges, newEdges(relationships), new Map(relationships.subtypes), (id, message) => {
     if (relationships.stored(id)) {
-      relationships.keepField(id, "subtype", storedEdges.find((e) => e.id === id)!.subtype);
+      relationships.keepSubtype(id, storedEdges.find((e) => e.id === id)!.subtype);
       warnings.push(`Beziehung ${id}: Die Art bleibt, wie sie ist — sonst: ${message}.`);
       return;
     }
@@ -546,7 +685,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
   };
   const relTypeOf = (id: string | null | undefined) => {
     const now = id ? relOf(id) : null;
-    return now ? (relationships.get(now)!.type as RelType) : undefined;
+    return now ? (relationships.brief(now)!.type as RelType) : undefined;
   };
   /** Heutiger Träger; `known` = vorhanden, `merged` = an einem zusammengeführten Eintrag. */
   const ownerOf = (x: { personId?: string | null; relationshipId?: string | null }) => {
@@ -570,7 +709,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     if (mediaIds.has(m.id)) {
       plan.media.skip++;
       listed.add(m.id);
-    } else if (!files.has(m.fileName)) plan.media.withoutFile++;
+    } else if (!data.hasFile(m.fileName)) plan.media.withoutFile++;
     else {
       plan.media.create++;
       if (!stored || stored.has(m.id)) listed.add(m.id);
@@ -579,159 +718,196 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
   for (const id of listed) mediaIds.add(id);
 
   // --- Quellen ---
-  // Auch Quellen und Ereignisse laden, auf die die Datei nur verweist.
-  const refIds = (rows: Row[], col: string) => rows.map((x) => x[col]).filter((id): id is string => typeof id === "string" && id !== "");
-  const referring: Row[] = [...data.citations, ...data.externalIds, ...data.rawRecords];
-  const sources = new Table(await loadRows([...data.sources.map((s) => s.id), ...refIds(referring, "sourceId")], {}, (where) => prisma.source.findMany({ where })));
-  for (const s of data.sources) {
-    const existing = sources.get(s.id);
-    plan.sources[sources.stored(s.id) ? "update" : "create"]++;
-    const row: Row = { ...columns(SPEC.source, s, existing), ...urlColumn(s, existing) };
-    // Kein Verweis oder einer auf ein Bild, das es hier nicht gibt, leert den vorhandenen nicht.
-    if (s.mediaId && mediaIds.has(s.mediaId)) row.mediaId = s.mediaId;
-    if (existing) sources.patch(s.id, row);
-    else sources.create(s.id, { mediaId: null, ...row, createdById: scope.userId });
+  const sources = new Table((where) => prisma.source.findMany({ where }), repeated("sources"), [], out("sources"));
+  const sourceMedia: WithMedia<SortedMedia>[] = [];
+  for await (const batch of data.batches("sources")) {
+    await sources.load(batch.map((s) => s.id));
+    for (const s of batch) {
+      if (s.media.length) sourceMedia.push({ id: s.id, media: s.media });
+      const existing = sources.get(s.id);
+      plan.sources[sources.stored(s.id) ? "update" : "create"]++;
+      const row: Row = { ...columns(SPEC.source, s, existing), ...urlColumn(s, existing) };
+      // Kein Verweis oder einer auf ein Bild, das es hier nicht gibt, leert den vorhandenen nicht.
+      if (s.mediaId && mediaIds.has(s.mediaId)) row.mediaId = s.mediaId;
+      if (existing) sources.patch(s.id, row);
+      else sources.create(s.id, { mediaId: null, ...row, createdById: scope.userId });
+    }
+    await sources.flush();
   }
+  await sources.finish();
+  // Auch Quellen (und unten Ereignisse), auf die die Datei nur verweist.
+  const referring = ["citations", "externalIds", "rawRecords"] as const;
+  const onlyReferred = (col: "sourceId" | "eventId", names: readonly SpooledSection[], table: Table) => new Set(names.flatMap((n) => [...data.refs[col][n]]).filter((id) => !table.has(id)));
+  sources.note(await inChunks(onlyReferred("sourceId", referring, sources), (ids) => prisma.source.findMany({ where: { id: { in: ids } }, select: { id: true } })));
 
   // --- Ereignisse ---
-  const events = new Table(await loadRows([...data.events.map((e) => e.id), ...refIds(referring, "eventId")], mergedOwners, (where) => prisma.event.findMany({ where })));
+  const atMerged = (r: Row) => survivors.has(r.personId as string) || mergedRels.has(r.relationshipId as string);
+  const eventColumns = { id: true, personId: true, relationshipId: true } as const;
+  const events = new Table((where) => prisma.event.findMany({ where }), (id, row) => data.repeated.events.has(id) || atMerged(row), Object.keys(eventColumns), out("events"));
+  await events.loadOwned(mergedOwners);
   const eventAlias = new Map<string, string>();
-  const missingEvents: { e: (typeof data.events)[number]; row: Row }[] = [];
-  for (const e of data.events) {
-    const existing = events.get(e.id);
-    const row = columns(SPEC.event, e, existing);
-    const invalid = invalidEvent(e, { ...existing, ...row }, relTypeOf(e.relationshipId));
-    if (invalid) {
-      warnings.push(`Ereignis ${e.id} wird übersprungen: ${invalid}`);
-      continue;
+  const eventMedia: WithMedia<SortedMedia>[] = [];
+  const missingEvents: { id: string; row: Row }[] = [];
+  for await (const batch of data.batches("events")) {
+    await events.load(batch.map((e) => e.id));
+    for (const e of batch) {
+      if (e.media.length) eventMedia.push({ id: e.id, media: e.media });
+      const existing = events.get(e.id);
+      const row = columns(SPEC.event, e, existing);
+      const invalid = invalidEvent(e, { ...existing, ...row }, relTypeOf(e.relationshipId));
+      if (invalid) {
+        warnings.push(`Ereignis ${e.id} wird übersprungen: ${invalid}`);
+        continue;
+      }
+      const owner = ownerOf(e);
+      if (!owner.known) {
+        warnings.push(`Ereignis ${e.id} verweist auf eine unbekannte Person oder Beziehung und wird übersprungen.`);
+        continue;
+      }
+      if (existing) {
+        // Der Träger bleibt beim Aktualisieren fest.
+        plan.events[events.stored(e.id) ? "update" : "create"]++;
+        events.patch(e.id, row);
+        eventAlias.set(e.id, e.id);
+      } else if (owner.merged) missingEvents.push({ id: e.id, row: { ...row, personId: owner.personId, relationshipId: owner.relationshipId } });
+      else {
+        plan.events.create++;
+        events.create(e.id, { ...row, personId: owner.personId, relationshipId: owner.relationshipId });
+        eventAlias.set(e.id, e.id);
+      }
     }
-    const owner = ownerOf(e);
-    if (!owner.known) {
-      warnings.push(`Ereignis ${e.id} verweist auf eine unbekannte Person oder Beziehung und wird übersprungen.`);
-      continue;
-    }
-    if (existing) {
-      // Der Träger bleibt beim Aktualisieren fest.
-      plan.events[events.stored(e.id) ? "update" : "create"]++;
-      events.patch(e.id, row);
-      eventAlias.set(e.id, e.id);
-    } else if (owner.merged) missingEvents.push({ e, row: { ...row, personId: owner.personId, relationshipId: owner.relationshipId } });
-    else {
-      plan.events.create++;
-      events.create(e.id, { ...row, personId: owner.personId, relationshipId: owner.relationshipId });
-      eventAlias.set(e.id, e.id);
-    }
+    await events.flush();
   }
   if (missingEvents.length) {
     // Beim Zusammenführen mit einem gleichen Ereignis zusammengefallen? Dann dieses verwenden.
     const byOwner = new Map<string, Row[]>();
-    for (const r of events.rows.values()) if (survivors.has(r.personId as string) || mergedRels.has(r.relationshipId as string)) push(byOwner, ownerKey(r), r);
+    for (const [, r] of events.loaded()) if (atMerged(r)) push(byOwner, ownerKey(r), r);
     const placeRef = await placeRefsFor([...byOwner.values()].flat().concat(missingEvents.map((m) => m.row)).map((r) => r.place as string | null), { exportForms: true });
-    for (const { e, row } of missingEvents) {
+    for (const { id, row } of missingEvents) {
       const same = byOwner.get(ownerKey(row))?.find((x) => compareEvents(x as EventLike, row as EventLike, placeRef) === "same");
       if (same) {
         plan.events.update++;
-        eventAlias.set(e.id, same.id as string);
+        eventAlias.set(id, same.id as string);
         continue;
       }
-      if (events.has(e.id)) continue; // dieselbe Kennung zweimal in der Datei
+      if (events.has(id)) continue; // dieselbe Kennung zweimal in der Datei
       plan.events.create++;
-      events.create(e.id, row);
-      eventAlias.set(e.id, e.id);
-      push(byOwner, ownerKey(row), events.get(e.id)!);
+      events.create(id, row);
+      eventAlias.set(id, id);
+      push(byOwner, ownerKey(row), events.get(id)!);
     }
   }
+  await events.finish();
+  events.note(await inChunks(onlyReferred("eventId", referring, events), (ids) => prisma.event.findMany({ where: { id: { in: ids } }, select: eventColumns })));
   const eventOf = (id: string) => eventAlias.get(id) ?? (events.has(id) ? id : null);
 
   // --- Weitere Namen ---
-  const personNames = new Table(await loadRows(data.personNames.map((n) => n.id), { personId: survivors }, (where) => prisma.personName.findMany({ where })));
+  const personNames = new Table((where) => prisma.personName.findMany({ where }), repeated("personNames"), [], out("personNames"));
   const nameKeyOf = (r: Row) => `${r.personId}|${personNameKey(r)}`;
   const namesByKey = new Map<string, string>();
   const nameIdsByKey = new Map<string, Set<string>>();
   if (survivors.size) {
-    for (const [id, r] of personNames.rows) if (survivors.has(r.personId as string)) namesByKey.set(nameKeyOf(r), id);
-    for (const n of data.personNames) {
+    await personNames.loadOwned({ personId: survivors });
+    for (const [id, r] of personNames.loaded()) namesByKey.set(nameKeyOf(r), id);
+    for await (const batch of data.batches("personNames")) {
+      for (const n of batch) {
+        const personId = current(n.personId);
+        if (!survivors.has(personId)) continue;
+        const key = nameKeyOf({ ...columns(SPEC.personName, n, null), personId });
+        nameIdsByKey.set(key, (nameIdsByKey.get(key) ?? new Set()).add(n.id));
+      }
+    }
+  }
+  for await (const batch of data.batches("personNames")) {
+    await personNames.load(batch.map((n) => n.id));
+    for (const n of batch) {
       const personId = current(n.personId);
-      if (!survivors.has(personId)) continue;
-      const key = nameKeyOf({ ...columns(SPEC.personName, n, null), personId });
-      nameIdsByKey.set(key, (nameIdsByKey.get(key) ?? new Set()).add(n.id));
+      if (!persons.has(personId)) {
+        warnings.push(`Name ${n.id} verweist auf eine unbekannte Person und wird übersprungen.`);
+        continue;
+      }
+      const existing = personNames.get(n.id);
+      const row: Row = { ...columns(SPEC.personName, n, null), personId };
+      const key = survivors.has(personId) ? nameKeyOf(row) : null;
+      if (existing) {
+        plan.personNames[personNames.stored(n.id) ? "update" : "create"]++;
+        // Mit einer gleichen Variante zusammengefallen: Notizen beider stehen schon dort.
+        if (!key || nameIdsByKey.get(key)!.size === 1) personNames.patch(n.id, columns(SPEC.personName, n, existing));
+      } else if (key && namesByKey.has(key)) plan.personNames.update++;
+      else {
+        plan.personNames.create++;
+        personNames.create(n.id, row);
+        if (key) namesByKey.set(key, n.id);
+      }
     }
+    await personNames.flush();
   }
-  for (const n of data.personNames) {
-    const personId = current(n.personId);
-    if (!persons.has(personId)) {
-      warnings.push(`Name ${n.id} verweist auf eine unbekannte Person und wird übersprungen.`);
-      continue;
-    }
-    const existing = personNames.get(n.id);
-    const row: Row = { ...columns(SPEC.personName, n, null), personId };
-    const key = survivors.has(personId) ? nameKeyOf(row) : null;
-    if (existing) {
-      plan.personNames[personNames.stored(n.id) ? "update" : "create"]++;
-      // Mit einer gleichen Variante zusammengefallen: Notizen beider stehen schon dort.
-      if (!key || nameIdsByKey.get(key)!.size === 1) personNames.patch(n.id, columns(SPEC.personName, n, existing));
-    } else if (key && namesByKey.has(key)) plan.personNames.update++;
-    else {
-      plan.personNames.create++;
-      personNames.create(n.id, row);
-      if (key) namesByKey.set(key, n.id);
-    }
-  }
+  await personNames.finish();
 
   // --- Belege ---
-  const citations = new Table(await loadRows(data.citations.map((c) => c.id), mergedOwners, (where) => prisma.citation.findMany({ where })));
+  const citations = new Table((where) => prisma.citation.findMany({ where }), (id, row) => data.repeated.citations.has(id) || atMerged(row), [], out("citations"));
   const citationAlias = new Map<string, string>();
+  const citationMedia: WithMedia<SortedMedia>[] = [];
   const missingCitations: { id: string; row: Row }[] = [];
-  for (const c of data.citations) {
-    const existing = citations.get(c.id);
-    const row: Row = { ...columns(SPEC.citation, c, existing), ...urlColumn(c, existing) };
-    const invalid = invalidCitation(c, (row.fact ?? existing?.fact) as string, relTypeOf(c.relationshipId));
-    if (invalid) {
-      warnings.push(`Beleg ${c.id} wird übersprungen: ${invalid}`);
-      continue;
-    }
-    const owner = ownerOf(c);
-    const eventId = c.eventId ? eventOf(c.eventId) : null;
-    if (!sources.has(c.sourceId) || !owner.known || (c.eventId && !eventId)) {
-      warnings.push(`Beleg ${c.id} verweist auf eine unbekannte Quelle, Person oder Beziehung und wird übersprungen.`);
-      continue;
-    }
-    if (existing) {
-      plan.citations[citations.stored(c.id) ? "update" : "create"]++;
-      citations.patch(c.id, row);
-      citationAlias.set(c.id, c.id);
-      continue;
-    }
-    // Ein Ereignisbeleg trägt den Träger des Ereignisses — so wie die API ihn anlegt.
-    const event = eventId ? events.get(eventId)! : null;
-    const full: Row = {
-      ...row,
-      sourceId: c.sourceId,
-      personId: event ? event.personId : owner.personId,
-      relationshipId: event ? event.relationshipId : owner.relationshipId,
-      eventId,
-    };
-    if (owner.merged) missingCitations.push({ id: c.id, row: full });
-    else {
-      plan.citations.create++;
-      citations.create(c.id, full);
-      citationAlias.set(c.id, c.id);
-    }
-  }
-  if (missingCitations.length) {
-    const byKey = new Map([...citations.rows].map(([id, r]) => [citationKeyExact(r as CitationLike), id]));
-    for (const { id, row } of missingCitations) {
-      const key = citationKeyExact(row as CitationLike);
-      const same = byKey.get(key);
-      if (same) plan.citations.update++;
+  /** Alle geladenen und neuen Belege in ihrem Endstand — nur nach Zusammenführungen gebraucht. */
+  const citationsByKey = new Map<string, string>();
+  if (survivors.size) citations.onForget = (id, row) => void citationsByKey.set(citationHash(row), id);
+  await citations.loadOwned(mergedOwners);
+  for await (const batch of data.batches("citations")) {
+    await citations.load(batch.map((c) => c.id));
+    for (const c of batch) {
+      if (c.media.length) citationMedia.push({ id: c.id, media: c.media });
+      const existing = citations.get(c.id);
+      const row: Row = { ...columns(SPEC.citation, c, existing), ...urlColumn(c, existing) };
+      const invalid = invalidCitation(c, (row.fact ?? existing?.fact) as string, relTypeOf(c.relationshipId));
+      if (invalid) {
+        warnings.push(`Beleg ${c.id} wird übersprungen: ${invalid}`);
+        continue;
+      }
+      const owner = ownerOf(c);
+      const eventId = c.eventId ? eventOf(c.eventId) : null;
+      if (!sources.has(c.sourceId) || !owner.known || (c.eventId && !eventId)) {
+        warnings.push(`Beleg ${c.id} verweist auf eine unbekannte Quelle, Person oder Beziehung und wird übersprungen.`);
+        continue;
+      }
+      if (existing) {
+        plan.citations[citations.stored(c.id) ? "update" : "create"]++;
+        citations.patch(c.id, row);
+        citationAlias.set(c.id, c.id);
+        continue;
+      }
+      // Ein Ereignisbeleg trägt den Träger des Ereignisses — so wie die API ihn anlegt.
+      const event = eventId ? events.brief(eventId)! : null;
+      const full: Row = {
+        ...row,
+        sourceId: c.sourceId,
+        personId: event ? event.personId : owner.personId,
+        relationshipId: event ? event.relationshipId : owner.relationshipId,
+        eventId,
+      };
+      if (owner.merged) missingCitations.push({ id: c.id, row: full });
       else {
         plan.citations.create++;
-        citations.create(id, row);
-        byKey.set(key, id);
+        citations.create(c.id, full);
+        citationAlias.set(c.id, c.id);
       }
-      citationAlias.set(id, same ?? id);
     }
+    await citations.flush();
   }
+  // Die gehaltenen Zeilen (zusammengeführt, mehrfach in der Datei) zählen auch.
+  if (missingCitations.length) for (const [id, row] of citations.loaded()) citationsByKey.set(citationHash(row), id);
+  for (const { id, row } of missingCitations) {
+    const key = citationHash(row);
+    const same = citationsByKey.get(key);
+    if (same) plan.citations.update++;
+    else {
+      plan.citations.create++;
+      citations.create(id, row);
+      citationsByKey.set(key, id);
+    }
+    citationAlias.set(id, same ?? id);
+  }
+  await citations.finish();
 
   // --- Fremdkennungen und Rohdaten: nur mit genau einem vorhandenen Träger ---
   const refsOf = (x: { personId?: string | null; relationshipId?: string | null; eventId?: string | null; sourceId?: string | null; mediaId?: string | null }) => {
@@ -743,60 +919,73 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
       ? { personId: owner.personId, relationshipId: owner.relationshipId, eventId, sourceId: x.sourceId ?? null, mediaId: x.mediaId ?? null }
       : null;
   };
-  const mergedEvents = new Set([...eventAlias.values()].filter((id) => survivors.has(events.get(id)!.personId as string) || mergedRels.has(events.get(id)!.relationshipId as string)));
-  const externalIds = new Table(await loadRows(data.externalIds.map((x) => x.id), { ...mergedOwners, eventId: mergedEvents }, (where) => prisma.externalId.findMany({ where })));
+  const mergedEvents = new Set([...eventAlias.values()].filter((id) => atMerged(events.brief(id)!)));
+  const externalIds = new Table((where) => prisma.externalId.findMany({ where }), repeated("externalIds"), [], out("externalIds"));
+  await externalIds.loadOwned({ ...mergedOwners, eventId: mergedEvents });
   const externalKey = (r: Row) => JSON.stringify([r.system, r.value, r.personId, r.relationshipId, r.eventId]);
-  const externalKeys = new Set([...externalIds.rows.values()].map(externalKey));
-  for (const x of data.externalIds) {
-    const refs = refsOf(x);
-    if (!refs) {
-      warnings.push(`Fremdkennung ${x.id} übersprungen: Bezug fehlt.`);
-      continue;
+  /** Kennungen an zusammengeführten Einträgen. */
+  const externalKeys = new Set([...externalIds.loaded()].map(([, r]) => externalKey(r)));
+  for await (const batch of data.batches("externalIds")) {
+    await externalIds.load(batch.map((x) => x.id));
+    for (const x of batch) {
+      const refs = refsOf(x);
+      if (!refs) {
+        warnings.push(`Fremdkennung ${x.id} übersprungen: Bezug fehlt.`);
+        continue;
+      }
+      const existing = externalIds.get(x.id);
+      const row = { system: x.system, value: blank(x.value) ? ((existing?.value as string | undefined) ?? x.value) : x.value, ...refs };
+      const merged = survivors.has(refs.personId ?? "") || mergedRels.has(refs.relationshipId ?? "") || mergedEvents.has(refs.eventId ?? "");
+      if (existing) {
+        plan.externalIds[externalIds.stored(x.id) ? "update" : "create"]++;
+        externalIds.patch(x.id, row);
+      } else if (merged && externalKeys.has(externalKey(row))) plan.externalIds.update++;
+      else {
+        plan.externalIds.create++;
+        externalIds.create(x.id, row);
+        if (merged) externalKeys.add(externalKey(row));
+      }
     }
-    const row = { system: x.system, value: blank(x.value) ? ((externalIds.get(x.id)?.value as string | undefined) ?? x.value) : x.value, ...refs };
-    const merged = survivors.has(refs.personId ?? "") || mergedRels.has(refs.relationshipId ?? "") || mergedEvents.has(refs.eventId ?? "");
-    if (externalIds.has(x.id)) {
-      plan.externalIds[externalIds.stored(x.id) ? "update" : "create"]++;
-      externalIds.patch(x.id, row);
-    } else if (merged && externalKeys.has(externalKey(row))) plan.externalIds.update++;
-    else {
-      plan.externalIds.create++;
-      externalIds.create(x.id, row);
-      externalKeys.add(externalKey(row));
-    }
+    await externalIds.flush();
   }
+  await externalIds.finish();
 
-  const rawRecords = new Table(await loadRows(data.rawRecords.map((r) => r.id), {}, (where) => prisma.importRawRecord.findMany({ where })));
+  const rawRecords = new Table((where) => prisma.importRawRecord.findMany({ where }), repeated("rawRecords"), [], out("rawRecords"));
   const now = new Date();
-  for (const r of data.rawRecords) {
-    const refs = refsOf({ personId: r.personId, relationshipId: r.relationshipId, sourceId: r.sourceId });
-    if (!refs) {
-      warnings.push(`Rohdaten ${r.id} übersprungen: Bezug fehlt.`);
-      continue;
+  for await (const batch of data.batches("rawRecords")) {
+    await rawRecords.load(batch.map((r) => r.id));
+    for (const r of batch) {
+      const refs = refsOf({ personId: r.personId, relationshipId: r.relationshipId, sourceId: r.sourceId });
+      if (!refs) {
+        warnings.push(`Rohdaten ${r.id} übersprungen: Bezug fehlt.`);
+        continue;
+      }
+      const existing = rawRecords.get(r.id);
+      const row: Row = { recordType: r.recordType, personId: refs.personId, relationshipId: refs.relationshipId, sourceId: refs.sourceId };
+      for (const f of ["xref", "reason"] as const) if (!existing || !blank(r[f])) row[f] = r[f] ?? null;
+      // „Überholt“ setzt ein Import, nimmt es aber nie zurück (wie „verstorben“).
+      if (!existing) row.supersededAt = r.superseded ? now : null;
+      else if (r.superseded && !existing.supersededAt) row.supersededAt = now;
+      if (!existing || !(blank(r.content) || sameValue(existing.content, r.content))) {
+        row.content = r.content ?? null;
+        row.sizeBytes = Buffer.byteLength(JSON.stringify(row.content), "utf8");
+      }
+      plan.rawRecords[rawRecords.stored(r.id) ? "update" : "create"]++;
+      if (existing) rawRecords.patch(r.id, row);
+      else rawRecords.create(r.id, row);
     }
-    const existing = rawRecords.get(r.id);
-    const row: Row = { recordType: r.recordType, personId: refs.personId, relationshipId: refs.relationshipId, sourceId: refs.sourceId };
-    for (const f of ["xref", "reason"] as const) if (!existing || !blank(r[f])) row[f] = r[f] ?? null;
-    // „Überholt“ setzt ein Import, nimmt es aber nie zurück (wie „verstorben“).
-    if (!existing) row.supersededAt = r.superseded ? now : null;
-    else if (r.superseded && !existing.supersededAt) row.supersededAt = now;
-    if (!existing || !(blank(r.content) || sameValue(existing.content, r.content))) {
-      row.content = r.content ?? null;
-      row.sizeBytes = Buffer.byteLength(JSON.stringify(row.content), "utf8");
-    }
-    plan.rawRecords[rawRecords.stored(r.id) ? "update" : "create"]++;
-    if (existing) rawRecords.patch(r.id, row);
-    else rawRecords.create(r.id, row);
+    await rawRecords.flush();
   }
+  await rawRecords.finish();
 
   // --- Bildzuordnungen (ergänzend; vorhandene bleiben) ---
   const personLinks = await primaryLinks(
-    data.persons.map((p) => ({ ownerId: current(p.id), media: p.media, fixed: survivors.has(current(p.id)) })),
+    personMedia,
     listed,
     async (ids) => (await prisma.personMedia.findMany({ where: { personId: { in: ids } } })).map((l) => ({ ownerId: l.personId, mediaId: l.mediaId, isPrimary: l.isPrimary })),
   );
   const relationshipLinks = await primaryLinks(
-    data.relationships.flatMap((r) => {
+    relationshipMedia.flatMap((r) => {
       const id = relOf(r.id);
       return id ? [{ ownerId: id, media: r.media, fixed: mergedRels.has(id) }] : [];
     }),
@@ -804,7 +993,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     async (ids) =>
       (await prisma.relationshipMedia.findMany({ where: { relationshipId: { in: ids } } })).map((l) => ({ ownerId: l.relationshipId, mediaId: l.mediaId, isPrimary: l.isPrimary })),
   );
-  const sorted = (rows: { id: string; media: { mediaId: string; sortOrder: number }[] }[], target: (id: string) => string | null | undefined): SortedLink[] =>
+  const sorted = (rows: WithMedia<SortedMedia>[], target: (id: string) => string | null | undefined): SortedLink[] =>
     rows.flatMap((r) => {
       const ownerId = target(r.id);
       return ownerId ? r.media.filter((m) => mediaIds.has(m.mediaId)).map((m) => ({ ownerId, mediaId: m.mediaId, sortOrder: m.sortOrder })) : [];
@@ -848,12 +1037,12 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     links: {
       persons: personLinks,
       relationships: relationshipLinks,
-      sources: sorted(data.sources, (id) => id),
-      events: sorted(data.events, (id) => eventAlias.get(id)),
-      citations: sorted(data.citations, (id) => citationAlias.get(id)),
+      sources: sorted(sourceMedia, (id) => id),
+      events: sorted(eventMedia, (id) => eventAlias.get(id)),
+      citations: sorted(citationMedia, (id) => citationAlias.get(id)),
     },
     places,
-    personIds: [...new Set([...data.persons.map((p) => current(p.id)), ...survivors])],
+    personIds: [...new Set([...[...data.refs.personId.persons].map(current), ...survivors])],
   };
 }
 
@@ -862,12 +1051,12 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
  * Fehlendes ergänzen, das vorhandene Porträt bleibt.
  */
 async function primaryLinks(
-  owners: { ownerId: string; media: { mediaId: string; isPrimary?: boolean }[]; fixed: boolean }[],
+  owners: Owner[],
   available: Set<string>,
   load: (ids: string[]) => Promise<PrimaryLink[]>,
 ): Promise<{ create: PrimaryLink[]; update: PrimaryLink[] }> {
   const key = (ownerId: string, mediaId: string) => `${ownerId}|${mediaId}`;
-  const existing = await inChunks(owners.filter((o) => o.media.length).map((o) => o.ownerId), load);
+  const existing = await inChunks(owners.map((o) => o.ownerId), load);
   const have = new Map(existing.map((l) => [key(l.ownerId, l.mediaId), l]));
   const withPrimary = new Set(existing.filter((l) => l.isPrimary).map((l) => l.ownerId));
   const create = new Map<string, PrimaryLink>();
@@ -897,15 +1086,20 @@ function assertAdmin(scope: Scope): void {
   if (!scope.isAdmin) throw forbiddenError("Daten einspielen");
 }
 
-/** Was der Import täte — schreibt nichts. */
-export async function previewExchangeImport(scope: Scope, upload: ExchangeUpload): Promise<ExchangeImportPlan> {
+/** Was der Import täte — schreibt nichts. `file`: Pfad der hochgeladenen Datei. */
+export async function previewExchangeImport(scope: Scope, file: string): Promise<ExchangeImportPlan> {
   assertAdmin(scope);
-  return (await evaluate(scope, upload)).plan;
+  const upload = await openExchangeFile(file);
+  try {
+    return (await evaluate(scope, upload)).plan;
+  } finally {
+    await upload.close();
+  }
 }
 
 /**
- * Zeitgrenze der einen Transaktion, wie beim GEDCOM-Import. Gemessen: 12 000
- * Personen mit allem Zubehör in deutlich unter einer Minute
+ * Zeitgrenze der einen Transaktion, wie beim GEDCOM-Import. Gemessen: 96 000
+ * Personen mit allem Zubehör in gut vier Minuten, samt Lesen und Auswerten
  * (docs/komponenten/dienste.md).
  */
 const TX_OPTIONS = { timeout: 10 * 60_000, maxWait: 30_000 };
@@ -915,9 +1109,16 @@ const WRITE_CHUNK = 500;
  * Führt den Import aus: alles in einer Transaktion samt Protokoll, sonst
  * nichts. Der Suchindex wartet so lange (lib/search/hold.ts).
  */
-export async function applyExchangeImport(scope: Scope, upload: ExchangeUpload, fileName: string): Promise<ExchangeImportPlan> {
+export async function applyExchangeImport(scope: Scope, file: string, fileName: string): Promise<ExchangeImportPlan> {
   assertAdmin(scope);
-  return withSearchHold(() => run(scope, upload, fileName));
+  return withSearchHold(async () => {
+    const upload = await openExchangeFile(file);
+    try {
+      return await run(scope, upload, fileName);
+    } finally {
+      await upload.close();
+    }
+  });
 }
 
 async function run(scope: Scope, upload: ExchangeUpload, fileName: string): Promise<ExchangeImportPlan> {
@@ -928,12 +1129,14 @@ async function run(scope: Scope, upload: ExchangeUpload, fileName: string): Prom
   const stored = new Map<string, StoredImage>();
   const unreadable: string[] = [];
   try {
-    const { data, files } = upload;
-    const known = new Set((await inChunks(data.media.map((m) => m.id), (ids) => prisma.mediaAsset.findMany({ where: { id: { in: ids } }, select: { id: true } }))).map((m) => m.id));
-    for (const m of data.media) {
-      const content = files.get(m.fileName);
-      if (!content || known.has(m.id) || stored.has(m.id)) continue;
+    const { media } = upload;
+    const known = new Set((await inChunks(media.map((m) => m.id), (ids) => prisma.mediaAsset.findMany({ where: { id: { in: ids } }, select: { id: true } }))).map((m) => m.id));
+    for (const m of media) {
+      if (!upload.hasFile(m.fileName) || known.has(m.id) || stored.has(m.id)) continue;
+      // Ein Bild nach dem anderen: Nie liegt mehr als eins im Speicher.
+      const content = await upload.readFile(m.fileName);
       try {
+        if (!content) throw new Error("fehlt, beschädigt oder zu groß");
         stored.set(m.id, await processAndStoreImage(content, { checkFormat: false }));
       } catch {
         unreadable.push(`Bild ${m.fileName} übersprungen: nicht lesbar.`);
@@ -942,7 +1145,7 @@ async function run(scope: Scope, upload: ExchangeUpload, fileName: string): Prom
 
     const evaluation = await evaluate(scope, upload, stored);
     evaluation.plan.warnings.push(...unreadable);
-    await prisma.$transaction((tx) => write(tx, scope, upload.data, evaluation, stored), TX_OPTIONS);
+    await prisma.$transaction((tx) => write(tx, scope, upload.media, evaluation, stored), TX_OPTIONS);
     // Neue Ortstexte im Hintergrund zuordnen (alle offenen).
     void queuePlaceAutoAssign(scope);
     return evaluation.plan;
@@ -963,20 +1166,19 @@ async function run(scope: Scope, upload: ExchangeUpload, fileName: string): Prom
  * etwas anderes, als die Vorschau gezeigt hat.
  */
 async function assertStillValid(tx: Prisma.TransactionClient, { persons, relationships }: Tables): Promise<void> {
-  const again = "Es wurde nichts geändert — bitte prüfe die Datei noch einmal und führe den Import dann erneut aus.";
-  const known = [...persons.rows.keys()].filter((id) => persons.stored(id));
+  const known = persons.storedIds();
   for (let i = 0; i < known.length; i += CHUNK) {
     const part = known.slice(i, i + CHUNK);
     if ((await tx.person.count({ where: { id: { in: part } } })) !== part.length) {
-      throw conflictError(`Eine Person, die auch in der Datei steht, wurde gerade zusammengeführt oder gelöscht. ${again}`);
+      throw conflictError(`Eine Person, die auch in der Datei steht, wurde gerade zusammengeführt oder gelöscht. ${AGAIN}`);
     }
   }
-  const created = [...relationships.created.values()].map(ruleEdge);
-  const changed = subtypeChanges(relationships);
+  const created = newEdges(relationships);
+  const changed = relationships.subtypes;
   if (!created.length && !changed.size) return;
   const problems: string[] = [];
   await checkRelationshipRules(await loadRuleEdges(tx), created, changed, (_id, message) => problems.push(message));
-  if (problems.length) throw conflictError(`Während der Import vorbereitet wurde, hat jemand Beziehungen geändert, die nicht dazu passen (${problems[0]}). ${again}`);
+  if (problems.length) throw conflictError(`Während der Import vorbereitet wurde, hat jemand Beziehungen geändert, die nicht dazu passen (${problems[0]}). ${AGAIN}`);
 }
 
 type Delegate = { createMany(args: { data: never[]; skipDuplicates?: boolean }): Promise<unknown> };
@@ -991,29 +1193,36 @@ const WITH_UPDATED_AT: Prisma.ModelName[] = ["Person", "Source", "Event"];
  * aus dem Code (SPEC), nie aus der Datei; die Werte gehen als Parameter. Fehlt
  * eine Zeile inzwischen, bricht der Import ab.
  */
-async function updateRows(tx: Prisma.TransactionClient, model: Prisma.ModelName, patches: Map<string, Row>): Promise<void> {
+async function updateRows(tx: Prisma.TransactionClient, model: Prisma.ModelName, table: Table): Promise<void> {
   const now = new Date();
-  const groups = new Map<string, Row[]>();
-  for (const [id, patch] of patches) {
-    const row = WITH_UPDATED_AT.includes(model) ? { ...patch, updatedAt: now } : patch;
-    const cols = Object.keys(row).sort().join(",");
-    push(groups, cols, { id, ...row });
-  }
   const name = (v: string) => Prisma.raw(`"${v}"`);
-  for (const [cols, rows] of groups) {
+  const groups = new Map<string, Row[]>();
+  let waiting = 0;
+  const run = async (cols: string, rows: Row[]) => {
     const set = cols.split(",").map((c) => Prisma.sql`${name(c)} = v.${name(c)}`);
-    for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
-      const part = rows.slice(i, i + WRITE_CHUNK);
-      const count = await tx.$executeRaw`
+    const count = await tx.$executeRaw`
         UPDATE ${name(model)} t SET ${Prisma.join(set)}
-        FROM jsonb_populate_recordset(NULL::${name(model)}, ${JSON.stringify(part)}::jsonb) v
+        FROM jsonb_populate_recordset(NULL::${name(model)}, ${JSON.stringify(rows)}::jsonb) v
         WHERE t."id" = v."id"`;
-      if (count !== part.length) throw new Error(`${model}: ${part.length - count} Einträge gibt es nicht mehr.`);
+    if (count !== rows.length) throw new Error(`${model}: ${rows.length - count} Einträge gibt es nicht mehr.`);
+    waiting -= rows.length;
+    groups.delete(cols);
+  };
+  for await (const part of table.changes()) {
+    for (const { id, patch } of part) {
+      const row = WITH_UPDATED_AT.includes(model) ? { ...patch, updatedAt: now } : patch;
+      const cols = Object.keys(row).sort().join(",");
+      push(groups, cols, { id, ...row });
+      waiting++;
+      if (groups.get(cols)!.length >= WRITE_CHUNK) await run(cols, groups.get(cols)!);
     }
+    // Viele verschiedene Spaltensätze: nicht alles bis zum Schluss sammeln.
+    if (waiting >= 10 * WRITE_CHUNK) for (const [cols, rows] of [...groups]) await run(cols, rows);
   }
+  for (const [cols, rows] of [...groups]) await run(cols, rows);
 }
 
-async function write(tx: Prisma.TransactionClient, scope: Scope, data: ExchangeFile, ev: Evaluation, stored: Map<string, StoredImage>): Promise<void> {
+async function write(tx: Prisma.TransactionClient, scope: Scope, files: ExchangeFile["media"], ev: Evaluation, stored: Map<string, StoredImage>): Promise<void> {
   const insert = async (delegate: unknown, rows: Row[], skipDuplicates = false) => {
     for (let i = 0; i < rows.length; i += WRITE_CHUNK) await (delegate as Delegate).createMany({ data: rows.slice(i, i + WRITE_CHUNK) as never[], skipDuplicates });
   };
@@ -1021,8 +1230,8 @@ async function write(tx: Prisma.TransactionClient, scope: Scope, data: ExchangeF
   const base = Date.now();
   const stamped = (rows: Row[]) => rows.map((r, i) => ({ ...r, createdAt: new Date(base - rows.length + i) }));
   const save = async (delegate: unknown, model: Prisma.ModelName, table: Table, map: (r: Row) => Row = (r) => r) => {
-    await insert(delegate, stamped([...table.created.values()].map(map)));
-    await updateRows(tx, model, table.patches);
+    for await (const rows of table.newRows(base)) await insert(delegate, rows.map(map));
+    await updateRows(tx, model, table);
   };
   const { tables, links } = ev;
   // Zuerst die Sperre des Beziehungsgraphen (graph-lock.ts), dann alles andere.
@@ -1033,7 +1242,7 @@ async function write(tx: Prisma.TransactionClient, scope: Scope, data: ExchangeF
   // Reihenfolge nach Abhängigkeit: Personen, Beziehungen, Bilder, dann alles, was darauf zeigt.
   await save(tx.person, "Person", tables.persons);
   await save(tx.relationship, "Relationship", tables.relationships);
-  const media = new Map(data.media.filter((m) => stored.has(m.id)).map((m) => [m.id, m]));
+  const media = new Map(files.filter((m) => stored.has(m.id)).map((m) => [m.id, m]));
   await insert(
     tx.mediaAsset,
     stamped([...media.values()].map((m) => ({ id: m.id, ...stored.get(m.id)!, fileName: m.fileName, caption: m.caption ?? null, uploadedById: scope.userId }))),

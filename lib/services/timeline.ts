@@ -1,13 +1,20 @@
 import { prisma } from "../prisma";
 import { maskPerson, type Scope } from "../scope";
-import { fullName, toPersonBrief, type PersonBrief, type PersonRef } from "./dto";
-import { loadGraph, type GraphPerson, type GraphRelationship, type LoadedGraph } from "./graph-data";
-import type { Event as EventRow } from "@prisma/client";
+import { toPersonBrief, type PersonBrief, type PersonRef } from "./dto";
+import {
+  loadGraph,
+  loadGraphPersons,
+  loadGraphRelationships,
+  type GraphPersonData,
+  type GraphRelationshipData,
+} from "./graph-data";
+import { Prisma, type Event as EventRow } from "@prisma/client";
 
 import { eventTitle, type EventTypeName } from "../events";
 import { groupBy } from "../group-by";
 import { pace } from "../pace";
-import { loadEventsFor } from "./events";
+import { inChunks } from "../in-chunks";
+import { compareEvents, loadEventsFor } from "./events";
 import {
   formatDateWithPhrase,
   formatFuzzyDate,
@@ -19,6 +26,7 @@ import {
   type DateQualifier,
   type FuzzyDate,
 } from "../dates";
+import { personName } from "../person-name";
 
 /**
  * Zeitleisten: Lebensereignisse einer Person bzw. einer Familie in
@@ -73,6 +81,9 @@ export type TimelineEvent = {
   ageApproximate?: boolean;
 };
 
+/** Woraus Name und Sichtbarkeit der Beteiligten kommen: der ganze Graph oder nur die Personen einer Seite. */
+type PersonLookup = { persons: ReadonlyMap<string, GraphPersonData> };
+
 /** Datumsfelder eines Ereignisses aus einem ungenauen Datum. */
 function when(
   f: FuzzyDate,
@@ -115,14 +126,14 @@ function storedEvent(
 }
 
 /** `rows`: nur die Ereignisse dieser Person (der Aufrufer gruppiert einmal). */
-function personStoredEvents(p: GraphPerson, rows: EventRow[] = []): TimelineEvent[] {
+function personStoredEvents(p: GraphPersonData, rows: EventRow[] = []): TimelineEvent[] {
   return rows
-    .map((e) => storedEvent(e, [toPersonBrief(p)], `von ${fullName(p)}`))
+    .map((e) => storedEvent(e, [toPersonBrief(p)], `von ${personName(p)}`))
     .filter((e): e is TimelineEvent => e !== null);
 }
 
 /** `rows`: nur die Ereignisse dieser Beziehung. */
-function relationshipStoredEvents(graph: LoadedGraph, r: GraphRelationship, rows: EventRow[] = []): TimelineEvent[] {
+function relationshipStoredEvents(graph: PersonLookup, r: GraphRelationshipData, rows: EventRow[] = []): TimelineEvent[] {
   const anyVisible =
     (graph.persons.get(r.from)?.visible ?? false) || (graph.persons.get(r.to)?.visible ?? false);
   if (!anyVisible) return [];
@@ -131,17 +142,17 @@ function relationshipStoredEvents(graph: LoadedGraph, r: GraphRelationship, rows
     .filter((e): e is TimelineEvent => e !== null);
 }
 
-const ref = (graph: LoadedGraph, id: string): PersonRef => {
+const ref = (graph: PersonLookup, id: string): PersonRef => {
   const p = graph.persons.get(id);
   return p?.visible ? toPersonBrief(p) : maskPerson(id);
 };
 
-const label = (graph: LoadedGraph, id: string) => {
+const label = (graph: PersonLookup, id: string) => {
   const p = graph.persons.get(id);
-  return p?.visible ? fullName(p) : "(nicht freigegeben)";
+  return p?.visible ? personName(p) : "(nicht freigegeben)";
 };
 
-function lifeEvents(p: GraphPerson): TimelineEvent[] {
+function lifeEvents(p: GraphPersonData): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   const birth = fuzzyField(p, "birthDate");
   const death = fuzzyField(p, "deathDate");
@@ -149,7 +160,7 @@ function lifeEvents(p: GraphPerson): TimelineEvent[] {
     events.push({
       ...when(birth),
       kind: "birth",
-      label: `Geburt von ${fullName(p)}`,
+      label: `Geburt von ${personName(p)}`,
       persons: [toPersonBrief(p)],
       place: p.birthPlace,
       relationshipId: null,
@@ -159,7 +170,7 @@ function lifeEvents(p: GraphPerson): TimelineEvent[] {
     events.push({
       ...when(death),
       kind: "death",
-      label: `Tod von ${fullName(p)}`,
+      label: `Tod von ${personName(p)}`,
       persons: [toPersonBrief(p)],
       place: p.deathPlace,
       relationshipId: null,
@@ -168,7 +179,7 @@ function lifeEvents(p: GraphPerson): TimelineEvent[] {
   return events;
 }
 
-function relationshipEvents(graph: LoadedGraph, r: GraphRelationship): TimelineEvent[] {
+function relationshipEvents(graph: PersonLookup, r: GraphRelationshipData): TimelineEvent[] {
   const anyVisible =
     (graph.persons.get(r.from)?.visible ?? false) || (graph.persons.get(r.to)?.visible ?? false);
   if (!anyVisible) return [];
@@ -307,7 +318,7 @@ export async function getPersonTimeline(
     const child = graph.persons.get(e.to);
     if (child?.visible) {
       events.push(...withRole(lifeEvents(child), "child"));
-      if (!child.birthDate) missing.push(`Geburtsdatum des Kindes ${fullName(child)}`);
+      if (!child.birthDate) missing.push(`Geburtsdatum des Kindes ${personName(child)}`);
     }
   }
 
@@ -357,11 +368,108 @@ export type FamilyTimeline = {
   events: TimelineEvent[];
 };
 
+/** Fundstelle eines Eintrags: Art und Träger, noch ohne Angaben. */
+type EntryKey = {
+  kind: TimelineEventKind;
+  personId: string | null;
+  relationshipId: string | null;
+  eventId: string | null;
+};
+
+/**
+ * Ordnet und blättert in der Datenbank. Liefert die Gesamtzahl und die
+ * Fundstellen aller Gruppen (gleiches Datum, gleiche Art), die die Seite
+ * berühren; `skipped` Einträge stehen davor.
+ *
+ * Ganze Gruppen statt genau der Seite, weil innerhalb einer Gruppe der Text
+ * entscheidet („Geburt von …“): Den setzt erst der Server zusammen, und die
+ * Datenbank sortiert Umlaute und Leerzeichen anders als `localeCompare`.
+ *
+ * Die Gruppen einer Seite liegen lückenlos hintereinander, deshalb genügen die
+ * erste und die letzte als Grenzen — ein Verbund über alle Gruppen vergliche
+ * jeden Eintrag mit jeder Gruppe (gemessen: Sekunden).
+ *
+ * Die Zeilen kommen in der Reihenfolge der Träger (Personen nach Namen, dann
+ * Beziehungen nach Anlage) — sie entscheidet bei gleichem Text. Der Anker
+ * folgt `toFuzzyDate`, einschließlich der Jahre 0–99 (JavaScript liest sie
+ * als 1900–1999). Arten und Bedingungen wie in `lifeEvents`,
+ * `relationshipEvents` und `storedEvent`: dort Geändertes hier nachziehen.
+ */
+async function familyEntryKeys(
+  familyId: string,
+  page: { fromYear?: number; toYear?: number; limit: number; offset: number },
+): Promise<{ total: number; skipped: number; keys: EntryKey[] }> {
+  const { fromYear, toYear, limit, offset } = page;
+  const from = fromYear === undefined ? Prisma.empty : Prisma.sql`AND extract(year FROM at) >= ${fromYear}::float8`;
+  const to = toYear === undefined ? Prisma.empty : Prisma.sql`AND extract(year FROM at) <= ${toYear}::float8`;
+  const rows = await prisma.$queryRaw<(Omit<EntryKey, "kind"> & { kind: TimelineEventKind | null; total: number; skipped: number })[]>`
+    WITH member AS MATERIALIZED (
+      SELECT "personId" AS id FROM "PersonFamily" WHERE "familyId" = ${familyId}
+    ),
+    rel AS MATERIALIZED (
+      SELECT id, type, subtype, "startDate", "startDatePrecision", "endDate", "endDatePrecision" FROM "Relationship"
+      WHERE "fromPersonId" IN (SELECT id FROM member) OR "toPersonId" IN (SELECT id FROM member)
+    ),
+    -- id: Person (Geburt, Tod), Ereignis (event) bzw. Beziehung (alles andere)
+    dated (kind, id, d, p) AS (
+      SELECT x.kind, m.id, x.d, x.p
+        FROM member m JOIN "Person" n ON n.id = m.id
+        CROSS JOIN LATERAL (VALUES
+          ('birth', n."birthDate", n."birthDatePrecision"),
+          ('death', n."deathDate", n."deathDatePrecision")) x (kind, d, p)
+      UNION ALL
+      SELECT x.kind, r.id, x.d, x.p
+        FROM rel r
+        CROSS JOIN LATERAL (VALUES
+          (CASE WHEN r.type = 'PARTNER_OF' THEN CASE WHEN r.subtype IN ('MARRIED', 'DIVORCED') THEN 'marriage' ELSE 'partnership' END
+                WHEN r.subtype = 'BIOLOGICAL' THEN NULL
+                WHEN r.subtype = 'ADOPTIVE' THEN 'adoption'
+                WHEN r.subtype = 'FOSTER' THEN 'fostering'
+                ELSE 'stepParent' END, r."startDate", r."startDatePrecision"),
+          (CASE WHEN r.type = 'PARTNER_OF' THEN CASE WHEN r.subtype = 'DIVORCED' THEN 'divorce' ELSE 'partnershipEnd' END END,
+           r."endDate", r."endDatePrecision")) x (kind, d, p)
+      UNION ALL
+      SELECT 'event', e.id, e.date, e."datePrecision"
+        FROM member m JOIN "Event" e ON e."personId" = m.id WHERE NOT e."isAlternative"
+      UNION ALL
+      SELECT 'event', e.id, e.date, e."datePrecision"
+        FROM rel r JOIN "Event" e ON e."relationshipId" = r.id WHERE NOT e."isAlternative"
+    ),
+    anchored AS (
+      SELECT kind COLLATE "C" AS kind, id,
+        date_trunc(CASE p WHEN 'YEAR' THEN 'year' WHEN 'MONTH' THEN 'month' ELSE 'day' END,
+          CASE WHEN d < timestamp '0100-01-01' THEN d + interval '1900 years' ELSE d END)::date AS at
+      FROM dated WHERE d IS NOT NULL AND kind IS NOT NULL
+    ),
+    entry AS MATERIALIZED (SELECT * FROM anchored WHERE true ${from} ${to}),
+    grp AS (
+      SELECT at, kind, count(*) AS n, sum(count(*)) OVER (ORDER BY at, kind) AS upto FROM entry GROUP BY at, kind
+    ),
+    hit AS (SELECT at, kind, upto - n AS before FROM grp WHERE upto > ${offset}::bigint AND upto - n < ${offset + limit}::bigint)
+    SELECT t.total, t.skipped, e.kind, n.id AS "personId", r.id AS "relationshipId", ev.id AS "eventId"
+      FROM (SELECT coalesce((SELECT max(upto) FROM grp), 0)::int AS total, coalesce((SELECT min(before) FROM hit), 0)::int AS skipped) t
+      LEFT JOIN entry e ON (e.at, e.kind) >= (SELECT at, kind FROM hit ORDER BY at, kind LIMIT 1)
+        AND (e.at, e.kind) <= (SELECT at, kind FROM hit ORDER BY at DESC, kind DESC LIMIT 1)
+      LEFT JOIN "Event" ev ON e.kind = 'event' AND ev.id = e.id
+      LEFT JOIN "Person" n ON n.id = CASE WHEN e.kind IN ('birth', 'death') THEN e.id ELSE ev."personId" END
+      LEFT JOIN "Relationship" r ON r.id = CASE WHEN e.kind = 'event' THEN ev."relationshipId" WHEN e.kind NOT IN ('birth', 'death') THEN e.id END
+    ORDER BY n.id IS NULL, n."familyName", n."givenName", n.id, r."createdAt", r.id`;
+  // Ohne Treffer bleibt eine Zeile mit der Gesamtzahl.
+  const keys = rows.flatMap(({ kind, personId, relationshipId, eventId }) => (kind ? [{ kind, personId, relationshipId, eventId }] : []));
+  return { total: rows[0].total, skipped: rows[0].skipped, keys };
+}
+
 /**
  * Zeitleiste einer Familie: Geburten und Todesfälle der sichtbaren
  * Familienmitglieder sowie Partnerschaften und Adoptionen, an denen sie
  * beteiligt sind. Fremde Familien liefern null (wie bei der Suche: ihre
  * Existenz wird nicht bestätigt).
+ *
+ * Sichtbarkeit: Wer die Familie lesen darf, sieht alle ihre Mitglieder
+ * (lib/scope.ts), und eine Beziehung eines Mitglieds hat damit eine sichtbare
+ * Seite. Auswahl und Gesamtzahl brauchen deshalb nur die Mitgliedschaft; ob
+ * die andere Seite einer Beziehung sichtbar ist, entscheidet wie überall
+ * `canViewPerson` beim Laden der Seite.
  */
 export async function getFamilyTimeline(
   scope: Scope,
@@ -375,47 +483,47 @@ export async function getFamilyTimeline(
   });
   if (!family) return null;
 
-  const graph = await loadGraph(scope);
-  const members = [...graph.persons.values()].filter(
-    (p) => p.visible && p.familyIds.includes(familyId),
-  );
-  const memberIds = new Set(members.map((p) => p.id));
-
-  const rels = graph.relationships.filter((r) => memberIds.has(r.from) || memberIds.has(r.to));
-  const stored = await loadEventsFor(
-    { personIds: [...memberIds], relationshipIds: rels.map((r) => r.id) },
-    { includeAlternatives: false },
-  );
-  // Einmal gruppieren statt je Mitglied alle Ereignisse zu durchsuchen (das
-  // wuchs quadratisch), mit Pausen für andere Anfragen.
-  const storedOfPerson = groupBy(stored, (e) => e.personId);
-  const storedOfRelationship = groupBy(stored, (e) => e.relationshipId);
-  const events: TimelineEvent[] = members.flatMap(lifeEvents);
-  for (const m of members) {
-    events.push(...personStoredEvents(m, storedOfPerson.get(m.id)));
-    await pace();
-  }
-  for (const r of rels) {
-    events.push(...relationshipEvents(graph, r));
-    events.push(...relationshipStoredEvents(graph, r, storedOfRelationship.get(r.id)));
-    await pace();
-  }
-
-  const from = options.fromYear;
-  const to = options.toYear;
-  const filtered = events
-    .filter((e) => {
-      const y = Number(e.date.slice(0, 4));
-      return (from === undefined || y >= from) && (to === undefined || y <= to);
-    })
-    .sort(byDate);
-
-  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  // Obergrenze nur, damit beide Werte als bigint in die Abfrage passen.
+  const offset = Math.min(Number.MAX_SAFE_INTEGER - 1000, Math.max(0, Math.floor(options.offset ?? 0)));
   const limit = Math.max(1, Math.min(1000, Math.floor(options.limit ?? 100)));
+  const { total, skipped, keys } = await familyEntryKeys(familyId, { fromYear: options.fromYear, toYear: options.toYear, limit, offset });
+
+  const idsOf = (pick: (k: EntryKey) => string | null) => new Set(keys.map(pick).filter((id) => id !== null));
+  const [relationships, rows] = await Promise.all([
+    loadGraphRelationships(idsOf((k) => k.relationshipId)),
+    inChunks(idsOf((k) => k.eventId), (part) => prisma.event.findMany({ where: { id: { in: part } } })),
+  ]);
+  const personIds = idsOf((k) => k.personId);
+  for (const r of relationships.values()) personIds.add(r.from).add(r.to);
+  const graph: PersonLookup = { persons: await loadGraphPersons(scope, personIds) };
+  const eventById = new Map(rows.map((e) => [e.id, e]));
+
+  // `carrier`: Rang des Trägers; mehrere Ereignisse desselben Trägers ordnet compareEvents.
+  const carriers = new Map<string, number>();
+  const entries: { event: TimelineEvent; carrier: number; row?: EventRow }[] = [];
+  for (const k of keys) {
+    const carrierId = (k.personId ?? k.relationshipId)!;
+    const carrier = carriers.get(carrierId) ?? carriers.size;
+    carriers.set(carrierId, carrier);
+    const person = k.personId ? graph.persons.get(k.personId) : undefined;
+    const relationship = k.relationshipId ? relationships.get(k.relationshipId) : undefined;
+    const row = k.eventId ? eventById.get(k.eventId) : undefined;
+    const stored = row ? [row] : [];
+    // Leer nur, wenn der Eintrag seit der ersten Abfrage gelöscht oder geändert wurde.
+    const candidates = person?.visible
+      ? k.eventId ? personStoredEvents(person, stored) : lifeEvents(person)
+      : relationship
+        ? k.eventId ? relationshipStoredEvents(graph, relationship, stored) : relationshipEvents(graph, relationship)
+        : [];
+    const event = candidates.find((e) => e.kind === k.kind);
+    if (event) entries.push({ event, carrier, row });
+    await pace();
+  }
+  entries.sort((a, b) => byDate(a.event, b.event) || a.carrier - b.carrier || (a.row && b.row ? compareEvents(a.row, b.row) : 0));
 
   return {
     family,
-    total: filtered.length,
-    events: filtered.slice(offset, offset + limit),
+    total,
+    events: entries.slice(offset - skipped, offset - skipped + limit).map((e) => e.event),
   };
 }

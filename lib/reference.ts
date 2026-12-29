@@ -132,6 +132,11 @@ export type ReferenceView = {
   grandparents: Record<LineKey, { id: string; name: string } | null>;
 };
 
+/** Die Bezugsperson und alle ihre Vorfahren mit Ahnenlinie — deren Verbindungen führt der Baum bevorzugt kurz und gerade. */
+export function lineageOf(view: Pick<ReferenceView, "id" | "relatives">): Set<string> {
+  return new Set([view.id, ...Object.keys(view.relatives).filter((id) => view.relatives[id].lines.length > 0)]);
+}
+
 /** Blutsverwandtschaft wie findBloodRelation, für alle Personen auf einmal. */
 export type BloodHit = {
   up: number;

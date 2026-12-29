@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { toFuzzyDate, type FuzzyDate } from "@/lib/dates";
 import { PRESUMED_LIFESPAN } from "@/lib/consistency";
 import { buildMapData, factYear, LINE_BIT, pickMarriages, type MapFactInput, type MapPersonInput, type MapPlace } from "@/lib/map/build";
-import { fitViewBox, project, VIEWS, zoomAt } from "@/lib/map/projection";
+import { fitViewBox, project, resizeViewBox, VIEWS, zoomAt } from "@/lib/map/projection";
 import { borderPx, formatKm, graticuleStep, mainBounds, placeLabels, scaleBar, separate, shortPlace } from "@/lib/map/labels";
 import {
   ageInYear,
@@ -362,6 +362,25 @@ describe("Projektion", () => {
     const z = zoomAt(f, 2, x, y);
     expect(z.w).toBeCloseTo(f.w / 2);
     expect((x - z.x) / z.w).toBeCloseTo((x - f.x) / f.w);
+  });
+});
+
+describe("resizeViewBox", () => {
+  it("behält Mitte und Fläche, passt das Seitenverhältnis an und ist umkehrbar", () => {
+    const start = { x: 500, y: 300, w: 32, h: 20 };
+    const full = resizeViewBox(start, 390, 700);
+    expect(full.w / full.h).toBeCloseTo(390 / 700);
+    expect(full.w * full.h).toBeCloseTo(32 * 20);
+    expect(full.x + full.w / 2).toBeCloseTo(516);
+    expect(full.y + full.h / 2).toBeCloseTo(310);
+    let box = start;
+    for (let i = 0; i < 5; i++) box = resizeViewBox(resizeViewBox(box, 390, 700), 960, 600);
+    for (const k of ["x", "y", "w", "h"] as const) expect(box[k]).toBeCloseTo(start[k]);
+  });
+
+  it("lässt den Ausschnitt ohne Fläche unverändert", () => {
+    const box = { x: 1, y: 2, w: 3, h: 4 };
+    expect(resizeViewBox(box, 0, 100)).toBe(box);
   });
 });
 

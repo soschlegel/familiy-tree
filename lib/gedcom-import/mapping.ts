@@ -38,6 +38,7 @@ import { hasDeathDetails } from "../life-status";
 import { EVENT_TYPE_MAP } from "./event-types";
 import { bulkToFuzzy, convertEventDate, convertLifeDates, type BulkDateValue, type DateConversion } from "./dates";
 import { runPaced, runSync, type Steps } from "../pace";
+import { personName } from "../person-name";
 
 // ---------------------------------------------------------------------------
 // Ausgabe
@@ -771,7 +772,7 @@ function* mapGedcomDocumentSteps(doc: GedcomDocument, options: MapOptions): Step
     out.personMeta.push({
       ref: key,
       xref: p.id,
-      label: [person.givenName, person.familyName].filter(Boolean).join(" ") + (birthYear ? ` (*${birthYear})` : ""),
+      label: personName(person) + (birthYear ? ` (*${birthYear})` : ""),
       givenName: person.givenName,
       familyName: person.familyName,
       birthName: person.birthName,

@@ -4,6 +4,7 @@ import { plausiblySameEntry, relativeNameKey, type DupPerson } from "../duplicat
 import { bulkToFuzzy } from "../gedcom-import/dates";
 import { originalPersonIdentity, RAW_TYPES, type MappedImport } from "../gedcom-import/mapping";
 import { pace } from "../pace";
+import { personName } from "../person-name";
 
 /**
  * Schutz vor falscher Zuordnung beim erneuten GEDCOM-Import. Ohne `_UID` und
@@ -55,7 +56,7 @@ const CHUNK = 2000;
 
 const labelOf = (p: DupPerson) => {
   const year = formatFuzzyYear(p.birth);
-  return [p.givenName, p.familyName].filter(Boolean).join(" ") + (year ? ` (*${year})` : "");
+  return personName(p) + (year ? ` (*${year})` : "");
 };
 export const existingLabel = (m: XrefMismatch) => m.persons.map(labelOf).join("“ bzw. „");
 

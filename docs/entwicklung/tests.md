@@ -46,7 +46,7 @@ eintragen:
 | Datei | Test | Grenze | Prüft weiterhin |
 |---|---|---|---|
 | `duplicates.test.ts` | bleibt schnell bei einigen tausend Personen | 3 s | nur, dass der Abgleich durchläuft |
-| `export-unchanged.db.test.ts` | GEDCOM eines erzeugten Bestands; Familienzeitleiste | je 1 s am Stück | Prüfwerte der Ausgabe |
+| `export-unchanged.db.test.ts` | GEDCOM eines erzeugten Bestands; Sicherung (JSON); Familienzeitleiste | je 1 s am Stück | Prüfwerte der Ausgabe |
 | `gedcom-html.test.ts` | endlos maskierte Eingabe | 1 s | Ergebnis nicht leer |
 | `gedcom-html.test.ts` | viele Link-Anfänge ohne „>“ | 1 s | Text bleibt unverändert |
 | `gedcom-html.test.ts` | viele Link- und Listen-Anfänge ohne Abschluss | je 1 s | nur, dass es durchläuft |
@@ -62,6 +62,9 @@ eintragen:
 | `records.test.ts` | 12 000 Personen mit rund 40 000 Beziehungen | höchstens 30-mal so lang wie ein Achtel der Daten | Personenzahl, Rekorde vorhanden |
 | `reference.test.ts` | rund 10 000 Personen in einem Durchgang | 5 s | über 1000 Verwandte gefunden |
 | `search.test.ts` | lange Eingabe mit vielen Anführungszeichen | 0,5 s | erkannte Wortfolge |
+| `tree-order.test.ts` | großer Bestand: weniger Kreuzungen | 2 s | Obergrenze der Kreuzungen |
+| `tree-order.test.ts` | gewachsener Bestand: ruhiges Bild | 2 s | Kreuzungen, Linienlänge, Bündel |
+| `tree-order.test.ts` | gewachsener Bestand: Zeitstrahl mit vielen Undatierten | 6 s | geschätzte Karten vorhanden |
 
 Nicht ausgenommen ist die allgemeine Zeitgrenze von Vitest (30 s je Test,
 einzelne mehr): Sie fängt Hänger ab.

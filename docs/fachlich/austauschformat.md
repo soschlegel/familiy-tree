@@ -8,14 +8,39 @@
 - **ZIP** — dasselbe JSON plus die Bilddateien unter `media/`. Damit ist der
   Export ein vollständiges Backup und ein Umzug auf eine andere Instanz
   funktioniert wirklich.
+  Bilddateien, die der Server nicht lesen konnte, fehlen; `HINWEIS.txt` am
+  Ende des Archivs nennt dann ihre Anzahl.
 - **GEDCOM** — Export als GEDCOM 5.5.1 (UTF-8), auf Wunsch als ZIP mit den
   Bildern; Import mit Vorschau und Abgleich, siehe [GEDCOM](gedcom.md).
+
+Alle Downloads entstehen, während sie laden: ohne Größenangabe, dafür ohne
+Rücksicht auf die Größe des Bestands. Tritt mittendrin ein Fehler auf, bricht
+der Download ab. Eine unvollständige Datei ist erkennbar — ein ZIP lässt sich
+nicht öffnen, dem JSON fehlt die schließende Klammer, der GEDCOM-Datei die
+letzte Zeile `0 TRLR`.
 
 Der Import zeigt zuerst eine Vorschau (wie viel neu, wie viel aktualisiert) und
 ändert erst nach ausdrücklicher Bestätigung etwas. Bestehende Einträge werden
 über ihre ID wiedererkannt und aktualisiert, unbekannte ergänzt — **gelöscht
 wird nie**. Importieren dürfen nur Administratoren; exportieren darf jeder, der
 die Daten ohnehin sehen kann.
+
+### Welche Dateien sich einspielen lassen
+
+Der Leser arbeitet in Stücken; die Größe der Datei belastet den Arbeitsspeicher
+kaum.
+
+- **Aufbau:** Reihenfolge der Abschnitte, Einrückung und unbekannte Felder sind
+  gleichgültig, fehlende Abschnitte gelten als leer. Kommt ein Abschnitt zweimal
+  vor, wird die Datei abgelehnt.
+- **ZIP:** auch über 4 GB (ZIP64) und auch die komprimierten Archive älterer
+  Versionen. Es zählen nur `stammbaum.json` und die Dateien unter `media/`.
+- **Unvollständig oder beschädigt:** Eine abgeschnittene Datei wird abgelehnt,
+  nichts wird übernommen. Ist nur ein Bild beschädigt, fehlt es mit Hinweis.
+- **Grenzen:** Datei 64 GB, Stammbaumdaten darin (entpackt) 4 GB und 3 Millionen
+  Einträge, ein Bild 200 MB; auf dem Server muss Platz für die Datei sein. In
+  der Praxis zählt vorher die Zeit: Alle Einträge müssen in höchstens 10 Minuten
+  geschrieben sein (Bilder zählen dabei nicht mit).
 
 ## Regeln beim Einspielen
 

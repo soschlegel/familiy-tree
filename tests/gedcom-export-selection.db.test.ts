@@ -8,11 +8,12 @@
 import { describe, expect, it, beforeAll } from "vitest";
 
 import { prisma } from "@/lib/prisma";
+import { collect } from "./collect";
 import { mockDbSkipReason } from "./db-ready";
 import type { Scope } from "@/lib/scope";
 import { scopeForEmail } from "@/lib/services";
 import { buildExport } from "@/lib/services/exchange-export";
-import { buildGedcomExport, buildGedcomZip } from "@/lib/services/gedcom-export";
+import { buildGedcomExport, gedcomArchive, prepareGedcomExport } from "@/lib/services/gedcom-export";
 import { exportFamilyOverview, parseExportSelection } from "@/lib/services/export-selection";
 import { countSelection, selectionFileSuffix, selectionQuery, type ExportSelection } from "@/lib/export-selection";
 import { parseGedcom } from "@/lib/gedcom";
@@ -142,9 +143,9 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Export mit Familienauswahl (Testdat
       expect(g.fileName).toMatch(/^stammbaum_\d{4}-\d{2}-\d{2}_auswahl-.*\.ged$/);
     }
     // ZIP: .ged und nur die Bilder der Auswahl, jedes in der .ged verknüpft.
-    const z = await buildGedcomZip(admin, { familyIds: [A], withoutFamily: false });
-    expect(z.fileName).toMatch(/_auswahl-1-familie\.zip$/);
-    const zip = await JSZip.loadAsync(z.buffer);
+    const z = await prepareGedcomExport(admin, { selection: { familyIds: [A], withoutFamily: false } });
+    expect(z.zipName).toMatch(/_auswahl-1-familie\.zip$/);
+    const zip = await JSZip.loadAsync(await collect(gedcomArchive(z)));
     const text = await zip.file("stammbaum.ged")!.async("string");
     expect(danglingPointers(text)).toEqual([]);
     for (const f of Object.values(zip.files).filter((f) => !f.dir && f.name.startsWith("media/"))) expect(text).toContain(`FILE ${f.name}`);

@@ -14,6 +14,7 @@ import {
   type TodayPerson,
   type TodayResult,
 } from "../today";
+import { personName } from "../person-name";
 
 /**
  * Startseite „Heute in der Familie“ (app/page.tsx): lädt die Kandidaten für
@@ -146,7 +147,7 @@ export async function getToday(scope: Scope, opts: TodayOptions = {}): Promise<T
     if (!r || persons.has(r.id)) return;
     persons.set(r.id, {
       id: r.id,
-      name: [r.givenName, r.familyName].filter(Boolean).join(" "),
+      name: personName(r),
       visible: canViewPerson(scope, r.families.map((f) => f.familyId)),
       birth: fuzzyField(r, "birthDate"),
       death: fuzzyField(r, "deathDate"),

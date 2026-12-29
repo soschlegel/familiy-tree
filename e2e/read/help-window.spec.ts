@@ -63,6 +63,9 @@ async function expectWindow(page: Page, link: Locator) {
 test("Inhalt wie auf der Hilfeseite — von Karte, KI-Zugang, Personenseite, Dubletten und Daten aus", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/map");
+  // Die Karte schreibt das Jahr kurz nach dem Laden in die Adresse — erst
+  // danach vergleichen, sonst ändert sie sich mitten im Test.
+  await expect(page).toHaveURL(/jahr=\d+/);
   await page.getByTestId("map-rules").locator("summary").click();
   await expectWindow(page, page.getByTestId("map-rules").getByTestId("help-link"));
   await closeButton(page).click();

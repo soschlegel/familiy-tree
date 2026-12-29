@@ -11,12 +11,10 @@ import { bulkMergedText, bulkMergeText, bulkPreviewText } from "@/lib/merge-labe
 import { LocalTime } from "./LocalTime";
 import type { DuplicateCandidate } from "@/lib/services/duplicates";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
-import type { PersonBrief } from "@/lib/services/dto";
+import { personNameWithBirth } from "@/lib/person-name";
 
 const CLASS_LABEL = { high: "sicher", medium: "wahrscheinlich", low: "unklar — bitte prüfen" } as const;
 const CLASS_BADGE = { high: "badge-accent", medium: "badge", low: "badge-alt" } as const;
-
-const fullName = (p: PersonBrief) => [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
 
 /**
  * Liste möglicher Dubletten mit Aktionen: Zusammenführen (Vergleich), „kein
@@ -146,7 +144,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
               {d.confidence === "high" && d.canMerge && (
                 <input
                   type="checkbox"
-                  aria-label={`${fullName(d.a)} und ${fullName(d.b)} auswählen`}
+                  aria-label={`${personNameWithBirth(d.a)} und ${personNameWithBirth(d.b)} auswählen`}
                   checked={selected.has(key(d))}
                   onChange={(e) => {
                     const next = new Set(selected);
@@ -166,7 +164,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {[d.a, d.b].map((p) => (
                 <Link key={p.id} href={`/people/${p.id}`} className="block min-w-0 rounded-md border border-stone-200 px-3 py-2 text-sm hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800" data-testid="dup-person">
-                  <span className="block break-words font-medium">{fullName(p)}</span>
+                  <span className="block break-words font-medium">{personNameWithBirth(p)}</span>
                   <span className="mt-0.5 block text-xs muted">{lifeSpan(p) || "keine Lebensdaten"}</span>
                 </Link>
               ))}
@@ -198,7 +196,7 @@ export function DuplicateList({ items, emptyText }: { items: DuplicateCandidate[
                 <p className="mt-1 whitespace-pre-line text-xs">{d.review.reason}</p>
                 {d.review.suggestedKeepId && (
                   <p className="mt-1 text-xs muted">
-                    Vorschlag der KI: Es bleibt „{fullName(d.review.suggestedKeepId === d.a.id ? d.a : d.b)}
+                    Vorschlag der KI: Es bleibt „{personNameWithBirth(d.review.suggestedKeepId === d.a.id ? d.a : d.b)}
                     {lifeSpan(d.review.suggestedKeepId === d.a.id ? d.a : d.b) ? `, ${lifeSpan(d.review.suggestedKeepId === d.a.id ? d.a : d.b)}` : ""}“. Welcher Eintrag
                     bleibt, wählst du im Vergleich.
                   </p>

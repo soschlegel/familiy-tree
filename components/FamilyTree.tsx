@@ -51,7 +51,6 @@ import { OriginLegend, TreeOriginContext, type TreeOriginState } from "./OriginC
 import type { TreeOrigin } from "@/lib/origin";
 import { ParentEdge, PARENT_EDGE_STYLE, type ParentSubtype } from "./ParentEdge";
 import {
-  displayName,
   lifeSpan,
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -61,7 +60,7 @@ import {
   type TreeData,
   type TreePerson,
 } from "@/lib/tree-layout";
-import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { EVENT_BOX, layoutGenerations, layoutTimeline, partnerEdgeId } from "@/lib/layout-generations";
 import { JUNCTION_SIZE } from "@/lib/tree-lines";
 import { densestView } from "@/lib/tree-viewport";
 import {
@@ -70,8 +69,10 @@ import {
   type FocusTreeData,
   type TreeView,
 } from "@/lib/focus-tree";
-import { edgeLine, LINES_COOKIE, type ReferenceView } from "@/lib/reference";
+import { edgeLine, lineageOf, LINES_COOKIE, type ReferenceView } from "@/lib/reference";
 import type { HistoryEvent } from "@/lib/history/events";
+import { personName } from "@/lib/person-name";
+import { plural } from "@/lib/plural";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { TimelineHistory } from "./TimelineHistory";
 import { HelpLink } from "./HelpLink";
@@ -151,6 +152,8 @@ function lineSubtype(
   if (found.length === 0 || found.includes("BIOLOGICAL")) return "BIOLOGICAL";
   return (found[0] as ParentSubtype) ?? "BIOLOGICAL";
 }
+
+type TimelineAxisData = ReturnType<typeof layoutTimeline>["axis"];
 
 type Layout = ReturnType<typeof layoutGenerations> & {
   timeline: ReturnType<typeof layoutTimeline> | null;
@@ -381,7 +384,7 @@ function TreeCanvas({
     }
     const person = focusData.persons.find((p) => p.id === id);
     if (person) {
-      recentFocus = [{ id, name: displayName(person) }, ...recentFocus.filter((r) => r.id !== id)].slice(0, 6);
+      recentFocus = [{ id, name: personName(person) }, ...recentFocus.filter((r) => r.id !== id)].slice(0, 6);
     }
     setRecent(recentFocus);
   }, [focusData, tUrl]);
@@ -425,17 +428,21 @@ function TreeCanvas({
     };
   }, [data, focusData, selectedFamilies, showMarriages]);
 
-  // Das Layout ist der teure Teil. Es hängt nur von Daten, Filter und Ansicht
-  // ab — die Suche ändert lediglich die Hervorhebung und darf es nicht neu
+  // Die Ahnenlinien der Bezugsperson führt der ganze Baum bevorzugt kurz und
+  // gerade — unabhängig vom Schalter „Linien“, damit beim Umschalten nichts springt.
+  const lineage = useMemo(() => (reference ? lineageOf(reference) : undefined), [reference]);
+
+  // Das Layout ist der teure Teil. Es hängt nur von Daten, Filter, Ansicht und
+  // Bezugsperson ab — die Suche ändert lediglich die Hervorhebung und darf es nicht neu
   // berechnen lassen.
   const layout = useMemo((): Layout => {
     if (focusData) return { ...layoutFocus(focusData, { showMarriages }), timeline: null };
     if (mode === "timeline") {
-      const timeline = layoutTimeline(filtered);
+      const timeline = layoutTimeline(filtered, { lineage });
       return { ...timeline, timeline };
     }
-    return { ...layoutGenerations(filtered), timeline: null };
-  }, [focusData, filtered, mode, showMarriages]);
+    return { ...layoutGenerations(filtered, { lineage }), timeline: null };
+  }, [focusData, filtered, mode, showMarriages, lineage]);
 
   /**
    * Fokus-Ansicht: den neuen Ausschnitt so verschieben, dass die neue
@@ -540,12 +547,12 @@ function TreeCanvas({
     for (const n of display.nodes) {
       for (const p of n.partner ? [n.person, n.partner] : [n.person]) {
         if (p.restricted) continue;
-        const name = displayName(p).toLowerCase();
+        const name = personName(p).toLowerCase();
         if (words.every((w) => name.includes(w))) result.push({ person: p, nodeId: n.person.id });
       }
     }
     return result.sort((a, b) =>
-      displayName(a.person).localeCompare(displayName(b.person), "de"),
+      personName(a.person).localeCompare(personName(b.person), "de"),
     );
   }, [display, needle, focusData]);
 
@@ -622,8 +629,8 @@ function TreeCanvas({
             data: {
               variant: "parent",
               drop: e.drop,
-              lane: e.lane ?? 0,
               waypoints: e.waypoints,
+              points: e.points,
               dimmed: dimAll,
               subtype: lineSubtype(members(e.sourceId), members(e.targetId), subtypeByPair),
               line: lineOf(members(e.sourceId), members(e.targetId)),
@@ -647,7 +654,6 @@ function TreeCanvas({
           type: "parent",
           data: {
             variant: "parent",
-            lane: 0,
             ...j.parentRoutes?.[parent],
             dimmed: dimAll,
             subtype: lineSubtype(members(parent), allChildren, subtypeByPair),
@@ -664,7 +670,6 @@ function TreeCanvas({
           type: "parent",
           data: {
             variant: "parent",
-            lane: 0,
             ...j.childRoutes?.[child],
             dimmed: dimAll,
             subtype: lineSubtype(allParents, members(child), subtypeByPair),
@@ -687,8 +692,7 @@ function TreeCanvas({
     for (const ev of timeline.events) {
       const { anchorAId: a, anchorBId: b } = ev;
       if (a !== b) {
-        const [x, y] = a < b ? [a, b] : [b, a];
-        marriedPairs.add(`partner:${x}-${y}`);
+        marriedPairs.add(partnerEdgeId(a, b));
       }
       // Bei einem absorbierten Paar (eine Doppelkarte) genügt eine Verbindung.
       for (const anchor of a === b ? [a] : [a, b]) {
@@ -699,7 +703,7 @@ function TreeCanvas({
           // Aus der Mitte des Paares heraus, nicht seitlich an einem Partner.
           sourceHandle: "children-source",
           type: "parent",
-          data: { variant: "event", dimmed: dimAll },
+          data: { variant: "event", ...timeline.eventRoutes.get(`${ev.id}:${anchor}`), dimmed: dimAll },
         });
       }
     }
@@ -781,6 +785,7 @@ function TreeCanvas({
             highlighted,
             dimmed,
             hidden: hiddenOf(n),
+            estimated: n.estimated,
           },
           draggable: false,
           style: { height: NODE_HEIGHT, ...fadeIn(n.person.id) },
@@ -825,6 +830,8 @@ function TreeCanvas({
         draggable: false,
         selectable: false,
         focusable: false,
+        // Feste Breite: Die Linien enden in der Mitte dieses Platzes.
+        style: { width: EVENT_BOX.width },
       }));
     });
 
@@ -973,8 +980,12 @@ function TreeCanvas({
     const visibleNodes = display.nodes.filter(
       (n) => !n.person.restricted || (n.partner && !n.partner.restricted),
     );
-    const candidates = visibleNodes.length > 0 ? visibleNodes : display.nodes;
+    let candidates = visibleNodes.length > 0 ? visibleNodes : display.nodes;
     if (display.timeline) {
+      // Im Band „ohne Datum“ stehen die Karten dicht, aber außerhalb der Zeit — dort nicht beginnen.
+      const { undated } = display.timeline.axis;
+      const dated = candidates.filter((n) => !undated || n.y < undated.y);
+      if (dated.length > 0) candidates = dated;
       // Freie Fläche: rechts der Jahresachse, unter dem Knopf „Vollbild“ und
       // über Legende bzw. Zoom-Knöpfen.
       const TOP = 56;
@@ -1227,7 +1238,7 @@ function TreeCanvas({
                         i === cursor ? "bg-stone-100 dark:bg-stone-800" : ""
                       }`}
                     >
-                      <span className="truncate font-medium">{displayName(h.person)}</span>
+                      <span className="truncate font-medium">{personName(h.person)}</span>
                       <span className="ml-auto shrink-0 text-xs muted">{lifeSpan(h.person)}</span>
                     </li>
                   ))}
@@ -1516,7 +1527,7 @@ function TreeCanvas({
           )}
         </ReactFlow>
 
-        {display.timeline && <TimelineAxis ticks={display.timeline.axis.ticks} />}
+        {display.timeline && <TimelineAxis axis={display.timeline.axis} />}
         {display.timeline && history && historyOn && history.length > 0 && (
           <TimelineHistory events={history} axis={display.timeline.axis} />
         )}
@@ -1544,7 +1555,7 @@ function TreeCanvas({
           >
             <span className="shrink-0 rounded-full bg-white/95 px-2.5 py-1 shadow-sm ring-1 ring-stone-200 backdrop-blur dark:bg-stone-900/95 dark:ring-stone-800">
               <span className="muted">Im Fokus: </span>
-              <span aria-current="page" className="font-semibold">{displayName(focusPerson)}</span>
+              <span aria-current="page" className="font-semibold">{personName(focusPerson)}</span>
             </span>
             {trail.length > 0 && <span className="shrink-0 muted">zuletzt:</span>}
             {trail.map((r) => (
@@ -1581,6 +1592,7 @@ function TreeCanvas({
           open={legendOpen}
           onToggle={() => setLegendOpen((o) => !o)}
           timeline={activeView === "timeline"}
+          estimated={Boolean(display.timeline && display.nodes.some((n) => n.estimated))}
           history={activeView === "timeline" && Boolean(history?.length) && historyOn}
           focus={Boolean(focusData)}
           lines={showLines ? reference : null}
@@ -1603,28 +1615,46 @@ function TreeCanvas({
  * direkt aus React Flow — so muss nicht der ganze Baum bei jeder Bewegung neu
  * gerendert werden.
  */
-function TimelineAxis({ ticks }: { ticks: { year: number; y: number }[] }) {
+function TimelineAxis({ axis: { ticks, undated } }: { axis: TimelineAxisData }) {
   const [, ty, zoom] = useStore((s) => s.transform);
+  // Weltkoordinate in Bildschirmkoordinate umrechnen.
+  const bandTop = undated ? undated.y * zoom + ty : null;
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-y-0 left-0 z-[6] w-14 overflow-hidden border-r border-stone-200 bg-white/85 backdrop-blur dark:border-stone-800 dark:bg-stone-900/85"
-    >
-      {ticks.map((tick) => {
-        // Weltkoordinate in Bildschirmkoordinate umrechnen.
-        const top = tick.y * zoom + ty;
-        if (top < -20 || top > 4000) return null;
-        return (
-          <div
-            key={tick.year}
-            style={{ top }}
-            className="absolute right-2 -translate-y-1/2 text-[11px] tabular-nums text-stone-500 dark:text-stone-400"
-          >
-            {tick.year}
-          </div>
-        );
-      })}
-    </div>
+    <>
+      <div
+        aria-hidden
+        data-testid="tree-timeline-axis"
+        className="pointer-events-none absolute inset-y-0 left-0 z-[6] w-14 overflow-hidden border-r border-stone-200 bg-white/85 backdrop-blur dark:border-stone-800 dark:bg-stone-900/85"
+      >
+        {ticks.map((tick) => {
+          const top = tick.y * zoom + ty;
+          if (top < -20 || top > 4000) return null;
+          return (
+            <div
+              key={tick.year}
+              style={{ top }}
+              className="absolute right-2 -translate-y-1/2 text-[11px] tabular-nums text-stone-500 dark:text-stone-400"
+            >
+              {tick.year}
+            </div>
+          );
+        })}
+      </div>
+      {undated && bandTop !== null && bandTop < 4000 && (
+        // Band „ohne Datum“: Hier endet die Zeitachse — eigene Fläche über die
+        // ganze Breite, auch über der Achsenspalte, damit niemand die Karten
+        // für die jüngsten hält.
+        <div
+          data-testid="tree-undated-band"
+          style={{ top: Math.max(bandTop, 0) }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[6] border-t-2 border-dashed border-stone-400 bg-stone-500/10 dark:border-stone-500 dark:bg-stone-400/10"
+        >
+          <p className="absolute left-1/2 top-1.5 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-md bg-white/95 px-2 py-1 text-xs font-medium text-stone-700 shadow-sm ring-1 ring-stone-300 dark:bg-stone-900/95 dark:text-stone-200 dark:ring-stone-600">
+            Ohne Datum <span className="font-normal muted">· {plural(undated.count, "Person", "Personen")}, die sich zeitlich nicht einordnen {undated.count === 1 ? "lässt" : "lassen"}</span>
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1652,6 +1682,7 @@ function Legend({
   open,
   onToggle,
   timeline,
+  estimated,
   history,
   focus,
   lines,
@@ -1662,6 +1693,8 @@ function Legend({
   open: boolean;
   onToggle: () => void;
   timeline: boolean;
+  /** Stehen im Zeitstrahl Karten auf einem geschätzten Jahr? */
+  estimated: boolean;
   /** Zeitgeschichte an der Jahresachse eingeschaltet (nur Zeitstrahl). */
   history: boolean;
   focus: boolean;
@@ -1746,6 +1779,15 @@ function Legend({
             </span>
             männlich / weiblich
           </li>
+          {estimated && (
+            <li className="flex items-center gap-2" data-testid="legend-estimated">
+              <span aria-hidden className="inline-flex w-7 justify-center">
+                <span className="inline-block h-3.5 w-6 rounded border border-dashed border-stone-500 dark:border-stone-400" />
+              </span>
+              <span>Lage geschätzt (ohne Geburtsdatum)</span>
+              <HelpLink to="zeitstrahlOhneDatum" compact label="Was bedeutet „Lage geschätzt“?" />
+            </li>
+          )}
           {history && (
             <li className="flex items-center gap-2" data-testid="legend-history">
               <span aria-hidden className="inline-flex w-7 justify-center gap-1">

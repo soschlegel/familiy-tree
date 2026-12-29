@@ -10,17 +10,17 @@ import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonBrief } from "@/lib/services/dto";
 import type { BulkPreview, BulkResult } from "@/lib/services/merge-bulk";
 import type { FollowUpDuplicate, FollowUpDuplicates as FollowUps } from "@/lib/services/merge-followups";
+import { personNameWithBirth } from "@/lib/person-name";
 
 const CLASS_BADGE = { high: "badge-accent", medium: "badge", low: "badge-alt" } as const;
 const VIA_TEXT = { parents: "Beide als Eltern von", partners: "Beide als Partner von", children: "Beide als Kinder von" } as const;
 
-const fullName = (p: PersonBrief) => [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
 /** Name mit Lebensdaten in Klammern; die Klammer bricht nicht in sich um. */
 function WithLife({ p }: { p: PersonBrief }) {
   const span = lifeSpan(p);
   return (
     <>
-      {fullName(p)}
+      {personNameWithBirth(p)}
       {span && (
         <>
           {" "}
@@ -141,7 +141,7 @@ export function FollowUpDuplicates({ personIds }: { personIds: string[] }) {
               </p>
               {d.conflicts.length > 0 && <p className="mt-1 text-xs text-red-700 dark:text-red-300">Bitte prüfen: {d.conflicts.join(" · ")}</p>}
               <Link href={`/people/merge?keep=${d.a.id}&other=${d.b.id}`} className="btn-secondary btn-sm mt-2" data-testid="followup-compare">
-                Vergleichen<span className="sr-only">: {fullName(d.a)} und {fullName(d.b)}</span>
+                Vergleichen<span className="sr-only">: {personNameWithBirth(d.a)} und {personNameWithBirth(d.b)}</span>
               </Link>
             </li>
           ))}

@@ -24,6 +24,7 @@ import {
   type DateQualifier,
   type FuzzyDate,
 } from "./dates";
+import { personName } from "./person-name";
 
 export const MIN_PARENT_AGE = 12;
 export const MAX_FATHER_AGE = 70;
@@ -141,7 +142,6 @@ export type ConsistencyIssue = {
   message: string;
 };
 
-const name = (p: ConsistencyPerson) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 const day = (f: FuzzyDate) => formatFuzzyDate(f);
 const fmtAge = (y: number) => `${Math.floor(y)}`;
 
@@ -182,7 +182,7 @@ export function findConsistencyIssues(
         severity: "error",
         personIds: [p.id],
         relationshipIds: [],
-        message: `${name(p)}: Sterbedatum ${day(death)} liegt vor dem Geburtsdatum ${day(birth)}`,
+        message: `${personName(p)}: Sterbedatum ${day(death)} liegt vor dem Geburtsdatum ${day(birth)}`,
       });
     }
     // Verstorben ohne Sterbedatum: das Lebensalter ist unbekannt, kein Widerspruch.
@@ -195,8 +195,8 @@ export function findConsistencyIssues(
           personIds: [p.id],
           relationshipIds: [],
           message: death
-            ? `${name(p)}: Lebensdauer von ${ageText(age, "min")} Jahren`
-            : `${name(p)}: ohne Sterbedatum heute ${ageText(age, "min")} Jahre alt — vermutlich fehlt das Sterbedatum`,
+            ? `${personName(p)}: Lebensdauer von ${ageText(age, "min")} Jahren`
+            : `${personName(p)}: ohne Sterbedatum heute ${ageText(age, "min")} Jahre alt — vermutlich fehlt das Sterbedatum`,
         });
       }
     }
@@ -214,7 +214,7 @@ export function findConsistencyIssues(
             ...base,
             kind: "burialBeforeDeath",
             severity: "error",
-            message: `${name(p)}: ${EVENT_TYPE_LABEL[ev.type]} ${day(when)} liegt vor dem Tod ${day(death)}`,
+            message: `${personName(p)}: ${EVENT_TYPE_LABEL[ev.type]} ${day(when)} liegt vor dem Tod ${day(death)}`,
           });
           continue;
         }
@@ -224,7 +224,7 @@ export function findConsistencyIssues(
           ...base,
           kind: "eventBeforeBirth",
           severity: "error",
-          message: `${name(p)}: ${title} ${day(when)} liegt vor der Geburt ${day(birth)}`,
+          message: `${personName(p)}: ${title} ${day(when)} liegt vor der Geburt ${day(birth)}`,
         });
       }
       if (death && !POSTHUMOUS_EVENT_TYPES.includes(ev.type) && dateBounds(when).start >= dateBounds(death).end) {
@@ -232,7 +232,7 @@ export function findConsistencyIssues(
           ...base,
           kind: "eventAfterDeath",
           severity: "warning",
-          message: `${name(p)}: ${title} ${day(when)} liegt nach dem Tod ${day(death)}`,
+          message: `${personName(p)}: ${title} ${day(when)} liegt nach dem Tod ${day(death)}`,
         });
       }
     }
@@ -264,8 +264,8 @@ export function findConsistencyIssues(
             relationshipIds: [e.id],
             message:
               age.max < 0
-                ? `${name(child)} ist vor dem eigenen Elternteil ${name(parent)} geboren`
-                : `${name(parent)} war bei der Geburt von ${name(child)} erst ${ageText(age, "max")} Jahre alt`,
+                ? `${personName(child)} ist vor dem eigenen Elternteil ${personName(parent)} geboren`
+                : `${personName(parent)} war bei der Geburt von ${personName(child)} erst ${ageText(age, "max")} Jahre alt`,
           });
         }
         const max = parent.gender === "FEMALE" ? MAX_MOTHER_AGE : MAX_FATHER_AGE;
@@ -275,7 +275,7 @@ export function findConsistencyIssues(
             severity: "warning",
             personIds: [child.id, parent.id],
             relationshipIds: [e.id],
-            message: `${name(parent)} war bei der Geburt von ${name(child)} bereits ${ageText(age, "min")} Jahre alt`,
+            message: `${personName(parent)} war bei der Geburt von ${personName(child)} bereits ${ageText(age, "min")} Jahre alt`,
           });
         }
       }
@@ -290,7 +290,7 @@ export function findConsistencyIssues(
             severity: "error",
             personIds: [child.id, parent.id],
             relationshipIds: [e.id],
-            message: `${name(child)} (geb. ${day(childBirth)}) ist nach dem Tod von ${name(parent)} (gest. ${day(parentDates.death)}) geboren`,
+            message: `${personName(child)} (geb. ${day(childBirth)}) ist nach dem Tod von ${personName(parent)} (gest. ${day(parentDates.death)}) geboren`,
           });
         }
       }
@@ -311,7 +311,7 @@ export function findConsistencyIssues(
               severity: age.max < 0 ? "error" : "warning",
               personIds: [p.id, other.id],
               relationshipIds: [e.id],
-              message: `${name(p)} war zu Beginn der Partnerschaft mit ${name(other)} (${day(start)}) erst ${ageText(age, "max")} Jahre alt`,
+              message: `${personName(p)} war zu Beginn der Partnerschaft mit ${personName(other)} (${day(start)}) erst ${ageText(age, "max")} Jahre alt`,
             });
           }
         }
@@ -321,7 +321,7 @@ export function findConsistencyIssues(
             severity: "error",
             personIds: [p.id, other.id],
             relationshipIds: [e.id],
-            message: `Partnerschaft von ${name(from)} und ${name(to)} beginnt ${day(start)}, nach dem Tod von ${name(p)} (${day(death)})`,
+            message: `Partnerschaft von ${personName(from)} und ${personName(to)} beginnt ${day(start)}, nach dem Tod von ${personName(p)} (${day(death)})`,
           });
         }
       }
@@ -381,7 +381,7 @@ export function findConsistencyIssues(
           severity: "warning",
           personIds: [personId, other(first.e).id, other(second.e).id],
           relationshipIds: [first.e.id, second.e.id],
-          message: `${name(p)}: Ehe mit ${name(other(second.e))} (ab ${day(second.start)}) beginnt vor dem Ende der Ehe mit ${name(other(first.e))} (ab ${day(first.start)})`,
+          message: `${personName(p)}: Ehe mit ${personName(other(second.e))} (ab ${day(second.start)}) beginnt vor dem Ende der Ehe mit ${personName(other(first.e))} (ab ${day(first.start)})`,
         });
       }
     }

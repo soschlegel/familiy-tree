@@ -1,7 +1,8 @@
 import { canEditPerson, type Scope } from "../scope";
 import { lineageOf, reasonTexts, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
 import { evidenceSentence, relaxedMatch } from "../import-linking";
-import { fullName, toPersonBrief, type PersonBrief } from "./dto";
+import { personName } from "../person-name";
+import { toPersonBrief, type PersonBrief } from "./dto";
 import { dismissalsAmong } from "./duplicate-reviews";
 import { loadDuplicatePeople } from "./duplicates";
 import { validationError } from "./errors";
@@ -101,7 +102,7 @@ export async function listFollowUpDuplicates(scope: Scope, personIds: unknown): 
           group.push({
             a: x.id,
             b: y.id,
-            via: { id: base.id, name: fullName(graph.persons.get(base.id)!), relation },
+            via: { id: base.id, name: personName(graph.persons.get(base.id)!), relation },
             score: s?.score ?? 0,
             confidence: s?.confidence ?? "low",
             reasons: s ? reasonTexts(s.reasons) : [`Vorname ${x.givenName} / ${y.givenName}`, SHARED_REASON[relation], "Nachname oder Lebensdaten passen nicht eindeutig"],

@@ -32,6 +32,8 @@ Exportieren darf jeder — aber immer nur, was er sehen darf. Nicht freigegebene
 
 - **GEDCOM** bzw. **GEDCOM mit Bildern (ZIP)**: das Austauschformat der Stammbaumprogramme (MyHeritage, Ancestry, Gramps, Ahnenblatt …).
 
+**Beim Herunterladen:** Die Datei entsteht, während sie lädt. Bei einem großen Stammbaum dauert es deshalb einen Moment, bis der Download beginnt, und der Browser kann weder Gesamtgröße noch Restzeit anzeigen. Meldet er einen fehlgeschlagenen oder abgebrochenen Download, ist die Datei unvollständig: Lösche sie und lade sie neu herunter. Liegt im ZIP eine Datei `HINWEIS.txt`, konnten einzelne Bilder nicht gelesen werden; sie nennt, wie viele fehlen.
+
 Beim GEDCOM-Export fragt ein Dialog, was in die Datei soll. Oben wählst du die Art: **Nach Familien** (so startet der Dialog) oder **Ab einer Person**.
 
 Nach Familien kreuzt du an, **welche Familien** in die Datei sollen (alle sind vorausgewählt, mit **Alle auswählen** und **Keine auswählen**). Der Dialog zeigt, wie viele Personen das sind. Eine Person mit mehreren Familien ist dabei, sobald eine davon gewählt ist; Beziehungen kommen nur mit, wenn beide Personen dabei sind.
@@ -205,6 +207,9 @@ Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unte
 - **Zusammengeführte Personen kommen nicht zurück.** Hast du nach der Sicherung zwei Einträge zusammengeführt, bleibt es bei einem. Die Vorschau nennt diese Personen: Leere Felder werden aus der Datei ergänzt, abweichende Angaben bleiben, wie sie in der App stehen.
 - **Beziehungen folgen denselben Regeln wie in der App.** Gäbe die Datei einem Kind einen dritten leiblichen Elternteil oder machte sie jemanden zu seinem eigenen Vorfahren, wird diese Beziehung ausgelassen; die Vorschau nennt sie als Hinweis.
 - **Ganz oder gar nicht:** Bricht der Import ab, ist nichts geändert.
+- **Große Dateien:** Auch Sicherungen mit vielen Gigabyte Bildern gehen. Zuerst wird die Datei hochgeladen — der Knopf zeigt, wie weit es ist. **Lass die Seite so lange offen**; verlässt du sie, bricht das Hochladen ab. Prüfen und Einspielen können danach noch viele Minuten dauern, vor allem mit vielen Bildern.
+- **Seite während des Einspielens geschlossen?** Das Einspielen läuft auf dem Server zu Ende. Ob es fertig ist, siehst du in der **Änderungsgeschichte** am Eintrag „Daten eingespielt“.
+- **Meldung „unvollständig“ oder „beschädigt“:** Die Datei ist beim Herunterladen oder Kopieren kaputtgegangen. Nimm eine andere Kopie. Ist nur ein einzelnes Bild beschädigt, wird es ausgelassen und in den Hinweisen genannt.
 
 Personen, die du nach der Sicherung **gelöscht** hast, legt der Import wieder an.
 

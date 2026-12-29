@@ -506,7 +506,9 @@ beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
 Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets))
 und den Zeitplan der Geburtstags-Erinnerungen per Push
 (`startNotificationScheduler`, außer mit `PUSH_NOTIFICATIONS=off` oder
-`NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
+`NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)); dazu
+stündlich liegen gebliebene hochgeladene Sicherungen löschen
+(`startUploadSweeper`, [dienste.md](dienste.md#libservicesexchange-uploadts)).
 Blockiert den Start nicht. Die Importe stehen in einem Block, der nur in der
 Node-Laufzeit gilt: Der Entwicklungsserver übersetzt die Datei auch für die
 Edge-Laufzeit und lässt nur so die Node-Module dort weg (sonst Fehler 500
@@ -786,6 +788,16 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
   `duringImport(person, import, aufruf)` hält einen Import mitten im Schreiben
   an (gesperrte Zeile einer Person, die er ändert) und startet dann den Aufruf.
+- **`tree-metrics.ts`** — Kennzahlen der Linien im Stammbaum (Kreuzungen,
+  Linien durch Kästen, Überlagerungen, täuschende Stellen, Breite,
+  Rechenzeit; gemessen mit `lib/line-check.ts`), Ruhe des Bildes
+  (`measureCalm`: Länge aller waagerechten Stücke, die meisten nebeneinander,
+  Weg vom Kind zu den Eltern, Leerraum, Höhe; `measureLineage` dasselbe für die
+  farbigen Ahnenlinien) und erzeugte Bestände mit festem Startwert, ohne
+  Datenbank: `distantMarriages` (Heiraten zwischen entfernten Zweigen) und
+  `grownStock` (rund 2165 Personen und 3700 Beziehungen wie in einem über Jahre
+  gewachsenen Baum, mit Undatierten, zweiten Ehen, unverbundenen Familien und
+  einer Bezugsperson).
 - **`large-stock.ts`** — `createLargeStock(präfix, personen)`: großer
   erzeugter Bestand (eigene Familie, Beziehungen, Ereignisse, Quellen, Bilder,
   Herkunft) in Sammelanweisungen, mit Zahlen je Art und `remove()`.
@@ -851,6 +863,13 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Partnerschaft mit Lücke, Mindestbreite, Mehrfach-Nachkomme, Zyklus, nicht
   sichtbarer Nachkomme, Obergrenze, Adoption, Begriffe, Zusammenfassung,
   Richtung in der Adresse, `arcLabelPlan` gleich `ringLabelPlan`.
+- **`exchange-file.test.ts`** — Sicherung in Stücken lesen: JSON bei jeder
+  Stückelung wie `JSON.parse`, abgeschnitten, umsortiert; ZIP aus JSZip und aus
+  der App, ZIP64, beschädigt, „Zip-Bombe“, Pfade außerhalb von `media/`; keine
+  Zwischendateien nach Fehlern.
+- **`download.test.ts`** — Downloads in Stücken: Inhalt, Fehler vor und
+  mitten im Strom, Abbruch durch den Browser, HEAD; ZIP lesbar (Umlaute,
+  Ordner, über 65 535 Dateien), fehlende Bilder mit `HINWEIS.txt`.
 - **`duplicates.test.ts`** — Bewertung und Paarbildung der
   Dublettenerkennung, Vorfahren/Nachkommen-Regel.
 - **`export-lineage.test.ts`** — GEDCOM-Exportauswahl „Ab einer Person“:
@@ -925,6 +944,22 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Verbindung, Abgleich mit `findBloodRelation`, 12 000 Personen.
 - **`layout.test.ts`** — Generationen- und Zeitstrahl-Layout, auch mit
   Hochzeiten.
+- **`birth-estimate.test.ts`** — geschätzte Geburtsjahre (Reihenfolge der
+  Anhaltspunkte, „vor“/„nach“, Verwandte, Grenzen, Ringschlüsse).
+- **`tree-lines.test.ts`** — Linien in Fokus, ganzem Baum und Zeitstrahl:
+  durch keine Karte und keine Hochzeit, nichts aufeinander, Obergrenzen der
+  Kreuzungen (nur senken, nie anheben), Doppelkarten, widersprüchliche Daten,
+  geschätzte Lage und Band „Ohne Datum“ im Zeitstrahl.
+  Für jede Familienauswahl (mit und ohne Ehen) und jede Fokusperson in jeder
+  Tiefe der Mock-Daten: nie mehr Kreuzungen als mit dem früheren Verfahren
+  (`order: "former"`) und keine Stelle, die eine falsche Abstammung vortäuscht
+  (`misleadingSpots`), etwa ein Treffpunkt unter der Linie eines Dritten.
+- **`tree-order.test.ts`** — Reihenfolge der Kästen (`lib/layer-order.ts`):
+  Entwirren, mehrere Vorschläge, getrennte Gruppen, Beständigkeit; Lage der
+  Kästen (`lib/layer-place.ts`); große Bestände mit Obergrenzen für Kreuzungen,
+  Linienlänge, Bündel und Ahnenlinien (nur senken, nie anheben). Die Kennzahlen
+  aller Ansichten für den Vergleich zweier Stände gibt
+  `TREE_METRICS=1 npx vitest run tests/tree-order.test.ts` als Tabelle aus.
 - **`life-status.test.ts`** — zentrale Regel lebend/verstorben
   (`lib/life-status.ts`): Häkchen allein, jede einzelne Sterbeangabe,
   „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum, ihre
@@ -935,6 +970,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Jahres, Zeitreise (Spanne des Reglers, Alter, wer lebte, Gruppen und
   Sortierung, In diesem Jahr, Hochzeiten), Projektion, Laufzeit bei vielen
   Personen.
+- **`mcp-tools-contract.test.ts`** — Namen, Reihenfolge, Beschreibungen und
+  Schemata aller MCP-Werkzeuge als Prüfwerte (unverändert nach Umbauten).
 - **`mcp-format.test.ts`** — Formatierungshilfen der MCP-Antworten.
 - **`media-links.test.ts`** — base64-Eingang, Abruf per Adresse mit
   SSRF-Schutz (ohne echtes Netz) und die Belegbild-Regel.
@@ -946,6 +983,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`form-state.test.ts`** — gemeinsame Regeln der Bearbeitungsformulare:
   geänderte Felder, ausgeblendete Felder, Übertragen auf einen neueren Stand,
   Vergleichswert und Anzeige.
+- **`group-by.test.ts`** — gemeinsame Gruppenbildung: Reihenfolge, Zeilen ohne
+  Schlüssel, eigener Wert je Zeile, Zahlen als Schlüssel.
+- **`person-name.test.ts`** — Anzeigenamen: fehlende Teile, Geburtsname
+  (immer bzw. nur abweichend), Zusätze, Platzhalter verborgener Personen.
 - **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
   Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und
@@ -1067,7 +1108,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   „nicht freigegeben“ ohne Kennung oder Namen von ihm und seiner Tochter,
   Tiefe 3…7, Obergrenze, unsichtbare Mitte, Startperson (nur lesend).
 - **`focus.db.test.ts`** — Fokus-Ausschnitt mit Sichtbarkeit und Rückfall auf
-  die Startperson (nur lesend).
+  die Startperson; Taufe und Beerdigung als Anhaltspunkte (legt dafür kurz
+  Ereignisse an).
 - **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
   Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
   lesend).
@@ -1077,11 +1119,21 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Person“, GEDCOM), Personenliste seitenweise, Familienzeitleiste,
   Statistik, Dublettenbausteine; dazu, was Prisma selbst aufteilt und was
   nicht.
-- **`export-unchanged.db.test.ts`** — GEDCOM-Export und Familienzeitleiste
+- **`export-stream.db.test.ts`** — Änderungen während eines Exports: Gelöschtes
+  und auf nicht Freigegebenes Umgehängtes fehlt samt allem, was darauf
+  verweist; GEDCOM bricht ab, wenn eine Person verschwindet; Zeiger in
+  Rohdaten nur auf Exportiertes.
+- **`export-unchanged.db.test.ts`** — Sicherung (JSON), GEDCOM-Export und Familienzeitleiste
   liefern dasselbe wie vor dem Umbau für große Bestände: Prüfwerte an 3000
   erzeugten Personen mit Paaren und an den Mock-Daten (unabhängig von der
   Reihenfolge der Beziehungen); längste Zeit am Stück. Nach gewollten
   Änderungen an Format oder Mock-Daten die Prüfwerte nachziehen.
+- **`family-timeline.db.test.ts`** — Familienzeitleiste: jede Seite Eintrag
+  für Eintrag gleich der früheren Fassung, die alles im Speicher baute
+  (`family-timeline-reference.ts`), mit Jahresfilter, als Administrator und
+  Betrachter; an den Mock-Daten und 3000 erzeugten Personen mit gleichen
+  Tagen und Namen, ungenauen Daten, Umlauten und verborgenen Beteiligten.
+  Ändert sich die Zeitleiste gewollt, die Vergleichsfassung nachziehen.
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.
@@ -1102,6 +1154,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Eingaben: nie drei leibliche Eltern, kein Zyklus, Abbruch bzw. Auslassen nach
   dem Warten, inzwischen zusammengeführte Personen; dazu die Beziehungsregeln
   des JSON-Imports und geänderte Arten ohne Gleichzeitigkeit.
+- **`exchange-upload.db.test.ts`** — große Sicherung: hochladen in Stücken
+  (Wiederholung, Lücke, fremder Benutzer), Rundlauf von 2 400 erzeugten
+  Personen mit Bildern (löschen, einspielen, alles wie vorher), Fehler mitten
+  im Schreiben ohne Reste, Aufräumen liegen gebliebener Dateien.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1383,6 +1439,12 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Schalter samt Cookie über alle drei Stellen; 390 px mit Tippflächen,
   axe hell und dunkel. Erwartet die mitgelieferte Liste ohne eigene oder
   ausgeblendete Einträge.
+- **`map-fullscreen.spec.ts`** — Karte im Vollbild (Knopf, Escape, Adresse
+  und Verlauf, eingeklappte Liste, Lebensweg, Telefon) und Abspielen (Ende,
+  Neustart vorn, Tempo, Anhalten durch Regler, Eingabe und Hintergrund-Tab,
+  kein Verlaufseintrag und keine Anfrage je Jahr, Ansage, „Bewegung
+  reduzieren“). Das Tempo prüft gemessene Abstände der Jahreswechsel nur
+  nach unten bzw. gegeneinander, nie feste Wartezeiten.
 - **`map.spec.ts`** — Karte „Wurzeln nach Jahr“ je Rolle und auf dem Telefon,
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
   Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
@@ -1499,7 +1561,8 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Familie nur Hinweis, 390 px hell/dunkel mit Tippflächen, axe.
 - **`tree-focus.spec.ts`** — Fokus-Ansicht ab fester Person, Startperson;
   der Fokus wird nicht gemerkt (kein Cookie `tree-focus`).
-- **`tree-whole.spec.ts`** — Gesamtansichten Generationen und Zeitstrahl.
+- **`tree-whole.spec.ts`** — Gesamtansichten Generationen und Zeitstrahl,
+  darin geschätzte Lage und Band „Ohne Datum“.
 
 ### Ändernde Tests (`e2e/write/`, Dateien parallel, Tests einer Datei seriell)
 
@@ -1559,7 +1622,8 @@ zum nächsten Setup).
   „Alle sicheren auswählen“ und Abwahl, Nachprüfung mit 409 (nichts
   importiert, Auswahl zurückgesetzt), danach verknüpft; 390 px, dunkel, axe.
 - **`import.spec.ts`** — Import geänderter Exporte (JSON, ZIP mit Bild) und
-  des alten Formats, beschränkt auf eigene Datensätze.
+  des alten Formats, beschränkt auf eigene Datensätze; große Datei in Stücken
+  mit einem verlorenen Stück, Verwerfen beim Wechsel der Datei.
 - **`media.spec.ts`** — Bild hochladen, Porträt, ZIP-Export, Löschen und
   Wiederherstellen per Import.
 - **`merge-comfort.spec.ts`** — Dialog „Zusammenführen …“, alte Kennung

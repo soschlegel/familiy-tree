@@ -222,7 +222,7 @@ leeren), `searchIndexCounts` (Abschnitte, davon mit Vektor, Einträge).
 - `requestSearchSync()` — entprellt (1,5 s nach der letzten Anfrage), im
   Hintergrund, wirft nie; Fehler nur ins Log, Speichern scheitert nie an der
   Suche. Aufgerufen von `lib/api.ts` (`guarded`, nach jeder nicht lesenden
-  Anfrage — dann sind deren Transaktionen beendet), `mcp/tools.ts`
+  Anfrage — dann sind deren Transaktionen beendet), `mcp/tools/`
   (`runWrite`, nach jedem Schreibwerkzeug) und `lib/audit.ts` (`auditData`,
   bei jedem Protokolleintrag — deckt Importe, Zusammenführen, Skripte ab).
 - `startSearchIndexer()` — aus `instrumentation.ts` beim Serverstart (nur

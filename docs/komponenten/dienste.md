@@ -18,7 +18,7 @@ Funktionen bedienen
 - die **Route-Handler** unter `app/api/**` (über `route()` in `lib/api.ts`),
 - die **Server-Komponenten** der Seiten (`app/**/page.tsx`, einzelne
   Server-Komponenten in `components/`),
-- den **MCP-Server** (`mcp/tools.ts`, `mcp/http.ts`, `mcp/server.ts`),
+- den **MCP-Server** (`mcp/tools/`, `mcp/http.ts`, `mcp/server.ts`),
 - Tests und Skripte in einem einfachen Node-Prozess.
 
 Validierung, Rechteprüfung und Protokoll liegen deshalb an genau einer Stelle.
@@ -44,7 +44,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   Fehlschläge in `VALIDATION`.
 - **Fehlerklassen** (`errors.ts`): `ServiceError` mit Code `NOT_FOUND`,
   `FORBIDDEN`, `CONFLICT`, `VALIDATION`; `lib/api.ts` bildet sie auf 404, 403,
-  409, 400 ab, `mcp/tools.ts` auf eigene Fehlerantworten.
+  409, 400 ab, `mcp/tools/` auf eigene Fehlerantworten.
   **Unsichtbar = nicht vorhanden:** Eine Person, Beziehung, Quelle usw., die
   der Benutzer nicht sehen darf, ergibt `NOT_FOUND` (nie `FORBIDDEN`), damit
   ihre Existenz nicht bestätigt wird. Lesende Einzelabfragen liefern statt
@@ -71,7 +71,7 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
   Der erste Aufruf gewinnt, deshalb benennt das Sammel-Zusammenführen sein
   Paket, bevor die einzelnen Zusammenführungen es versuchen. Ohne Titel ergibt
   er sich aus dem ersten Eintrag. Über MCP bündelt `mcpChangeSet` (in
-  `mcp/tools.ts` aufgerufen) die Änderungen.
+  `mcp/tools/` aufgerufen) die Änderungen.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
   Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
@@ -150,8 +150,11 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `gedcom-photos.ts` | Fotos aus einer GEDCOM-Datei herunterladen |
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
-| `exchange-export.ts` | Export (JSON/ZIP) des sichtbaren Bestands |
+| `exchange-export.ts` | Export im Austauschformat: Umfang festlegen, Datensätze in Teilen laden und schreiben |
+| `export-archive.ts` | ZIP eines Exports: Hauptdatei und Bilder, eins nach dem anderen |
 | `exchange-import.ts` | Austauschformat (JSON/ZIP) einspielen: Auswertung, Vorschau, Ausführung in einer Transaktion |
+| `exchange-file.ts` | Sicherung (JSON/ZIP) in Stücken von der Platte lesen und prüfen |
+| `exchange-upload.ts` | Sicherung hochladen, Vorschau/Einspielen starten, aufräumen |
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
@@ -178,7 +181,7 @@ Grundsätze der Schicht (reine async-Funktionen, Scope, kein `next/*`,
 `loadGraph` und die Graph-Typen.
 
 **Regeln und Entscheidungen:** Nicht über den Sammel-Export erreichbar sind
-`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `exchange-import`, `gedcom-export`,
+`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `export-archive`, `exchange-import`, `gedcom-export`,
 `gedcom-import`, `gedcom-photos`, `import-jobs`, `import-linking`,
 `import-suggestions`, `import-cleanup`, `place-identity` und `media`;
 sie werden mit ihrem Pfad importiert (z.B. `@/lib/services/map`). Warum
@@ -188,7 +191,7 @@ mitzuladen).
 
 **Rechte/Datenschutz, Protokoll:** —
 
-**Benutzt von:** fast allen Route-Handlern und Seiten, `mcp/tools.ts`,
+**Benutzt von:** fast allen Route-Handlern und Seiten, `mcp/tools/`,
 `mcp/http.ts`, `mcp/server.ts`, Tests.
 
 **Tests:** indirekt über alle Dienst-Tests.
@@ -214,7 +217,7 @@ Existenz bestätigen.
 
 **Rechte/Datenschutz:** siehe oben. **Protokoll:** —
 
-**Benutzt von:** allen Diensten; `lib/api.ts` (Statuscodes), `mcp/tools.ts`,
+**Benutzt von:** allen Diensten; `lib/api.ts` (Statuscodes), `mcp/tools/`,
 `app/api/import/gedcom/route.ts`, `app/api/import/batches/prune/route.ts`.
 
 **Tests:** indirekt in fast allen `tests/*.db.test.ts` (Erwartung der Codes,
@@ -239,7 +242,7 @@ sollen sie immer über `formatFuzzyDate`/`lifeSpan` (sonst wird „1850“ zu
   (`maskPerson`).
 - `toRelationshipDto(r)` — Beziehung samt allen Datumsfeldern und Orten.
 - `lifeDatePrecision(p)` — fehlende Genauigkeit/Zusatz = tagesgenau/exakt.
-- `iso(d)`, `fullName(p)`, `MANUAL_ORIGIN_LABEL` („von Hand erfasst“).
+- `iso(d)`, `MANUAL_ORIGIN_LABEL` („von Hand erfasst“).
   Wie ein Import genannt wird (Buchstabe, Anzeigename, Dateiname nur für
   Administratoren), sagt seit dem Paket „Herkunft“ allein
   `loadImportDirectory` in `origin.ts`; das frühere `importLabel` ist
@@ -253,8 +256,8 @@ der Benutzer selbst kennt (`visibleFamilyIds`).
 
 **Protokoll:** —
 
-**Benutzt von:** den meisten Diensten; `fullName` und `iso` auch in Seiten,
-Komponenten, `mcp/format.ts`, `mcp/tools.ts` und mehreren `lib/*`-Modulen.
+**Benutzt von:** den meisten Diensten; `iso` auch in Seiten,
+Komponenten, `mcp/format.ts`, `mcp/tools/` und mehreren `lib/*`-Modulen.
 
 **Tests:** keine eigenen; indirekt über alle Dienst-Tests.
 
@@ -291,6 +294,9 @@ sind eigene Abfragen: Als Unterabfrage mit Bedingung scheiterten sie ab
 **Wichtige Funktionen:**
 - `loadGraph(scope)` — liefert `persons` (Map), `relationships` und einen
   Index (`buildGraphIndex` aus `lib/graph.ts`) für Eltern/Kinder/Partner.
+- `loadGraphPersons(scope, ids)`, `loadGraphRelationships(ids)` — nur die
+  genannten Personen bzw. Beziehungen, mit denselben Angaben und derselben
+  Sichtbarkeit, ohne Porträt; für die Seite der Familienzeitleiste.
 
 **Regeln und Entscheidungen:** Je Person steht `deceased` als wirksamer Wert
 bereit (Häkchen oder Sterbeangabe, `isRecordedDeceased` aus
@@ -342,7 +348,10 @@ Unbekannt und gesperrt sehen bei `loadFocusTree` gleich aus. Der Ausschnitt
 baut auf demselben maskierten Graphen auf wie `loadTree`, kann also nichts
 zeigen, was dort nicht steht.
 Der Wortlaut der Lebensdaten geht bei sichtbaren Personen mit (nur wenn
-vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt.
+vorhanden), damit die Karte ihn über `lifeSpan` statt „?“ zeigt. Fehlt
+Geburts- bzw. Sterbedatum, gehen bei sichtbaren Personen Taufe oder abweichende
+Geburtsangabe (`birthHint`) bzw. Beerdigung (`deathHint`) mit, je die früheste
+Angabe — danach ordnet der Baum sie ungefähr ein (`lib/birth-estimate.ts`).
 
 **Rechte/Datenschutz:** Art, Datum und Bild einer Beziehung erscheinen nur,
 wenn wenigstens eine Seite sichtbar ist; sonst ein neutraler Platzhalter
@@ -985,7 +994,7 @@ Ablauf und Statuscodes der Route: [mcp.md](mcp.md#upload-adresse-put-apimedia-up
 - Anfordern schreibt kein Audit (es ändert keine Stammbaumdaten); das
   gespeicherte Bild steht wie bei `add_media` im Protokoll.
 
-**Benutzt von:** `mcp/tools.ts`, `mcp/media-upload.ts`.
+**Benutzt von:** `mcp/tools/`, `mcp/media-upload.ts`.
 **Tests:** `tests/media-upload.db.test.ts`.
 
 ---
@@ -1179,10 +1188,23 @@ Umweg, Übereinstimmung mit der Bezugsperson für jedes Paar, Abgleich mit
 - `getFamilyTimeline(scope, familyId, {fromYear, toYear, limit, offset})` —
   Geburten und Todesfälle der sichtbaren Mitglieder, ihre Ereignisse,
   Beziehungen und Beziehungsereignisse; seitenweise (Standard 100, höchstens
-  1000). Berechnet wird immer die ganze Familie, geliefert die Seite. Die
-  Ereignisse werden einmal nach Träger gruppiert (`lib/group-by.ts`), die
-  Schleifen machen Pausen (`lib/pace.ts`) — je Mitglied alle Ereignisse zu
-  durchsuchen dauerte bei 17 000 Personen Minuten statt Sekunden.
+  1000). Eine Abfrage zählt, ordnet und blättert in der Datenbank
+  (`familyEntryKeys`: nur Art und Kennungen); Angaben, Namen und Texte lädt
+  der Server allein für die Seite.
+
+**Seitenweise (Familie):** Die Reihenfolge ist Ankertag, Art, Text, dann
+Träger (Personen nach Namen, danach Beziehungen nach Anlage), zuletzt
+`compareEvents`. Tag und Art ordnet die Datenbank. Den Text setzt erst der
+Server zusammen, und Umlaute sortiert die Datenbank anders als
+`localeCompare` — deshalb liefert die Abfrage alle Einträge der Gruppen
+(gleicher Tag, gleiche Art), die die Seite berühren, und der Server ordnet
+diese und schneidet die Seite heraus. Bei Jahresangaben liegen alle Einträge
+eines Jahres auf dem 1. Januar, eine Gruppe kann also größer sein als die
+Seite. Mit dem Bestand wächst weiter die Abfrage selbst: Sie liest für jede
+Seite die Datumsangaben aller Mitglieder, ihrer Beziehungen und Ereignisse —
+in der Datenbank, nicht im Speicher des Servers. Welche Arten es gibt und
+wann, steht in der Abfrage und in `lifeEvents`, `relationshipEvents`,
+`storedEvent`: beides gemeinsam ändern (der Vergleichstest fällt sonst auf).
 
 **Regeln und Entscheidungen:** Abweichende Zweitangaben und undatierte
 Ereignisse erscheinen nicht. Ist die Person als verstorben erfasst, aber ohne
@@ -1194,7 +1216,10 @@ Beziehungsereignisse werden entfernt.
 
 **Rechte/Datenschutz:** Geburt und Tod nur für sichtbare Personen;
 Beziehungsereignisse, sobald eine Seite sichtbar ist (andere Seite als
-Platzhalter, im Text „(nicht freigegeben)“). Eine unsichtbare Person bzw.
+Platzhalter, im Text „(nicht freigegeben)“). In der Familienzeitleiste
+genügt der Abfrage die Mitgliedschaft: Wer die Familie lesen darf, sieht alle
+ihre Mitglieder. Ob ein Beteiligter von außerhalb sichtbar ist, entscheidet
+`canViewPerson` beim Laden der Seite (`loadGraphPersons`). Eine unsichtbare Person bzw.
 fremde Familie ergibt `null` — auch eine nicht existierende Familie sieht
 gleich aus.
 
@@ -1203,6 +1228,8 @@ gleich aus.
 **Benutzt von:** MCP `get_timeline`. Keine Seite der Web-App.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/research.db.test.ts`,
+`tests/family-timeline.db.test.ts` (jede Seite gleich der früheren Fassung in
+`tests/family-timeline-reference.ts`, mit Jahresfilter und je Rolle),
 `tests/export-unchanged.db.test.ts` (Prüfwerte, längste Zeit am Stück),
 `tests/sources.db.test.ts`, MCP-Tests.
 
@@ -1622,7 +1649,7 @@ sonst, dass es eine verborgene Person gibt.
 **Benutzt von:** `merge.ts`; `changes.ts` (Vorgänger im Personenverlauf);
 `app/people/[id]/page.tsx`,
 `app/people/[id]/edit/page.tsx`, `app/tree/page.tsx`,
-`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools.ts`;
+`app/api/persons/[id]/route.ts`; `mcp/person-redirects.ts`, `mcp/tools/`;
 `exchange-import.ts` (alte Kennungen einer Sicherung).
 
 **Tests:** `tests/person-redirect.db.test.ts` (Anlegen, Kette, Sichtbarkeit,
@@ -1886,7 +1913,7 @@ Schlüssel-ID. Im Changelog heißt die Herkunft `AI` „KI-Vorschlag“.
 `app/api/places/search/route.ts`, `app/api/places/auto/route.ts`,
 `app/api/places/suggest/route.ts`; Dienste `exchange-import`,
 `persons`, `relationships`, `events`, `gedcom-import` (Anstoß nach dem
-Speichern); `mcp/tools.ts` (`suggest_place`, `list_places`, `assign_place`);
+Speichern); `mcp/tools/` (`suggest_place`, `list_places`, `assign_place`);
 Typen in `components/PlaceAdmin.tsx`, `components/PlaceHint.tsx`.
 
 **Tests:** `tests/map.db.test.ts`, `tests/places-ai.db.test.ts` (Vorschlag
@@ -1937,7 +1964,7 @@ Nicht-Admins als nicht vorhanden (404), damit die Seite nichts über
 verborgene Personen verrät. Admins sehen alles samt Begründungen.
 
 **Benutzt von:** `app/places/[ref]/page.tsx`, `app/people/[id]/page.tsx`,
-`mcp/tools.ts` (`get_place`, `places` in `get_person`/`list_events`).
+`mcp/tools/` (`get_place`, `places` in `get_person`/`list_events`).
 
 **Tests:** `tests/place-pages.db.test.ts`; `e2e/write/places.spec.ts`.
 
@@ -2595,7 +2622,7 @@ beim KI-Recht (vorher → nachher).
 
 **Benutzt von:** `app/ai-access/page.tsx`, `app/api/ai-tokens/route.ts`,
 `app/api/ai-tokens/[id]/route.ts`, `app/api/users/[id]/ai-access/route.ts`;
-`mcp/http.ts`, `mcp/server.ts`, `mcp/tools.ts` (`authorizeAiCall`, Typen).
+`mcp/http.ts`, `mcp/server.ts`, `mcp/tools/` (`authorizeAiCall`, Typen).
 
 **Tests:** `tests/ai-access.db.test.ts`, `tests/ai-access.test.ts`,
 `tests/media-links.db.test.ts`, MCP-Tests; `e2e/write/ai-access.spec.ts`,
@@ -2892,7 +2919,7 @@ Personen- und Familienbezug, daher nur für Administratoren sichtbar.
 `app/tree/page.tsx` (ganzer Baum) und `app/map/page.tsx`;
 `listHistoryEventsForTree` in `app/tree/page.tsx`;
 `getLifetimeHistory` in `app/people/[id]/page.tsx`; die `ai…`-Funktionen und
-`listHistoryEventsForAi` in `mcp/tools.ts`.
+`listHistoryEventsForAi` in `mcp/tools/`.
 
 **Tests:** `tests/history.db.test.ts` (Dienst, Rechte, Protokoll, Routen),
 `tests/history-ai.db.test.ts` (MCP-Werkzeuge, Herkunft, Bestätigen, Route
@@ -2927,7 +2954,7 @@ und Ortsverzeichnis (Regeln: `lib/history/areas.ts`).
 die der Benutzer sehen darf; heraus kommen nur Länder- und
 Regionsschlüssel.
 
-**Benutzt von:** `lib/services/history.ts`, `mcp/tools.ts`,
+**Benutzt von:** `lib/services/history.ts`, `mcp/tools/`,
 `app/api/history-events/areas/route.ts`.
 
 **Tests:** `tests/history-areas.db.test.ts`, `tests/history-ai.db.test.ts`.
@@ -3809,7 +3836,7 @@ protokolliert.
 **Benutzt von:** `app/tree/page.tsx` (Schalter), `app/people/[id]/page.tsx`
 (Block „Herkunft“, Chips), `app/research/connect/page.tsx` (Übersicht),
 `app/api/origin/overview/route.ts`, `app/api/import/sources/route.ts`,
-`mcp/tools.ts` (`get_person.origin`); `duplicates.ts`, `merge.ts`,
+`mcp/tools/` (`get_person.origin`); `duplicates.ts`, `merge.ts`,
 `import-linking.ts`, `gedcom-import.ts` (Bezeichnung der Importe).
 
 **Tests:** `tests/origin.test.ts` (Buchstaben, Farben, Kontrast),
@@ -3830,9 +3857,18 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
 `exchangePlacesFor`; Begründungen nur bei Admin-Export).
 
 **Wichtige Funktionen:**
-- `buildExport(scope, auswahl?)` — Personen, Beziehungen, Ereignisse, weitere
-  Namen, Belege, Quellen, Fremdkennungen, Rohdaten und Bilder; dazu die
-  Zuordnung Bilddateiname → Speicherschlüssel für das ZIP.
+- `planExport(scope, auswahl?)` — legt fest, was hinausgeht (`ExportPlan`):
+  Kennungen je Art in der Reihenfolge der Datei, dazu nur Schmales
+  (Beziehungskanten, Ortstexte, Bildnamen und Speicherschlüssel). Hier
+  stecken Rechte und Auswahl.
+- `exportLoaders(plan)` — je Art ein Lader: Kennungen → fertige Zeilen der
+  Datei, geprüft gegen den Plan.
+- `exchangeJson(plan)` — die Datei als Text in Stücken; zusammengesetzt genau
+  `JSON.stringify(datei, null, 2)`.
+- `mediaFilesOf(plan)` — Bilddateiname → Speicherschlüssel für das ZIP.
+- `atOwners`, `batches`, `EXPORT_BATCH` (500) — Bausteine, auch für GEDCOM.
+- `buildExport(scope, auswahl?)` — derselbe Export als ein Objekt, nur für
+  Tests und kleine Bestände.
 
 **Regeln und Entscheidungen:**
 - Nur Beziehungen, deren **beide** Seiten exportiert werden — eine halbe
@@ -3850,15 +3886,40 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
 - Jede Größe: Was an exportierten Trägern hängt, wird je Spalte und in Teilen
   geladen (`atOwners`), jede Zeile einmal, danach nach Anlage sortiert;
   Personen, Beziehungen und Quellen in der Reihenfolge der Datenbank
-  (`inOrder`: erst nur die Kennungen, dann die Datensätze in Teilen — ein
-  einziges großes Ergebnis zu lesen hielte den Server an). Das
-  Zusammensetzen macht Pausen (`mapPaced`, `lib/pace.ts`).
+  (`inOrder`). Das Schreiben macht Pausen (`pace`, `lib/pace.ts`).
   In einer einzigen Anweisung brach der Export ab, sobald
   Personen, Beziehungen, Ereignisse, Quellen und Bilder zusammen über
   32 767 lagen. Scheitert eine Abfrage, scheitert der Export — er ist nie
   still unvollständig.
-- Der Export entsteht vollständig im Speicher (kein Streaming); die Route
-  wandelt ihn für JSON und ZIP am Stück in Text um.
+- Zwei Schritte: Beim Festlegen kommen nur Kennungen und Verweise aus der
+  Datenbank, die Datensätze danach in Teilen zu 500, die nach dem Schreiben
+  vergessen werden. Im Speicher bleiben der Plan, die Angaben zu den Bildern
+  (nicht ihre Dateien) und die Ortszuordnungen (`places`, am Stück geladen).
+  Der Plan wächst mit dem Bestand, aber nur um Kennungen.
+- Zwischen beiden Schritten vergeht so lange, wie der Browser zum Laden
+  braucht. Die Lader prüfen deshalb jede Zeile erneut: Was gelöscht wurde
+  oder jetzt auf etwas nicht Exportiertes zeigt, entfällt und verlässt den
+  Plan, damit nichts Späteres darauf verweist. Bewusst keine lange
+  Datenbank-Transaktion: Ein langsamer Download hielte sie und eine
+  Verbindung offen.
+- Gemessen am 29.12.2026 am Produktions-Build der Mock-Umgebung
+  (Entwicklungsrechner, Windows; Spitze des ganzen Serverprozesses, im
+  Leerlauf rund 240 MB), 24 000 erzeugte Personen mit 84 000 Ereignissen,
+  dazu 2 600 importierte, 240 Bilder zu 3 MB:
+
+  | Download | Größe | Speicher vorher → nachher | Dauer vorher → nachher | 12 000 Personen, 120 Bilder: Speicher nachher |
+  |---|---|---|---|---|
+  | JSON | 158 MB | 1 448 → 636 MB | 18 → 23 s | 499 MB |
+  | ZIP mit Bildern | 728 MB | 5 111 → 741 MB | 96 → 24 s | 582 MB |
+  | GEDCOM | 16 MB | 1 659 → 945 MB | 46 → 42 s | 606 MB |
+  | GEDCOM mit Bildern | 722 MB | 4 791 → 828 MB | 131 → 46 s | 630 MB |
+
+  Dauer je ein Lauf, sie schwankt deutlich (GEDCOM vorher 29–46 s).
+  Die Spitze enthält viel, was Node nur noch nicht aufgeräumt hat: Mit einer
+  Heap-Grenze von 256 MB laufen Festlegen und Schreiben beider Formate durch
+  (Prozess höchstens rund 460 MB). Längste Zeit am Stück 30–170 ms; dazu
+  einmalig gut 1 s, wenn der GEDCOM-Export das Ortsverzeichnis erst laden
+  muss (`lib/places/gazetteer-file.ts`, wie vorher).
 
 **Rechte/Datenschutz:** Beschränkt auf sichtbare Personen — sonst wäre der
 Export ein Weg, das Rechtekonzept mit einem Klick zu umgehen. Die
@@ -3869,8 +3930,23 @@ Familienauswahl verengt nur zusätzlich.
 **Benutzt von:** `app/api/export/route.ts`; `gedcom-export.ts`.
 
 **Tests:** `tests/export-large.db.test.ts` (Bestand über der
-Parametergrenze), `tests/gedcom-export-selection.db.test.ts`,
+Parametergrenze), `tests/export-unchanged.db.test.ts` (Prüfwerte der
+Ausgabe, längste Zeit am Stück), `tests/export-stream.db.test.ts`
+(Änderungen während des Exports), `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
+
+### lib/services/export-archive.ts
+
+**Zweck:** `exportArchive(name, inhalt, bilder, zusatz?)` — das ZIP beider
+Exporte in Stücken: Hauptdatei, dann die Bilder unter `media/`, jedes einzeln
+gelesen und geschrieben (`lib/zip-stream.ts`).
+
+**Regeln:** Ein fehlendes oder unlesbares Bild kippt den Export nicht; die
+Anzahl steht am Ende des Archivs in `HINWEIS.txt` (`zusatz` ergänzt den
+Text). Unlesbare Bilder nennt das Server-Protokoll.
+
+**Benutzt von:** `app/api/export/route.ts`, `gedcom-export.ts`.
+**Tests:** `tests/download.test.ts`.
 
 ### lib/services/exchange-import.ts
 
@@ -3879,16 +3955,31 @@ Sicherung und Umzug. Fachliche Regeln:
 [austauschformat.md](../fachlich/austauschformat.md#regeln-beim-einspielen).
 
 **Wichtige Funktionen:**
-- `readExchangeUpload(buffer)` — JSON oder ZIP lesen und gegen das Schema prüfen.
-- `previewExchangeImport(scope, upload)` — Plan (`ExchangeImportPlan`: je Art
+- `previewExchangeImport(scope, datei)` — Plan (`ExchangeImportPlan`: je Art
   neu/wiedererkannt, `merged`, `warnings`), schreibt nichts.
-- `applyExchangeImport(scope, upload, dateiname)` — führt aus, liefert
+  `datei` ist ein Pfad auf der Platte.
+- `applyExchangeImport(scope, datei, dateiname)` — führt aus, liefert
   denselben Plan (dazu Hinweise auf unlesbare Bilder).
 
-**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie vergleicht
-die Datei mit dem Bestand (`Table` je Art: Bestand, neue Zeilen, Änderungen)
-und liefert die Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln
-gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie geht die
+Abschnitte nach Abhängigkeit durch (Personen, Beziehungen, Quellen,
+Ereignisse, Namen, Belege, Fremdkennungen, Rohdaten), je Abschnitt in Teilen
+zu 500 Datensätzen (`exchange-file.ts`), lädt den Bestand dazu und liefert die
+Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln gehören nach
+`evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+
+`Table` je Art hält ganze Zeilen nur für den laufenden Teil: `flush` legt neue
+Zeilen und Änderungen in Zwischendateien ab (Vorschau: nirgends) und vergisst
+sie. Danach gibt es nur noch `has`, `stored` und `brief` (Spalten aus `slim`),
+nicht mehr `get`. Zeilen, die später noch einmal gebraucht werden, muss `hold`
+nennen: Kennung mehrfach in der Datei, zusammengeführte Träger, Beziehung unter
+zwei Kennungen. Wer eine Regel ergänzt, die auf frühere Zeilen zurückgreift,
+prüft zuerst `hold` und `slim`.
+
+**Was weiter mit der Datei wächst:** Kennungen und Verweise aller Datensätze,
+alle Beziehungen des Bestands (für die Regeln), Bildliste, Bildzuordnungen,
+Ortszuordnungen, Hinweise und die Angaben zu Zusammengeführten — nicht aber
+Volltexte und Bilder.
 
 **Regeln und Entscheidungen:**
 - Nie leeren: Fehlendes und ausdrücklich Leeres lassen Vorhandenes stehen,
@@ -3909,8 +4000,10 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
 - Fehlende Untereinträge eines zusammengeführten Trägers werden erst mit
   dessen Einträgen verglichen — nach denselben Regeln wie beim
   Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
-- Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
-  abgelegten Dateien wieder entfernt.
+- Bilder werden vor der Transaktion umgerechnet, eins nach dem anderen aus dem
+  Archiv; bei einem Abbruch werden die abgelegten Dateien wieder entfernt. Ein
+  beschädigtes Bild (auch: falsche Prüfsumme) oder eines über 200 MB wird mit
+  Hinweis übersprungen.
 - Beziehungsregeln wie in der App (`relationship-rules.ts`) prüft `evaluate`
   am Ergebnis der ganzen Datei: Eine neue Beziehung, die eine Regel verletzt,
   wird mit Hinweis übersprungen; ergäbe eine geänderte Art einen dritten
@@ -3924,10 +4017,20 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
   Vorschau zeigte. Passt ein anderer Schritt nicht mehr, bricht er ebenso ab.
 - Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
   `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
-  das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
-  12 000 Personen und rund 109 000 weiteren Einträgen (20 MB JSON, ohne
-  Bilder): neu 34–42 s, alles geändert 21 s, unverändert 5–6 s, Vorschau 3–23 s,
-  Prozess bis rund 940 MB. Auf einem NAS ist es ungemessen langsamer.
+  das Zehnfache. Gemessen am 29.12.2026 auf dem Entwicklungsrechner mit
+  erzeugten Beständen (`tests/large-stock.ts`, je Person knapp 10 Datensätze);
+  Spitze des ganzen Prozesses, in Klammern vor dem Lesen in Stücken:
+
+  | Datei | Vorschau | neu einspielen | unverändert | Arbeitsspeicher |
+  |---|---|---|---|---|
+  | 12 000 Personen, JSON 73 MB | 9–18 s | 78 s | 10 s | 335 MB (877 MB) |
+  | 24 000 Personen, JSON 145 MB | 10–13 s | 66 s | 15 s | 433 MB (1,4 GB) |
+  | 24 000 Personen, 240 Bilder, ZIP 202 MB | 10–13 s | 69 s | 14 s | 437 MB (1,6 GB) |
+  | 24 000 Personen, 240 Bilder, ZIP 5 GB | 9–14 s | 233 s (meist Bilder) | 14 s | 495 MB (ging nicht) |
+  | 96 000 Personen, JSON 581 MB | 48 s | 256 s | 86 s | 856 MB (nicht gemessen) |
+
+  Die Zeitgrenze der Transaktion ist damit die eigentliche Grenze; auf einem
+  NAS ist es ungemessen langsamer.
 - Der Suchindex wartet während des Imports (`withSearchHold`, `markImportInTx`).
 
 **Rechte/Datenschutz:** nur Administratoren (Route `data:import` und Dienst).
@@ -3939,12 +4042,81 @@ Eintrag `CREATE ImportBatch` (`exchange`, Plan, alle Personen der Datei nach
 Umleitung) und je neuer Ortszuordnung einem `CREATE Place` — in derselben
 Transaktion.
 
-**Benutzt von:** `app/api/import/route.ts`.
+**Benutzt von:** `exchange-upload.ts`.
 
 **Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
 Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
 abgelehnte Dateien, Rechte), `tests/import-race.db.test.ts` (Regeln,
-gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
+gleichzeitige Eingaben), `tests/exchange-upload.db.test.ts` (großer Rundlauf
+mit Bildern, Fehler mittendrin ohne Reste), `e2e/write/import.spec.ts`.
+
+### lib/services/exchange-file.ts
+
+**Zweck:** Eine Sicherung (JSON oder ZIP) von der Platte lesen, ohne sie ganz
+im Speicher zu halten.
+
+**Wichtige Funktionen:** `openExchangeFile(datei)` liest das JSON einmal durch
+(`lib/json-stream.ts`), prüft jeden Datensatz gegen `lib/exchange.ts` und legt
+die Datensätze je Abschnitt in einer Zwischendatei ab (`lib/spool.ts`). Das
+Ergebnis (`ExchangeUpload`) liefert die Abschnitte in Teilen, beliebig oft und
+in jeder Reihenfolge (`batches`), dazu Bildliste, Ortszuordnungen, mehrfache
+Kennungen (`repeated`), Verweise (`refs`) und einzelne Bilddateien (`readFile`).
+Danach immer `close()` — es löscht die Zwischendateien. `importWorkRoot()`:
+Ordner `familytree-einspielen` im Temp-Ordner des Systems.
+
+**Regeln:**
+- Reihenfolge der Abschnitte, Einrückung und unbekannte Felder sind
+  gleichgültig, fehlende Abschnitte gelten als leer. Ein Abschnitt, der zweimal
+  vorkommt, wird abgelehnt.
+- Unbrauchbares wirft `VALIDATION` mit verständlicher Meldung; Schemafehler
+  nennen die Stelle (die ersten drei).
+- Aus dem Archiv zählen nur `stammbaum.json` und Dateien unter `media/`. Namen
+  aus dem Archiv sind nie ein Pfad auf der Platte, nur Schlüssel zum
+  Nachschlagen; abgelegt wird unter zufälligen Namen.
+- Grenzen gegen bösartige Dateien: Stammbaumdaten entpackt 4 GB
+  (`MAX_JSON_BYTES`), 3 Mio. Datensätze (`MAX_EXCHANGE_RECORDS`), ein Bild
+  200 MB (`MAX_ARCHIVE_IMAGE_BYTES`), dazu die von `lib/zip-read.ts`.
+
+**Rechte/Datenschutz:** Die Zwischendateien enthalten Personendaten: Ordner
+und Dateien nur für den Benutzer der App lesbar, nach dem Lauf gelöscht.
+
+**Benutzt von:** `exchange-import.ts`, `exchange-upload.ts` (Ordner).
+**Tests:** `tests/exchange-file.test.ts`.
+
+### lib/services/exchange-upload.ts
+
+**Zweck:** Sicherung hochladen, Vorschau bzw. Einspielen daraus starten,
+Ergebnis abholen, aufräumen.
+
+**Wichtige Funktionen:** `startExchangeUpload(scope, größe)`,
+`writeExchangePiece(scope, id, stelle, inhalt)`, `discardExchangeUpload`,
+`startExchangeImport`, `exchangeImportResult(scope, id)` (wartet höchstens
+20 s, `null` = läuft noch), `startUploadSweeper()` (aus `instrumentation.ts`).
+
+**Regeln und Entscheidungen:**
+- Hochladen in Stücken zu 16 MB (`UPLOAD_PIECE_BYTES`), jedes als Strom auf die
+  Platte. So hängt eine große Datei weder am Arbeitsspeicher noch an der
+  Größengrenze des Reverse-Proxys noch an Nodes Zeitgrenze von 5 Minuten je
+  Anfrage. Ein Stück darf wiederholt werden; fehlt eines, wird es abgelehnt, und
+  vor dem Lesen muss die Größe stimmen.
+- Höchstens 64 GB (`MAX_BACKUP_BYTES`), und der Temp-Ordner braucht freien
+  Platz für die Datei plus 1 GB — sonst Meldung vor dem Hochladen.
+- Vorschau und Einspielen lesen dieselbe hochgeladene Datei. Beide laufen im
+  Prozess weiter, auch wenn niemand mehr wartet; je Datei nur ein Lauf
+  zugleich, ein doppelter Start landet beim laufenden.
+- Die Datei verschwindet nach dem Einspielen, wenn sie unbrauchbar ist, beim
+  Verwerfen und beim nächsten Hochladen desselben Benutzers. Nach einem
+  Konflikt oder einer Störung bleibt sie für einen zweiten Versuch. Was liegen
+  bleibt (Browser abgestürzt, Server neu gestartet), löscht der stündliche
+  Aufräumer nach 6 Stunden (`UPLOAD_TTL_MS`).
+- Stand der Läufe nur im Speicher: Nach einem Neustart ist er unbekannt, ein
+  unterbrochenes Einspielen ist dann zurückgerollt.
+
+**Rechte/Datenschutz:** nur Administratoren; jeder kommt nur an seine eigene
+Datei (Benutzer steckt im Dateinamen, als Prüfwert).
+
+**Benutzt von:** `app/api/import/route.ts`, `app/api/import/upload/**`,
+`instrumentation.ts`. **Tests:** `tests/exchange-upload.db.test.ts`.
 
 ### lib/services/gedcom-export.ts
 
@@ -3952,20 +4124,23 @@ gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
 oder ZIP mit Bildern.
 
 **Wichtige Funktionen:**
-- `buildGedcomExport(scope, {mediaPrefix, selection})` — GEDCOM-Text und
-  Bytes, Dateiname, Bilddateien und Statistik (Personen, Familien, Quellen,
-  Ereignisse, Bilder, aus Rohdaten übernommene Zusätze, entfernte Zeiger,
-  zurückgeschriebene abgelehnte Familien).
-- `buildGedcomZip(scope, selection)` — ZIP mit `stammbaum.ged` und
-  `media/<Datei>`; fehlende Bilddateien werden gezählt und in einer
-  `HINWEIS.txt` genannt.
+- `prepareGedcomExport(scope, {mediaPrefix, selection})` — legt den Export
+  fest und baut das Gerüst der Datei; liefert Dateinamen, Bilddateien,
+  `text()` (Inhalt in Stücken, einmal lesbar) und die Statistik (Personen,
+  Familien, Quellen, Ereignisse, Bilder, aus Rohdaten übernommene Zusätze,
+  entfernte Zeiger, zurückgeschriebene abgelehnte Familien) — vollständig
+  erst nach dem Lesen.
+- `gedcomArchive(export)` — ZIP in Stücken mit `stammbaum.ged` und
+  `media/<Datei>` (`export-archive.ts`).
+- `buildGedcomExport(…)` — derselbe Export am Stück, nur für Tests und
+  kleine Bestände.
 - `appDateToGedcom(zeile, schlüssel)` — App-Datum → GEDCOM-Datum.
 
 **Regeln und Entscheidungen:**
 - Zugeordnete Orte: PLAC in der heutigen Form „Ort, Region, Land“ mit MAP
   und dem Originaltext als NOTE (`lib/services/place-export.ts`); ein
   ursprünglicher PLAC aus den Rohdaten wird dann nicht darübergelegt.
-- Dieselbe Grenze wie `buildExport`; die App-Werte sind maßgeblich. Aus dem
+- Dieselbe Grenze wie `planExport`; die App-Werte sind maßgeblich. Aus dem
   beim Import aufbewahrten Originaldatensatz kommt zurück, was die App nicht
   abbildet (fremde Tags, Koordinaten, strukturierte Anschriften,
   Fotoverweise, Privatsphäre-Angaben, genaue Verlässlichkeitswerte).
@@ -3979,20 +4154,22 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
-- Große Bestände: Herkunftseinträge, Orte und Läufe werden wie in
-  `buildExport` in Teilen abgefragt. Was an einem Träger hängt (Namen,
-  Belege, Ereignisse), wird einmal vorab gruppiert (`lib/group-by.ts`), nie
-  je Person gesucht — sonst wächst die Rechenzeit quadratisch. Alle
-  Schleifen über den Bestand geben der Ereignisschleife Zeit
-  (`lib/pace.ts`), auch Familienbildung und Schreiber
-  (`familiesFromRelationshipsPaced`, `writeGedcomPaced`): Der Server
-  beantwortet während des Exports andere Anfragen. Gemessen am 29.12.2026 auf
-  dem Entwicklungsrechner mit 12 000 Personen: 6 s statt 25 s, längste Zeit
-  am Stück unter 0,1 s statt 20 s.
+- Große Bestände: Im Speicher liegt nur das Gerüst — Kennungen, Familien mit
+  Partnern und Kindern (jede Person nennt ihre Familien), Archive und die
+  Ziele der Verweise aus Rohdaten. Personen, Familien und Quellen lädt
+  `text()` in Teilen zu 500 samt allem, was daran hängt (Namen, Belege,
+  Ereignisse, Herkunft, Originaldatensätze; `attached`), schreibt sie
+  Datensatz für Datensatz (`gedcomRecordWriter`) und vergisst sie. Je Teil
+  wird nach Träger gruppiert (`lib/group-by.ts`), nie je Person gesucht.
+  Alle Schleifen geben der Ereignisschleife Zeit (`lib/pace.ts`). Messwerte
+  bei `exchange-export.ts`.
+- Wird während des Downloads eine Person oder Quelle gelöscht, bricht der
+  Export ab: Andere Datensätze der Datei verweisen schon auf sie. Bei
+  gelöschten Beziehungen bleibt die Familie ohne Ereignisse stehen.
 - Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
   auch der Import wieder als Häkchen.
 
-**Rechte/Datenschutz:** wie `buildExport` (sichtbarer Bestand).
+**Rechte/Datenschutz:** wie `planExport` (sichtbarer Bestand).
 
 **Protokoll:** —
 
@@ -4000,7 +4177,8 @@ oder ZIP mit Bildern.
 
 **Tests:** `tests/export-large.db.test.ts`,
 `tests/export-unchanged.db.test.ts` (Prüfwerte der Ausgabe, längste Zeit am
-Stück), `tests/gedcom-export-selection.db.test.ts`,
+Stück), `tests/export-stream.db.test.ts` (Änderungen während des Exports,
+Zeiger in Rohdaten), `tests/gedcom-export-selection.db.test.ts`,
 `tests/gedcom-import.db.test.ts` (Rundreise), `tests/media-links.db.test.ts`,
 `tests/merge.db.test.ts`; Schreiber: `tests/gedcom-writer.test.ts`;
 `e2e/read/export.spec.ts`, `e2e/read/gedcom-export-dialog.spec.ts`.

@@ -29,6 +29,7 @@
 import { DESCENDANT_RINGS_DEFAULT_GENERATION } from "./descendant-rings";
 import { bloodRelationTerm, type Sex, type Side } from "./kinship";
 import type { LineKey } from "./reference";
+import { personName } from "./person-name";
 
 export const RINGS_MIN_GENERATION = 3;
 export const RINGS_MAX_GENERATION = 7;
@@ -359,7 +360,7 @@ export function truncate(text: string, max: number): string {
 export function fitName(givenName: string, familyName: string | null, max: number): string {
   const given = givenName.trim();
   const family = (familyName ?? "").trim();
-  const full = [given, family].filter(Boolean).join(" ");
+  const full = personName({ givenName: given, familyName: family });
   if (full.length <= max) return full;
   if (given && family) {
     const initial = `${given} ${family[0]}.`;

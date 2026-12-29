@@ -37,12 +37,13 @@ import {
 import { descendantsCapNotice, descendantsSummary } from "@/lib/descendant-rings";
 import { type TreeView } from "@/lib/focus-tree";
 import { LINE_CODE, LINE_KEYS, LINE_LABEL } from "@/lib/reference";
-import { personName, ringSegments, shownRingCount, slotKey, type RingSegment as Segment, type RingsData } from "@/lib/rings-segments";
+import { ringSegments, shownRingCount, slotKey, type RingSegment as Segment, type RingsData } from "@/lib/rings-segments";
 import { ringsPrintUrl } from "@/lib/rings-print";
 import type { DescendantRingsDto } from "@/lib/services/descendant-rings";
 import type { PersonSummary } from "@/lib/services/dto";
 import { lifeSpan } from "@/lib/tree-layout";
 import { plural } from "@/lib/plural";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 import { HelpLink } from "./HelpLink";
 import { RingsSlotLabel as SlotLabel } from "./RingsSlotLabel";
 import { treeUrl } from "./tree-url";
@@ -315,14 +316,14 @@ export function AncestorRings({
     const plan = arcLabelPlan(ring, (end - start) / 360, pxPerUnit);
     const d = sectorPath(C, ring.inner, ring.outer, start, end);
     const person = s.personId ? data.persons[s.personId] : null;
-    const name = person ? personName(person) : "Nicht freigegeben";
+    const name = person ? personName(person) : RESTRICTED_NAME;
     const life = person?.lifeSpan ?? "";
     const label = [name, life, s.term].filter(Boolean).join(", ");
     // Mittelpunkt der Fläche (viewBox) — für Tests, die genau dort klicken.
     const anchor = polar(C, (ring.inner + ring.outer) / 2, mid);
     const lines = person
       ? [fitName(person.givenName, person.familyName, plan.maxChars), plan.lines > 1 ? fitYears(life, Math.floor(plan.maxChars * 1.12)) : ""]
-      : [truncate("Nicht freigegeben", plan.maxChars), ""];
+      : [truncate(RESTRICTED_NAME, plan.maxChars), ""];
     slots.push(
       <g
         key={key}
@@ -665,7 +666,7 @@ function InfoPanel({
   if (slot?.kind === "restricted") {
     return (
       <div aria-live="polite">
-        <p className="font-semibold">Nicht freigegeben</p>
+        <p className="font-semibold">{RESTRICTED_NAME}</p>
         <p className="muted">{slot.term} von {rootName}</p>
         <p className="mt-1 text-xs muted">Diese Person gehört zu einer Familie, für die du keine Freigabe hast.</p>
       </div>

@@ -31,6 +31,7 @@ import type { Scope } from "../scope";
 import { iso } from "../services/dto";
 import { lifeSpan } from "../tree-layout";
 import { PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
+import { personName } from "../person-name";
 import { SEARCH_KINDS, SEARCH_KIND_LABEL, type SearchKind } from "./documents";
 import { dot, getEmbedder } from "./embedder";
 import { reciprocalRankFusion } from "./rrf";
@@ -295,7 +296,7 @@ const personSelect = {
 
 /** „Anna Beispiel (um 1850 – vor 1900)“ — Lebensdaten wie überall über lifeSpan. */
 export function personLabel(p: PersonRow): string {
-  const name = [p.givenName, p.familyName].filter(Boolean).join(" ") || "Unbekannt";
+  const name = personName(p) || "Unbekannt";
   const span = lifeSpan({
     ...p,
     birthDate: iso(p.birthDate),
@@ -371,7 +372,7 @@ async function describe(chunks: ChunkInfo[]): Promise<Map<number, Described>> {
     } else if (c.kind === "PERSON_NAME" && c.personNameId) {
       const n = N.get(c.personNameId);
       if (n) {
-        const name = [n.givenName, n.familyName].filter(Boolean).join(" ");
+        const name = personName(n);
         const label = PERSON_NAME_TYPE_LABEL[n.type as PersonNameTypeName] ?? "Name";
         d = atPerson(`Notiz zum Namen (${label}${name ? `: ${name}` : ""})`, n.person);
       }

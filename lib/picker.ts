@@ -4,6 +4,7 @@
  * (`searchPickablePersons`, `searchSourceOptions`); an den Browser geht nur
  * eine kurze Trefferliste.
  */
+import { personName } from "./person-name";
 
 /** Treffer je Anfrage. Gibt es mehr, bittet das Feld um eine genauere Suche. */
 export const PICKER_LIMIT = 20;
@@ -97,8 +98,6 @@ export type PickerPerson = {
   foundBy?: string | null;
 };
 
-export const pickerName = (p: Pick<PickerPerson, "givenName" | "familyName">): string =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 /**
  * Warum steht diese Person in der Liste, obwohl der angezeigte Name nicht
@@ -122,7 +121,7 @@ export function foundByName(
     if (has(p.birthName, word)) return `geb. ${p.birthName}`;
     if (has(p.nickname, word)) return `genannt ${p.nickname}`;
     const other = p.names.find((n) => has(n.givenName, word) || has(n.familyName, word) || has(n.nickname, word));
-    if (other) return `auch ${[other.givenName, other.familyName].filter(Boolean).join(" ") || other.nickname}`;
+    if (other) return `auch ${personName(other) || other.nickname}`;
   }
   return null;
 }

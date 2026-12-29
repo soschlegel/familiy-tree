@@ -30,6 +30,7 @@ import {
 } from "./events";
 import { isRecordedDeceased } from "./life-status";
 import { isLiving, type CalendarDay } from "./today";
+import { differingBirthName, nameWithAdditions, personName } from "./person-name";
 
 // ---------------------------------------------------------------------------
 // Eingabe und Ausgabe
@@ -151,8 +152,6 @@ function listParts(items: Part[][]): Part[] {
   return out;
 }
 
-const fullName = (p: { givenName: string; familyName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 // ---------------------------------------------------------------------------
 // Daten in Fließtext
@@ -378,7 +377,7 @@ type Seg = BioSegment & { place?: string; keep?: boolean };
 
 type Part = string | Seg | null | undefined | false;
 
-const link = (p: BioRef, text = fullName(p)): BioSegment => ({ text, personId: p.id });
+const link = (p: BioRef, text = personName(p)): BioSegment => ({ text, personId: p.id });
 
 /** Ortsteil „in X“ (bzw. „in der Schweiz“ …) als Seg. */
 function where(place: string | null | undefined, keep = false): Seg | null {
@@ -517,14 +516,15 @@ function childNames(children: BioRef[], parentFamilyNames: (string | null)[]): P
   return listParts(
     children.map((c) => {
       const short = !c.familyName || parentFamilyNames.includes(c.familyName);
-      return [link(c, short ? c.givenName : fullName(c))];
+      return [link(c, short ? c.givenName : personName(c))];
     }),
   );
 }
 
 /** „Erna Beispiel, geb. Muster,“ als Teile (Link + Geburtsname). */
 function personWithBirthName(p: BioRef): Part[] {
-  return p.birthName && p.birthName !== p.familyName ? [link(p), ",", `geb. ${p.birthName}`, ","] : [link(p)];
+  const born = differingBirthName(p);
+  return born ? [link(p), ",", `geb. ${born}`, ","] : [link(p)];
 }
 
 /** Merkmale ohne eigenen Zeitpunkt: „Als Religion ist „evangelisch“ erfasst.“ */
@@ -563,7 +563,7 @@ class Narrator {
     readonly deceased: boolean,
   ) {
     const p = input.person;
-    const full = [p.namePrefix, p.givenName, p.familyName, p.nameSuffix].filter(Boolean).join(" ");
+    const full = nameWithAdditions({ prefix: p.namePrefix, givenName: p.givenName, familyName: p.familyName, suffix: p.nameSuffix });
     this.voice = voiceFor(p.gender, p.givenName, full);
   }
 
@@ -610,7 +610,8 @@ function birthSentence(n: Narrator): Seg[] | null {
   if (!hasBirth && bio.length === 0) return null;
 
   const appositions: Part[] = [];
-  if (person.birthName && person.birthName !== person.familyName) appositions.push(",", `geb. ${person.birthName}`, ",");
+  const born = differingBirthName(person);
+  if (born) appositions.push(",", `geb. ${born}`, ",");
   if (person.nickname) appositions.push(",", `genannt „${person.nickname}“`, ",");
   const subject = n.voice.subject();
 
@@ -925,7 +926,7 @@ function partnerDiedFirst(n: Narrator, partner: BioRef): boolean {
 function partnerNoun(n: Narrator, partner: BioRef, marriage: boolean): string {
   const poss = n.voice.poss;
   const g = partner.gender;
-  if (!poss || (g !== "MALE" && g !== "FEMALE")) return fullName(partner);
+  if (!poss || (g !== "MALE" && g !== "FEMALE")) return personName(partner);
   const noun = marriage ? (g === "MALE" ? "Mann" : "Frau") : g === "MALE" ? "Partner" : "Partnerin";
   const article = g === "MALE" ? poss : `${poss}e`;
   return `${article} ${noun}`;

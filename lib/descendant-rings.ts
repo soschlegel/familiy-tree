@@ -32,6 +32,7 @@
  */
 
 import { bloodRelationTerm, type Sex } from "./kinship";
+import { groupBy } from "./group-by";
 
 export const DESCENDANT_RINGS_DEFAULT_GENERATION = 4;
 /** Höchstzahl gezeichneter Flächen (Leistung und Lesbarkeit). */
@@ -209,17 +210,7 @@ export function splitArc(span: number, kids: readonly { weight: number; group: s
  * (nach Geburt). Stabil.
  */
 export function groupChildren<T extends { group: string }>(children: readonly T[]): T[] {
-  const order: string[] = [];
-  const byGroup = new Map<string, T[]>();
-  for (const c of children) {
-    const list = byGroup.get(c.group);
-    if (list) list.push(c);
-    else {
-      byGroup.set(c.group, [c]);
-      order.push(c.group);
-    }
-  }
-  return order.flatMap((g) => byGroup.get(g)!);
+  return [...groupBy(children, (c) => c.group).values()].flat();
 }
 
 /** Verwandtschaftsstufe aus Sicht der Mitte: „Tochter“, „Enkel“, „Urenkelin“ … */

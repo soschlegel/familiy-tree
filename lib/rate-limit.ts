@@ -66,8 +66,7 @@ const MINUTE = 60_000;
  * Regeln der Web-API je angemeldetem Benutzer. Großzügig bemessen: normale
  * Bedienung (auch mehrere Fenster) erreicht sie nicht.
  *
- * - `export`: baut den ganzen sichtbaren Bestand (bei ZIP samt Bildern) im
- *   Speicher.
+ * - `export`: liest den ganzen sichtbaren Bestand (bei ZIP samt Bildern).
  * - `heavy`: lädt den ganzen Graphen bzw. rechnet über alle Personen
  *   (Dubletten, Baum, Karte, Importe verbinden, Sammel-Zusammenführen).
  * - `upload`: Bild-Uploads und Importdateien.

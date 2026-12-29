@@ -3,6 +3,7 @@ import type { Sex } from "../kinship";
 import { stepTerm } from "../kinship";
 import { bloodConnections, connectionTerms, parentChildLabels, type LineStep } from "../kinship-chain";
 import { lifeSpan } from "../tree-layout";
+import { personName } from "../person-name";
 import { toPersonBrief } from "./dto";
 import { loadGraph, type LoadedGraph } from "./graph-data";
 import { kinshipInGraph } from "./kinship";
@@ -138,7 +139,7 @@ function cardOf(graph: LoadedGraph, id: string): KinshipCard | null {
   if (!p?.visible) return null;
   return {
     id: p.id,
-    name: [p.givenName, p.familyName].filter(Boolean).join(" "),
+    name: personName(p),
     lifespan: lifeSpan(toPersonBrief(p)),
   };
 }

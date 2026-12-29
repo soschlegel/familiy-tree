@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { test, expect, authFile, expectNoA11yViolations, waitForTree } from "../support/fixtures";
-import { L, familyName, fullName, person } from "../support/mock";
+import { L, familyName, fullName, mock, person } from "../support/mock";
 
 /** Gesamtansichten: Generationen und Zeitstrahl. */
 test.use({ storageState: authFile("admin") });
@@ -98,6 +98,29 @@ for (const [device, viewport, least] of [
     });
   });
 }
+
+test("Zeitstrahl: ohne Geburtsdatum geschätzt eingeordnet, ohne jeden Anhaltspunkt im Band „Ohne Datum“", async ({ page }) => {
+  // Nur ein Sterbedatum: Die Karte steht auf einem geschätzten Jahr und sagt das auch.
+  const estimated = mock.persons.find((p) => !p.birthDate && p.deathDate)!.id;
+  await page.goto(`/tree?view=timeline&focus=${estimated}`);
+  await waitForTree(page);
+  const target = card(page, estimated);
+  await expect(target.getByTestId("tree-estimated")).toBeVisible();
+  await expect(target.getByTestId("tree-person-main")).toContainText("Lage im Zeitstrahl geschätzt");
+
+  const unknown = mock.persons.find((p) => !p.birthDate && !p.deathDate)!.id;
+  await page.goto(`/tree?view=timeline&focus=${unknown}`);
+  await waitForTree(page);
+  const band = page.getByTestId("tree-undated-band");
+  await expect(band).toContainText("Ohne Datum");
+  const top = (await band.boundingBox())!.y;
+  expect((await card(page, unknown).boundingBox())!.y).toBeGreaterThan(top);
+  await expect(card(page, unknown).getByTestId("tree-estimated")).toHaveCount(0);
+  // Die Jahresachse endet über dem Band.
+  for (const year of await page.getByTestId("tree-timeline-axis").getByText(/^\d{4}$/).all()) {
+    expect((await year.boundingBox())!.y).toBeLessThan(top);
+  }
+});
 
 for (const view of ["generations", "timeline"] as const) {
   test(`Suche zentriert einen Treffer (${view})`, async ({ page }) => {

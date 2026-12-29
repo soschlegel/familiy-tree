@@ -5,7 +5,6 @@ import { createContext, useContext, type MouseEvent } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
 
 import {
-  displayName,
   formatDate,
   lifeSpan,
   NODE_WIDTH,
@@ -26,6 +25,7 @@ import { MANUAL_KEY, type OriginEntry } from "@/lib/origin";
 import { GENDER_INITIALS_BG, GENDER_RING } from "./gender-style";
 import { isRecordedDeceased } from "@/lib/life-status";
 import { plural } from "@/lib/plural";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 import { StarIcon } from "./FavoriteButton";
 
 /** Was jenseits des Ausschnitts liegt (nur Fokus-Ansicht). */
@@ -40,6 +40,8 @@ export type PersonNodeData = {
   hasDescendants: boolean;
   /** Je Person der Karte: Eltern/Kinder außerhalb des Ausschnitts. */
   hidden?: Record<string, HiddenKin>;
+  /** Zeitstrahl: ohne Geburtsdatum, die Karte steht auf einem geschätzten Jahr. */
+  estimated?: boolean;
 };
 
 /**
@@ -116,16 +118,32 @@ export function LockIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
+/** Zeitstrahl: Diese Karte steht auf einem geschätzten Jahr. Für Screenreader steht es im Text der Karte. */
+function EstimatedNote() {
+  return (
+    <span
+      aria-hidden
+      data-testid="tree-estimated"
+      title="Kein Geburtsdatum erfasst — die Karte steht auf einem geschätzten Jahr"
+      className="absolute -bottom-2.5 left-3 rounded-full bg-surface px-1.5 py-px text-[10px] font-medium leading-4 text-stone-600 shadow-sm ring-1 ring-stone-400 dark:text-stone-300 dark:ring-stone-500"
+    >
+      Lage geschätzt
+    </span>
+  );
+}
+
 function Card({
   person,
   highlighted,
   dimmed: dimmedBySearch,
   hidden,
+  estimated = false,
 }: {
   person: TreePerson;
   highlighted: boolean;
   dimmed: boolean;
   hidden?: HiddenKin;
+  estimated?: boolean;
 }) {
   const nav = useContext(TreeNavContext);
   const reference = useContext(ReferenceContext);
@@ -149,7 +167,7 @@ function Card({
         data-person-id={person.id}
         data-restricted="true"
         title="Diese Person gehört zu einer Familie, für die du keine Freigabe hast."
-        className={`flex items-center gap-2.5 rounded-2xl border border-dashed border-stone-300 bg-paper/70 p-2.5 dark:border-stone-700 ${
+        className={`relative flex items-center gap-2.5 rounded-2xl border border-dashed border-stone-300 bg-paper/70 p-2.5 dark:border-stone-700 ${
           dimmed ? "opacity-25" : "opacity-100"
         }`}
       >
@@ -158,17 +176,18 @@ function Card({
         </div>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[13px] font-medium text-stone-500 dark:text-stone-400">
-            Nicht freigegeben
+            {RESTRICTED_NAME}
           </div>
           <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-500">
             keine Angaben
           </div>
         </div>
+        {estimated && <EstimatedNote />}
       </div>
     );
   }
 
-  const name = displayName(person);
+  const name = personName(person);
   const isFocus = nav.mode === "focus" && nav.focusId === person.id;
 
   // Bezugsperson: Verwandtschaft unter der Karte, Ahnenlinie am Rand.
@@ -252,7 +271,9 @@ function Card({
           ? "border-accent-600 shadow-lift ring-4 ring-accent-500/30 dark:border-accent-300 dark:ring-accent-300/30"
           : highlighted
             ? "border-brass-400 shadow-lift ring-4 ring-brass-300/50 dark:border-brass-400 dark:ring-brass-500/30"
-            : "border-stone-200 shadow-card hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-lift dark:border-stone-700 dark:hover:border-accent-600"
+            : estimated
+              ? "border-dashed border-stone-500 shadow-card hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-lift dark:border-stone-400 dark:hover:border-accent-600"
+              : "border-stone-200 shadow-card hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-lift dark:border-stone-700 dark:hover:border-accent-600"
       } ${isRef ? "outline-dashed outline-2 outline-offset-[3px] outline-brass-500 dark:outline-brass-400" : ""} ${
         dimmed ? "opacity-25" : "opacity-100"
       }`}
@@ -313,6 +334,7 @@ function Card({
       {/* Für Screenreader: was der Klick tut und was jenseits des Ausschnitts liegt. */}
       <span className="sr-only">
         {favorite ? " — Favorit" : ""}
+        {estimated ? " — Lage im Zeitstrahl geschätzt, kein Geburtsdatum" : ""}
         {refocus ? " — in den Mittelpunkt stellen" : isFocus ? " — im Mittelpunkt; Personenseite öffnen" : ""}
         {beyond.length > 0 ? ` (${beyond.join(", ")})` : ""}
         {kinship ? ` — ${isRef ? kinship : `für ${refView!.name}: ${kinship}`}` : ""}
@@ -348,6 +370,7 @@ function Card({
           ▼ +{plural(hiddenChildren, "Kind", "Kinder")}
         </span>
       )}
+      {estimated && <EstimatedNote />}
       {favorite && (
         // Kleiner Stern unten rechts am Porträt — belegt keine Stelle, die
         // Linien, Herkunft oder Randhinweise schon nutzen.
@@ -566,6 +589,7 @@ export function PersonNode({ data }: NodeProps<PersonNodeData>) {
         highlighted={data.highlighted}
         dimmed={data.dimmed}
         hidden={data.hidden?.[data.person.id]}
+        estimated={data.estimated}
       />
 
       {data.partner && (
@@ -580,6 +604,7 @@ export function PersonNode({ data }: NodeProps<PersonNodeData>) {
             highlighted={data.highlighted}
             dimmed={data.dimmed}
             hidden={data.hidden?.[data.partner.id]}
+            estimated={data.estimated}
           />
         </>
       )}

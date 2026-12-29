@@ -5,6 +5,7 @@ import { canViewPerson, personVisibilityFilter, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
 import { deceasedWithoutDeathDate } from "../life-status";
 import { calendarDayIn, daysBetween, nextBirthdays, type Anniversary, type CalendarDay } from "../today";
+import { personName } from "../person-name";
 import { ServiceError } from "./errors";
 
 /**
@@ -139,7 +140,7 @@ export async function favoriteBirthdays(
   const persons = rows
     .map((r) => ({
       id: r.id,
-      name: [r.givenName, r.familyName].filter(Boolean).join(" "),
+      name: personName(r),
       visible: canViewPerson(scope, r.families.map((f) => f.familyId)),
       birth: fuzzyField(r, "birthDate"),
       death: fuzzyField(r, "deathDate"),

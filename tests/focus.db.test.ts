@@ -1,6 +1,7 @@
 /**
  * Fokus-Ausschnitt gegen die Mock-Datenbank: Sichtbarkeit und Rückfall auf
- * die Startperson. Nur lesend. Überspringt sich, wenn die Mock-Datenbank
+ * die Startperson. Lesend bis auf drei Ereignisse, die ein Test anlegt und
+ * wieder entfernt. Überspringt sich, wenn die Mock-Datenbank
  * fehlt (siehe services.db.test.ts).
  */
 import { afterAll, describe, expect, it } from "vitest";
@@ -48,6 +49,26 @@ describe.skipIf(Boolean(skipReason))("loadFocusTree (Mock-Datenbank)", () => {
     for (const p of tree!.persons) {
       if (p.restricted) expect(p.familyIds ?? []).toEqual([]);
     }
+  });
+
+  it("gibt Taufe und Beerdigung mit, wo das eigene Datum fehlt — nur für sichtbare Personen", async () => {
+    const admin = await scope("admin@example.test");
+    const id = mockData().persons.find((p) => !p.birthDate && !p.deathDate)!.id;
+    const dates = [["BAPTISM", 1802], ["CHRISTENING", 1801], ["BURIAL", 1860]] as const;
+    const created = await Promise.all(dates.map(([type, year]) => prisma.event.create({ data: { personId: id, type, date: new Date(Date.UTC(year, 0, 1)) } })));
+    try {
+      const find = async (s: Scope) => (await loadTree(s)).persons.find((p) => p.id === id)!;
+      // Die früheste Angabe zählt; das Geburtsdatum selbst bleibt leer.
+      expect(await find(admin)).toMatchObject({ birthDate: null, birthHint: "1801-01-01T00:00:00.000Z", deathHint: "1860-01-01T00:00:00.000Z" });
+      const hidden = await find(await scope("nofamily@example.test"));
+      expect(hidden.restricted).toBe(true);
+      expect(hidden).not.toHaveProperty("birthHint");
+      expect(hidden).not.toHaveProperty("deathHint");
+    } finally {
+      await prisma.event.deleteMany({ where: { id: { in: created.map((e) => e.id) } } });
+    }
+    // Wer sein Datum hat, bekommt keinen Anhaltspunkt dazu.
+    for (const p of (await loadTree(admin)).persons) if (p.birthDate) expect(p.birthHint, p.id).toBeUndefined();
   });
 
   it("lässt gesperrte und unbekannte Personen nicht in den Fokus", async () => {

@@ -21,12 +21,12 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `person-name`, `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `layer-place`, `birth-estimate`, `tree-lines`, `line-check`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
-| Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
+| Import/Export | `exchange`, `download`, `zip-stream`, `zip-read`, `json-stream`, `spool`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/section`, `help/links` |
@@ -391,7 +391,7 @@ Benutzer diese Person sehen/ändern?“).
 - Kopien des Scopes teilen dasselbe Paket-Objekt (Verweis).
 
 **Benutzt von:** `lib/api.ts`, `lib/session.ts`, `lib/audit.ts`,
-`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools.ts`,
+`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools/`,
 mehreren Seiten und `components/ReferencePanel.tsx`.
 
 **Tests:** `tests/scope.test.ts`; indirekt alle Dienst-Datenbanktests.
@@ -512,7 +512,7 @@ Stunden), `CHANGE_SET_TITLE_MAX` (200).
   älter als 24 Stunden sein — sonst wird der Aufruf abgelehnt, bevor etwas
   geändert ist. Der Titel steht dann fest.
 
-**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools.ts`, Dienste für
+**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools/`, Dienste für
 Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
@@ -591,7 +591,7 @@ Rein und ohne Abhängigkeiten (Browser, Dienste, MCP, Tests).
 `EventSection`, `RelationshipEditor`), Bearbeitungsseiten, `audit`,
 `consistency`, `duplicates`, `merge-rules`, `import-linking`,
 `partner-labels`, `tree-layout`, `validation`, `map/build`, `map/life-path`,
-`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools.ts`.
+`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools/`.
 
 **Tests:** `tests/dates.test.ts`; indirekt `duplicates`, `merge-rules`,
 `map`, `genealogy`, `changelog`.
@@ -637,6 +637,39 @@ vorher noch nachher sieht, bleibt unberührt.
 `lib/services/form-base.ts`.
 
 **Tests:** `tests/form-state.test.ts`, `tests/person-form.test.ts`.
+
+### lib/person-name.ts
+**Zweck:** Anzeigenamen — die eine Stelle, an der aus den Namensfeldern Text
+wird, für Server, Browser und KI-Zugang. Neue Stellen setzen keine Namen
+selbst zusammen.
+
+**Varianten:**
+
+| Funktion | Beispiel | Wo |
+|---|---|---|
+| `personName` | „Anna Beispiel“ | überall, wo nichts anderes steht; ohne beide Teile leer — den Ersatztext („ohne Namen“ im Änderungsprotokoll, „Unbekannt“ in der Suche) gibt der Aufrufer |
+| `personNameWithBirth` | „Anna Beispiel geb. Muster“ | Dublettenliste, Dublettenhinweis, Folgepaare, Zusammenführen — zeigt den Geburtsnamen immer, wenn er erfasst ist |
+| `differingBirthName` | „Muster“ oder `null` | Lebenslauf („…, geb. Muster,“) und KI-Zugang („… (geb. Muster)“): nur, wenn er vom Nachnamen abweicht |
+| `nameWithAdditions` | „Dr. Anna „Anni“ Beispiel jun.“ | weitere Namen, Vorschau des Zusammenführens, Namenstreffer der Personenliste, erster Satz des Lebenslaufs |
+| `RESTRICTED_NAME` | „Nicht freigegeben“ | Platzhalter verborgener Personen (`maskPerson`, KI-Zugang, Anzeige) |
+
+**Regeln:**
+
+- Personenliste und Kopf der Personenseite zeigen „geb. …“ in der
+  Unterzeile, sobald ein Geburtsname erfasst ist — auch bei gleichem
+  Nachnamen, sonst wäre er dort nicht zu sehen.
+- Mitten im Satz heißt es bewusst klein „nicht freigegeben“
+  (Änderungsprotokoll, Zeitleiste, Legenden) — kein Name, deshalb nicht aus
+  diesem Modul.
+- Nur zum Anzeigen. Eigene Regeln behalten: Vergleichsformen
+  (`lib/name-keys.ts`, `relativeNameKey` in `lib/duplicates.ts`), die
+  GEDCOM-Schreibweise (`gedcom-export`, `lib/gedcom/`), die Kurzform der
+  Ringe nach Platz (`fitName` in `lib/ancestor-rings.ts`) und die Baumkarte
+  (Vor- und Nachname in zwei Zeilen).
+
+**Benutzt von:** Seiten, Komponenten, den meisten Diensten, `lib/scope.ts`,
+`lib/biography.ts`, `lib/consistency.ts`, `mcp/format.ts`. **Tests:**
+`tests/person-name.test.ts`.
 
 ### lib/person-form.ts
 **Zweck:** Felder und Besonderheiten des Personenformulars; die gemeinsamen
@@ -712,7 +745,7 @@ und gehören nicht dazu.
 Dienst und Browser.
 
 **Wichtige Funktionen/Typen:** `PICKER_LIMIT` (20), `PickerResult`
-(`items`, `more`), `PickerPerson`, `pickerName`, `searchWords` (Suchtext →
+(`items`, `more`), `PickerPerson`, `searchWords` (Suchtext →
 höchstens 8 Wörter, auch für `searchPersons` und `listSources`), `dateTerm`,
 `pickerTerms`, `foundByName`.
 
@@ -781,7 +814,7 @@ Einäscherung, Testamentseröffnung), `EARLY_EVENT_TYPES`,
 **Benutzt von:** `biography`, `consistency`, `event-labels`, `exchange`,
 `gedcom-import/mapping`, `validation`, Dienste für Ereignisse, Namen,
 Personen, Quellen, Import, Export, Zusammenführen, Zeitleiste;
-`mcp/tools.ts`; Personenseite, `EventSection`, `NameVariants`.
+`mcp/tools/`; Personenseite, `EventSection`, `NameVariants`.
 
 **Tests:** `tests/genealogy.test.ts`, `tests/life-path.test.ts`
 (`lifeOrderRank`), `tests/biography.test.ts`.
@@ -834,7 +867,7 @@ Dienste und MCP.
   http/https ohne Zugangsdaten (`safeHttpUrl`).
 
 **Benutzt von:** API-Routen (Import, Quellen, Benutzer), Formulare
-(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools.ts`,
+(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools/`,
 `gedcom-import/*`, `source-labels`.
 
 **Tests:** `tests/validation.test.ts`, `tests/genealogy.test.ts`,
@@ -870,7 +903,7 @@ eines Partners; Scheidung ohne Datum wird nicht gemeldet). Alternativen
 werden ignoriert. Sortiert nach Schwere.
 
 **Benutzt von:** `lib/services/consistency.ts`, `app/research/page.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/consistency.test.ts`, `tests/genealogy.test.ts`.
 
@@ -961,7 +994,7 @@ Verlässlichkeit.
 `SOURCE_KIND_HINT`, `CITATION_FACT_LABEL`, `CONFIDENCE_LABEL`.
 
 **Benutzt von:** Quellenseiten, `CitationSection`, `SourceForm`,
-`lib/services/changes.ts`, `mcp/tools.ts`.
+`lib/services/changes.ts`, `mcp/tools/`.
 
 **Tests:** keine.
 
@@ -1135,7 +1168,8 @@ an der Farbe hängt), `LINE_LABEL`, Cookie-Namen `REFERENCE_COOKIE`
 `ReferenceSummary` (Kurzangabe für die Leiste „Bezugsperson“),
 `oneOffPerson` (ist `?person=` auf Karte/Fortschritt eine einmalige
 Ansicht? — nur, wenn die gezeigte Person aus der Adresse stammt und nicht
-die Bezugsperson ist), `edgeLine`, `bloodRelationsFrom`, `parentSlots`,
+die Bezugsperson ist), `edgeLine`, `lineageOf` (Bezugsperson und Vorfahren mit
+Linie, für die Anordnung im Baum), `bloodRelationsFrom`, `parentSlots`,
 `relationsFromReference`.
 
 **Regeln und Algorithmen:**
@@ -1664,16 +1698,18 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 
 **Wichtige Funktionen/Typen:** `TreePerson`, `TreeRelationship`,
 `TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Höhe des waagerechten Stücks
-`drop` bzw. im Zeitstrahl die Spur `lane`, Ansatzpunkt an Doppelkarten
+`drop` bzw. im Zeitstrahl die fertigen Ecken `points`, Ansatzpunkt an Doppelkarten
 `CardSide`, Korridorpunkte `Waypoint`), `LineRoute`, `MarriageInfo`,
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
-`displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
+`lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
 „† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
-`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum.
+`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum,
+`birthHint`/`deathHint` Taufe und Beerdigung, wo das eigene Datum fehlt;
+`LayoutNode.estimated` kennzeichnet geschätzte Lagen im Zeitstrahl.
 
 **Benutzt von:** Personen-, Quellen- und Rechercheseiten, `FamilyTree`,
 `PersonNode`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `PersonPicker`,
@@ -1689,9 +1725,10 @@ Karten.
 
 **Wichtige Funktionen/Typen:** `densestView(cards, view)` (Mitte des Fensters
 in Weltkoordinaten, in das die meisten Karten ganz passen, auf diese Karten
-ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Verglichen
-werden höchstens 400 gleichmäßig verteilte Stellen, damit sehr große Bäume
-nicht bremsen.
+ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Geprüft wird
+jede Karte als oberste und jede in ihrer Höhe als linke des Fensters — so
+entgeht der Suche keine Stelle. In sehr großen Bäumen nur höchstens 400
+gleichmäßig verteilte Oberkanten, damit sie nicht bremsen.
 
 **Benutzt von:** `components/FamilyTree.tsx`.
 
@@ -1702,7 +1739,9 @@ nicht bremsen.
 
 **Wichtige Funktionen/Typen:** `layoutGenerations(data, options)` (Knoten,
 Kanten, Treffpunkte; Optionen: Paare zusammenfassen, feste Ebenen,
-Zeilenabstand), `layoutTimeline(data)`, `EVENT_BOX`, `MAX_COLUMN_GAP`.
+Mindestabstand der Reihen, versetzte Nachbarn `staggered`, Ahnen der
+Bezugsperson `lineage`, Reihenfolge `order`), `layoutTimeline(data, { lineage })`,
+`GenerationsLayout`, `COMPARE_LIMIT`, `partnerEdgeId`, `EVENT_BOX`.
 Jahre werden überall in UTC gelesen (`getUTCFullYear`) — Daten liegen als
 Mitternacht UTC vor; lokal gelesen säße eine Karte westlich von Greenwich
 ein Jahr zu früh.
@@ -1710,7 +1749,8 @@ ein Jahr zu früh.
 **Regeln und Algorithmen:**
 - **Ebenen:** Ausgangspunkt ist der längste Weg von einer elternlosen
   Person; wo Geburtsjahre vorliegen, schlagen sie die Ahnenzahl (rund 28
-  Jahre je Generation), Personen ohne Jahr werden aus Nachbarn abgeleitet.
+  Jahre je Generation), Personen ohne Jahr werden geschätzt
+  (`lib/birth-estimate.ts`, Verwandte vor eigenen Daten).
   Danach drei Regeln im Ausgleich bis zum Stillstand (mit Obergrenze gegen
   widersprüchliche Daten): Ehepartner gleiche Ebene, Geschwister gleiche
   Ebene, Kind mindestens eine Ebene unter jedem Elternteil. Leere Ebenen
@@ -1723,44 +1763,195 @@ ein Jahr zu früh.
   Alphabet. Der Kasten heißt danach nach seiner linken Person.
 - **Platzhalter** belegen in übersprungenen Ebenen einen schmalen Korridor
   für Linien über mehr als eine Generation.
-- **Reihenfolge:** Baryzentrum-Verfahren, abwechselnd abwärts und aufwärts,
-  bis sich die Kreuzungszahl nicht mehr verbessert.
-- **Waagerecht:** Kästen zur Mitte ihrer Nachbarn ziehen, Überlappungen
-  auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
-  zusammengezogen.
+- **Reihenfolge:** Vorschläge aus `lib/layer-order.ts`. Ehepaare auf zwei getrennten Karten
+  bekommen dafür in der Ebene darunter einen gedachten gemeinsamen Punkt: So
+  zählt ihre Ehe-Linie bei den Kreuzungen mit, und die beiden rücken zusammen.
+- **Gegenprobe (ganzer Baum und Fokus-Ansicht):** Jeder Vorschlag wird ganz
+  ausgelegt und an den *gezeichneten* Linien gemessen (`lib/line-check.ts`),
+  auch der des früheren Verfahrens (`alphabeticalOrder`). Beim Ordnen zählen
+  einzelne gerade Linienstücke, gezeichnet werden rechtwinklige Bündel — die
+  beste Reihenfolge auf dem Papier war deshalb in einzelnen Auswahlen im Bild
+  schlechter als früher.
+  - **Garantie:** nie mehr Kreuzungen als mit dem früheren Verfahren, für jede
+    Familienauswahl, mit und ohne Ehen, jede Fokusperson und Tiefe.
+  - Darunter ist jede Stelle, die eine falsche Abstammung vortäuscht
+    (`misleadingSpots`), ein schwerer Fehler und wiegt 20 Kreuzungen. Um sie
+    aufzulösen, rücken Kästen 16 oder 28 px zur Seite (Nachbarn weichen aus):
+    erst alle Stellen auf einmal — es bleibt, was seine Stelle gelöst und keine
+    neue geschaffen hat —, dann die übrigen einzeln, höchstens 60 Versuche je
+    Layout, bei vielen Kästen weniger.
+  - Danach gewinnt, was zusammen am wenigsten kostet: Kreuzungen, Summe der
+    waagerechten Wege und Breite des Baums (1500 px wiegen eine Kreuzung auf).
+    Bei Gleichstand der erste Vorschlag.
+  - **Grenzen:** Ab 500 Kästen (samt Korridoren) werden täuschende Stellen nur
+    beim besten Vorschlag aufgelöst. Über `COMPARE_LIMIT` (2000) entfällt der
+    Vergleich mit dem früheren Verfahren — es hatte dort ein Vielfaches an
+    Kreuzungen —, über 6000 jede Gegenprobe.
+  - Der Zeitstrahl nimmt den ersten Vorschlag (`order: "quick"`), weil er
+    seine Linien selbst führt. `order: "former"` legt allein nach dem früheren
+    Verfahren aus — nur als Vergleichsmaß für die Tests.
+- **Waagerecht:** `placeLayers` (`lib/layer-place.ts`), Reihenfolge bleibt;
+  Korridore langer Linien ziehen stärker, damit sie gerade durchlaufen.
+- **Ahnenlinien der Bezugsperson** (`lineage`, aus `lineageOf` in
+  `lib/reference.ts`): Ihre Verbindungen zählen beim Ordnen und Platzieren
+  achtfach. Vorfahren stehen dadurch über- statt weit nebeneinander, und die
+  farbigen Linien (Schalter „Linien“) laufen kurz. Es gilt unabhängig vom
+  Schalter, damit beim Umschalten nichts springt; wechselt die Bezugsperson,
+  ordnet sich der ganze Baum neu. Die Fokus-Ansicht nutzt es nicht.
+- **Reihenabstand:** mindestens 112 px (Fokus 92). Laufen in einem Zwischenraum
+  viele Linien nebeneinander, wächst er, sodass zwischen zweien mindestens
+  12 px bleiben — früher wurden sie zusammengedrängt und lagen aufeinander.
 - **Treffpunkte** für Elternpaare auf getrennten Karten (eine Gabelung
   statt vier Linien): über der Mitte der Kinder, auf der Höhe des
   waagerechten Stücks. Elternlinien und Ehe-Linien beginnen an der Hälfte
   der Doppelkarte, auf der die beteiligte Person steht.
 - **Linienführung** (`routeLines`): sammelt je Zwischenraum alle Linien als
-  Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
-  Der Zeitstrahl lässt diese Höhen weg und staffelt nach festen Spuren.
-- **Grenze:** Kreuzungen, die aus der Reihenfolge der Kästen folgen, bleiben —
-  vor allem im ganzen Baum, wenn weit entfernte Zweige untereinander
-  heiraten. Das ginge nur mit einem anderen Verfahren für die Reihenfolge.
+  Netze und lässt `layLanes` (`lib/tree-lines.ts`) deren Höhen und den
+  Abstand der Reihen festlegen.
+  Der Zeitstrahl führt seine Linien selbst (`routeTimeline`, siehe unten).
+- **Grenze:** Ganz ohne Kreuzungen geht es nicht, wenn weit entfernte Zweige
+  untereinander heiraten. In großen Bäumen (ab einigen hundert Personen) können
+  einzelne täuschende Stellen übrig bleiben, wenn kein Verschieben hilft; ohne
+  Ehen sind es mehr, weil dort Korridore beteiligt sind, die nicht rücken.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
-  der Generationenansicht; Personen ohne Geburtsdatum in einem eigenen Band
-  darunter; Hochzeiten als eigene Knoten an ihrem Datum.
+  der Generationenansicht ohne Doppelkarten. Nachbarn, deren Jahre weit genug
+  auseinanderliegen, dürfen sich seitlich gut zur Hälfte überdecken
+  (`STAGGER`): Die Linien aus und in die Kartenmitte bleiben frei, der
+  Zeitstrahl wird schmaler. Karten verschiedener Generationen mit ähnlichem
+  Jahr rücken auseinander. Partner einer Ehe ohne Datum überdecken sich nie:
+  Der Bogen unter ihnen liefe sonst durch die untere Karte. Hochzeiten sind
+  eigene Knoten an ihrem Datum.
+- **Zeitstrahl, Personen ohne Geburtsdatum:** Sie stehen auf ihrem geschätzten
+  Jahr (`lib/birth-estimate.ts`), der Knoten trägt `estimated`. Nur wer gar
+  keinen Anhaltspunkt hat, kommt in das Band unter der Achse (`axis.undated`:
+  Oberkante und Anzahl); Verwandte stehen dort in Reihen untereinander. Die
+  Jahreszahlen (`axis.ticks`) enden mit dem letzten belegten Jahr. Früher
+  standen alle Undatierten im Band, neben Jahreszahlen der Zukunft — und bei
+  vielen von ihnen dauerte die Linienführung Dutzende Sekunden.
+- **Linien und Hochzeiten im Zeitstrahl** (`routeTimeline`): erst die
+  Abstammung führen, dann jede Hochzeit auf ihr Jahr zwischen die Partner
+  setzen — bei Bedarf seitlich, notfalls senkrecht versetzt, damit sie weder
+  Karte noch Linie verdeckt —, zuletzt alle Linien noch einmal um die
+  Hochzeiten herum (`TimelineRouter` in `lib/timeline-lines.ts`). Der Punkt
+  eines Treffpunkts liegt nie auf der Senkrechten einer fremden Linie.
 
 **Benutzt von:** `components/FamilyTree.tsx`, `lib/focus-tree.ts`.
 
-**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`.
+**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`,
+`tests/tree-order.test.ts`.
+
+### lib/layer-order.ts
+**Zweck:** Reihenfolge der Kästen je Ebene: wenige Kreuzungen **und** kurze
+Wege, auch wenn weit entfernte Zweige untereinander heiraten. Rechnet nur mit
+Nummern, ohne Personen.
+
+**Wichtige Funktionen/Typen:** `layerOrders(graph)` (alle Vorschläge, der
+beste zuerst; je Knoten die Stelle in seiner Ebene), `orderLayers(graph)` (nur
+der erste), `alphabeticalOrder(graph)` (das frühere Verfahren, im Ergebnis
+unverändert: Baryzentrum von der Ausgangsreihenfolge, danach Tausch von
+Nachbarn; Vergleichsmaß der Garantie in `layoutGenerations`), `LayerGraph`
+(Ebene je Knoten, Linienstücke zwischen benachbarten Ebenen, dazu optional
+Platz je Knoten und Gewicht je Linienstück; die Knotennummer ist die
+Ausgangsreihenfolge).
+
+**Verfahren:**
+- Nicht verbundene Gruppen werden getrennt geordnet und nebeneinandergestellt,
+  die größte zuerst.
+- **`smoothOrder`** ist in großen Bäumen der entscheidende Schritt: Alle Knoten
+  liegen auf einer Linie, jeder rückt immer wieder ein Stück zum Mittel seiner
+  Nachbarn, die Gesamtweite bleibt gleich. Übrig bleibt die langsamste
+  Schwingung des Baums (zweiter Eigenvektor) — Verwandte liegen beieinander,
+  große Zweige getrennt. Das Baryzentrum-Verfahren allein sieht nur eine Ebene
+  auf einmal und ließ zusammengehörige Zweige an verschiedenen Enden stehen.
+- Bis 300 Kästen (samt Korridoren) kommen als Ausgangsreihenfolgen die
+  übergebene (Generation, Nachname, Vorname) und eine Tiefensuche entlang der
+  Verwandtschaft dazu, je mit Baryzentrum abwärts und aufwärts.
+- Nachbessern („Sifting“): jeden Kasten an die beste Stelle seiner Ebene
+  schieben. Gewertet werden Kreuzungen und der waagerechte Weg zu den
+  Verwandten an der echten Lage (`placeLayers`); eine Kreuzung ist vier
+  durchschnittliche Kastenbreiten Weg wert, in kleinen Gruppen wird zusätzlich
+  mit dem Zehnfachen probiert.
+- Vorn steht der günstigste Vorschlag, bei Gleichstand der frühere Versuch.
+  Gezählt werden gedachte gerade Linien, nicht die gezeichneten.
+- Kein Zufall: gleiche Daten, gleiches Bild. Fehlt eine Person, bleiben die
+  übrigen fast alle in ihrer Reihenfolge; welches Ende links liegt, entscheidet
+  die Ausgangsreihenfolge, damit sich der Baum nicht spiegelt.
+
+**Benutzt von:** `lib/layout-generations.ts`.
+
+**Tests:** `tests/tree-order.test.ts`.
+
+### lib/layer-place.ts
+**Zweck:** Waagerechte Lage der Kästen bei fester Reihenfolge: Kinder unter
+ihren Eltern, gerade Linien, keine Lücken zwischen unverbundenen Familien.
+Reine Rechnung auf Nummern.
+
+**Wichtige Funktionen/Typen:** `placeLayers(graph, rounds)` (Mitte jedes
+Kastens), `PlaceGraph` (Ebenen, Breiten, Abstand zweier Nachbarn, Linienstücke
+mit Gewicht, Abstand der Familien).
+
+**Verfahren:**
+- Reihum rückt jede Ebene an die gewichtete Mitte ihrer Nachbarn oben *und*
+  unten; Kästen, die sich ins Gehege kommen, bilden einen Block. Früher wurde
+  abwechselnd nur nach oben und nur nach unten gemittelt.
+- Danach einige Runden mit dem Median statt der Mitte: Er verkürzt die Summe
+  der Wege, viele Linien werden dadurch ganz gerade.
+- Ein sehr schwacher Zug zur Mitte der Familie schließt Lücken am Rand.
+- Unverbundene Familien werden einzeln ausgelegt und so weit aneinandergerückt,
+  wie es ihr Umriss auf jeder Ebene und den Ebenen daneben erlaubt. Stehen sie in der
+  Reihenfolge verschränkt (früheres Verfahren), bleibt alles eine Gruppe.
+- Die Breite des Baums gibt die am dichtesten besetzte Ebene vor; daran kann
+  die Anordnung nichts ändern. Dünn besetzte Ebenen (frühe Generationen) stehen
+  über ihren Nachkommen und behalten deshalb Leerraum.
+
+**Benutzt von:** `lib/layout-generations.ts`, `lib/layer-order.ts`.
+
+**Tests:** `tests/tree-order.test.ts`.
+
+### lib/birth-estimate.ts
+**Zweck:** Ungefähres Geburtsjahr für Personen ohne Geburtsdatum, nur zur
+Einordnung im Baum. Es wird nirgends als Datum angezeigt oder gespeichert.
+
+**Wichtige Funktionen/Typen:** `estimateBirthYears(data, { first })` (Jahr je
+undatierter Person; wer keinen Anhaltspunkt hat, fehlt), `yearOf` (Jahr in
+UTC), `GENERATION_YEARS` (28).
+
+**Regeln:**
+- Anhaltspunkte in dieser Reihenfolge: Taufe bzw. abweichende Geburtsangabe
+  (`birthHint`), Sterbedatum bzw. Beerdigung (`deathHint`) minus 60 Jahre,
+  früheste Heirat minus 26, sonst das Mittel aus Eltern (+28), Kindern (−28) und
+  Partnern — auch über mehrere Undatierte hinweg. „vor …“ und „nach …“
+  verschieben um fünf Jahre, bei Bereichen zählt die Mitte.
+- Grenzen: nie nach dem eigenen Tod, der Heirat (−14) oder der Geburt eines
+  Kindes (−15), nie nach dem jüngsten erfassten Jahr; möglichst nicht mehr als
+  55 Jahre vor einem Kind und mindestens 15 nach den Eltern. Bei Widerspruch
+  geht die obere Grenze vor.
+- `first: "kin"` fragt zuerst datierte Verwandte — für die Ebenen der
+  Generationenansicht: Wer mit 85 starb, rutschte über sein Sterbejahr sonst
+  eine Ebene zu tief.
+
+**Benutzt von:** `lib/layout-generations.ts` (Ebenen und Zeitstrahl).
+
+**Tests:** `tests/birth-estimate.test.ts`.
 
 ### lib/tree-lines.ts
 **Zweck:** Linienführung im Stammbaum, damit sich möglichst wenige Linien
 kreuzen und keine durch eine Karte läuft.
 
-**Wichtige Funktionen/Typen:** `assignDrops(nets, gap)`,
+**Wichtige Funktionen/Typen:** `layLanes(nets, gap)` (Höhe je Netz und der
+nötige Abstand der Reihen, mindestens `gap`),
 `parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
-`ParentEdge`), `marriageAnchorX`, `layoutLines(layout)` (alle Linien als
-Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
+`ParentEdge`; vorgegebene `points` des Zeitstrahls gehen vor),
+`marriageAnchorX`, `layoutLines(layout)` und `timelineLines(layout)` (alle
+Linien als Streckenzüge, zum Messen), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCTION_SIZE`,
 `COUPLE_CONNECTOR`, `MARRIAGE_DROP`.
 
 **Regeln:**
 - Ein *Netz* ist alles, was in einem Zwischenraum zusammengehört (Eltern mit
   ihren Kindern, ein Treffpunkt, eine Ehe-Linie). Welches waagerechte Stück
   über dem anderen läuft, entscheidet die kleinste Zahl von Kreuzungen;
-  sich überlappende Stücke liegen nie auf gleicher Höhe.
+  sich überlappende Stücke liegen nie auf gleicher Höhe, mit 20, mindestens
+  aber 12 px Abstand.
 - Zwei Senkrechte verschiedener Eltern, die sich zu einer Linie fortsetzen
   würden, zählen mehr als eine Kreuzung: Sie täuschten eine falsche
   Abstammung vor.
@@ -1772,8 +1963,63 @@ Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
 
 **Tests:** `tests/tree-lines.test.ts` (keine Linie durch eine Karte, keine
 aufeinanderliegenden Stücke — ganzer Baum und jede Fokusperson der
-Mock-Daten; Obergrenze der Kreuzungen in der Fokus-Ansicht; Seiten der
-Doppelkarten; Ansatz der Ehe-Linie).
+Mock-Daten; Zeitstrahl auch durch keine Hochzeit; Obergrenzen der Kreuzungen
+in allen drei Ansichten; Seiten der Doppelkarten; Ansatz der Ehe-Linie).
+
+### lib/line-check.ts
+**Zweck:** Prüft fertig geführte Linien. Das Layout wählt damit unter mehreren
+Anordnungen, die Tests prüfen damit das Ergebnis — beide messen dasselbe.
+
+**Wichtige Funktionen/Typen:** `crossingPairs` (Kreuzungen verschiedener
+Netze; `crossingCount` nur ihre Anzahl), `stackedPairs` (aufeinanderliegende Stücke), `misleadingSpots`
+(Ergebnis `Misleading`: die Stelle und die Kästen, deren Verschieben sie
+auflösen kann — Kinder, dann der Kasten, an dem die Linie beginnt), `segments`, `pieces`.
+
+**Regeln für `misleadingSpots`:** Eine Stelle täuscht eine falsche Abstammung
+vor, wenn weniger als 10 px nebeneinander
+- zwei Senkrechte verschiedener Netze ein Stück gemeinsam laufen,
+- eine die andere knapp darunter (bis 60 px, weniger als eine Karte)
+  fortzusetzen scheint, oder
+- ein Treffpunkt auf oder unter einer fremden Senkrechten sitzt.
+
+Erlaubt ist, was stimmt: Linien am selben Ansatz oder zum selben Kind, und die
+Fortsetzung zu Kindern, deren Elternteil dort oben selbst ansetzt. Verglichen
+wird der Ansatz, nicht der Kasten: Von einer Doppelkarte gehen Linien des
+Paars und jedes Einzelnen aus.
+
+**Benutzt von:** `lib/layout-generations.ts`, `tests/tree-metrics.ts`.
+
+**Tests:** `tests/tree-lines.test.ts`.
+
+### lib/timeline-lines.ts
+**Zweck:** Linienführung im Zeitstrahl. Dort gibt es keine Kartenreihen mit
+Zwischenräumen, deshalb sucht sich jede Linie ihren Weg zwischen Karten und
+Hochzeiten hindurch.
+
+**Wichtige Funktionen/Typen:** `TimelineRouter` (`route`, `addBox`, `blocked`,
+`linesThrough`, `junctionX`, Ergebnis `routes`), `TimelineNet` (Ansätze oben
+und unten), `NetRoute`.
+
+**Regeln:**
+- Ein Netz ist ein Kamm: Senkrechte von Eltern bzw. Partnern, ein gemeinsames
+  waagerechtes Stück, Senkrechte zu Kindern bzw. zur Hochzeit. Verglichen
+  werden Höhen dicht unter den Eltern, dicht über den Kindern und an den
+  Kanten der Kästen dazwischen.
+- Kosten, absteigend: Kasten im Weg, aufeinanderliegende Stücke fremder Netze,
+  Kreuzung, Umweg, Abstand zu den Eltern.
+- Steht in einer Senkrechten ein Kasten, weicht nur diese in die nächste
+  freie Spalte aus — dicht hinter dem Kasten, oder etwas später, wenn dort
+  schon etwas im Weg steht. Senkrechte am selben Kasten dürfen aufeinanderliegen.
+- Wer tiefer steht als sein Kind (widersprüchliche Daten), bestimmt die Höhe
+  nicht mit; seine Linie läuft außen herum hinauf.
+- Kurze Netze zuerst, danach ein zweiter Durchlauf für alle, die noch stören.
+- Undatierte Ehen (`rigid`) können nicht ausweichen, nur ihre Höhe wählen.
+- **Grenze:** Jede Linie sucht für sich; in sehr großen Bäumen (tausende
+  Personen) bleiben einzelne Überdeckungen, vor allem Bögen undatierter Ehen.
+
+**Benutzt von:** `lib/layout-generations.ts` (`routeTimeline`).
+
+**Tests:** `tests/tree-lines.test.ts`, `tests/tree-order.test.ts`.
 
 ### lib/focus-tree.ts
 **Zweck:** Fokus-Ansicht — eine Person in der Mitte, darüber N
@@ -1945,7 +2191,7 @@ zeichnen. Rein; was ankommt, hat der Dienst schon nach Rechten gefiltert.
 
 **Wichtige Funktionen/Typen:** `ringSegments(data)`, `shownRingCount`
 (Nachfahren: nur so viele Ringe, wie es Generationen gibt, mindestens 3),
-`slotKey`, `personName`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
+`slotKey`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
 ihrer Seite), Typ `RingsData`.
 
 **Regeln:** Liniennummer der Vorfahren: Großeltern-Linie 0–3 (VV, VM, MV,
@@ -2127,7 +2373,7 @@ Bezeichnungen in der Oberfläche (`VERDICT_LABEL`: „zusammenführen“,
 Zeichen). Rein, ohne Datenbank — auch für Client-Komponenten.
 
 **Benutzt von:** `lib/services/duplicate-reviews.ts`,
-`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools.ts`,
+`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools/`,
 `components/DuplicateList.tsx`, `components/DuplicateBanner.tsx`.
 
 **Tests:** indirekt `tests/duplicate-review.db.test.ts`.
@@ -2322,6 +2568,77 @@ der Datei. Vorgaben für neue Einträge stehen in `exchange-import.ts`. Importl�
 `lib/services/exchange-export.ts`.
 
 **Tests:** `tests/genealogy.test.ts`, `tests/json-import.db.test.ts`.
+
+### lib/download.ts
+**Zweck:** Große Downloads in Stücken ausliefern, damit der Speicherbedarf
+nicht an der Größe der Datei hängt.
+
+**Wichtige Funktionen:** `textBytes(texte)` (kleine Textstücke zu
+UTF-8-Stücken von rund 64 KB), `downloadResponse(anfrage, {name, type,
+chunks})` (Antwort als Datei zum Herunterladen).
+
+**Regeln:** Gerechnet wird nur, was der Browser abnimmt. Das erste Stück
+entsteht vor der Antwort — scheitert es, antwortet die Route wie sonst mit
+Statuscode. Ein späterer Fehler wird protokolliert und bricht die Verbindung
+ab. Abbruch durch den Browser (`cancel` des Stroms oder `signal` der Anfrage)
+beendet den Generator nach dem laufenden Schritt; sein `finally` läuft. Eine
+HEAD-Anfrage bekommt nur die Kopfzeilen. Bis zum Ende zählt der Download als
+laufende Anfrage (`trackRequest`), das Einbetten des Suchindex wartet.
+
+**Benutzt von:** `app/api/export/route.ts`, Dienst `gedcom-export`.
+**Tests:** `tests/download.test.ts`.
+
+### lib/zip-stream.ts
+**Zweck:** `zipStream(einträge)` — ZIP-Archiv in Stücken schreiben, ein
+Eintrag nach dem anderen.
+
+**Regeln:** Eigene kleine Umsetzung statt JSZip (das liest weiterhin beim
+GEDCOM-Import): JSZip will alle Einträge vorab kennen und schreibt kein ZIP64 —
+Archive ab 4 GB oder mit mehr als 65 535 Dateien wären still kaputt. Einträge
+mit fertigem Inhalt (Bilder, schon komprimiert) werden unverändert abgelegt,
+Ströme komprimiert (Stufe 1; Länge und Prüfsumme folgen den Daten). Das
+Verzeichnis steht am Ende: Ein abgebrochenes Archiv lässt sich nicht öffnen.
+Von Hand geprüft am 29.12.2026: Archiv mit 4,3 GB und einem Eintrag von
+4,1 GB, gelesen mit Python, Windows-`tar` und .NET.
+
+**Benutzt von:** Dienst `export-archive`. **Tests:** `tests/download.test.ts`.
+
+### lib/zip-read.ts
+**Zweck:** ZIP von der Platte lesen, ohne es in den Speicher zu nehmen —
+Gegenstück zu `lib/zip-stream.ts`.
+
+- `readZipDirectory(datei, wählen)` — Verzeichnis am Dateiende, auch ZIP64;
+  merkt sich nur die gewählten Einträge, bei doppeltem Namen den letzten.
+- `readZipEntry(datei, eintrag)` — Inhalt in Stücken, entpackt (unkomprimiert
+  oder DEFLATE, also auch Archive von JSZip).
+- `ZipError` — Meldung für Anwender: beschädigt, verschlüsselt, zu viele Dateien.
+
+**Regeln:** Eigene Umsetzung ohne neue Abhängigkeit, weil JSZip das ganze
+Archiv im Speicher braucht. Ein Eintrag entpackt nie mehr, als das Verzeichnis
+nennt; Länge und Prüfsumme müssen stimmen. Höchstens 500 000 Einträge und
+256 MB Verzeichnis. Namen sind nur Schlüssel, nie Pfade.
+
+**Benutzt von:** Dienst `exchange-file`. **Tests:** `tests/exchange-file.test.ts`.
+
+### lib/json-stream.ts
+**Zweck:** `readJsonObject(quelle)` — ein großes JSON-Objekt stückweise lesen:
+Listen der obersten Ebene Eintrag für Eintrag, anderes als ganzer Wert.
+
+**Regeln:** Zerlegt nur die oberste Ebene, jeden Eintrag liest `JSON.parse` —
+dieselbe Strenge, unabhängig von Einrückung und Reihenfolge. Eine
+abgeschnittene Datei fällt auf (`JsonStreamError`). Ein Eintrag höchstens 64 MB.
+
+**Benutzt von:** Dienst `exchange-file`. **Tests:** `tests/exchange-file.test.ts`.
+
+### lib/spool.ts
+**Zweck:** `Spool` — Datensätze auf der Platte statt im Speicher
+zwischenlagern: eine Zeile JSON je Satz, `add` und (beliebig oft) `batches`.
+
+**Regeln:** Teile zu höchstens 500 Sätzen und rund 8 MB. Daten kommen als
+JSON zurück (Zeitpunkte also als Text). Der Aufrufer löscht den Ordner.
+
+**Benutzt von:** Dienste `exchange-file`, `exchange-import`.
+**Tests:** `tests/exchange-file.test.ts`, `tests/exchange-upload.db.test.ts`.
 
 ### lib/export-selection.ts
 **Zweck:** Auswahl für den GEDCOM-Export — „Nach Familien“ und „Ab einer
@@ -2527,7 +2844,9 @@ Eigene Datei ohne den Leser, weil auch die Oberfläche sie über
 Partnerschaften mit Beginn/Ende/Ereignissen und Eltern-Kind je Elternteil
 mit Art), `familiesFromRelationships` (Export: die App kennt keine
 Familien; für große Bestände `familiesFromRelationshipsPaced`, derselbe
-Ablauf mit Pausen), `assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
+Ablauf mit Pausen), `applyPartnership` (Ereignisse und Status einer
+Partnerschaft an ihre Familie — der Export lädt sie erst beim Schreiben),
+`assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
 Reihenfolge), `UNMARRIED_MARKER` (`_STAT Unmarried`).
 **Benutzt von:** `diagnostics`, `writer`, `index`,
 `gedcom-import/mapping`, Dienste `gedcom-import`, `index`.
@@ -2605,8 +2924,11 @@ Kennungen höchstens 20 Zeichen, Zeilenende Standard CRLF. Nicht
 Verstandenes (`extensions`) wird an derselben Stelle zurückgeschrieben;
 `UNKNOWN` ohne MARR, `UNMARRIED` als `_STAT`; Eltern-Kind-Art als PEDI,
 bei unterschiedlicher Art je Elternteil zusätzlich `_FREL`/`_MREL`.
-**Wichtige Funktionen:** `writeGedcom`, `writeGedcomPaced` (derselbe Ablauf
-mit Pausen, `lib/pace.ts`; für den Export), `escapeValue`, `splitForConc`.
+**Wichtige Funktionen:** `gedcomRecordWriter` (Datensatz für Datensatz: braucht
+vorab nur das Gerüst `GedcomOutline` — Kennungen, Familien mit Partnern und
+Kindern — und liefert je Person, Familie, Quelle fertigen Text; für den
+Export), `writeGedcom` (ganzes Dokument auf einmal, über denselben Weg),
+`escapeValue`, `splitForConc`.
 **Benutzt von:** `cli`, `index` (darüber `lib/services/gedcom-export.ts`).
 **Tests:** `tests/gedcom-writer.test.ts`, `tests/gedcom-performance.test.ts`.
 
@@ -2826,7 +3148,7 @@ TOO_LARGE, TIMEOUT, NETWORK), `defaultResolver`, `httpsTransport`,
 - Die eigentliche Bildprüfung macht danach sharp (`media-processing`).
 
 **Benutzt von:** Dienste `gedcom-import`, `gedcom-photos`, `media-links`;
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/safe-fetch.test.ts`, `tests/media-links.test.ts`,
 `tests/media-links.db.test.ts`.
@@ -2921,7 +3243,8 @@ Breite auf ±84° begrenzt.
 
 **Wichtige Funktionen/Typen:** `project`, `WORLD`, `MAX_LAT`, `ViewBox`,
 `VIEWS` (Europa, Welt), `fitViewBox` (auf Seitenverhältnis bringen ohne
-abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
+abzuschneiden), `resizeViewBox` (von Hand gewählter Ausschnitt nach einer
+Größenänderung: Mitte und gezeigte Fläche bleiben, umkehrbar), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 
 **Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 
@@ -3415,7 +3738,7 @@ Verwaltung).
 `lib/history/builtin.ts`, `lib/services/history.ts`,
 `lib/services/history-areas.ts`, `components/MapExplorer.tsx`,
 `components/HistoryAreaPicker.tsx`, `components/HistoryAdmin.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 ### lib/history/events.ts
 **Zweck:** Reine Funktionen ohne Datenbank, auch im Browser benutzt
@@ -3523,7 +3846,7 @@ und Dublettenschutz für die KI — reine Funktionen, auch im Browser
 
 **Benutzt von:** `lib/history/events.ts` (`mergeHistory`),
 `lib/services/history.ts`, `lib/services/changes.ts` (Herkunft in der
-Änderungsübersicht), `mcp/tools.ts`, `components/HistoryAdmin.tsx`,
+Änderungsübersicht), `mcp/tools/`, `components/HistoryAdmin.tsx`,
 `components/HistoryAiNote.tsx`, `components/TimelineHistory.tsx`,
 `components/MapExplorer.tsx`.
 
@@ -3602,7 +3925,7 @@ nie mit Klammer („Person(en)“) — `tests/plural.test.ts` durchsucht `app/`,
 `lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`,
 den Meldungen beim Löschen von Personen und Familien und beim Sichern und
 Einspielen (`lib/services/persons.ts`, `app/api/families/[id]`,
-`app/api/export`, `lib/services/exchange-import.ts`).
+`lib/services/export-archive.ts`, `lib/services/exchange-import.ts`).
 
 ### lib/merge-labels.ts
 **Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von
@@ -3625,8 +3948,7 @@ Server.
 **Wichtige Funktionen:** `pace()` (in Schleifen einer async-Funktion: gibt
 nach höchstens `PACE_BUDGET_MS` = 40 ms Rechenzeit einmal per
 `setImmediate` ab, sonst nur ein Zeitvergleich; Zeitpunkt der letzten
-Abgabe prozessweit), `mapPaced(liste, fn)` (`map` mit solchen Pausen),
-`Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
+Abgabe prozessweit), `Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
 
 **Regeln:** Was auch synchron gebraucht wird (Parser, Abbildung,
 Dublettenabgleich, „Importe verbinden“), ist ein Generator, der zwischen
@@ -3635,19 +3957,33 @@ Stücken `yield` sagt; `runSync` rechnet ihn in einem Zug (wie bisher),
 dasselbe, nur die Pausen unterscheiden sich.
 
 **Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom/relationships.ts`,
-`lib/gedcom/writer.ts`, `lib/gedcom-import/mapping.ts`,
-`lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
+`lib/gedcom-import/mapping.ts`, `lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
 `import-apply`, `import-suggestions`, `imports`, `exchange-export`,
 `gedcom-export`, `timeline`.
 
 ### lib/group-by.ts
-**Zweck:** `groupBy(zeilen, schlüssel)` — Zeilen einmal nach ihrem Träger
-gruppieren, statt je Träger die ganze Liste zu durchsuchen (das wächst
-quadratisch mit dem Bestand). Reihenfolge je Gruppe wie in der Liste; Zeilen
-ohne Schlüssel fehlen.
+**Zweck:** `groupBy(zeilen, schlüssel, wert?)` — Zeilen einmal nach einem
+Schlüssel gruppieren, statt je Träger die ganze Liste zu durchsuchen (das
+wächst quadratisch mit dem Bestand). `wert` bestimmt, was je Zeile in die
+Gruppe kommt; ohne ihn die Zeile selbst.
 
-**Benutzt von:** Dienste `gedcom-export`, `timeline`. **Tests:**
-`tests/export-unchanged.db.test.ts`.
+**Regeln:** Gruppen in der Reihenfolge ihrer ersten Zeile, innerhalb der
+Gruppe wie in der Liste. Zeilen, deren Schlüssel `null` oder `undefined` ist,
+fehlen; leerer Text und 0 sind gültige Schlüssel. Einfache Gruppierungen
+nicht mehr von Hand bauen. Von Hand bleibt es, wo mehr geschieht: eine Zeile
+in mehreren Gruppen (`lib/graph.ts`, `lib/tree-layout.ts`,
+`lib/duplicates.ts`), Einträge ohne Wiederholung (`lib/export-lineage.ts`,
+`lib/biography.ts`), `null` als eigene Gruppe (`lib/map/year.ts`), Pausen
+zwischen den Zeilen oder Laden in Teilen (`import-xref-check`,
+`import-apply`).
+
+**Benutzt von:** `lib/descendant-rings.ts`, `lib/kinship-chain.ts`,
+`lib/import-linking.ts`, `lib/map/build.ts`, `lib/places/region-codes.ts`,
+Dienste `attached-media`, `consistency`, `duplicates`, `export-selection`,
+`gedcom-export`, `gedcom-import`, `import-apply`, `import-cleanup`,
+`import-linking`, `import-suggestions`, `merge`, `origin`, `timeline`, die
+Quellenseite und `mcp/tools/relationships.ts`. **Tests:**
+`tests/group-by.test.ts`, `tests/export-unchanged.db.test.ts`.
 
 ### lib/in-chunks.ts
 **Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000
@@ -3668,7 +4004,8 @@ träfe, was die anderen ausschließen) — dort die Gegenmenge im Code bilden.
 **Benutzt von:** Dienste `exchange-export`, `gedcom-export`, `place-export`,
 `exchange-import`, `gedcom-import`, `gedcom-photos`, `import-apply`,
 `import-linking`, `imports`, `duplicates`, `duplicate-reviews`, `events`,
-`map`, `origin`, `places`. **Tests:** `tests/export-large.db.test.ts`.
+`graph-data`, `map`, `origin`, `places`, `timeline`. **Tests:**
+`tests/export-large.db.test.ts`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.

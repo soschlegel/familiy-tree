@@ -8,6 +8,8 @@ import { eventHasValue, eventTitle, type EventTypeName } from "../events";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
+import { personName } from "../person-name";
+import { groupBy } from "../group-by";
 import { forbiddenError } from "./errors";
 import { rebaseLinks } from "./merge";
 import { placeRefsFor } from "./place-identity";
@@ -172,8 +174,7 @@ async function sourceGroups(): Promise<{ groups: Group[]; labels: Map<string, st
     prisma.source.findMany({ where: { id: { in: chunk } }, include: withLinks, orderBy: { createdAt: "asc" } }),
   );
   const rule = await sourceRule(prisma, ids.map((r) => r.id));
-  const buckets = new Map<string, typeof rows>();
-  for (const r of rows) buckets.set(sourceBucketKey(r), [...(buckets.get(sourceBucketKey(r)) ?? []), r]);
+  const buckets = groupBy(rows, sourceBucketKey);
   const groups: Group[] = [];
   const labels = new Map<string, string>();
   for (const list of buckets.values()) {
@@ -197,11 +198,7 @@ async function eventGroups(): Promise<{ groups: Group[]; rows: Map<string, Event
     prisma.event.findMany({ where: { id: { in: chunk } }, include: withLinks, orderBy: { createdAt: "asc" } }),
   );
   const rule = eventRule(await placeRefsFor(rows.map((r) => r.place), { exportForms: true }));
-  const buckets = new Map<string, typeof rows>();
-  for (const r of rows) {
-    const k = eventBucket(r);
-    buckets.set(k, [...(buckets.get(k) ?? []), r]);
-  }
+  const buckets = groupBy(rows, eventBucket);
   const groups: Group[] = [];
   for (const list of buckets.values()) {
     await pace();
@@ -232,11 +229,7 @@ async function citationGroups(sourceMap: Map<string, string>, eventMap: Map<stri
     sourceId: sourceMap.get(c.sourceId) ?? c.sourceId,
     eventId: c.eventId ? (eventMap.get(c.eventId) ?? c.eventId) : null,
   });
-  const buckets = new Map<string, typeof rows>();
-  for (const r of rows) {
-    const k = citationKeyExact(mapped(r));
-    buckets.set(k, [...(buckets.get(k) ?? []), r]);
-  }
+  const buckets = groupBy(rows, (r) => citationKeyExact(mapped(r)));
   const groups: Group[] = [];
   for (const list of buckets.values()) {
     await pace();
@@ -263,7 +256,7 @@ async function personLabels(ids: string[]): Promise<Map<string, string>> {
   const rows = await chunked([...new Set(ids)], (chunk) =>
     prisma.person.findMany({ where: { id: { in: chunk } }, select: { id: true, givenName: true, familyName: true } }),
   );
-  return new Map(rows.map((p) => [p.id, [p.givenName, p.familyName].filter(Boolean).join(" ")]));
+  return new Map(rows.map((p) => [p.id, personName(p)]));
 }
 
 async function relationshipLabels(ids: string[]): Promise<Map<string, string>> {

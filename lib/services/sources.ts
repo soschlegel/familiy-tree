@@ -32,6 +32,7 @@ import { phraseColumns } from "./persons";
 import { eventTitle } from "../events";
 import { CITATION_FORM, citationFormValues, type CitationFormState } from "../citation-form";
 import { SOURCE_FORM, sourceFormValues, type SourceFormState } from "../source-form";
+import { RESTRICTED_NAME, personName } from "../person-name";
 import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import { iso, toPersonRef, type PersonRef } from "./dto";
@@ -480,13 +481,11 @@ export async function listScanCandidates(
       include: { media: { select: { caption: true } } },
     }),
   ]);
-  const name = (p: { givenName: string; familyName: string | null }) =>
-    [p.givenName, p.familyName].filter(Boolean).join(" ");
-  const personName = new Map(personIds.map((p) => [p.id, name(p)]));
+  const nameById = new Map(personIds.map((p) => [p.id, personName(p)]));
   const relName = new Map(
     relationships.map((r) => {
-      const a = canViewPerson(scope, familiesOf(r!.fromPerson)) ? name(r!.fromPerson) : "Nicht freigegeben";
-      const b = canViewPerson(scope, familiesOf(r!.toPerson)) ? name(r!.toPerson) : "Nicht freigegeben";
+      const a = canViewPerson(scope, familiesOf(r!.fromPerson)) ? personName(r!.fromPerson) : RESTRICTED_NAME;
+      const b = canViewPerson(scope, familiesOf(r!.toPerson)) ? personName(r!.toPerson) : RESTRICTED_NAME;
       return [r!.id, `${a} & ${b}`];
     }),
   );
@@ -496,7 +495,7 @@ export async function listScanCandidates(
   for (const m of personMedia) {
     if (seen.has(m.mediaId)) continue;
     seen.add(m.mediaId);
-    out.push({ mediaId: m.mediaId, caption: m.media.caption, owner: personName.get(m.personId) ?? "" });
+    out.push({ mediaId: m.mediaId, caption: m.media.caption, owner: nameById.get(m.personId) ?? "" });
   }
   for (const m of relMedia) {
     if (seen.has(m.mediaId)) continue;

@@ -18,6 +18,19 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-29.3 — Ruhigerer Stammbaum, Karte im Vollbild, große Sicherungen
+
+- **Der Stammbaum ist viel ruhiger.** Verwandte stehen näher beieinander, die Linien sind kürzer und kreuzen sich deutlich seltener — auch wenn weit entfernte Zweige untereinander geheiratet haben. Viele Personen stehen dadurch an einer anderen Stelle als bisher.
+- Die farbigen Linien deiner Großeltern laufen nicht mehr quer durchs ganze Bild.
+- Im Zeitstrahl laufen die Linien um Personen und Hochzeiten herum statt mitten hindurch.
+- Personen ohne Geburtsdatum stehen im Zeitstrahl jetzt ungefähr dort, wo sie hingehören, gekennzeichnet mit „Lage geschätzt“. Nur wer sich gar nicht einordnen lässt, steht unten im Bereich „Ohne Datum“.
+- **Karte im Vollbild:** Der neue Knopf „Vollbild“ oben rechts auf der Karte zeigt sie bildschirmfüllend, auch beim Lebensweg. Beenden mit demselben Knopf, der Zurück-Taste des Handys oder Esc.
+- Das gewählte Jahr steht jetzt groß auf der Karte.
+- „Abspielen“ läuft ruhiger, damit du jedes Jahr lesen kannst: 1, 2 oder 5 Jahre je Sekunde, wählbar unter „Tempo“.
+- **Sicherungen und GEDCOM-Dateien** lassen sich auch bei sehr großen Stammbäumen mit vielen Bildern herunterladen. Der Browser zeigt dabei keine Restzeit mehr an. Meldet er einen abgebrochenen Download, lade die Datei bitte neu herunter.
+- Auch sehr große Sicherungen lassen sich wieder einspielen. Beim Hochladen siehst du, wie weit es ist; ist die Datei beschädigt oder unvollständig, sagt die App das deutlich.
+- Fragt ein KI-Assistent nach der Zeitleiste einer großen Familie, kommt die Antwort noch einmal deutlich schneller.
+
 ## 2026-12-29.2 — Schnellerer Export bei großen Stammbäumen
 
 - Der GEDCOM-Export ist bei großen Stammbäumen deutlich schneller, und die

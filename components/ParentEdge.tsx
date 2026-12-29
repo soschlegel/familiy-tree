@@ -23,12 +23,12 @@ export type ParentEdgeData = {
   /** "parent" = Abstammung, "event" = Anbindung an ein Hochzeitsereignis. */
   variant?: "parent" | "event";
   subtype?: ParentSubtype;
-  /** Höhe des waagerechten Stücks (Fokus, Generationen; assignDrops in lib/tree-lines.ts). */
+  /** Höhe des waagerechten Stücks (Fokus, Generationen; layLanes in lib/tree-lines.ts). */
   drop?: number;
-  /** Zeitstrahl: feste Spur für das waagerechte Stück statt `drop`. */
-  lane?: number;
   /** Korridor durch übersprungene Ebenen (Linien über mehrere Generationen). */
   waypoints?: Waypoint[];
+  /** Zeitstrahl: alle Ecken, fertig ausgerechnet (lib/timeline-lines.ts). */
+  points?: [number, number][];
   dimmed?: boolean;
   /**
    * Ahnenlinie (Schalter „Linien“): Farbe der Linie statt grau. Das
@@ -83,8 +83,8 @@ const RADIUS = 10;
  * Höhe), und von dieser Sammelschiene führt je ein senkrechter Strich direkt
  * in ein Kind. Auf halber Strecke — der Standardverlauf — hängt das
  * waagerechte Stück dagegen zwischen den Ebenen und lässt sich weder Eltern
- * noch Kind zuordnen; bei der Zeitstrahlansicht mit großen Abständen wird das
- * vollends unlesbar.
+ * noch Kind zuordnen. Im Zeitstrahl weicht die Linie Karten und Hochzeiten aus
+ * und bringt ihre Ecken deshalb mit (`points`).
  */
 export function ParentEdge({
   id,
@@ -96,11 +96,10 @@ export function ParentEdge({
 }: EdgeProps<ParentEdgeData>) {
   const isEvent = data?.variant === "event";
 
-  const waypoints = data?.waypoints ?? [];
-  const corners = parentLinePoints([sourceX, sourceY], [targetX, targetY], { drop: data?.drop, lane: data?.lane, waypoints });
+  const corners = parentLinePoints([sourceX, sourceY], [targetX, targetY], { drop: data?.drop, waypoints: data?.waypoints, points: data?.points });
 
   const path =
-    Math.abs(targetX - sourceX) < 1 && waypoints.length === 0
+    corners.every(([x]) => Math.abs(x - sourceX) < 1)
       ? // Kind sitzt direkt unter dem Elternteil — gerade Linie.
         `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`
       : orthogonalPath(corners, RADIUS);
@@ -113,7 +112,7 @@ export function ParentEdge({
       id={id}
       d={path}
       fill="none"
-      strokeWidth={line ? 2.5 : isEvent || style.dash ? 1.75 : 1.5}
+      strokeWidth={line ? 2 : isEvent || style.dash ? 1.75 : 1.5}
       strokeLinecap="round"
       className={isEvent ? "stroke-rose-400" : line ? undefined : style.className}
       style={line ? { stroke: `var(--line-${line.toLowerCase()})` } : undefined}

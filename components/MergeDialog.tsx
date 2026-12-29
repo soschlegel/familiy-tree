@@ -12,11 +12,9 @@ import { CONFIDENCE_LABEL } from "@/lib/duplicates";
 import type { PickerPerson } from "@/lib/picker";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonDuplicates } from "@/lib/services/duplicates";
+import { personNameWithBirth } from "@/lib/person-name";
 
 const CLASS_BADGE = { high: "badge-accent", medium: "badge", low: "badge-alt" } as const;
-
-const fullName = (p: { givenName: string; familyName: string | null; birthName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
 
 /**
  * Personenseite → „Zusammenführen …“: Dialog mit den möglichen Dubletten
@@ -107,7 +105,7 @@ export function MergeDialog({ personId, personName }: { personId: string; person
                 {candidates.items.map((d) => (
                   <li key={d.person.id} className="card p-3 text-sm" data-testid="merge-candidate" data-confidence={d.confidence}>
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="font-medium">{fullName(d.person)}</span>
+                      <span className="font-medium">{personNameWithBirth(d.person)}</span>
                       <span className="muted">
                         {lifeSpan(d.person) || "Lebensdaten unbekannt"} · {d.origin.join(", ")}
                       </span>
@@ -125,7 +123,7 @@ export function MergeDialog({ personId, personName }: { personId: string; person
                     )}
                     {d.conflicts.length > 0 && <p className="mt-1 text-xs text-red-700 dark:text-red-300">Widerspruch: {d.conflicts.join(" · ")}</p>}
                     <Link href={compareHref(d.person.id)} className="btn-secondary btn-sm mt-2" data-testid="merge-candidate-compare">
-                      Vergleichen<span className="sr-only"> mit {fullName(d.person)}</span>
+                      Vergleichen<span className="sr-only"> mit {personNameWithBirth(d.person)}</span>
                     </Link>
                   </li>
                 ))}

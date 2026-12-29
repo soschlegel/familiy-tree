@@ -1,11 +1,11 @@
-import { NODE_HEIGHT, NODE_WIDTH, type CardSide, type LayoutEdge, type LayoutNode, type LineRoute, type ParentJunction } from "./tree-layout";
+import { NODE_HEIGHT, NODE_WIDTH, type CardSide, type LayoutEdge, type LayoutNode, type LineRoute, type MarriageEvent, type ParentJunction } from "./tree-layout";
 
 /**
  * Linienführung im Stammbaum: wo die waagerechten Stücke zwischen zwei
- * Kartenreihen liegen (`assignDrops`), welche Ecken eine Abstammungslinie hat
- * (`parentLinePoints`, gezeichnet von components/ParentEdge.tsx) und — für die
- * Prüfung in tests/tree-lines.test.ts — alle Linien eines Layouts als
- * Streckenzüge (`layoutLines`).
+ * Kartenreihen liegen (`layLanes`), welche Ecken eine Abstammungslinie hat
+ * (`parentLinePoints`, gezeichnet von components/ParentEdge.tsx) und alle
+ * Linien eines Layouts als Streckenzüge (`layoutLines`) — daran wird gemessen
+ * (lib/line-check.ts), im Layout selbst wie in den Tests.
  */
 
 export type Point = [number, number];
@@ -16,10 +16,10 @@ export const BUS_DROP = 34;
 export const MARRIAGE_DROP = 54;
 /** Freier Rand über der nächsten Kartenreihe („▲ Vorfahren“, „Im Fokus“). */
 const BUS_BOTTOM = 16;
-/** Höhenversatz je Spur, damit sich Linien verschiedener Eltern nicht decken. */
+/** Höhenversatz zwischen zwei waagerechten Stücken, wenn Platz ist … */
 const LANE_STEP = 20;
-/** Anzahl fester Spuren im Zeitstrahl (siehe laneOf in lib/layout-generations.ts). */
-const LANES = 4;
+/** … und mindestens; darunter kann das Auge einer einzelnen Linie nicht mehr folgen. */
+const MIN_LANE_STEP = 12;
 /** Waagerechter Mindestabstand zweier Linien, die sich eine Höhe teilen. */
 const SHARE_GAP = 24;
 
@@ -46,8 +46,11 @@ export type LineNet = {
  * von vier Spuren — unabhängig davon, wohin seine Linie führt. Jetzt wird die
  * Reihenfolge mit den wenigsten Kreuzungen gesucht; waagerechte Stücke, die
  * sich überlappen, liegen nie auf gleicher Höhe.
+ *
+ * `gap` ist der Mindestabstand der Reihen. Reicht er für die nötigen Höhen
+ * nicht, nennt das Ergebnis einen größeren.
  */
-export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
+export function layLanes(nets: LineNet[], gap: number): { drops: Map<string, number>; gap: number } {
   const items = nets.map((n) => {
     const xs = [...n.up, ...n.down, ...(n.mid === undefined ? [] : [n.mid])];
     return { ...n, up: [...new Set(n.up)], down: [...new Set(n.down)], lo: Math.min(...xs), hi: Math.max(...xs) };
@@ -80,6 +83,8 @@ export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
   }
 
   const drops = new Map<string, number>();
+  const laid: { group: Item[]; level: number[]; levels: number; first: number }[] = [];
+  let needed = gap;
   for (const group of groups) {
     const n = group.length;
     // Gewinn, wenn i vor j (darüber) steht statt danach; nur berührende Paare zählen.
@@ -117,52 +122,46 @@ export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
     });
     const levels = Math.max(...level) + 1;
     const first = group.some((g, k) => g.marriage && level[k] === 0) ? MARRIAGE_DROP - (levels > 1 ? 8 : 0) : BUS_DROP;
-    const step = levels > 1 ? Math.min(LANE_STEP, Math.max(0, gap - BUS_BOTTOM - first) / (levels - 1)) : 0;
+    laid.push({ group, level, levels, first });
+    needed = Math.max(needed, first + (levels - 1) * MIN_LANE_STEP + BUS_BOTTOM);
+  }
+  for (const { group, level, levels, first } of laid) {
+    const step = levels > 1 ? Math.min(LANE_STEP, (needed - BUS_BOTTOM - first) / (levels - 1)) : 0;
     group.forEach((g, k) => drops.set(g.key, first + level[k] * step));
   }
   for (const item of items) if (!drops.has(item.key)) drops.set(item.key, item.marriage ? MARRIAGE_DROP : BUS_DROP);
-  return drops;
+  return { drops, gap: needed };
 }
 
 /**
  * Ecken einer Abstammungslinie: senkrecht ein Stück nach unten, waagerecht
  * über das Kind, senkrecht hinein.
  *
- * `drop` (Generationen, Fokus) nennt die Höhe des waagerechten Stücks unter
- * dem Ausgangspunkt; ohne Angabe (Zeitstrahl) ergibt sie sich aus der Spur.
+ * `drop` nennt die Höhe des waagerechten Stücks unter dem Ausgangspunkt.
  * Korridore durch übersprungene Ebenen (`waypoints`) führen senkrecht durch
  * die Kartenreihe; gewechselt wird nur in den Zwischenräumen, nie auf Höhe
- * der Karten.
+ * der Karten. Im Zeitstrahl sind die Ecken fertig vorgegeben (`points`,
+ * lib/timeline-lines.ts).
  */
-export function parentLinePoints(from: Point, to: Point, route: LineRoute & { lane?: number } = {}): Point[] {
+export function parentLinePoints(from: Point, to: Point, route: LineRoute = {}): Point[] {
   const [sourceX, sourceY] = from;
   const [targetX, targetY] = to;
-  const waypoints = route.waypoints ?? [];
-
-  let busY: number;
-  if (route.drop !== undefined) {
-    busY = sourceY + route.drop;
-  } else {
-    // Platz bis zur nächsten Kartenreihe: bei Korridoren bis zur Reihe des
-    // ersten Platzhalters, sonst bis zum Ziel. Die Spuren teilen sich diesen
-    // Platz — bei engem Abstand rücken sie zusammen, statt am unteren Rand
-    // aufeinanderzufallen.
-    const gap = waypoints.length > 0 ? waypoints[0].y - NODE_HEIGHT / 2 - sourceY : targetY - sourceY;
-    const step = Math.max(6, Math.min(LANE_STEP, (gap - 20 - BUS_DROP) / (LANES - 1)));
-    const drop = BUS_DROP + Math.min(route.lane ?? 0, LANES - 1) * step;
-    busY = sourceY + Math.min(drop, Math.max(gap - 20, 12));
+  if (route.points?.length) {
+    // Erste und letzte Ecke genau unter bzw. über dem Ansatz am Kasten.
+    const last = route.points.length - 1;
+    return [from, ...route.points.map(([x, y], i): Point => [i === 0 ? sourceX : i === last ? targetX : x, y]), to];
   }
+  const waypoints = route.waypoints ?? [];
+  const gap = targetY - sourceY;
+  const busY = sourceY + (route.drop ?? Math.min(BUS_DROP, Math.max(gap - 20, 12)));
 
   const points: Point[] = [from, [sourceX, busY]];
   let y = busY;
-  waypoints.forEach((w, i) => {
+  for (const w of waypoints) {
     points.push([w.x, y]);
-    const last = i === waypoints.length - 1;
-    if (w.drop !== undefined) y = w.y + NODE_HEIGHT / 2 + HANDLE_OFFSET + w.drop;
-    // Ohne vorgegebene Höhe (Zeitstrahl) kurz oberhalb des Ziels einschwenken.
-    else y = last ? Math.max(w.y + 20, targetY - 30) : w.y;
+    y = w.y + NODE_HEIGHT / 2 + HANDLE_OFFSET + (w.drop ?? BUS_DROP);
     points.push([w.x, y]);
-  });
+  }
   points.push([targetX, y], to);
   return points;
 }
@@ -181,7 +180,7 @@ export const COUPLE_CONNECTOR = 56;
  */
 export const HANDLE_OFFSET = -2;
 /** Oben endet die Linie 4 px über der Karte. */
-const HANDLE_TOP = 4;
+export const HANDLE_TOP = 4;
 
 /** Größe des Punkts am Treffpunkt zweier Elternteile (components/MarriageNode.tsx). */
 export const JUNCTION_SIZE = 8;
@@ -203,7 +202,7 @@ export function marriageAnchorX(x: number, width: number, end: "source" | "targe
 
 /**
  * Alle Linien der Ansichten Fokus und Generationen als Streckenzüge, genau wie
- * gezeichnet — damit Tests prüfen können, dass keine durch eine Karte läuft.
+ * gezeichnet — zum Vergleich mehrerer Anordnungen und für die Tests.
  * `net`: Linien desselben Ausgangspunkts dürfen sich ein Stück teilen.
  */
 export function layoutLines(layout: { nodes: LayoutNode[]; edges: LayoutEdge[]; junctions: ParentJunction[] }): TreeLine[] {
@@ -237,6 +236,34 @@ export function layoutLines(layout: { nodes: LayoutNode[]; edges: LayoutEdge[]; 
       const c = byId.get(id)!;
       const to: Point = [x(c, j.childSides?.[id]), c.y - HANDLE_TOP];
       lines.push({ id: `${j.id}:out:${id}`, net: j.id, from: j.id, to: id, points: parentLinePoints([j.x, j.y + JUNCTION_SIZE], to, j.childRoutes?.[id]) });
+    }
+  }
+  return lines;
+}
+
+/**
+ * Alle Linien des Zeitstrahls, wie components/FamilyTree.tsx sie zeichnet:
+ * Eine datierte Ehe hat statt der Ehe-Linie einen eigenen Knoten, zu dem von
+ * beiden Partnern je eine Linie führt.
+ */
+export function timelineLines(layout: {
+  nodes: LayoutNode[];
+  edges: LayoutEdge[];
+  junctions: ParentJunction[];
+  events: MarriageEvent[];
+  eventPositions: Map<string, { x: number; y: number }>;
+  eventRoutes: Map<string, LineRoute>;
+}): TreeLine[] {
+  const married = new Set(layout.events.map(({ anchorAId: a, anchorBId: b }) => `partner:${a < b ? `${a}-${b}` : `${b}-${a}`}`));
+  const lines = layoutLines({ ...layout, edges: layout.edges.filter((e) => !married.has(e.id)) });
+  const byId = new Map(layout.nodes.map((n) => [n.person.id, n]));
+  for (const ev of layout.events) {
+    const top = layout.eventPositions.get(ev.id)!.y;
+    for (const id of new Set([ev.anchorAId, ev.anchorBId])) {
+      const n = byId.get(id)!;
+      const from: Point = [n.x + NODE_WIDTH / 2, n.y + NODE_HEIGHT + HANDLE_OFFSET];
+      const route = layout.eventRoutes.get(`${ev.id}:${id}`)!;
+      lines.push({ id: `${ev.id}:${id}`, net: ev.id, from: id, to: ev.id, points: parentLinePoints(from, [route.points!.at(-1)![0], top], route) });
     }
   }
   return lines;
