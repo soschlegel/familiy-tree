@@ -13,7 +13,10 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Auf `optimierung`, noch nicht ausgerollt: GEDCOM-Export und Sicherung
+- Release **2026-12-29.2** über Pull Request #15 (Vitest 1994 bestanden,
+  keiner übersprungen; E2E 654 bestanden, 1 übersprungen — im ersten
+  Versuch scheiterte einmalig `e2e/read/data-page.spec.ts` am Wechsel zu
+  „Orte zuordnen“, die Wiederholung lief durch; keine Migration): GEDCOM-Export und Sicherung
   bauen Zuordnungen einmal vorab auf (`lib/group-by.ts`) und machen Pausen
   über `lib/pace.ts` — bei 12 000 Personen 6 statt 25 s, der Server ist
   höchstens rund 0,1 s am Stück belegt; `searchPersons` liefert ohne
