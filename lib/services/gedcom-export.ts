@@ -4,10 +4,10 @@ import { prisma } from "../prisma";
 import type { Scope } from "../scope";
 import { getObjectBuffer } from "../storage";
 import {
-  familiesFromRelationships,
+  familiesFromRelationshipsPaced,
   formatGedcomDate,
   parseGedcomDate,
-  writeGedcom,
+  writeGedcomPaced,
   type GedcomCitation,
   type GedcomDate,
   type GedcomDatePoint,
@@ -37,7 +37,9 @@ import {
   type OriginalIndex,
 } from "../gedcom-import/mapping";
 import type { EventTypeName } from "../events";
+import { groupBy } from "../group-by";
 import { inChunks } from "../in-chunks";
+import { mapPaced, pace } from "../pace";
 import { buildExport } from "./exchange-export";
 import { gedcomPlaceResolver } from "./place-export";
 import { selectionFileSuffix, type AnyExportSelection } from "../export-selection";
@@ -61,6 +63,11 @@ import { REJECTED_RAW_SUFFIX } from "./import-apply";
  * Datensätze (FAMC/FAMS aus Beziehungen zwischen exportierten Personen, SOUR
  * nur auf zitierte und damit exportierte Quellen, Rohdaten-Zeiger wie oben
  * umgeschrieben bzw. entfernt).
+ *
+ * Große Bestände: Was an einem Träger hängt, wird einmal vorab gruppiert
+ * (`groupBy`), nie je Person gesucht; alle Schleifen über den Bestand geben
+ * der Ereignisschleife Zeit (`lib/pace.ts`), damit der Server währenddessen
+ * andere Anfragen beantwortet.
  */
 
 type Row = Record<string, unknown>;
@@ -319,9 +326,12 @@ export async function buildGedcomExport(
   const treesOf = new Map<string, Set<string | null>>();
   const primaryRank = new Map<string, number>();
   for (const l of links) {
+    await pace();
     const id = l.personId ?? l.relationshipId ?? l.eventId ?? l.citationId;
     if (!id) continue;
-    treesOf.set(id, new Set([...(treesOf.get(id) ?? []), l.sourceTreeId]));
+    const trees = treesOf.get(id);
+    if (trees) trees.add(l.sourceTreeId);
+    else treesOf.set(id, new Set([l.sourceTreeId]));
     const rank = l.mergedFromId ? 1 : 0;
     if (primaryRank.has(id) && primaryRank.get(id)! <= rank) continue;
     primaryRank.set(id, rank);
@@ -380,7 +390,12 @@ export async function buildGedcomExport(
   }
   const mediaById = new Map(d.media.map((m) => [m.id, m]));
   const mediaUrlsOf = new Map<string, Set<string>>();
-  for (const x of d.externalIds) if (x.mediaId && x.system === "MEDIA_URL") mediaUrlsOf.set(x.mediaId, new Set([...(mediaUrlsOf.get(x.mediaId) ?? []), x.value]));
+  for (const x of d.externalIds) {
+    if (!x.mediaId || x.system !== "MEDIA_URL") continue;
+    const urls = mediaUrlsOf.get(x.mediaId);
+    if (urls) urls.add(x.value);
+    else mediaUrlsOf.set(x.mediaId, new Set([x.value]));
+  }
   /**
    * Verweis auf eine mitexportierte Bilddatei (im ZIP unter media/). Personen,
    * Partnerschaften und Quellen nutzen dieselbe Form — sonst läge ein Bild im
@@ -412,7 +427,14 @@ export async function buildGedcomExport(
     if (app.length) target.media = [...app, ...(target.media ?? [])];
     return target;
   };
-  const citationsBy = (field: "personId" | "relationshipId" | "eventId", id: string) => d.citations.filter((c) => c[field] === id);
+  const citationIndex = {
+    personId: groupBy(d.citations, (c) => c.personId),
+    relationshipId: groupBy(d.citations, (c) => c.relationshipId),
+    eventId: groupBy(d.citations, (c) => c.eventId),
+  };
+  await pace();
+  const citationsBy = (field: keyof typeof citationIndex, id: string) => citationIndex[field].get(id) ?? [];
+  const namesOf = groupBy(d.personNames, (n) => n.personId);
   const citationOf = (c: (typeof d.citations)[number], idx: OriginalIndex | null, raw: RawContent): GedcomCitation => {
     const base: GedcomCitation = { sourceId: c.sourceId, texts: c.text ? [String(c.text)] : [], notes: [], media: [], externalIds: [], extensions: [] };
     // Fundstelle und Adresse des Eintrags stehen in GEDCOM gemeinsam in PAGE.
@@ -425,12 +447,9 @@ export async function buildGedcomExport(
     const k = keyOf.get(c.id);
     return withAppMedia(overlayCitation(base, k && idx ? idx.citations.get(k) : undefined, (c.text as string | null) ?? null, raw), c.media);
   };
-  const eventsOfPerson = new Map<string, typeof d.events>();
-  const eventsOfRel = new Map<string, typeof d.events>();
-  for (const e of d.events) {
-    if (e.personId) eventsOfPerson.set(e.personId, [...(eventsOfPerson.get(e.personId) ?? []), e]);
-    if (e.relationshipId) eventsOfRel.set(e.relationshipId, [...(eventsOfRel.get(e.relationshipId) ?? []), e]);
-  }
+  const eventsOfPerson = groupBy(d.events, (e) => e.personId);
+  const eventsOfRel = groupBy(d.events, (e) => e.relationshipId);
+  await pace();
   const appEvent = (e: (typeof d.events)[number], idx: OriginalIndex | null, raw: RawContent): GedcomEvent => {
     const type: GedcomEventType = EVENT_OUT[e.type] ?? (e.type as GedcomEventType);
     const g = ev(type);
@@ -455,7 +474,7 @@ export async function buildGedcomExport(
   let rejectedFamilies = 0;
 
   // --- Personen ---------------------------------------------------------------
-  const persons: GedcomPerson[] = d.persons.map((p) => {
+  const persons: GedcomPerson[] = await mapPaced(d.persons, (p) => {
     const raw = rawBy.get(`${RAW_TYPES.person}|${p.id}`) ?? {};
     const orig = raw.record as unknown as GedcomPerson | undefined;
     const pk = keyOf.get(p.id);
@@ -495,7 +514,7 @@ export async function buildGedcomExport(
       }
     }
     const names: GedcomName[] = [primary];
-    for (const n of d.personNames.filter((x) => x.personId === p.id)) {
+    for (const n of namesOf.get(p.id) ?? []) {
       const g = n.givenName ? String(n.givenName) : undefined;
       const s = n.familyName ? String(n.familyName) : undefined;
       const name: GedcomName = {
@@ -593,7 +612,7 @@ export async function buildGedcomExport(
 
   // --- Familien ---------------------------------------------------------------
   const partnerships = d.relationships.filter((r) => r.type === "PARTNER_OF" && personIds.has(r.fromPersonId) && personIds.has(r.toPersonId));
-  const famInput = partnerships.map((r) => {
+  const famInput = await mapPaced(partnerships, (r) => {
     const raw = rawBy.get(`${RAW_TYPES.family}|${r.id}`) ?? {};
     const orig = raw.record as unknown as GedcomFamily | undefined;
     const rk = keyOf.get(r.id);
@@ -625,7 +644,7 @@ export async function buildGedcomExport(
     for (const e of (eventsOfRel.get(r.id) ?? []).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))) events.push(appEvent(e, idx, raw));
     return { r, raw, orig, idx, events, cites, married };
   });
-  const families: GedcomFamily[] = familiesFromRelationships({
+  const families: GedcomFamily[] = await familiesFromRelationshipsPaced({
     persons: persons.map((p) => ({ id: p.id, sex: p.sex })),
     partnerships: famInput.map((f) => ({
       id: f.r.id,
@@ -639,6 +658,7 @@ export async function buildGedcomExport(
   });
   const famById = new Map(families.map((f) => [f.id, f]));
   for (const f of famInput) {
+    await pace();
     const fam = famById.get(f.r.id);
     if (!fam) continue;
     fam.notes = inlineNote(f.r.notes as string | null);
@@ -673,6 +693,7 @@ export async function buildGedcomExport(
       return id && exportedSources.has(id) ? [{ ...c, sourceId: id }] : [];
     });
   for (const r of d.rawRecords) {
+    await pace();
     if (r.superseded || r.recordType !== `${RAW_TYPES.family}${REJECTED_RAW_SUFFIX}` || !r.personId) continue;
     const c = r.content as RawContent & { rejected?: { type: string; reason: string; personIds?: string[]; sourceIds?: Record<string, string> } };
     if (c?.format !== RAW_FORMAT || !c.rejected || c.rejected.type !== "PARTNER_OF") continue;
@@ -703,6 +724,7 @@ export async function buildGedcomExport(
   // Belege zur Abstammung: am Kind (GEDCOM kennt keinen Ort dafür an der Familie)
   const personById = new Map(persons.map((p) => [p.id, p]));
   for (const r of d.relationships.filter((x) => x.type === "PARENT_OF")) {
+    await pace();
     const child = personById.get(r.toPersonId);
     if (!child) continue;
     for (const c of citationsBy("relationshipId", r.id)) child.citations.push(citationOf(c, null, {}));
@@ -711,7 +733,7 @@ export async function buildGedcomExport(
   // --- Quellen und Archive -------------------------------------------------------
   const repositories: GedcomRepository[] = [];
   const repoByName = new Map<string, string>();
-  const sources: GedcomSource[] = d.sources.map((s) => {
+  const sources: GedcomSource[] = await mapPaced(d.sources, (s) => {
     const raw = rawBy.get(`${RAW_TYPES.source}|${s.id}`) ?? {};
     const orig = raw.record as unknown as GedcomSource | undefined;
     const src: GedcomSource = {
@@ -782,17 +804,24 @@ export async function buildGedcomExport(
   const exported = new Set([...persons.map((p) => p.id), ...families.map((f) => f.id), ...sources.map((s) => s.id)]);
   for (const [xref, carrier] of xrefMap) if (exported.has(carrier)) targets.set(xref, carrier);
   let droppedPointers = 0;
-  forEachExtensionList(doc, (list) =>
+  const remapList = (list: GedcomExtension[]) =>
     list
       .map((e) => {
         const n = remapNode(e.node, targets);
         if (!n) droppedPointers++;
         return n ? { path: e.path, node: n } : null;
       })
-      .filter((e): e is GedcomExtension => e !== null),
-  );
+      .filter((e): e is GedcomExtension => e !== null);
+  // Datensatz für Datensatz (statt das ganze Dokument auf einmal), mit Pausen.
+  const seen = new Set<object>();
+  for (const part of Object.values(doc)) {
+    for (const record of Array.isArray(part) ? part : [part]) {
+      forEachExtensionList(record, remapList, seen);
+      await pace();
+    }
+  }
 
-  const result = writeGedcom(doc, { sourceId: "STAMMBAUM", sourceName: "Stammbaum", submitterName: "Stammbaum-Export" });
+  const result = await writeGedcomPaced(doc, { sourceId: "STAMMBAUM", sourceName: "Stammbaum", submitterName: "Stammbaum-Export" });
   const mediaFiles = new Map<string, string>();
   for (const [name, key] of keyByFileName) mediaFiles.set(name, key);
   const stamp = new Date().toISOString().slice(0, 10);

@@ -184,6 +184,15 @@ describe.skipIf(Boolean(skipReason))("MCP-Server (stdio, Mock-Datenbank)", () =>
       expect(page.data.total).toBeGreaterThan(5);
       expect(page.data.hasMore).toBe(true);
       expect(page.data.persons[0]).toMatchObject({ id: expect.any(String), name: expect.stringContaining("Becker"), lifespan: expect.any(String) });
+      // Weiterblättern wie in der Beschreibung: bis hasMore falsch ist, jede Person einmal.
+      const paged: string[] = [];
+      for (let more = true; more; ) {
+        const next = await s.call("search_persons", { query: "Becker", limit: 5, offset: paged.length });
+        paged.push(...next.data.persons.map((p: { id: string }) => p.id));
+        more = next.data.hasMore;
+      }
+      expect(new Set(paged).size).toBe(page.data.total);
+      expect(paged).toHaveLength(page.data.total);
 
       // Suche nach Jahrgang und Ort
       const range = await s.call("search_persons", { born_from: 1900, born_to: 1930, place: "Hannover", limit: 100 });

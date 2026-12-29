@@ -28,6 +28,16 @@ export async function pace(): Promise<void> {
   last = performance.now();
 }
 
+/** `list.map(fn)` mit Abgaben (für lange Listen; `fn` bleibt synchron). */
+export async function mapPaced<T, R>(list: readonly T[], fn: (item: T) => R): Promise<R[]> {
+  const out: R[] = [];
+  for (const item of list) {
+    out.push(fn(item));
+    await pace();
+  }
+  return out;
+}
+
 /** Schritt-Generator: `yield` (ohne Wert) zwischen zwei Stücken Arbeit. */
 export type Steps<T> = Generator<void, T, void>;
 

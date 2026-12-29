@@ -372,8 +372,10 @@ einschließlich Familienzuordnung.
   8) muss in Vor-, Nach-, Geburts- oder Rufname bzw. einem weiteren Namen
   vorkommen; Ort sucht in Geburts-/Sterbeort, Ereignisorten, Heirats-/
   Scheidungsorten und Ereignisorten der Beziehungen. Sortierung nach Name,
-  Geburt auf-/absteigend oder zuletzt geändert; höchstens 1000 je Seite
-  (`MAX_PAGE_SIZE`). `deceased` filtert nach der Regel aus
+  Geburt auf-/absteigend oder zuletzt geändert; immer seitenweise: höchstens
+  1000 je Aufruf (`MAX_PAGE_SIZE`), auch ohne `limit` — wer mehr braucht,
+  blättert mit `offset`, bis die Gesamtzahl erreicht ist. (Ohne Grenze
+  scheiterte die Abfrage ab 32 768 Personen.) `deceased` filtert nach der Regel aus
   `lib/life-status.ts` (Häkchen „verstorben“ oder Sterbedatum, -wortlaut,
   -ort bzw. Todesursache). Ergebnis: Liste mit Beziehungszahl und
   Gesamtzahl; jede Zeile trägt `deceased` als wirksamen Wert.
@@ -1177,7 +1179,10 @@ Umweg, Übereinstimmung mit der Bezugsperson für jedes Paar, Abgleich mit
 - `getFamilyTimeline(scope, familyId, {fromYear, toYear, limit, offset})` —
   Geburten und Todesfälle der sichtbaren Mitglieder, ihre Ereignisse,
   Beziehungen und Beziehungsereignisse; seitenweise (Standard 100, höchstens
-  1000).
+  1000). Berechnet wird immer die ganze Familie, geliefert die Seite. Die
+  Ereignisse werden einmal nach Träger gruppiert (`lib/group-by.ts`), die
+  Schleifen machen Pausen (`lib/pace.ts`) — je Mitglied alle Ereignisse zu
+  durchsuchen dauerte bei 17 000 Personen Minuten statt Sekunden.
 
 **Regeln und Entscheidungen:** Abweichende Zweitangaben und undatierte
 Ereignisse erscheinen nicht. Ist die Person als verstorben erfasst, aber ohne
@@ -1198,6 +1203,7 @@ gleich aus.
 **Benutzt von:** MCP `get_timeline`. Keine Seite der Web-App.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/research.db.test.ts`,
+`tests/export-unchanged.db.test.ts` (Prüfwerte, längste Zeit am Stück),
 `tests/sources.db.test.ts`, MCP-Tests.
 
 ### lib/services/consistency.ts
@@ -3843,12 +3849,16 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
   Quellen reisen mit; ein Hauptscan nur, wenn der Benutzer ihn sehen darf.
 - Jede Größe: Was an exportierten Trägern hängt, wird je Spalte und in Teilen
   geladen (`atOwners`), jede Zeile einmal, danach nach Anlage sortiert;
-  Personen „Ab einer Person“ und Quellen in der Reihenfolge der Datenbank
-  (`inOrder`). In einer einzigen Anweisung brach der Export ab, sobald
+  Personen, Beziehungen und Quellen in der Reihenfolge der Datenbank
+  (`inOrder`: erst nur die Kennungen, dann die Datensätze in Teilen — ein
+  einziges großes Ergebnis zu lesen hielte den Server an). Das
+  Zusammensetzen macht Pausen (`mapPaced`, `lib/pace.ts`).
+  In einer einzigen Anweisung brach der Export ab, sobald
   Personen, Beziehungen, Ereignisse, Quellen und Bilder zusammen über
   32 767 lagen. Scheitert eine Abfrage, scheitert der Export — er ist nie
   still unvollständig.
-- Der Export entsteht vollständig im Speicher (kein Streaming).
+- Der Export entsteht vollständig im Speicher (kein Streaming); die Route
+  wandelt ihn für JSON und ZIP am Stück in Text um.
 
 **Rechte/Datenschutz:** Beschränkt auf sichtbare Personen — sonst wäre der
 Export ein Weg, das Rechtekonzept mit einem Klick zu umgehen. Die
@@ -3969,9 +3979,16 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
-- Herkunftseinträge, Orte und Läufe werden wie in `buildExport` in Teilen
-  abgefragt. Das Zusammensetzen durchsucht Namen und Belege je Person neu;
-  die Rechenzeit wächst deshalb quadratisch mit dem Bestand.
+- Große Bestände: Herkunftseinträge, Orte und Läufe werden wie in
+  `buildExport` in Teilen abgefragt. Was an einem Träger hängt (Namen,
+  Belege, Ereignisse), wird einmal vorab gruppiert (`lib/group-by.ts`), nie
+  je Person gesucht — sonst wächst die Rechenzeit quadratisch. Alle
+  Schleifen über den Bestand geben der Ereignisschleife Zeit
+  (`lib/pace.ts`), auch Familienbildung und Schreiber
+  (`familiesFromRelationshipsPaced`, `writeGedcomPaced`): Der Server
+  beantwortet während des Exports andere Anfragen. Gemessen am 29.12.2026 auf
+  dem Entwicklungsrechner mit 12 000 Personen: 6 s statt 25 s, längste Zeit
+  am Stück unter 0,1 s statt 20 s.
 - Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
   auch der Import wieder als Häkchen.
 
@@ -3982,7 +3999,8 @@ oder ZIP mit Bildern.
 **Benutzt von:** `app/api/export/route.ts`.
 
 **Tests:** `tests/export-large.db.test.ts`,
-`tests/gedcom-export-selection.db.test.ts`,
+`tests/export-unchanged.db.test.ts` (Prüfwerte der Ausgabe, längste Zeit am
+Stück), `tests/gedcom-export-selection.db.test.ts`,
 `tests/gedcom-import.db.test.ts` (Rundreise), `tests/media-links.db.test.ts`,
 `tests/merge.db.test.ts`; Schreiber: `tests/gedcom-writer.test.ts`;
 `e2e/read/export.spec.ts`, `e2e/read/gedcom-export-dialog.spec.ts`.

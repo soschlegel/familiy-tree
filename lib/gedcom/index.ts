@@ -7,7 +7,7 @@
 
 export * from "./types";
 export { parseGedcom, parseGedcomPaced, readGedcomTree, type GedcomInput, type ParseOptions, type ParseResultWithTrace } from "./parse";
-export { writeGedcom, type WriteOptions, type WriteResult } from "./writer";
+export { writeGedcom, writeGedcomPaced, type WriteOptions, type WriteResult } from "./writer";
 export {
   parseGedcomDate,
   formatGedcomDate,
@@ -22,6 +22,7 @@ export {
 export {
   deriveRelationships,
   familiesFromRelationships,
+  familiesFromRelationshipsPaced,
   assignRoles,
   UNMARRIED_MARKER,
   type DerivedRelationships,

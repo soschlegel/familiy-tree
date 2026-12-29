@@ -9,7 +9,8 @@ const SORTS: PersonSort[] = ["name", "birthDate", "birthDateDesc", "updatedAt"];
  * Sichtbare Personen suchen.
  *
  * Antwort wie bisher als Array (rückwärtskompatibel); die Gesamtzahl steht im
- * Header `X-Total-Count`. Optionale Parameter: q, familyId, limit, offset,
+ * Header `X-Total-Count`. Je Antwort höchstens 1000 Personen, auch ohne
+ * `limit` — ist die Gesamtzahl größer, mit `offset` weiterblättern. Optionale Parameter: q, familyId, limit, offset,
  * sort (name | birthDate | birthDateDesc | updatedAt).
  */
 export const GET = route(null, async (ctx, req) => {

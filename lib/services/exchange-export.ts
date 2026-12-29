@@ -5,6 +5,7 @@ import { exchangePlacesFor } from "./place-export";
 import { EXCHANGE_VERSION, exportDateFields, mediaFileName, type ExchangeFile } from "../exchange";
 import { isPersonSelection, type AnyExportSelection } from "../export-selection";
 import { inChunks } from "../in-chunks";
+import { mapPaced } from "../pace";
 import { selectionPersonFilter } from "./export-selection";
 
 type Created = { id: string; createdAt: Date };
@@ -51,32 +52,28 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
 }> {
   const personOrder = [{ familyName: "asc" as const }, { givenName: "asc" as const }];
   const personInclude = { media: { orderBy: { sortOrder: "asc" as const } } };
-  let persons;
-  if (isPersonSelection(selection)) {
-    // „Ab einer Person“: beliebig viele Kennungen — Sichtbarkeit und
-    // Reihenfolge aus einer schlanken Abfrage, die Datensätze in Teilen.
-    const chosen = new Set(selection.personIds);
-    const visible = await prisma.person.findMany({ where: personVisibilityFilter(scope), orderBy: personOrder, select: { id: true } });
-    persons = await inOrder(
-      visible.map((p) => p.id).filter((id) => chosen.has(id)),
-      (part) => prisma.person.findMany({ where: { id: { in: part } }, include: personInclude }),
-    );
-  } else {
-    persons = await prisma.person.findMany({
-      where: selection ? { AND: [personVisibilityFilter(scope), selectionPersonFilter(selection)] } : personVisibilityFilter(scope),
-      orderBy: personOrder,
-      include: personInclude,
-    });
-  }
+  // Sichtbarkeit, Auswahl und Reihenfolge aus einer schlanken Abfrage, die
+  // Datensätze in Teilen — ein einziges großes Ergebnis zu lesen hielte den
+  // Server an. „Ab einer Person“ nennt beliebig viele Kennungen: hier gefiltert.
+  const chosen = isPersonSelection(selection) ? new Set(selection.personIds) : null;
+  const visible = await prisma.person.findMany({
+    where: selection && !isPersonSelection(selection) ? { AND: [personVisibilityFilter(scope), selectionPersonFilter(selection)] } : personVisibilityFilter(scope),
+    orderBy: personOrder,
+    select: { id: true },
+  });
+  const persons = await inOrder(
+    visible.map((p) => p.id).filter((id) => !chosen || chosen.has(id)),
+    (part) => prisma.person.findMany({ where: { id: { in: part } }, include: personInclude }),
+  );
 
   const personIds = new Set(persons.map((p) => p.id));
 
   // Nur Beziehungen, deren BEIDE Seiten sichtbar sind — eine halbe Beziehung
   // verweist beim Empfänger ins Leere und verrät die Existenz der anderen.
-  const relationships = (
-    await prisma.relationship.findMany({ include: { media: true } })
-  ).filter(
-    (r) => personIds.has(r.fromPersonId) && personIds.has(r.toPersonId),
+  const allRelationships = await prisma.relationship.findMany({ select: { id: true, fromPersonId: true, toPersonId: true } });
+  const relationships = await inOrder(
+    allRelationships.filter((r) => personIds.has(r.fromPersonId) && personIds.has(r.toPersonId)).map((r) => r.id),
+    (part) => prisma.relationship.findMany({ where: { id: { in: part } }, include: { media: true } }),
   );
 
   const referenced = new Set([
@@ -166,7 +163,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
   const data = {
     version: EXCHANGE_VERSION,
     exportedAt: new Date().toISOString(),
-    persons: persons.map((p) => ({
+    persons: await mapPaced(persons, (p) => ({
       id: p.id,
       givenName: p.givenName,
       familyName: p.familyName,
@@ -187,7 +184,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
         isPrimary: m.isPrimary,
       })),
     })),
-    relationships: relationships.map((r) => ({
+    relationships: await mapPaced(relationships, (r) => ({
       id: r.id,
       type: r.type,
       subtype: r.subtype,
@@ -203,7 +200,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
         isPrimary: m.isPrimary,
       })),
     })),
-    media: assets.map((a) => ({
+    media: await mapPaced(assets, (a) => ({
       id: a.id,
       fileName: nameById.get(a.id)!,
       caption: a.caption,
@@ -211,7 +208,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       width: a.width,
       height: a.height,
     })),
-    sources: sources.map((s) => ({
+    sources: await mapPaced(sources, (s) => ({
       id: s.id,
       title: s.title,
       kind: s.kind,
@@ -226,7 +223,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       mediaId: sourceMedia.get(s.id) ?? null,
       media: s.images.map((m) => ({ mediaId: m.mediaId, sortOrder: m.sortOrder })),
     })),
-    citations: citations.map((c) => ({
+    citations: await mapPaced(citations, (c) => ({
       id: c.id,
       sourceId: c.sourceId,
       personId: c.personId,
@@ -239,7 +236,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       text: c.text,
       media: c.media.map((m) => ({ mediaId: m.mediaId, sortOrder: m.sortOrder })),
     })),
-    events: events.map((e) => ({
+    events: await mapPaced(events, (e) => ({
       id: e.id,
       personId: e.personId,
       relationshipId: e.relationshipId,
@@ -257,7 +254,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       sortOrder: e.sortOrder,
       media: e.media.map((m) => ({ mediaId: m.mediaId, sortOrder: m.sortOrder })),
     })),
-    personNames: personNames.map((n) => ({
+    personNames: await mapPaced(personNames, (n) => ({
       id: n.id,
       personId: n.personId,
       type: n.type,
@@ -270,9 +267,9 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       notes: n.notes,
       sortOrder: n.sortOrder,
     })),
-    externalIds: externalIds
-      .filter((x) => !x.mediaId || exportedMedia.has(x.mediaId))
-      .map((x) => ({
+    externalIds: await mapPaced(
+      externalIds.filter((x) => !x.mediaId || exportedMedia.has(x.mediaId)),
+      (x) => ({
         id: x.id,
         system: x.system,
         value: x.value,
@@ -281,7 +278,8 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
         eventId: x.eventId,
         sourceId: x.sourceId,
         mediaId: x.mediaId,
-      })),
+      }),
+    ),
     places: await exchangePlacesFor(
       [
         ...persons.flatMap((p) => [p.birthPlace, p.deathPlace]),
@@ -290,7 +288,7 @@ export async function buildExport(scope: Scope, selection: AnyExportSelection | 
       ],
       scope.isAdmin,
     ),
-    rawRecords: rawRecords.map((r) => ({
+    rawRecords: await mapPaced(rawRecords, (r) => ({
       id: r.id,
       personId: r.personId,
       relationshipId: r.relationshipId,
