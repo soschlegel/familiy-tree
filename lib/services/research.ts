@@ -15,6 +15,7 @@ import {
   isPreciseDate,
   yearsBetween,
 } from "../dates";
+import { personName } from "../person-name";
 import { loadGraph, type GraphPerson, type GraphRelationship, type LoadedGraph } from "./graph-data";
 import { listDuplicateCandidates, type DuplicateCandidate } from "./duplicates";
 
@@ -430,8 +431,7 @@ export async function findDataGaps(
           add(
             "implausibleParentAge",
             p,
-            `${parent.givenName} ${parent.familyName ?? ""}`.trim() +
-              ` war bei der Geburt ${age} Jahre alt`,
+            `${personName(parent)} war bei der Geburt ${age} Jahre alt`,
           );
         }
       }

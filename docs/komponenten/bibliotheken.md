@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `person-name`, `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `tree-lines`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -391,7 +391,7 @@ Benutzer diese Person sehen/ändern?“).
 - Kopien des Scopes teilen dasselbe Paket-Objekt (Verweis).
 
 **Benutzt von:** `lib/api.ts`, `lib/session.ts`, `lib/audit.ts`,
-`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools.ts`,
+`lib/change-sets.ts`, `lib/media-scope.ts`, allen Diensten, `mcp/tools/`,
 mehreren Seiten und `components/ReferencePanel.tsx`.
 
 **Tests:** `tests/scope.test.ts`; indirekt alle Dienst-Datenbanktests.
@@ -512,7 +512,7 @@ Stunden), `CHANGE_SET_TITLE_MAX` (200).
   älter als 24 Stunden sein — sonst wird der Aufruf abgelehnt, bevor etwas
   geändert ist. Der Titel steht dann fest.
 
-**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools.ts`, Dienste für
+**Benutzt von:** `lib/api.ts`, `lib/audit.ts`, `mcp/tools/`, Dienste für
 Import (GEDCOM und Austauschformat), Zusammenführen, Importe verbinden, Orte.
 
 **Tests:** `tests/changelog.test.ts`, `tests/changelog.db.test.ts`.
@@ -591,7 +591,7 @@ Rein und ohne Abhängigkeiten (Browser, Dienste, MCP, Tests).
 `EventSection`, `RelationshipEditor`), Bearbeitungsseiten, `audit`,
 `consistency`, `duplicates`, `merge-rules`, `import-linking`,
 `partner-labels`, `tree-layout`, `validation`, `map/build`, `map/life-path`,
-`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools.ts`.
+`gedcom-import/*`, die meisten Dienste, `mcp/format.ts`, `mcp/tools/`.
 
 **Tests:** `tests/dates.test.ts`; indirekt `duplicates`, `merge-rules`,
 `map`, `genealogy`, `changelog`.
@@ -637,6 +637,39 @@ vorher noch nachher sieht, bleibt unberührt.
 `lib/services/form-base.ts`.
 
 **Tests:** `tests/form-state.test.ts`, `tests/person-form.test.ts`.
+
+### lib/person-name.ts
+**Zweck:** Anzeigenamen — die eine Stelle, an der aus den Namensfeldern Text
+wird, für Server, Browser und KI-Zugang. Neue Stellen setzen keine Namen
+selbst zusammen.
+
+**Varianten:**
+
+| Funktion | Beispiel | Wo |
+|---|---|---|
+| `personName` | „Anna Beispiel“ | überall, wo nichts anderes steht; ohne beide Teile leer — den Ersatztext („ohne Namen“ im Änderungsprotokoll, „Unbekannt“ in der Suche) gibt der Aufrufer |
+| `personNameWithBirth` | „Anna Beispiel geb. Muster“ | Dublettenliste, Dublettenhinweis, Folgepaare, Zusammenführen — zeigt den Geburtsnamen immer, wenn er erfasst ist |
+| `differingBirthName` | „Muster“ oder `null` | Lebenslauf („…, geb. Muster,“) und KI-Zugang („… (geb. Muster)“): nur, wenn er vom Nachnamen abweicht |
+| `nameWithAdditions` | „Dr. Anna „Anni“ Beispiel jun.“ | weitere Namen, Vorschau des Zusammenführens, Namenstreffer der Personenliste, erster Satz des Lebenslaufs |
+| `RESTRICTED_NAME` | „Nicht freigegeben“ | Platzhalter verborgener Personen (`maskPerson`, KI-Zugang, Anzeige) |
+
+**Regeln:**
+
+- Personenliste und Kopf der Personenseite zeigen „geb. …“ in der
+  Unterzeile, sobald ein Geburtsname erfasst ist — auch bei gleichem
+  Nachnamen, sonst wäre er dort nicht zu sehen.
+- Mitten im Satz heißt es bewusst klein „nicht freigegeben“
+  (Änderungsprotokoll, Zeitleiste, Legenden) — kein Name, deshalb nicht aus
+  diesem Modul.
+- Nur zum Anzeigen. Eigene Regeln behalten: Vergleichsformen
+  (`lib/name-keys.ts`, `relativeNameKey` in `lib/duplicates.ts`), die
+  GEDCOM-Schreibweise (`gedcom-export`, `lib/gedcom/`), die Kurzform der
+  Ringe nach Platz (`fitName` in `lib/ancestor-rings.ts`) und die Baumkarte
+  (Vor- und Nachname in zwei Zeilen).
+
+**Benutzt von:** Seiten, Komponenten, den meisten Diensten, `lib/scope.ts`,
+`lib/biography.ts`, `lib/consistency.ts`, `mcp/format.ts`. **Tests:**
+`tests/person-name.test.ts`.
 
 ### lib/person-form.ts
 **Zweck:** Felder und Besonderheiten des Personenformulars; die gemeinsamen
@@ -712,7 +745,7 @@ und gehören nicht dazu.
 Dienst und Browser.
 
 **Wichtige Funktionen/Typen:** `PICKER_LIMIT` (20), `PickerResult`
-(`items`, `more`), `PickerPerson`, `pickerName`, `searchWords` (Suchtext →
+(`items`, `more`), `PickerPerson`, `searchWords` (Suchtext →
 höchstens 8 Wörter, auch für `searchPersons` und `listSources`), `dateTerm`,
 `pickerTerms`, `foundByName`.
 
@@ -781,7 +814,7 @@ Einäscherung, Testamentseröffnung), `EARLY_EVENT_TYPES`,
 **Benutzt von:** `biography`, `consistency`, `event-labels`, `exchange`,
 `gedcom-import/mapping`, `validation`, Dienste für Ereignisse, Namen,
 Personen, Quellen, Import, Export, Zusammenführen, Zeitleiste;
-`mcp/tools.ts`; Personenseite, `EventSection`, `NameVariants`.
+`mcp/tools/`; Personenseite, `EventSection`, `NameVariants`.
 
 **Tests:** `tests/genealogy.test.ts`, `tests/life-path.test.ts`
 (`lifeOrderRank`), `tests/biography.test.ts`.
@@ -834,7 +867,7 @@ Dienste und MCP.
   http/https ohne Zugangsdaten (`safeHttpUrl`).
 
 **Benutzt von:** API-Routen (Import, Quellen, Benutzer), Formulare
-(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools.ts`,
+(`PersonForm`, `SourceForm`, `CitationSection`), Dienste, `mcp/tools/`,
 `gedcom-import/*`, `source-labels`.
 
 **Tests:** `tests/validation.test.ts`, `tests/genealogy.test.ts`,
@@ -870,7 +903,7 @@ eines Partners; Scheidung ohne Datum wird nicht gemeldet). Alternativen
 werden ignoriert. Sortiert nach Schwere.
 
 **Benutzt von:** `lib/services/consistency.ts`, `app/research/page.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/consistency.test.ts`, `tests/genealogy.test.ts`.
 
@@ -961,7 +994,7 @@ Verlässlichkeit.
 `SOURCE_KIND_HINT`, `CITATION_FACT_LABEL`, `CONFIDENCE_LABEL`.
 
 **Benutzt von:** Quellenseiten, `CitationSection`, `SourceForm`,
-`lib/services/changes.ts`, `mcp/tools.ts`.
+`lib/services/changes.ts`, `mcp/tools/`.
 
 **Tests:** keine.
 
@@ -1669,7 +1702,7 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
-`displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
+`lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
 „† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
@@ -2019,7 +2052,7 @@ zeichnen. Rein; was ankommt, hat der Dienst schon nach Rechten gefiltert.
 
 **Wichtige Funktionen/Typen:** `ringSegments(data)`, `shownRingCount`
 (Nachfahren: nur so viele Ringe, wie es Generationen gibt, mindestens 3),
-`slotKey`, `personName`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
+`slotKey`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
 ihrer Seite), Typ `RingsData`.
 
 **Regeln:** Liniennummer der Vorfahren: Großeltern-Linie 0–3 (VV, VM, MV,
@@ -2201,7 +2234,7 @@ Bezeichnungen in der Oberfläche (`VERDICT_LABEL`: „zusammenführen“,
 Zeichen). Rein, ohne Datenbank — auch für Client-Komponenten.
 
 **Benutzt von:** `lib/services/duplicate-reviews.ts`,
-`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools.ts`,
+`lib/services/duplicates.ts`, `lib/services/changes.ts`, `mcp/tools/`,
 `components/DuplicateList.tsx`, `components/DuplicateBanner.tsx`.
 
 **Tests:** indirekt `tests/duplicate-review.db.test.ts`.
@@ -2900,7 +2933,7 @@ TOO_LARGE, TIMEOUT, NETWORK), `defaultResolver`, `httpsTransport`,
 - Die eigentliche Bildprüfung macht danach sharp (`media-processing`).
 
 **Benutzt von:** Dienste `gedcom-import`, `gedcom-photos`, `media-links`;
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 **Tests:** `tests/safe-fetch.test.ts`, `tests/media-links.test.ts`,
 `tests/media-links.db.test.ts`.
@@ -3489,7 +3522,7 @@ Verwaltung).
 `lib/history/builtin.ts`, `lib/services/history.ts`,
 `lib/services/history-areas.ts`, `components/MapExplorer.tsx`,
 `components/HistoryAreaPicker.tsx`, `components/HistoryAdmin.tsx`,
-`mcp/tools.ts`.
+`mcp/tools/`.
 
 ### lib/history/events.ts
 **Zweck:** Reine Funktionen ohne Datenbank, auch im Browser benutzt
@@ -3597,7 +3630,7 @@ und Dublettenschutz für die KI — reine Funktionen, auch im Browser
 
 **Benutzt von:** `lib/history/events.ts` (`mergeHistory`),
 `lib/services/history.ts`, `lib/services/changes.ts` (Herkunft in der
-Änderungsübersicht), `mcp/tools.ts`, `components/HistoryAdmin.tsx`,
+Änderungsübersicht), `mcp/tools/`, `components/HistoryAdmin.tsx`,
 `components/HistoryAiNote.tsx`, `components/TimelineHistory.tsx`,
 `components/MapExplorer.tsx`.
 
@@ -3715,13 +3748,28 @@ dasselbe, nur die Pausen unterscheiden sich.
 `gedcom-export`, `timeline`.
 
 ### lib/group-by.ts
-**Zweck:** `groupBy(zeilen, schlüssel)` — Zeilen einmal nach ihrem Träger
-gruppieren, statt je Träger die ganze Liste zu durchsuchen (das wächst
-quadratisch mit dem Bestand). Reihenfolge je Gruppe wie in der Liste; Zeilen
-ohne Schlüssel fehlen.
+**Zweck:** `groupBy(zeilen, schlüssel, wert?)` — Zeilen einmal nach einem
+Schlüssel gruppieren, statt je Träger die ganze Liste zu durchsuchen (das
+wächst quadratisch mit dem Bestand). `wert` bestimmt, was je Zeile in die
+Gruppe kommt; ohne ihn die Zeile selbst.
 
-**Benutzt von:** Dienste `gedcom-export`, `timeline`. **Tests:**
-`tests/export-unchanged.db.test.ts`.
+**Regeln:** Gruppen in der Reihenfolge ihrer ersten Zeile, innerhalb der
+Gruppe wie in der Liste. Zeilen, deren Schlüssel `null` oder `undefined` ist,
+fehlen; leerer Text und 0 sind gültige Schlüssel. Einfache Gruppierungen
+nicht mehr von Hand bauen. Von Hand bleibt es, wo mehr geschieht: eine Zeile
+in mehreren Gruppen (`lib/graph.ts`, `lib/tree-layout.ts`,
+`lib/duplicates.ts`), Einträge ohne Wiederholung (`lib/export-lineage.ts`,
+`lib/biography.ts`), `null` als eigene Gruppe (`lib/map/year.ts`), Pausen
+zwischen den Zeilen oder Laden in Teilen (`import-xref-check`,
+`import-apply`).
+
+**Benutzt von:** `lib/descendant-rings.ts`, `lib/kinship-chain.ts`,
+`lib/import-linking.ts`, `lib/map/build.ts`, `lib/places/region-codes.ts`,
+Dienste `attached-media`, `consistency`, `duplicates`, `export-selection`,
+`gedcom-export`, `gedcom-import`, `import-apply`, `import-cleanup`,
+`import-linking`, `import-suggestions`, `merge`, `origin`, `timeline`, die
+Quellenseite und `mcp/tools/relationships.ts`. **Tests:**
+`tests/group-by.test.ts`, `tests/export-unchanged.db.test.ts`.
 
 ### lib/in-chunks.ts
 **Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000

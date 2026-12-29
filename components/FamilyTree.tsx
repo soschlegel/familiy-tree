@@ -51,7 +51,6 @@ import { OriginLegend, TreeOriginContext, type TreeOriginState } from "./OriginC
 import type { TreeOrigin } from "@/lib/origin";
 import { ParentEdge, PARENT_EDGE_STYLE, type ParentSubtype } from "./ParentEdge";
 import {
-  displayName,
   lifeSpan,
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -72,6 +71,7 @@ import {
 } from "@/lib/focus-tree";
 import { edgeLine, LINES_COOKIE, type ReferenceView } from "@/lib/reference";
 import type { HistoryEvent } from "@/lib/history/events";
+import { personName } from "@/lib/person-name";
 import { HistoryToggle, useHistoryToggle } from "./HistoryToggle";
 import { TimelineHistory } from "./TimelineHistory";
 import { HelpLink } from "./HelpLink";
@@ -381,7 +381,7 @@ function TreeCanvas({
     }
     const person = focusData.persons.find((p) => p.id === id);
     if (person) {
-      recentFocus = [{ id, name: displayName(person) }, ...recentFocus.filter((r) => r.id !== id)].slice(0, 6);
+      recentFocus = [{ id, name: personName(person) }, ...recentFocus.filter((r) => r.id !== id)].slice(0, 6);
     }
     setRecent(recentFocus);
   }, [focusData, tUrl]);
@@ -540,12 +540,12 @@ function TreeCanvas({
     for (const n of display.nodes) {
       for (const p of n.partner ? [n.person, n.partner] : [n.person]) {
         if (p.restricted) continue;
-        const name = displayName(p).toLowerCase();
+        const name = personName(p).toLowerCase();
         if (words.every((w) => name.includes(w))) result.push({ person: p, nodeId: n.person.id });
       }
     }
     return result.sort((a, b) =>
-      displayName(a.person).localeCompare(displayName(b.person), "de"),
+      personName(a.person).localeCompare(personName(b.person), "de"),
     );
   }, [display, needle, focusData]);
 
@@ -1226,7 +1226,7 @@ function TreeCanvas({
                         i === cursor ? "bg-stone-100 dark:bg-stone-800" : ""
                       }`}
                     >
-                      <span className="truncate font-medium">{displayName(h.person)}</span>
+                      <span className="truncate font-medium">{personName(h.person)}</span>
                       <span className="ml-auto shrink-0 text-xs muted">{lifeSpan(h.person)}</span>
                     </li>
                   ))}
@@ -1543,7 +1543,7 @@ function TreeCanvas({
           >
             <span className="shrink-0 rounded-full bg-white/95 px-2.5 py-1 shadow-sm ring-1 ring-stone-200 backdrop-blur dark:bg-stone-900/95 dark:ring-stone-800">
               <span className="muted">Im Fokus: </span>
-              <span aria-current="page" className="font-semibold">{displayName(focusPerson)}</span>
+              <span aria-current="page" className="font-semibold">{personName(focusPerson)}</span>
             </span>
             {trail.length > 0 && <span className="shrink-0 muted">zuletzt:</span>}
             {trail.map((r) => (

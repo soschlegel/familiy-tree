@@ -7,6 +7,7 @@ import { requireScope } from "@/lib/session";
 import { canEditPerson, canViewPerson } from "@/lib/scope";
 import { PersonForm } from "@/components/PersonForm";
 import { personFormState } from "@/lib/services/person-form";
+import { personName } from "@/lib/person-name";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Person bearbeiten" };
@@ -42,7 +43,7 @@ export default async function EditPersonPage({
       <div>
         <p className="eyebrow">Bearbeiten</p>
         <h1 className="page-title">
-          {[person.givenName, person.familyName].filter(Boolean).join(" ")}
+          {personName(person)}
         </h1>
       </div>
       <PersonForm personId={person.id} initial={personFormState(person)} />

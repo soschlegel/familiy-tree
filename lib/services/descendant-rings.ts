@@ -10,6 +10,7 @@ import {
 import type { Sex } from "../kinship";
 import { prisma } from "../prisma";
 import { canViewPerson, personVisibilityFilter, type Scope } from "../scope";
+import { personName } from "../person-name";
 import {
   RING_PERSON_SELECT,
   ringPlaceLegend,
@@ -104,8 +105,6 @@ export type DescendantRingsDto = {
 
 type ChildRow = RingPersonRow & { createdAt: Date; families: { familyId: string }[] };
 
-const personName = (p: { givenName: string; familyName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 export async function loadDescendantRings(
   scope: Scope,

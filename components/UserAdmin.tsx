@@ -11,7 +11,8 @@ import { DisclosureIcon } from "./DisclosureIcon";
 import { HelpLink } from "./HelpLink";
 import { LocalTime } from "./LocalTime";
 import { PersonPicker } from "./PersonPicker";
-import { pickerName, type PickerPerson } from "@/lib/picker";
+import type { PickerPerson } from "@/lib/picker";
+import { personName } from "@/lib/person-name";
 import { UserIdentity } from "./UserIdentity";
 import {
   AI_ACCESS_LABEL,
@@ -111,7 +112,7 @@ function deleteQuestion(u: Row): ConfirmQuestion {
         <div>
           <p className="font-medium">Erhalten bleiben:</p>
           <ul className="ml-5 list-disc" data-testid="user-delete-kept">
-            <li>alle Personen im Stammbaum{u.person ? `, auch ${pickerName(u.person)}` : ""}</li>
+            <li>alle Personen im Stammbaum{u.person ? `, auch ${personName(u.person)}` : ""}</li>
             <li>Protokolleinträge, hochgeladene Bilder, angelegte Quellen und Importläufe — nur ohne Verweis auf diesen Benutzer</li>
           </ul>
         </div>
@@ -251,7 +252,7 @@ export function UserAdmin({
       `/api/users/${u.id}`,
       jsonBody("PATCH", { personId: picked?.id ?? null }),
       picked
-        ? `${u.email} ist jetzt ${pickerName(picked)}.`
+        ? `${u.email} ist jetzt ${personName(picked)}.`
         : `Zuordnung von ${u.email} aufgehoben.`,
     );
     if (ok) setEditingPerson(null);
@@ -590,7 +591,7 @@ export function UserAdmin({
                 <dd className="min-w-0" data-testid="user-person">
                   {u.person ? (
                     <Link href={`/people/${u.person.id}`} className="link-title">
-                      {pickerName(u.person)}
+                      {personName(u.person)}
                     </Link>
                   ) : (
                     <span className="muted">keine</span>

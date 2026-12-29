@@ -13,6 +13,7 @@ import { loadGraph, type LoadedGraph } from "./graph-data";
 import { conflictError, forbiddenError, notFoundError, validationError } from "./errors";
 import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
+import { groupBy } from "../group-by";
 import {
   canonicalPair,
   dismissalsAmong,
@@ -118,8 +119,7 @@ export async function loadDuplicatePeople(scope: Scope, graph?: LoadedGraph): Pr
       prisma.importLink.findMany({ where: { personId: { in: part }, sourceTreeId: { not: null } }, select: { personId: true, sourceTreeId: true } }),
     ),
   ]);
-  const namesOf = new Map<string, { givenName: string | null; familyName: string | null }[]>();
-  for (const n of names) namesOf.set(n.personId, [...(namesOf.get(n.personId) ?? []), n]);
+  const namesOf = groupBy(names, (n) => n.personId);
   const treesOf = new Map<string, Set<string>>();
   for (const l of links) treesOf.set(l.personId!, new Set([...(treesOf.get(l.personId!) ?? []), l.sourceTreeId!]));
 
@@ -298,8 +298,7 @@ export async function listDuplicatesOfPerson(
       select: { personId: true, givenName: true, familyName: true },
     }),
   ]);
-  const variantsOf = new Map<string, DupPerson["variants"]>();
-  for (const n of slimNames) variantsOf.set(n.personId, [...(variantsOf.get(n.personId) ?? []), n]);
+  const variantsOf = groupBy(slimNames, (n) => n.personId);
   const namesOnly = (p: DupSource, variants: DupPerson["variants"]) =>
     toDupPerson(p, { parents: [], partners: [], children: [] }, () => "", variants, []);
   const selfNames = namesOnly(self, self.names);

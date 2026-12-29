@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 
 import { GAZETTEER_FILE } from "./gazetteer-file";
 import { countryName } from "./area";
+import { groupBy } from "../group-by";
 
 /**
  * Regionen erster Ebene aus dem mitgelieferten Ortsverzeichnis — schlank,
@@ -58,13 +59,11 @@ function scan(wanted: Set<string>): void {
     regionOfId.set(id, code && regions.has(code) ? code : null);
   }
   if (!catalog) {
-    const regionsByCountry = new Map<string, { key: string; name: string }[]>();
-    for (const [key, name] of regions) {
-      const cc = key.slice(0, 2);
-      const list = regionsByCountry.get(cc);
-      if (list) list.push({ key, name });
-      else regionsByCountry.set(cc, [{ key, name }]);
-    }
+    const regionsByCountry = groupBy(
+      regions,
+      ([key]) => key.slice(0, 2),
+      ([key, name]) => ({ key, name }),
+    );
     for (const list of regionsByCountry.values()) list.sort((a, b) => a.name.localeCompare(b.name, "de"));
     catalog = { countries, regions, regionsByCountry };
   }

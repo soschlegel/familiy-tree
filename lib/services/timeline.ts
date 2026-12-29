@@ -1,6 +1,6 @@
 import { prisma } from "../prisma";
 import { maskPerson, type Scope } from "../scope";
-import { fullName, toPersonBrief, type PersonBrief, type PersonRef } from "./dto";
+import { toPersonBrief, type PersonBrief, type PersonRef } from "./dto";
 import { loadGraph, type GraphPerson, type GraphRelationship, type LoadedGraph } from "./graph-data";
 import type { Event as EventRow } from "@prisma/client";
 
@@ -19,6 +19,7 @@ import {
   type DateQualifier,
   type FuzzyDate,
 } from "../dates";
+import { personName } from "../person-name";
 
 /**
  * Zeitleisten: Lebensereignisse einer Person bzw. einer Familie in
@@ -117,7 +118,7 @@ function storedEvent(
 /** `rows`: nur die Ereignisse dieser Person (der Aufrufer gruppiert einmal). */
 function personStoredEvents(p: GraphPerson, rows: EventRow[] = []): TimelineEvent[] {
   return rows
-    .map((e) => storedEvent(e, [toPersonBrief(p)], `von ${fullName(p)}`))
+    .map((e) => storedEvent(e, [toPersonBrief(p)], `von ${personName(p)}`))
     .filter((e): e is TimelineEvent => e !== null);
 }
 
@@ -138,7 +139,7 @@ const ref = (graph: LoadedGraph, id: string): PersonRef => {
 
 const label = (graph: LoadedGraph, id: string) => {
   const p = graph.persons.get(id);
-  return p?.visible ? fullName(p) : "(nicht freigegeben)";
+  return p?.visible ? personName(p) : "(nicht freigegeben)";
 };
 
 function lifeEvents(p: GraphPerson): TimelineEvent[] {
@@ -149,7 +150,7 @@ function lifeEvents(p: GraphPerson): TimelineEvent[] {
     events.push({
       ...when(birth),
       kind: "birth",
-      label: `Geburt von ${fullName(p)}`,
+      label: `Geburt von ${personName(p)}`,
       persons: [toPersonBrief(p)],
       place: p.birthPlace,
       relationshipId: null,
@@ -159,7 +160,7 @@ function lifeEvents(p: GraphPerson): TimelineEvent[] {
     events.push({
       ...when(death),
       kind: "death",
-      label: `Tod von ${fullName(p)}`,
+      label: `Tod von ${personName(p)}`,
       persons: [toPersonBrief(p)],
       place: p.deathPlace,
       relationshipId: null,
@@ -307,7 +308,7 @@ export async function getPersonTimeline(
     const child = graph.persons.get(e.to);
     if (child?.visible) {
       events.push(...withRole(lifeEvents(child), "child"));
-      if (!child.birthDate) missing.push(`Geburtsdatum des Kindes ${fullName(child)}`);
+      if (!child.birthDate) missing.push(`Geburtsdatum des Kindes ${personName(child)}`);
     }
   }
 

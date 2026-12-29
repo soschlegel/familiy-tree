@@ -1,6 +1,7 @@
 import type { FamilyRole, Role } from "@prisma/client";
 
 import { prisma } from "./prisma";
+import { RESTRICTED_NAME } from "./person-name";
 import type { ChangeSetHandle } from "./change-sets";
 
 /**
@@ -30,7 +31,7 @@ export type Scope = {
   via?: ScopeVia;
   /**
    * Changelog-Paket dieses Aufrufs (lib/change-sets.ts). Die Web-API setzt
-   * es je Anfrage (lib/api.ts), der KI-Zugang je Werkzeugaufruf (mcp/tools.ts).
+   * es je Anfrage (lib/api.ts), der KI-Zugang je Werkzeugaufruf (mcp/tools/).
    * Ein Verweis — Kopien des Scopes (`{ ...scope }`) teilen dasselbe Paket.
    */
   changeSet?: ChangeSetHandle;
@@ -180,7 +181,7 @@ export type MaskedPerson = {
 export function maskPerson(id: string): MaskedPerson {
   return {
     id,
-    givenName: "Nicht freigegeben",
+    givenName: RESTRICTED_NAME,
     familyName: null,
     gender: "UNKNOWN",
     birthDate: null,

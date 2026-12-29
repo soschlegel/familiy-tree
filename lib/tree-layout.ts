@@ -250,10 +250,6 @@ export function formatDateOf(obj: object, key: FuzzyKey): string {
   return formatDateWithPhrase(fuzzyField(obj, key), typeof phrase === "string" ? phrase : null);
 }
 
-export function displayName(p: TreePerson): string {
-  return [p.givenName, p.familyName].filter(Boolean).join(" ");
-}
-
 /** Wortlaut in Kurzanzeigen (Lebensspanne) kürzen. */
 const shortPhrase = (v: unknown): string => {
   if (typeof v !== "string" || !v.trim()) return "";

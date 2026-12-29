@@ -50,6 +50,7 @@ import {
 import { assertNotStale, FORM_TX, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { personFieldStamp, personFormState } from "./person-form";
 import { PERSON_FORM, type PersonFieldConflict } from "../person-form";
+import { personName } from "../person-name";
 import { listPersonCitations, type PersonCitation } from "./sources";
 import { removeOrphanedMedia } from "./media";
 import { queuePlaceAutoAssign } from "./places";
@@ -968,7 +969,7 @@ export async function deletePerson(
     action: "DELETE",
     entityType: "Person",
     entityId: id,
-    diff: { subject: [existing.givenName, existing.familyName].filter(Boolean).join(" "), relationCount, removedMedia },
+    diff: { subject: personName(existing), relationCount, removedMedia },
     // Die Familienzuordnung ist mit der Person gelöscht — für die Übersicht je
     // Familie und als letzter Stand für das Leserecht im Verlauf.
     familyIds,

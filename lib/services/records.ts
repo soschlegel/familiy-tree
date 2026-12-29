@@ -4,6 +4,7 @@ import { fuzzyField } from "../dates";
 import { deceasedWithoutDeathDate } from "../life-status";
 import { computeRecords, type RecordPerson, type RecordRelationship, type RecordsResult } from "../records";
 import { lifeSpan } from "../tree-layout";
+import { personName } from "../person-name";
 import { toPersonBrief } from "./dto";
 import { familyFilter, type StatisticsFamily } from "./statistics";
 
@@ -92,7 +93,7 @@ export async function getFamilyRecords(scope: Scope, opts: RecordsOptions = {}):
   const persons: RecordPerson[] = visibleRows.map((r) => ({
     id: r.id,
     visible: true,
-    name: [r.givenName, r.familyName].filter(Boolean).join(" "),
+    name: personName(r),
     lifespan: lifeSpan(toPersonBrief(r)),
     givenName: r.givenName,
     gender: r.gender,

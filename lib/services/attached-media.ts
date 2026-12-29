@@ -1,4 +1,5 @@
 import { prisma } from "../prisma";
+import { groupBy } from "../group-by";
 
 /**
  * Bilder an Ereignissen, Belegen und Quellen lesen — und die Regel, wo ein
@@ -36,16 +37,6 @@ const mediaSel = { id: true, caption: true, width: true, height: true } as const
 type MediaRow = { id: string; caption: string | null; width: number | null; height: number | null };
 const toImage = (m: MediaRow): AttachedImage => ({ mediaId: m.id, caption: m.caption, width: m.width, height: m.height });
 
-function group<T>(rows: T[], key: (r: T) => string, value: (r: T) => AttachedImage): Map<string, AttachedImage[]> {
-  const out = new Map<string, AttachedImage[]>();
-  for (const r of rows) {
-    const list = out.get(key(r)) ?? [];
-    list.push(value(r));
-    out.set(key(r), list);
-  }
-  return out;
-}
-
 const linkOrder = [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }, { mediaId: "asc" as const }];
 
 export async function imagesOfEvents(eventIds: string[]): Promise<Map<string, AttachedImage[]>> {
@@ -55,7 +46,7 @@ export async function imagesOfEvents(eventIds: string[]): Promise<Map<string, At
     orderBy: linkOrder,
     select: { eventId: true, media: { select: mediaSel } },
   });
-  return group(rows, (r) => r.eventId, (r) => toImage(r.media));
+  return groupBy(rows, (r) => r.eventId, (r) => toImage(r.media));
 }
 
 export async function imagesOfCitations(citationIds: string[]): Promise<Map<string, AttachedImage[]>> {
@@ -65,7 +56,7 @@ export async function imagesOfCitations(citationIds: string[]): Promise<Map<stri
     orderBy: linkOrder,
     select: { citationId: true, media: { select: mediaSel } },
   });
-  return group(rows, (r) => r.citationId, (r) => toImage(r.media));
+  return groupBy(rows, (r) => r.citationId, (r) => toImage(r.media));
 }
 
 /** Bilder je Quelle: Hauptscan zuerst, dann SourceMedia (ohne Doppel). */

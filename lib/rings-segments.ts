@@ -8,7 +8,7 @@
 
 import { lineColorVar, slotAngles, slotLine } from "./ancestor-rings";
 import { chartColor } from "./chart-slices";
-import type { AncestorRingsDto, RingPersonDto } from "./services/ancestor-rings";
+import type { AncestorRingsDto } from "./services/ancestor-rings";
 import type { DescendantRingsDto } from "./services/descendant-rings";
 
 export type RingsData = AncestorRingsDto | DescendantRingsDto;
@@ -36,8 +36,6 @@ export type RingSegment = {
 /** Schlüssel eines Platzes; die Mitte heißt „root“. */
 export const slotKey = (generation: number, index: number) => `${generation}:${index}`;
 
-export const personName = (p: Pick<RingPersonDto, "givenName" | "familyName">) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 /** Vater und Mutter in den Mischfarben ihrer Seite (Großeltern-Linien). */
 export const PARENT_COLORS = [

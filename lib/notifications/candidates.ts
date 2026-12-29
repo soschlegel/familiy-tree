@@ -12,6 +12,7 @@ import { prisma } from "../prisma";
 import { fuzzyField } from "../dates";
 import { deceasedWithoutDeathDate } from "../life-status";
 import { canViewPerson, loadScope, personVisibilityFilter, type Scope } from "../scope";
+import { personName } from "../person-name";
 import type { BirthdayPerson } from "./birthdays";
 
 export type UserBirthdayCandidates = {
@@ -68,7 +69,7 @@ export async function loadBirthdayPersons(scope: Scope, personIds: readonly stri
   return rows
     .map((r) => ({
       id: r.id,
-      name: [r.givenName, r.familyName].filter(Boolean).join(" "),
+      name: personName(r),
       visible: canViewPerson(
         scope,
         r.families.map((f) => f.familyId),

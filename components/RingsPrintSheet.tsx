@@ -49,7 +49,8 @@ import {
   type PaperOrientation,
   type RingsPrintSettings,
 } from "@/lib/rings-print";
-import { personName, ringSegments, shownRingCount, slotKey, type RingSegment, type RingsData } from "@/lib/rings-segments";
+import { ringSegments, shownRingCount, slotKey, type RingSegment, type RingsData } from "@/lib/rings-segments";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 import { HelpLink } from "./HelpLink";
 import { RingsSlotLabel } from "./RingsSlotLabel";
 import { treeUrl } from "./tree-url";
@@ -248,7 +249,7 @@ export function RingsPrintSheet({ data, settings, today }: Props) {
     const life = person?.lifeSpan ?? "";
     const lines = person
       ? [fitName(person.givenName, person.familyName, plan.maxChars), plan.lines > 1 ? fitYears(life, Math.floor(plan.maxChars * 1.12)) : ""]
-      : [truncate("Nicht freigegeben", plan.maxChars), ""];
+      : [truncate(RESTRICTED_NAME, plan.maxChars), ""];
     if (!lines[0]) continue;
     const mid = (s.start + s.end) / 2;
     labels.push(

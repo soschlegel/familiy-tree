@@ -5,7 +5,6 @@ import { createContext, useContext, type MouseEvent } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
 
 import {
-  displayName,
   formatDate,
   lifeSpan,
   NODE_WIDTH,
@@ -26,6 +25,7 @@ import { MANUAL_KEY, type OriginEntry } from "@/lib/origin";
 import { GENDER_INITIALS_BG, GENDER_RING } from "./gender-style";
 import { isRecordedDeceased } from "@/lib/life-status";
 import { plural } from "@/lib/plural";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 import { StarIcon } from "./FavoriteButton";
 
 /** Was jenseits des Ausschnitts liegt (nur Fokus-Ansicht). */
@@ -158,7 +158,7 @@ function Card({
         </div>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[13px] font-medium text-stone-500 dark:text-stone-400">
-            Nicht freigegeben
+            {RESTRICTED_NAME}
           </div>
           <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-500">
             keine Angaben
@@ -168,7 +168,7 @@ function Card({
     );
   }
 
-  const name = displayName(person);
+  const name = personName(person);
   const isFocus = nav.mode === "focus" && nav.focusId === person.id;
 
   // Bezugsperson: Verwandtschaft unter der Karte, Ahnenlinie am Rand.

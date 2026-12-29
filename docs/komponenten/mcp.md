@@ -19,7 +19,10 @@ Schlüsselverwaltung in der Oberfläche: Seite `/ai-access` und die Routen
 | Datei | Aufgabe |
 |---|---|
 | `mcp/register.ts` | Gemeinsamer Aufbau: `createMcpServer(ctx)` erzeugt einen `McpServer` mit Name `familytree`, Titel „Stammbaum“, Version `0.1.0` und dem Server-Hinweis (`INSTRUCTIONS`). Registriert immer die Lesewerkzeuge, Prompts und die Ressource, die Schreibwerkzeuge nur bei `ctx.allowWrite`. Ohne Seiteneffekte beim Import. |
-| `mcp/tools.ts` | Alle Werkzeuge (`registerReadTools`, `registerWriteTools`), Ausgabeaufbereitung, `personResource` für die Ressource. |
+| `mcp/tools/index.ts` | Einstieg der Werkzeuge: `registerReadTools`, `registerWriteTools` — nur, was in welcher Reihenfolge registriert wird; gibt `personResource`, `errorResult` und den Typ `ToolContext` weiter. |
+| `mcp/tools/shared.ts` | Gemeinsame Bausteine: `ToolContext`, die Hüllen `run` (Zugang je Aufruf, alte Kennungen, Fehlertexte) und `runWrite` (Stufe `WRITE`, Änderungspaket, Suchindex), mehrfach benutzte Schemateile (`dateInput`, `refSchema`, `placesOutput` …). |
+| `mcp/tools/output.ts` | Ergebnisse aufbereiten, soweit mehrere Werkzeuge es brauchen (Person, Beziehung, Ereignis, Quelle, Beleg, Bild). |
+| `mcp/tools/<Thema>.ts` | Die Werkzeuge je Thema, siehe [Dateien der Werkzeuge](#dateien-der-werkzeuge). |
 | `mcp/prompts.ts` | Drei Prompt-Vorlagen und die Ressource `familytree://person/{id}`. |
 | `mcp/person-redirects.ts` | Alte Personen-Kennungen: `resolvePersonArgs` löst sie in den Eingaben jedes Werkzeugs auf (`person_id`, `other_person_id`, `from_person_id`, `to_person_id`, `person_ids`); `withResolvedFrom` ergänzt das Ausgabeschema dieser Werkzeuge um `resolvedFrom`. |
 | `mcp/format.ts` | Reine Formatierungsfunktionen: einheitliche Personenreferenz (`ref`), Lebensspanne, Datumsfelder in echter Genauigkeit (`dateFields`, `dateToken`), `appendResearchNote`. |
@@ -29,6 +32,27 @@ Schlüsselverwaltung in der Oberfläche: Seite `/ai-access` und die Routen
 | `app/api/media-upload/[token]/route.ts` | Route-Handler dazu: `PUT` → `handleMediaUpload`, alle übrigen Methoden → 405. |
 | `mcp/server.ts` | stdio-Server **nur für Entwicklung und automatische Tests** (siehe unten). |
 | `mcp/bootstrap.ts` | Nur für den stdio-Modus, wird als erstes Modul geladen: leitet alles, was auf stdout schreiben würde (`console.log` usw.), nach stderr um und gibt dem Transport einen eigenen Zugang zum echten stdout (`protocolOut`); lädt die `.env` aus dem Projektverzeichnis, ohne bereits gesetzte Variablen zu überschreiben. |
+
+### Dateien der Werkzeuge
+
+| Datei | Lesen | Schreiben |
+|---|---|---|
+| `persons.ts` | `search_persons`, `get_person` (und die Ressource, `personResource`) | `create_person`, `update_person`, `add_name_variant` |
+| `relationships.ts` | `get_ancestors`, `get_descendants`, `get_kinship`, `list_families` | `create_relationship`, `update_relationship`, `delete_relationship`, `set_person_families` |
+| `evaluations.ts` | `get_statistics`, `find_data_gaps`, `find_possible_duplicates`, `check_consistency` | — |
+| `events.ts` | `get_timeline`, `list_events` | `add_event`, `update_event`, `delete_event` |
+| `sources.ts` | `search_sources`, `search_notes`, `get_source` | `create_source`, `cite_source` |
+| `places.ts` | `get_place`, `suggest_place`, `list_places` | `assign_place` |
+| `duplicates.ts` | `list_duplicate_candidates`, `preview_person_merge` | `review_duplicate` |
+| `history.ts` | `list_history_events`, `list_history_areas` | `add_history_event`, `update_history_event`, `delete_history_event`, `set_builtin_history_event_hidden` |
+| `media.ts` | — | `add_media`, `request_media_upload`, `link_media` |
+| `change-sets.ts` | — | `begin_change_set` |
+
+Ein neues Werkzeug kommt in die Datei seines Themas. Namen, Reihenfolge,
+Beschreibungen und Schemata aller Werkzeuge hält
+`tests/mcp-tools-contract.test.ts` als Prüfwerte fest: Eine gewollte Änderung
+dort nachziehen (`-u`) und im Diff prüfen, dass nur die erwarteten Werkzeuge
+betroffen sind.
 
 ### Kontext der Werkzeuge (`ToolContext`)
 
@@ -481,6 +505,7 @@ werden nicht aufgelöst.
 | `tests/mcp.db.test.ts` | stdio-Server: alle Lesewerkzeuge, Prompts und Ressource, Maskierung, Schreibwerkzeuge mit Audit, Ereignisse/Namen/Orte/Belege an Ereignissen, Startverweigerung (ohne/unbekannter/gesperrter Benutzer, ohne KI-Recht, falsche Datenbank), KI-Recht „lesen“ trotz `MCP_ALLOW_WRITE`, Rechteänderung während der Sitzung, Start wie `npm run mcp:stdio` mit sauberem stdout |
 | `tests/person-redirect.db.test.ts` | Alte Kennungen: Auflösen in Eingaben (einzeln, Listen), `resolvedFrom` in Lese- und Schreibwerkzeugen samt Schema-Prüfung des Clients, Ressource, verborgene Zielperson wie unbekannt |
 | `tests/duplicate-review.db.test.ts` | KI-Vorprüfung: Werkzeuge und Prompt je Stufe, kein Zusammenführen-Werkzeug, Server-Hinweis; `list_duplicate_candidates` nur mit beiden sichtbaren Personen; `preview_person_merge` als Trockenlauf mit Rechten wie in der App; `review_duplicate` mit Rechten, ändert nichts außer der Einschätzung, Protokoll; „veraltet“ nach Änderung, Ersetzen; „kein Duplikat“ eines Menschen geht vor; Löschen entfernt die Einschätzung |
+| `tests/mcp-tools-contract.test.ts` | Vertrag nach außen ohne Datenbank: Name, Reihenfolge, Titel, Beschreibung, Schemata und Hinweise jedes Werkzeugs je Stufe als Prüfwert |
 | `tests/mcp-format.test.ts` | Formatierung: Personenreferenz, Lebensspanne, Recherchenotiz anhängen, ungenaue Daten |
 | `tests/media-links.db.test.ts` | `add_media` per base64 und per Adresse (mit ersetztem Netz), `link_media`, Rechte |
 | `tests/media-upload.db.test.ts` | `request_media_upload` und `PUT /api/media-upload/<Token>`: jede Zuordnungsart samt Protokoll, Änderungspaket, einmalig auch gleichzeitig, einheitliche 404, Größe mit und ohne `Content-Length`, Typ, Rechte beim Anfordern und erneut beim Hochladen (auch während der Übertragung), zusammengeführte Person, Höchstzahl, Aufräumen, Methoden, Anfragegrenze, Token nie in Datenbank oder Log |

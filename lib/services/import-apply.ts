@@ -52,6 +52,7 @@ import { lockFamilyGraph } from "./graph-lock";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
 import { checkRelationshipRules, loadRuleEdges, type RuleEdge } from "./relationship-rules";
 import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } from "../merge-rules";
+import { groupBy } from "../group-by";
 
 /**
  * Massenimport für GEDCOM- und andere Importe: Personen, Namen, Beziehungen,
@@ -573,11 +574,7 @@ async function applyInTx(
     // Datensatz wird damit aus diesem Baum zusätzlich wiedererkennbar, ohne
     // dass die Links anderer Bäume (bzw. des anderen Datensatzes einer
     // zusammengeführten Dublette) verloren gehen.
-    const linksOf = new Map<string, typeof links>();
-    for (const l of links) {
-      const id = (l as Record<string, unknown>)[col] as string;
-      linksOf.set(id, [...(linksOf.get(id) ?? []), l]);
-    }
+    const linksOf = groupBy(links, (l) => (l as Record<string, unknown>)[col] as string);
     const keysInRun = new Set(items.map((i) => i.externalKey).filter((k): k is string => Boolean(k)));
     const linkBy = new Map<string, (typeof links)[number]>();
     for (const i of wanted) {
