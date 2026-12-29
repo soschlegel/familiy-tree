@@ -18,6 +18,15 @@ Regeln für neue Einträge (AGENTS.md, Abschnitt 3 „Ausrollen“):
 - Geprüft von tests/release-notes.test.ts (lib/release-notes.ts).
 -->
 
+## 2026-12-29.2 — Schnellerer Export bei großen Stammbäumen
+
+- Der GEDCOM-Export ist bei großen Stammbäumen deutlich schneller, und die
+  App bleibt währenddessen für alle anderen bedienbar. Bisher konnte ein
+  Export sie für viele Sekunden anhalten.
+- Auch beim Herunterladen einer Sicherung reagiert die App weiter.
+- Fragt ein KI-Assistent nach der Zeitleiste einer großen Familie, kommt die
+  Antwort in wenigen Sekunden statt nach Minuten.
+
 ## 2026-12-29.1 — Hilfe an Ort und Stelle, sichereres Bearbeiten
 
 - Die Hilfe kommt zu dir: Ein Klick auf das **?** öffnet die passende
