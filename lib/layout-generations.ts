@@ -1,3 +1,4 @@
+import { orderLayers } from "./layer-order";
 import {
   indexTree,
   NODE_HEIGHT,
@@ -12,7 +13,8 @@ import {
   type TreePerson,
   type Waypoint,
 } from "./tree-layout";
-import { assignDrops, HANDLE_OFFSET, JUNCTION_SIZE, marriageAnchorX, type LineNet } from "./tree-lines";
+import { TimelineRouter, type TimelineNet } from "./timeline-lines";
+import { assignDrops, HANDLE_OFFSET, HANDLE_TOP, JUNCTION_SIZE, marriageAnchorX, type LineNet, type Point } from "./tree-lines";
 
 /**
  * Generationen-Layout.
@@ -49,6 +51,8 @@ const CONNECTOR = 56;
  */
 export const EVENT_BOX = { width: 88, height: 84 } as const;
 const EVENT_GAP = 6;
+/** Zeitstrahl: Platz über und unter einem Kasten, damit eine Linie dort noch abbiegen kann. */
+const LINE_ROOM = 32;
 
 /**
  * Ein Kasten im Layout: eine Person, ein Ehepaar auf einer Doppelkarte — oder
@@ -70,6 +74,13 @@ type Unit = {
   x: number;
   dummy: boolean;
 };
+
+/**
+ * Zeitstrahl: Abstand zweier Nachbarn, die auf verschiedener Höhe stehen. Gut
+ * eine halbe Karte — die Linie in die Mitte der unteren läuft noch neben der
+ * oberen vorbei, die aus der Mitte der oberen neben der unteren.
+ */
+const STAGGER = NODE_WIDTH / 2 + 20;
 
 /** Breite des Korridors, den eine durchlaufende Linie beansprucht. */
 const DUMMY_WIDTH = 24;
@@ -317,248 +328,25 @@ function buildUnits(
 }
 
 /**
- * Ordnet die Kästen innerhalb jeder Generation. Verwendet das übliche
- * Baryzentrum-Verfahren: jeder Kasten rückt an die mittlere Position seiner
- * Nachbarn in der angrenzenden Generation. Abwechselnd von oben nach unten und
- * zurück, bis sich die Zahl der Kreuzungen nicht mehr verbessert.
+ * Ordnet die Kästen innerhalb jeder Generation (`orderLayers` in
+ * lib/layer-order.ts). `couples`: Ehepaare auf zwei getrennten Karten. Ihre
+ * Ehe-Linie läuft unter der Reihe entlang und kreuzt alles, was dazwischen
+ * nach unten führt — ein gedachter gemeinsamer Punkt in der Ebene darunter
+ * lässt sie mitzählen und holt die beiden nebeneinander.
  */
-function orderUnits(units: Unit[], segments: Segment[]): void {
-  const layers = new Map<number, Unit[]>();
-  for (const u of units) {
-    const list = layers.get(u.generation);
-    if (list) list.push(u);
-    else layers.set(u.generation, [u]);
+function orderUnits(units: Unit[], segments: Segment[], couples: [Unit, Unit][]): void {
+  const number = new Map(units.map((u, i) => [u, i]));
+  const layer = units.map((u) => u.generation);
+  const links = segments
+    // Widersprüchliche Daten: Kind auf oder über der Ebene der Eltern.
+    .filter(({ upper, lower }) => lower.generation === upper.generation + 1)
+    .map(({ upper, lower }): [number, number] => [number.get(upper)!, number.get(lower)!]);
+  for (const [a, b] of couples) {
+    links.push([number.get(a)!, layer.length], [number.get(b)!, layer.length]);
+    layer.push(a.generation + 1);
   }
-
-  const generations = [...layers.keys()].sort((a, b) => a - b);
-  for (const g of generations) {
-    layers.get(g)!.forEach((u, i) => (u.order = i));
-  }
-
-  // Nachbarn je Kasten, getrennt nach Richtung.
-  const up = new Map<string, Set<string>>();
-  const down = new Map<string, Set<string>>();
-  const add = (m: Map<string, Set<string>>, k: string, v: string) => {
-    const s = m.get(k);
-    if (s) s.add(v);
-    else m.set(k, new Set([v]));
-  };
-
-  for (const { upper, lower } of segments) {
-    add(down, upper.id, lower.id);
-    add(up, lower.id, upper.id);
-  }
-
-  const orderOf = new Map<string, number>();
-  const sync = () => {
-    orderOf.clear();
-    for (const u of units) orderOf.set(u.id, u.order);
-  };
-  sync();
-
-  const barycenter = (id: string, m: Map<string, Set<string>>) => {
-    const neighbours = m.get(id);
-    if (!neighbours || neighbours.size === 0) return null;
-    let sum = 0;
-    for (const n of neighbours) sum += orderOf.get(n) ?? 0;
-    return sum / neighbours.size;
-  };
-
-  // Kanten nach Generationenpaar vorsortieren. Kreuzen können sich nur Kanten
-  // zwischen denselben beiden Ebenen — ohne diese Gruppierung wäre das Zählen
-  // quadratisch in der Gesamtzahl aller Kanten und bei größeren Beständen zu
-  // langsam, weil es bei jedem Tauschversuch neu läuft.
-  const linkGroups = new Map<string, { a: Unit; b: Unit }[]>();
-  for (const { upper, lower } of segments) {
-    const key = `${upper.generation}-${lower.generation}`;
-    const group = linkGroups.get(key);
-    if (group) group.push({ a: upper, b: lower });
-    else linkGroups.set(key, [{ a: upper, b: lower }]);
-  }
-
-  const crossingsIn = (group: { a: Unit; b: Unit }[]) => {
-    let total = 0;
-    for (let i = 0; i < group.length; i++) {
-      for (let j = i + 1; j < group.length; j++) {
-        const p = group[i];
-        const q = group[j];
-        if ((p.a.order - q.a.order) * (p.b.order - q.b.order) < 0) total++;
-      }
-    }
-    return total;
-  };
-
-  const countCrossings = () => {
-    let total = 0;
-    for (const group of linkGroups.values()) total += crossingsIn(group);
-    return total;
-  };
-
-  // Ein Tausch innerhalb einer Generation ändert nur die Kreuzungen der
-  // Gruppen, die diese Generation berühren. Beim Nachbessern genügt es daher,
-  // diese neu zu zählen — das Ergebnis ist dasselbe, aber um ein Vielfaches
-  // schneller (spürbar beim Umschalten auf den Zeitstrahl).
-  const groupsByGeneration = new Map<number, { a: Unit; b: Unit }[][]>();
-  for (const group of linkGroups.values()) {
-    const gens = new Set([group[0].a.generation, group[0].b.generation]);
-    for (const g of gens) {
-      const list = groupsByGeneration.get(g);
-      if (list) list.push(group);
-      else groupsByGeneration.set(g, [group]);
-    }
-  }
-  const crossingsAround = (g: number) => {
-    let total = 0;
-    for (const group of groupsByGeneration.get(g) ?? []) total += crossingsIn(group);
-    return total;
-  };
-
-  /**
-   * Noch gezielter: Tauschen zwei NACHBARN a und b, ändert sich nur, ob sich
-   * Linien von a mit Linien von b kreuzen — und zwar kippt genau jedes
-   * solche Paar mit verschiedenen anderen Enden. Das ist O(Grad(a)·Grad(b))
-   * statt quadratisch in der Kantenzahl. Für die seltenen Linien innerhalb
-   * einer Ebene greift weiter die vollständige Zählung (crossingsAround).
-   */
-  type Incidence = { key: string; other: Unit; upperSide: boolean };
-  const incidences = new Map<string, Incidence[]>();
-  const flatUnits = new Set<string>();
-  for (const { upper, lower } of segments) {
-    const key = `${upper.generation}-${lower.generation}`;
-    if (upper.generation === lower.generation) {
-      flatUnits.add(upper.id);
-      flatUnits.add(lower.id);
-    }
-    const push = (u: Unit, inc: Incidence) => {
-      const list = incidences.get(u.id);
-      if (list) list.push(inc);
-      else incidences.set(u.id, [inc]);
-    };
-    push(upper, { key, other: lower, upperSide: true });
-    push(lower, { key, other: upper, upperSide: false });
-  }
-  /** Änderung der Kreuzungszahl, wenn a (links) und b (rechts) tauschen; null = unbekannt. */
-  const swapDelta = (a: Unit, b: Unit): number | null => {
-    if (flatUnits.has(a.id) || flatUnits.has(b.id)) return null;
-    let delta = 0;
-    for (const e of incidences.get(a.id) ?? []) {
-      for (const f of incidences.get(b.id) ?? []) {
-        if (e.key !== f.key || e.upperSide !== f.upperSide) continue;
-        const diff = e.other.order - f.other.order;
-        if (diff === 0) continue;
-        const crossingBefore = (a.order - b.order) * diff < 0;
-        delta += crossingBefore ? -1 : 1;
-      }
-    }
-    return delta;
-  };
-
-  let best = countCrossings();
-  let bestOrder = new Map(units.map((u) => [u.id, u.order]));
-
-  for (let sweep = 0; sweep < 12; sweep++) {
-    const forward = sweep % 2 === 0;
-    const sequence = forward ? generations : [...generations].reverse();
-
-    for (const g of sequence) {
-      const layer = layers.get(g)!;
-      const source = forward ? up : down;
-
-      const scored = layer.map((u) => ({
-        unit: u,
-        key: barycenter(u.id, source) ?? u.order,
-      }));
-      scored.sort((a, b) => a.key - b.key || a.unit.order - b.unit.order);
-      scored.forEach((s, i) => (s.unit.order = i));
-      layers.set(
-        g,
-        scored.map((s) => s.unit),
-      );
-      sync();
-    }
-
-    const crossings = countCrossings();
-    if (crossings < best) {
-      best = crossings;
-      bestOrder = new Map(units.map((u) => [u.id, u.order]));
-    }
-  }
-
-  const snapshot = () => new Map(units.map((u) => [u.id, u.order]));
-  const restore = (snap: Map<string, number>) => {
-    for (const u of units) u.order = snap.get(u.id) ?? u.order;
-    for (const g of generations) {
-      layers.get(g)!.sort((a, b) => a.order - b.order);
-    }
-    sync();
-  };
-
-  restore(bestOrder);
-
-  /**
-   * Nachbesserung durch Tausch benachbarter Kästen.
-   *
-   * Gleichwertige Tausche werden dabei ZUGELASSEN, nicht nur verbessernde.
-   * Grund: manche Kreuzung löst sich erst auf, wenn zwei Generationen
-   * gemeinsam umsortiert werden — der erste Schritt dorthin bringt für sich
-   * genommen noch keinen Gewinn. Ohne diese Seitwärtsbewegung bleibt das
-   * Verfahren davor stecken. Der beste je erreichte Stand wird mitgeführt und
-   * am Ende wiederhergestellt, sodass die Lockerung nichts verschlechtern kann.
-   */
-  // Bei sehr großen Beständen kostet die Nachbesserung mehr, als sie bringt —
-  // dann bleibt es beim Baryzentrum-Ergebnis.
-  const refine = units.length <= 400;
-
-  // Laufende Gesamtzahl; je Tausch wird nur der betroffene Ausschnitt neu
-  // gezählt. (orderOf/sync braucht hier niemand — nur das Baryzentrum oben.)
-  let current = refine ? countCrossings() : 0;
-
-  for (let pass = 0; refine && pass < 12; pass++) {
-    let improvedStrictly = false;
-    let moved = false;
-
-    for (const g of generations) {
-      const layer = layers.get(g)!;
-      for (let i = 0; i + 1 < layer.length; i++) {
-        const before = current;
-        const a = layer[i];
-        const b = layer[i + 1];
-        const delta = swapDelta(a, b);
-        const localBefore = delta === null ? crossingsAround(g) : 0;
-
-        [a.order, b.order] = [b.order, a.order];
-        layer[i] = b;
-        layer[i + 1] = a;
-
-        const after =
-          delta === null ? before - localBefore + crossingsAround(g) : before + delta;
-        // Gleichwertige Tausche in jedem zweiten Durchlauf zulassen.
-        const acceptTie = after === before && pass % 2 === 1;
-
-        if (after < before || acceptTie) {
-          current = after;
-          moved = true;
-          if (after < before) improvedStrictly = true;
-          if (after < best) {
-            best = after;
-            bestOrder = snapshot();
-          }
-        } else {
-          [a.order, b.order] = [b.order, a.order];
-          layer[i] = a;
-          layer[i + 1] = b;
-        }
-      }
-    }
-
-    // Erst abbrechen, wenn auch ein Durchlauf MIT erlaubten Seitwärtsschritten
-    // nichts mehr bewegt hat. Sonst endet das Verfahren schon nach dem ersten,
-    // strengen Durchlauf — und genau der Seitwärtsschritt, der die letzte
-    // Kreuzung auflöst, käme nie zustande.
-    if (!moved && !improvedStrictly && pass % 2 === 1) break;
-  }
-
-  restore(bestOrder);
+  const position = orderLayers({ layer, links });
+  units.forEach((u, i) => (u.order = position[i]));
 }
 
 /**
@@ -580,7 +368,11 @@ function placeHorizontally(
   byGeneration: Map<number, Unit[]>,
   units: Unit[],
   segments: Segment[],
+  staggered: GenerationsOptions["staggered"],
 ): void {
+  /** Abstand der linken Kanten zweier Nachbarn. */
+  const pitchOf = (left: Unit, right: Unit) =>
+    left.person && right.person && staggered?.(left.person, right.person) ? STAGGER : unitWidth(left) + H_GAP;
   const parentsOfUnit = new Map<string, Set<Unit>>();
   const childrenOfUnit = new Map<string, Set<Unit>>();
   const add = (m: Map<string, Set<Unit>>, k: string, v: Unit) => {
@@ -600,10 +392,10 @@ function placeHorizontally(
   // Ausgangsverteilung: dicht gepackt.
   for (const g of generations) {
     let x = 0;
-    for (const u of byGeneration.get(g)!) {
+    byGeneration.get(g)!.forEach((u, i, layer) => {
+      if (i > 0) x += pitchOf(layer[i - 1], u);
       u.x = x;
-      x += unitWidth(u) + H_GAP;
-    }
+    });
   }
 
   /**
@@ -623,10 +415,10 @@ function placeHorizontally(
     // steigend" — dafür ist PAV exakt und linear.
     const offset: number[] = [];
     let acc = 0;
-    for (const u of layer) {
+    layer.forEach((u, i) => {
+      if (i > 0) acc += pitchOf(layer[i - 1], u);
       offset.push(acc);
-      acc += unitWidth(u) + H_GAP;
-    }
+    });
     const blocks: { sum: number; count: number }[] = [];
     for (let i = 0; i < layer.length; i++) {
       blocks.push({ sum: layer[i].x - offset[i], count: 1 });
@@ -710,6 +502,9 @@ function compactColumns(units: Unit[]): void {
     u.x -= by;
   }
 }
+
+/** Kennung der Ehe-Linie zwischen zwei Kästen, unabhängig von der Richtung. */
+export const partnerEdgeId = (a: string, b: string) => `partner:${a < b ? `${a}-${b}` : `${b}-${a}`}`;
 
 const pairKey = (source: Unit, target: Unit) => `${source.id}->${target.id}`;
 
@@ -802,6 +597,11 @@ export type GenerationsOptions = {
    * zur Fokusperson ergeben. Personen ohne Eintrag landen auf Ebene 0.
    */
   generations?: Map<string, number>;
+  /**
+   * Dürfen sich diese beiden Nachbarn einer Reihe seitlich überdecken? Für den
+   * Zeitstrahl, in dem sie auf verschiedener Höhe stehen können.
+   */
+  staggered?: (left: TreePerson, right: TreePerson) => boolean;
   /** Senkrechter Abstand zwischen zwei Kartenreihen (Standard: V_GAP). */
   rowGap?: number;
 };
@@ -885,7 +685,14 @@ export function layoutGenerations(
     segments.push({ upper: previous, lower: pair.target });
   }
 
-  orderUnits(units, segments);
+  const couples: [Unit, Unit][] = [];
+  for (const r of data.relationships) {
+    if (r.type !== "PARTNER_OF") continue;
+    const a = unitById.get(anchorOf.get(r.fromPersonId) ?? "");
+    const b = unitById.get(anchorOf.get(r.toPersonId) ?? "");
+    if (a && b && a !== b && a.generation === b.generation) couples.push([a, b]);
+  }
+  orderUnits(units, segments, couples);
 
   const byGeneration = new Map<number, Unit[]>();
   for (const u of units) {
@@ -897,7 +704,7 @@ export function layoutGenerations(
     layer.sort((a, b) => a.order - b.order);
   }
 
-  placeHorizontally(byGeneration, units, segments);
+  placeHorizontally(byGeneration, units, segments, options.staggered);
 
   // Seiten der Partner erst jetzt festlegen: dafür müssen die Eltern stehen.
   // Ein Kasten heißt wie seine linke Person, danach also neu verankern.
@@ -913,14 +720,6 @@ export function layoutGenerations(
   const bundled = [...pairs.values()];
   pairs.clear();
   for (const pair of bundled) pairs.set(pairKey(pair.source, pair.target), pair);
-
-  // Spuren (nur noch für den Zeitstrahl, siehe layoutTimeline) so vergeben, dass in derselben Generation benachbarte Eltern nie
-  // dieselbe erwischen. Vier reichen: mehr Spuren als nebeneinanderliegende
-  // Elternteile bringt nichts, und der Zwischenraum ist begrenzt.
-  const laneOf = new Map<string, number>();
-  for (const layer of byGeneration.values()) {
-    layer.forEach((u, i) => laneOf.set(u.id, i % 4));
-  }
 
   const marriageByPair = new Map<string, (typeof data.relationships)[number]>();
   for (const r of data.relationships) {
@@ -982,9 +781,6 @@ export function layoutGenerations(
       sourceId: pair.source.id,
       targetId: pair.target.id,
       kind: "parent",
-      // Spur aus der Position des Elternteils in seiner Generation: alle
-      // Kinder eines Elternteils teilen sie, benachbarte Eltern nicht.
-      lane: laneOf.get(pair.source.id) ?? 0,
       sourceSide: sideIn(pair.source, pair.from),
       targetSide: sideIn(pair.target, pair.to),
       // Korridor durch die übersprungenen Ebenen.
@@ -1003,7 +799,7 @@ export function layoutGenerations(
 
     {
       const [a, b] = source < target ? [source, target] : [target, source];
-      const id = `partner:${a}-${b}`;
+      const id = partnerEdgeId(a, b);
       if (seen.has(id)) continue;
       seen.add(id);
       edges.push({
@@ -1269,7 +1065,6 @@ export function layoutTimeline(data: TreeData) {
   // Geburtsjahr die Höhe, und eine gemeinsame Karte zwänge beide Partner auf
   // dieselbe — bei Norbert (*1962) und Petra (*1967) sichtbar falsch. Die Ehe
   // erscheint hier ohnehin als eigener Knoten an ihrem Datum.
-  const base = layoutGenerations(data, { mergeCouples: false });
   const idx = indexTree(data);
 
   const years = data.persons
@@ -1315,6 +1110,17 @@ export function layoutTimeline(data: TreeData) {
     offsets.get(year) ??
     (year < minYear ? TIMELINE_TOP : cursor);
 
+  // Wie weit zwei Karten senkrecht mindestens auseinander sein müssen, damit
+  // sie übereinander stehen dürfen und eine Linie dazwischen Platz hat.
+  const BAND = NODE_HEIGHT + LINE_ROOM;
+  const base = layoutGenerations(data, {
+    mergeCouples: false,
+    staggered: (a, b) => {
+      const [ya, yb] = [yearOf(a.birthDate), yearOf(b.birthDate)];
+      return ya !== null && yb !== null && Math.abs(toY(ya) - toY(yb)) >= BAND;
+    },
+  });
+
   const undatedBandY = toY(maxYear) + NODE_HEIGHT + 140;
 
   const nodes: LayoutNode[] = [];
@@ -1337,210 +1143,30 @@ export function layoutTimeline(data: TreeData) {
     nodes.push({ ...node, y: toY(year) });
   }
 
-  // Undatierte nebeneinander in ihr Band legen.
-  undated.forEach((node, i) => {
-    nodes.push({ ...node, x: i * (NODE_WIDTH * 2 + H_GAP) });
-  });
+  nodes.push(...undated);
 
   /**
-   * Waagerechte Anordnung für die Zeitachse neu bestimmen.
-   *
-   * Die Ausgangspositionen stammen aus der Generationenansicht, wo die Höhen
-   * gleichmäßig verteilt sind. Hier bestimmt das Geburtsjahr die Höhe, und
-   * dieselben x-Werte passen dann nicht mehr: Eltern und Kinder driften
-   * auseinander (in einem Fall 440px), sodass sich der Baum diagonal über die
-   * Fläche zieht.
-   *
-   * Deshalb abwechselnd: jeden Knoten zur Mitte seiner Verwandten ziehen, dann
-   * Überschneidungen auflösen. Anders als in der Generationenansicht gibt es
-   * hier keine Zeilen — überschneiden können sich alle Knoten, deren Höhen
-   * nah beieinander liegen.
+   * Waagerecht bleibt die Generationenansicht: Dort steht jeder bei seinen
+   * Verwandten, in der Reihenfolge mit den wenigsten Kreuzungen, und in
+   * übersprungenen Ebenen sind Korridore frei. Karten verschiedener
+   * Generationen, deren Jahre nah beieinanderliegen, rücken auseinander — von
+   * links nach rechts, jede nur so weit wie nötig.
    */
-  const boxWidth = (n: LayoutNode) =>
-    NODE_WIDTH * (n.partner ? 2 : 1) + (n.partner ? CONNECTOR : 0);
-  const centerOf = (n: LayoutNode) => n.x + boxWidth(n) / 2;
-
-  const relatives = new Map<string, LayoutNode[]>();
-  const addRelative = (a: string, b: LayoutNode) => {
-    const list = relatives.get(a);
-    if (list) list.push(b);
-    else relatives.set(a, [b]);
-  };
-  const nodeOf = new Map(nodes.map((n) => [n.person.id, n]));
-
-  for (const r of data.relationships) {
-    const a = nodeOf.get(r.fromPersonId);
-    const b = nodeOf.get(r.toPersonId);
-    if (!a || !b || a === b) continue;
-    addRelative(a.person.id, b);
-    addRelative(b.person.id, a);
-  }
-
-  const overlaps = (a: LayoutNode, b: LayoutNode) =>
-    Math.abs(a.y - b.y) < NODE_HEIGHT + 12;
-
-  // Geschwistergruppen: Kinder mit derselben Elternmenge, nach Höhe sortiert
-  // (auf der Zeitachse also nach Geburtsjahr).
-  const groupsByParents = new Map<
-    string,
-    { parents: LayoutNode[]; children: LayoutNode[] }
-  >();
-
-  // Nach einzelnen Elternteilen gruppieren, nicht nach der exakten Elternmenge:
-  // ist bei einem Kind nur ein Elternteil erfasst und beim Geschwister beides,
-  // wären es sonst zwei Gruppen — und die beiden landeten übereinander.
-  for (const r of data.relationships) {
-    if (r.type !== "PARENT_OF") continue;
-    const parent = nodeOf.get(r.fromPersonId);
-    const child = nodeOf.get(r.toPersonId);
-    if (!parent || !child) continue;
-
-    const group = groupsByParents.get(r.fromPersonId);
-    if (group) {
-      if (!group.children.includes(child)) group.children.push(child);
-    } else {
-      groupsByParents.set(r.fromPersonId, {
-        parents: [parent],
-        children: [child],
-      });
-    }
-  }
-
-  const siblingGroups = [...groupsByParents.values()]
-    .filter((g) => g.parents.length > 0)
-    .map((g) => ({
-      parents: g.parents,
-      children: [...g.children].sort((a, b) => a.y - b.y),
-    }));
-
-  for (let pass = 0; pass < 24; pass++) {
-    // Anziehen.
-    for (const node of nodes) {
-      const kin = relatives.get(node.person.id);
-      if (!kin || kin.length === 0) continue;
-      const target =
-        kin.reduce((sum, other) => sum + centerOf(other), 0) / kin.length;
-      // Nur zur Hälfte nachgeben, sonst schaukelt sich die Anordnung auf.
-      node.x += (target - boxWidth(node) / 2 - node.x) * 0.5;
-    }
-
-    /**
-     * Geschwister seitlich verteilen.
-     *
-     * Ohne das ziehen alle Kinder eines Elternpaares auf dieselbe Zielmitte
-     * und stapeln sich in einer Spalte — sichtbar bei zwei Geschwistern, die
-     * 8 Jahre trennen und die deshalb nicht kollidieren, aber exakt
-     * untereinander landeten. Geschwister werden daher symmetrisch um
-     * die Elternmitte gelegt, nach Geburtsjahr sortiert.
-     */
-    for (const group of siblingGroups) {
-      if (group.children.length < 2) continue;
-
-      const anchor =
-        group.parents.reduce((sum, p) => sum + centerOf(p), 0) /
-        group.parents.length;
-
-      const widths = group.children.map(boxWidth);
-      const total =
-        widths.reduce((a, b) => a + b, 0) + H_GAP * (widths.length - 1);
-
-      let cursor = anchor - total / 2;
-      for (let i = 0; i < group.children.length; i++) {
-        const child = group.children[i];
-        const desired = cursor;
-        cursor += widths[i] + H_GAP;
-        child.x += (desired - child.x) * 0.5;
+  const bands = new Map<number, LayoutNode[]>();
+  for (const node of [...nodes].sort((a, b) => a.x - b.x || a.y - b.y)) {
+    const band = Math.floor(node.y / BAND);
+    for (let b = band - 1; b <= band + 1; b++) {
+      for (const other of bands.get(b) ?? []) {
+        if (Math.abs(other.y - node.y) < BAND) node.x = Math.max(node.x, other.x + NODE_WIDTH + H_GAP);
       }
     }
-
-    // Auseinanderschieben.
-    const byX = [...nodes].sort((a, b) => a.x - b.x);
-    for (let i = 0; i < byX.length; i++) {
-      for (let j = i + 1; j < byX.length; j++) {
-        const left = byX[i];
-        const right = byX[j];
-        if (!overlaps(left, right)) continue;
-        const min = left.x + boxWidth(left) + H_GAP;
-        if (right.x < min) right.x = min;
-      }
-    }
-  }
-
-  /**
-   * Unabhängige Familiengruppen zusammenschieben.
-   *
-   * Zwischen Gruppen, die keine gemeinsame Beziehung haben, wirkt keine
-   * Anziehung — sie behalten die Abstände aus der Generationenansicht und
-   * werden vom Auseinanderschieben zusätzlich getrennt. Beim Filtern auf
-   * mehrere Familien klafft dadurch eine Lücke, die nichts aussagt. Die
-   * Gruppen werden deshalb in ihrer bisherigen Reihenfolge dicht gepackt.
-   */
-  const componentOf = new Map<string, number>();
-  {
-    const neighbours = new Map<string, string[]>();
-    for (const r of data.relationships) {
-      (neighbours.get(r.fromPersonId) ??
-        neighbours.set(r.fromPersonId, []).get(r.fromPersonId)!).push(
-        r.toPersonId,
-      );
-      (neighbours.get(r.toPersonId) ??
-        neighbours.set(r.toPersonId, []).get(r.toPersonId)!).push(
-        r.fromPersonId,
-      );
-    }
-
-    let current = 0;
-    for (const node of nodes) {
-      if (componentOf.has(node.person.id)) continue;
-      const queue = [node.person.id];
-      componentOf.set(node.person.id, current);
-      while (queue.length > 0) {
-        const id = queue.pop()!;
-        for (const next of neighbours.get(id) ?? []) {
-          if (componentOf.has(next)) continue;
-          componentOf.set(next, current);
-          queue.push(next);
-        }
-      }
-      current++;
-    }
-  }
-
-  const groups = new Map<number, LayoutNode[]>();
-  for (const node of nodes) {
-    const key = componentOf.get(node.person.id) ?? 0;
-    const list = groups.get(key);
+    const list = bands.get(band);
     if (list) list.push(node);
-    else groups.set(key, [node]);
-  }
-
-  if (groups.size > 1) {
-    const ordered = [...groups.values()].sort(
-      (a, b) =>
-        Math.min(...a.map((n) => n.x)) - Math.min(...b.map((n) => n.x)),
-    );
-
-    let offset = 0;
-    for (const group of ordered) {
-      const from = Math.min(...group.map((n) => n.x));
-      const to = Math.max(...group.map((n) => n.x + boxWidth(n)));
-      const shift = offset - from;
-      for (const node of group) node.x += shift;
-      offset += to - from + H_GAP * 2;
-    }
+    else bands.set(band, [node]);
   }
 
   // Hochzeiten als eigene Ereignisse einsortieren.
-  const anchorX = new Map<string, number>();
-  const anchorNode = new Map<string, string>();
-  for (const node of nodes) {
-    anchorX.set(node.person.id, node.x);
-    anchorNode.set(node.person.id, node.person.id);
-    if (node.partner) {
-      anchorX.set(node.partner.id, node.x + NODE_WIDTH);
-      anchorNode.set(node.partner.id, node.person.id);
-    }
-  }
+  const nodeOf = new Map(nodes.map((n) => [n.person.id, n]));
 
   const events: MarriageEvent[] = [];
   for (const r of data.relationships) {
@@ -1548,9 +1174,7 @@ export function layoutTimeline(data: TreeData) {
     const year = yearOf(r.startDate);
     if (year === null) continue;
 
-    const ax = anchorX.get(r.fromPersonId);
-    const bx = anchorX.get(r.toPersonId);
-    if (ax === undefined || bx === undefined) continue;
+    if (!nodeOf.has(r.fromPersonId) || !nodeOf.has(r.toPersonId)) continue;
 
     const a = idx.byId.get(r.fromPersonId);
     const b = idx.byId.get(r.toPersonId);
@@ -1567,8 +1191,8 @@ export function layoutTimeline(data: TreeData) {
       primaryMediaId: r.primaryMediaId,
       partnerAId: r.fromPersonId,
       partnerBId: r.toPersonId,
-      anchorAId: anchorNode.get(r.fromPersonId)!,
-      anchorBId: anchorNode.get(r.toPersonId)!,
+      anchorAId: r.fromPersonId,
+      anchorBId: r.toPersonId,
       partnerNames: [a, b]
         .filter((p): p is TreePerson => Boolean(p))
         .map((p) => p.givenName)
@@ -1576,53 +1200,7 @@ export function layoutTimeline(data: TreeData) {
     });
   }
 
-  /**
-   * Die Hochzeit steht auf ihrem Jahr zwischen den Partnern. Liegt dort schon
-   * eine Personenkarte (oder eine andere Hochzeit), weicht sie auf die
-   * nächste freie Stelle aus — sonst verdeckte der Marker die Karte (in den
-   * Mock-Daten an rund 26 Stellen). Seitlich ausweichen ist billiger als
-   * senkrecht: eine senkrechte Verschiebung verfälscht die Zeitachse.
-   */
-  const blockers = nodes.map((n) => ({ x: n.x, y: n.y, w: boxWidth(n), h: NODE_HEIGHT }));
-  const eventBlocked = (x: number, y: number) =>
-    blockers.some(
-      (b) =>
-        x < b.x + b.w + EVENT_GAP &&
-        b.x < x + EVENT_BOX.width + EVENT_GAP &&
-        y < b.y + b.h + EVENT_GAP &&
-        b.y < y + EVENT_BOX.height + EVENT_GAP,
-    );
-  /** Kosten je Pixel Abweichung: senkrecht (Zeit) viermal so teuer wie seitlich. */
-  const VERTICAL_COST = 4;
-  const eventPositions = new Map<string, { x: number; y: number }>();
-  for (const ev of events) {
-    const ax = anchorX.get(ev.partnerAId)!;
-    const bx = anchorX.get(ev.partnerBId)!;
-    const wantedX = (ax + bx) / 2;
-    const wantedY = toY(yearOf(ev.date)!);
-    let best = { x: wantedX, y: wantedY };
-    if (eventBlocked(wantedX, wantedY)) {
-      const xs = [wantedX];
-      const ys = [wantedY];
-      for (const b of blockers) {
-        xs.push(b.x + b.w + EVENT_GAP, b.x - EVENT_BOX.width - EVENT_GAP);
-        ys.push(b.y + b.h + EVENT_GAP, b.y - EVENT_BOX.height - EVENT_GAP);
-      }
-      let bestCost = Infinity;
-      for (const x of xs) {
-        for (const y of x === wantedX ? ys : [wantedY]) {
-          const cost = Math.abs(x - wantedX) + VERTICAL_COST * Math.abs(y - wantedY);
-          // Gleichstand: der Reihe nach (deterministisch) der erste.
-          if (cost < bestCost && !eventBlocked(x, y)) {
-            bestCost = cost;
-            best = { x, y };
-          }
-        }
-      }
-    }
-    eventPositions.set(ev.id, best);
-    blockers.push({ x: best.x, y: best.y, w: EVENT_BOX.width, h: EVENT_BOX.height });
-  }
+  const { edges, junctions, eventPositions, eventRoutes } = routeTimeline(base, nodeOf, events, toY);
 
   const axis = {
     minYear,
@@ -1638,68 +1216,115 @@ export function layoutTimeline(data: TreeData) {
     axis.ticks.push({ year: y, y: toY(y) });
   }
 
-  /**
-   * Korridore auf die Zeitachse umrechnen. Ihre Höhen stammen aus der
-   * Generationenansicht; hier bestimmt aber das Geburtsjahr die Position, und
-   * eine unveränderte Höhe zeigt ins Leere — die Linie liefe quer durch fremde
-   * Karten statt zwischen ihnen hindurch. Die waagerechte Lage des Korridors
-   * bleibt, die Höhe wird zwischen Quelle und Ziel verteilt.
-   */
-  const nodeY = new Map<string, number>();
-  const nodeX = new Map<string, number>();
-  for (const n of nodes) {
-    nodeY.set(n.person.id, n.y);
-    nodeX.set(n.person.id, n.x + NODE_WIDTH / 2);
-  }
-
-  // Die Höhen der waagerechten Stücke (`drop`) gelten nur für gleichmäßige
-  // Kartenreihen; hier staffeln feste Spuren (`lane`) die Linien.
-  const edges = base.edges.map(({ drop: _drop, ...e }) => {
-    if (!e.waypoints?.length) return e;
-
-    const sy = nodeY.get(e.sourceId);
-    const ty = nodeY.get(e.targetId);
-    if (sy === undefined || ty === undefined) return { ...e, waypoints: [] };
-
-    const from = sy + NODE_HEIGHT;
-    const span = ty - from;
-    const count = e.waypoints.length;
-
-    return {
-      ...e,
-      waypoints: e.waypoints.map((w, i) => ({
-        x: w.x,
-        y: from + (span * (i + 1)) / (count + 1),
-      })),
-    };
-  });
-
-  // Treffpunkte auf die Zeitachse umrechnen: mittig zwischen dem unteren
-  // Elternteil und dem oberen Kind, in echten Zeitkoordinaten.
-  const junctions = base.junctions
-    .map(({ parentRoutes: _in, childRoutes: _out, ...j }) => {
-      const parentY = j.parentUnitIds
-        .map((id) => nodeY.get(id))
-        .filter((y): y is number => y !== undefined);
-      const childY = j.childUnitIds
-        .map((id) => nodeY.get(id))
-        .filter((y): y is number => y !== undefined);
-      if (parentY.length === 0 || childY.length === 0) return null;
-
-      const parentX = j.parentUnitIds
-        .map((id) => nodeX.get(id))
-        .filter((x): x is number => x !== undefined);
-
-      return {
-        ...j,
-        x: parentX.length
-          ? parentX.reduce((a, b) => a + b, 0) / parentX.length
-          : j.x,
-        y: (Math.max(...parentY) + NODE_HEIGHT + Math.min(...childY)) / 2,
-      };
-    })
-    .filter((j): j is ParentJunction => j !== null);
-
-  return { nodes, edges, events, eventPositions, axis, junctions };
+  return { nodes, edges, events, eventPositions, eventRoutes, axis, junctions };
 }
 
+/**
+ * Linien und Hochzeiten des Zeitstrahls. Erst die Abstammung, dann suchen sich
+ * die Hochzeiten einen Platz, an dem sie weder Karten noch Linien verdecken,
+ * zuletzt laufen alle Linien noch einmal um die Hochzeiten herum.
+ */
+function routeTimeline(
+  base: { edges: LayoutEdge[]; junctions: ParentJunction[] },
+  nodeOf: Map<string, LayoutNode>,
+  events: MarriageEvent[],
+  toY: (year: number) => number,
+) {
+  const below = (id: string, x?: number) => {
+    const n = nodeOf.get(id)!;
+    return { id: `${id}:unten`, x: x ?? n.x + NODE_WIDTH / 2, y: n.y + NODE_HEIGHT + HANDLE_OFFSET };
+  };
+  const above = (id: string) => {
+    const n = nodeOf.get(id)!;
+    return { id: `${id}:oben`, x: n.x + NODE_WIDTH / 2, y: n.y - HANDLE_TOP };
+  };
+  const router = new TimelineRouter([...nodeOf.values()].map((n) => ({ x: n.x, y: n.y, w: NODE_WIDTH, h: NODE_HEIGHT + HANDLE_OFFSET - HANDLE_TOP })));
+
+  // Netze: Kinder eines einzelnen Elternteils, Treffpunkte, Ehe-Linien ohne Datum.
+  const nets: TimelineNet[] = [];
+  const childrenOf = new Map<string, LayoutEdge[]>();
+  const dated = new Set(events.map((ev) => partnerEdgeId(ev.anchorAId, ev.anchorBId)));
+  for (const e of base.edges) {
+    if (e.kind === "partner") {
+      if (dated.has(e.id)) continue;
+      const end = (id: string, at: "source" | "target") => below(id, marriageAnchorX(nodeOf.get(id)!.x, NODE_WIDTH, at));
+      nets.push({ key: e.id, up: [end(e.sourceId, "source"), end(e.targetId, "target")], down: [], rigid: true });
+      continue;
+    }
+    const list = childrenOf.get(e.sourceId);
+    if (list) list.push(e);
+    else childrenOf.set(e.sourceId, [e]);
+  }
+  for (const [id, list] of childrenOf) nets.push({ key: id, up: [below(id)], down: list.map((e) => above(e.targetId)) });
+  for (const j of base.junctions) nets.push({ key: j.id, up: j.parentUnitIds.map((id) => below(id)), down: j.childUnitIds.map(above) });
+  router.route(nets, 1);
+
+  /**
+   * Die Hochzeit steht auf ihrem Jahr zwischen den Partnern. Liegt dort schon
+   * eine Karte, eine andere Hochzeit oder eine Linie, weicht sie seitlich aus;
+   * nur wenn dort alles voll ist, auch senkrecht — das verfälscht die Zeitachse.
+   */
+  const eventPositions = new Map<string, { x: number; y: number }>();
+  const eventNets: TimelineNet[] = [];
+  for (const ev of events) {
+    const wantedX = (nodeOf.get(ev.anchorAId)!.x + nodeOf.get(ev.anchorBId)!.x + NODE_WIDTH - EVENT_BOX.width) / 2;
+    const wantedY = toY(yearOf(ev.date)!);
+    let best = { x: wantedX, y: wantedY };
+    let bestCost = Infinity;
+    for (const dy of [0, 20, -20, 40, -40, 80, -80, 160, -160]) {
+      // Senkrecht viermal so teuer wie seitlich; Gleichstand: der erste.
+      if (4 * Math.abs(dy) >= bestCost) continue;
+      for (let step = 0; step <= 60; step++) {
+        const dx = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 20;
+        let cost = Math.abs(dx) + 4 * Math.abs(dy);
+        if (cost >= bestCost) continue;
+        const box = { x: wantedX + dx, y: wantedY + dy, w: EVENT_BOX.width, h: EVENT_BOX.height };
+        if (router.blocked({ ...box, y: box.y - LINE_ROOM, h: box.h + 2 * LINE_ROOM }, EVENT_GAP)) continue;
+        cost += 150 * router.linesThrough(box);
+        if (cost < bestCost) [best, bestCost] = [{ x: box.x, y: box.y }, cost];
+      }
+    }
+    eventPositions.set(ev.id, best);
+    router.addBox({ ...best, w: EVENT_BOX.width, h: EVENT_BOX.height });
+    eventNets.push({
+      key: ev.id,
+      up: [...new Set([ev.anchorAId, ev.anchorBId])].map((id) => below(id)),
+      down: [{ id: ev.id, x: best.x + EVENT_BOX.width / 2, y: best.y }],
+    });
+  }
+  router.route([...nets, ...eventNets]);
+
+  // Wege in Kanten und Treffpunkte eintragen.
+  const reversed = (points: Point[]) => [...points].reverse();
+  const position = new Map<string, { net: TimelineNet; index: number }>();
+  for (const net of nets) net.down.forEach((p, index) => position.set(`${net.key}>${p.id}`, { net, index }));
+  const edges = base.edges.map(({ drop: _drop, waypoints: _way, ...e }): LayoutEdge => {
+    if (e.kind === "partner") {
+      const route = router.routes.get(e.id);
+      const lowest = Math.max(below(e.sourceId).y, below(e.targetId).y);
+      return route ? { ...e, drop: route.y - lowest } : e;
+    }
+    const route = router.routes.get(e.sourceId)!;
+    const { index } = position.get(`${e.sourceId}>${e.targetId}:oben`)!;
+    return { ...e, points: [...route.up[0], ...reversed(route.down[index])] };
+  });
+  const junctions = base.junctions.map(({ parentRoutes: _in, childRoutes: _out, ...j }): ParentJunction => {
+    const route = router.routes.get(j.id)!;
+    const wanted = route.down.reduce((sum, points) => sum + points.at(-1)![0], 0) / route.down.length;
+    const x = router.junctionX(j.id, wanted);
+    const turn: Point = [x, route.y];
+    return {
+      ...j,
+      x,
+      y: route.y - JUNCTION_SIZE / 2,
+      parentRoutes: Object.fromEntries(j.parentUnitIds.map((id, i) => [id, { points: [...route.up[i], turn] }])),
+      childRoutes: Object.fromEntries(j.childUnitIds.map((id, i) => [id, { points: [turn, ...reversed(route.down[i])] }])),
+    };
+  });
+  const eventRoutes = new Map<string, LineRoute>();
+  for (const net of eventNets) {
+    const route = router.routes.get(net.key)!;
+    net.up.forEach((p, i) => eventRoutes.set(`${net.key}:${p.id.slice(0, -":unten".length)}`, { points: [...route.up[i], ...reversed(route.down[0])] }));
+  }
+  return { edges, junctions, eventPositions, eventRoutes };
+}

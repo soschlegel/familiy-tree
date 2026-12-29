@@ -24,7 +24,7 @@ Test-Briefkasten).
 | Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `tree-lines`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
@@ -1664,7 +1664,7 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 
 **Wichtige Funktionen/Typen:** `TreePerson`, `TreeRelationship`,
 `TreeData`, `LayoutNode`, `LayoutEdge` (u.a. Höhe des waagerechten Stücks
-`drop` bzw. im Zeitstrahl die Spur `lane`, Ansatzpunkt an Doppelkarten
+`drop` bzw. im Zeitstrahl die fertigen Ecken `points`, Ansatzpunkt an Doppelkarten
 `CardSide`, Korridorpunkte `Waypoint`), `LineRoute`, `MarriageInfo`,
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
@@ -1702,7 +1702,8 @@ nicht bremsen.
 
 **Wichtige Funktionen/Typen:** `layoutGenerations(data, options)` (Knoten,
 Kanten, Treffpunkte; Optionen: Paare zusammenfassen, feste Ebenen,
-Zeilenabstand), `layoutTimeline(data)`, `EVENT_BOX`, `MAX_COLUMN_GAP`.
+Zeilenabstand, versetzte Nachbarn `staggered`), `layoutTimeline(data)`,
+`partnerEdgeId`, `EVENT_BOX`, `MAX_COLUMN_GAP`.
 Jahre werden überall in UTC gelesen (`getUTCFullYear`) — Daten liegen als
 Mitternacht UTC vor; lokal gelesen säße eine Karte westlich von Greenwich
 ein Jahr zu früh.
@@ -1723,8 +1724,10 @@ ein Jahr zu früh.
   Alphabet. Der Kasten heißt danach nach seiner linken Person.
 - **Platzhalter** belegen in übersprungenen Ebenen einen schmalen Korridor
   für Linien über mehr als eine Generation.
-- **Reihenfolge:** Baryzentrum-Verfahren, abwechselnd abwärts und aufwärts,
-  bis sich die Kreuzungszahl nicht mehr verbessert.
+- **Reihenfolge:** `orderLayers` (`lib/layer-order.ts`), für ganzen Baum,
+  Zeitstrahl und Fokus-Ansicht gleich. Ehepaare auf zwei getrennten Karten
+  bekommen dafür in der Ebene darunter einen gedachten gemeinsamen Punkt: So
+  zählt ihre Ehe-Linie bei den Kreuzungen mit, und die beiden rücken zusammen.
 - **Waagerecht:** Kästen zur Mitte ihrer Nachbarn ziehen, Überlappungen
   auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
   zusammengezogen.
@@ -1734,17 +1737,58 @@ ein Jahr zu früh.
   der Doppelkarte, auf der die beteiligte Person steht.
 - **Linienführung** (`routeLines`): sammelt je Zwischenraum alle Linien als
   Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
-  Der Zeitstrahl lässt diese Höhen weg und staffelt nach festen Spuren.
-- **Grenze:** Kreuzungen, die aus der Reihenfolge der Kästen folgen, bleiben —
-  vor allem im ganzen Baum, wenn weit entfernte Zweige untereinander
-  heiraten. Das ginge nur mit einem anderen Verfahren für die Reihenfolge.
+  Der Zeitstrahl führt seine Linien selbst (`routeTimeline`, siehe unten).
+- **Grenze:** Ganz ohne Kreuzungen geht es nicht, wenn weit entfernte Zweige
+  untereinander heiraten. Gesucht wird die kleinste Zahl an *Linienstücken*,
+  gezeichnet werden Bündel; in einzelnen Auswahlen (Familienfilter) kann eine
+  andere Reihenfolge deshalb um wenige Kreuzungen besser sein. In
+  Patchwork-Familien kann der Treffpunkt eines Paars genau unter der Linie
+  eines dritten Elternteils liegen.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
-  der Generationenansicht; Personen ohne Geburtsdatum in einem eigenen Band
-  darunter; Hochzeiten als eigene Knoten an ihrem Datum.
+  der Generationenansicht ohne Doppelkarten. Nachbarn, deren Jahre weit genug
+  auseinanderliegen, dürfen sich seitlich gut zur Hälfte überdecken
+  (`STAGGER`): Die Linien aus und in die Kartenmitte bleiben frei, der
+  Zeitstrahl wird schmaler. Karten verschiedener Generationen mit ähnlichem
+  Jahr rücken auseinander. Personen ohne Geburtsdatum stehen in einem eigenen
+  Band darunter; Hochzeiten sind eigene Knoten an ihrem Datum.
+- **Linien und Hochzeiten im Zeitstrahl** (`routeTimeline`): erst die
+  Abstammung führen, dann jede Hochzeit auf ihr Jahr zwischen die Partner
+  setzen — bei Bedarf seitlich, notfalls senkrecht versetzt, damit sie weder
+  Karte noch Linie verdeckt —, zuletzt alle Linien noch einmal um die
+  Hochzeiten herum (`TimelineRouter` in `lib/timeline-lines.ts`). Der Punkt
+  eines Treffpunkts liegt nie auf der Senkrechten einer fremden Linie.
 
 **Benutzt von:** `components/FamilyTree.tsx`, `lib/focus-tree.ts`.
 
-**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`.
+**Tests:** `tests/layout.test.ts`, `tests/tree-lines.test.ts`,
+`tests/tree-order.test.ts`.
+
+### lib/layer-order.ts
+**Zweck:** Reihenfolge der Kästen je Ebene mit möglichst wenigen Kreuzungen,
+auch wenn weit entfernte Zweige untereinander heiraten. Rechnet nur mit
+Nummern, ohne Personen und Maße.
+
+**Wichtige Funktionen/Typen:** `orderLayers(graph)` (Stelle je Knoten in
+seiner Ebene), `LayerGraph` (Ebene je Knoten, Linienstücke zwischen
+benachbarten Ebenen; die Knotennummer ist die Ausgangsreihenfolge).
+
+**Verfahren:**
+- Nicht verbundene Gruppen werden getrennt geordnet und nebeneinandergestellt.
+- Zwei Ausgangsreihenfolgen: die übergebene (Generation, Nachname, Vorname)
+  und eine Tiefensuche entlang der Verwandtschaft, die jeden Zweig von Anfang
+  an zusammenhält. Von jeder aus Baryzentrum, einmal abwärts und einmal
+  aufwärts beginnend.
+- Nachbessern („Sifting“): jeden Kasten an die beste Stelle seiner Ebene
+  schieben; jede zweite Runde sind gleichwertige Stellen erlaubt, damit sich
+  auch Kreuzungen lösen, für die zwei Ebenen gemeinsam umsortiert werden.
+- Die wenigsten Kreuzungen gewinnen, bei Gleichstand der frühere Versuch.
+- Über 300 Kästen (samt Korridoren) wird nur der beste Start nachgebessert.
+- Kein Zufall: gleiche Daten, gleiches Bild. Fehlt eine Person, bleiben die
+  übrigen fast alle in ihrer Reihenfolge.
+
+**Benutzt von:** `lib/layout-generations.ts`.
+
+**Tests:** `tests/tree-order.test.ts`.
 
 ### lib/tree-lines.ts
 **Zweck:** Linienführung im Stammbaum, damit sich möglichst wenige Linien
@@ -1752,8 +1796,9 @@ kreuzen und keine durch eine Karte läuft.
 
 **Wichtige Funktionen/Typen:** `assignDrops(nets, gap)`,
 `parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
-`ParentEdge`), `marriageAnchorX`, `layoutLines(layout)` (alle Linien als
-Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
+`ParentEdge`; vorgegebene `points` des Zeitstrahls gehen vor),
+`marriageAnchorX`, `layoutLines(layout)` und `timelineLines(layout)` (alle
+Linien als Streckenzüge, für die Tests), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCTION_SIZE`,
 `COUPLE_CONNECTOR`, `MARRIAGE_DROP`.
 
 **Regeln:**
@@ -1772,8 +1817,37 @@ Streckenzüge, für die Tests), `HANDLE_OFFSET`, `JUNCTION_SIZE`,
 
 **Tests:** `tests/tree-lines.test.ts` (keine Linie durch eine Karte, keine
 aufeinanderliegenden Stücke — ganzer Baum und jede Fokusperson der
-Mock-Daten; Obergrenze der Kreuzungen in der Fokus-Ansicht; Seiten der
-Doppelkarten; Ansatz der Ehe-Linie).
+Mock-Daten; Zeitstrahl auch durch keine Hochzeit; Obergrenzen der Kreuzungen
+in allen drei Ansichten; Seiten der Doppelkarten; Ansatz der Ehe-Linie).
+
+### lib/timeline-lines.ts
+**Zweck:** Linienführung im Zeitstrahl. Dort gibt es keine Kartenreihen mit
+Zwischenräumen, deshalb sucht sich jede Linie ihren Weg zwischen Karten und
+Hochzeiten hindurch.
+
+**Wichtige Funktionen/Typen:** `TimelineRouter` (`route`, `addBox`, `blocked`,
+`linesThrough`, `junctionX`, Ergebnis `routes`), `TimelineNet` (Ansätze oben
+und unten), `NetRoute`.
+
+**Regeln:**
+- Ein Netz ist ein Kamm: Senkrechte von Eltern bzw. Partnern, ein gemeinsames
+  waagerechtes Stück, Senkrechte zu Kindern bzw. zur Hochzeit. Verglichen
+  werden Höhen dicht unter den Eltern, dicht über den Kindern und an den
+  Kanten der Kästen dazwischen.
+- Kosten, absteigend: Kasten im Weg, aufeinanderliegende Stücke fremder Netze,
+  Kreuzung, Umweg, Abstand zu den Eltern.
+- Steht in einer Senkrechten ein Kasten, weicht nur diese in die nächste
+  freie Spalte aus. Senkrechte am selben Kasten dürfen aufeinanderliegen.
+- Wer tiefer steht als sein Kind (Band „ohne Geburtsdatum“), bestimmt die Höhe
+  nicht mit; seine Linie läuft außen herum hinauf.
+- Kurze Netze zuerst, danach ein zweiter Durchlauf für alle, die noch stören.
+- Undatierte Ehen (`rigid`) können nicht ausweichen, nur ihre Höhe wählen.
+- **Grenze:** Jede Linie sucht für sich; in sehr großen Bäumen (tausende
+  Personen) bleiben einzelne Überdeckungen.
+
+**Benutzt von:** `lib/layout-generations.ts` (`routeTimeline`).
+
+**Tests:** `tests/tree-lines.test.ts`, `tests/tree-order.test.ts`.
 
 ### lib/focus-tree.ts
 **Zweck:** Fokus-Ansicht — eine Person in der Mitte, darüber N

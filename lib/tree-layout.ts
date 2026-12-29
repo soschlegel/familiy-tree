@@ -73,7 +73,7 @@ export type ParentJunction = {
   /** An welcher Hälfte einer Doppelkarte die Linie ansetzt, je Kasten. */
   parentSides?: Record<string, CardSide>;
   childSides?: Record<string, CardSide>;
-  /** Führung der Linien zu den Eltern bzw. Kindern, je Kasten (nicht im Zeitstrahl). */
+  /** Führung der Linien zu den Eltern bzw. Kindern, je Kasten. */
   parentRoutes?: Record<string, LineRoute>;
   childRoutes?: Record<string, LineRoute>;
 };
@@ -91,7 +91,12 @@ export type Waypoint = {
 };
 
 /** Führung einer Linie: Höhe des ersten waagerechten Stücks und Korridore. */
-export type LineRoute = { drop?: number; waypoints?: Waypoint[] };
+export type LineRoute = {
+  drop?: number;
+  waypoints?: Waypoint[];
+  /** Zeitstrahl: alle Ecken zwischen den beiden Ansätzen, fertig ausgerechnet (lib/timeline-lines.ts). */
+  points?: [number, number][];
+};
 
 /** Hochzeit als eigenständiges Ereignis auf der Zeitachse. */
 export type MarriageEvent = {
@@ -155,13 +160,6 @@ export type LayoutEdge = {
   /** Nur bei kind === "partner": Daten für Beschriftung und Bild der Kante. */
   marriage?: MarriageInfo;
   /**
-   * Nur bei kind === "parent": Spur, auf der das waagerechte Stück verläuft.
-   * Alle Kinder desselben Elternteils teilen sich eine Spur, verschiedene
-   * Eltern bekommen verschiedene — sonst liefen die Linien mehrerer Familien
-   * auf gleicher Höhe ineinander und ließen sich nicht mehr zuordnen.
-   */
-  lane?: number;
-  /**
    * An welcher Karte des Kastens die Linie ansetzt. Bei einer Doppelkarte ist
    * die Mitte das Ehe-Verbindungsstück — eine Linie dorthin behauptet, das Kind
    * stamme vom Paar, obwohl nur einer der beiden Elternteil ist.
@@ -177,9 +175,11 @@ export type LayoutEdge = {
   /**
    * Höhe des waagerechten Stücks unter der Karte (assignDrops in
    * lib/tree-lines.ts) — so gewählt, dass sich möglichst wenige Linien
-   * kreuzen. Fehlt im Zeitstrahl; dort gilt `lane`.
+   * kreuzen. Im Zeitstrahl nur an Ehe-Linien; Abstammung führt dort `points`.
    */
   drop?: number;
+  /** Zeitstrahl: fertig ausgerechnete Ecken der Abstammungslinie (siehe LineRoute). */
+  points?: [number, number][];
 };
 
 export const NODE_WIDTH = 180;

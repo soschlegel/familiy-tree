@@ -26,7 +26,9 @@ describe("densestView (Startausschnitt des Zeitstrahls)", () => {
 
   it("Mock-Daten: auf Telefon und Computer stehen mehrere Personen im Bild", () => {
     const cards = layoutTimeline(mockTreeData()).nodes.map((n) => ({ x: n.x, y: n.y, w: NODE_WIDTH, h: NODE_HEIGHT }));
-    expect(densestView(cards, { w: 390, h: 550 })!.count).toBeGreaterThanOrEqual(4);
+    // Auf dem Telefon waren es 4, als Karten noch dicht über fremden Linien
+    // standen; seit jede Linie eine freie Spalte hat, passen 3 ganz hinein.
+    expect(densestView(cards, { w: 390, h: 550 })!.count).toBeGreaterThanOrEqual(3);
     expect(densestView(cards, { w: 1650, h: 780 })!.count).toBeGreaterThanOrEqual(12);
   });
 });

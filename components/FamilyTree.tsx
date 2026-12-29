@@ -61,7 +61,7 @@ import {
   type TreeData,
   type TreePerson,
 } from "@/lib/tree-layout";
-import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { EVENT_BOX, layoutGenerations, layoutTimeline, partnerEdgeId } from "@/lib/layout-generations";
 import { JUNCTION_SIZE } from "@/lib/tree-lines";
 import { densestView } from "@/lib/tree-viewport";
 import {
@@ -622,8 +622,8 @@ function TreeCanvas({
             data: {
               variant: "parent",
               drop: e.drop,
-              lane: e.lane ?? 0,
               waypoints: e.waypoints,
+              points: e.points,
               dimmed: dimAll,
               subtype: lineSubtype(members(e.sourceId), members(e.targetId), subtypeByPair),
               line: lineOf(members(e.sourceId), members(e.targetId)),
@@ -647,7 +647,6 @@ function TreeCanvas({
           type: "parent",
           data: {
             variant: "parent",
-            lane: 0,
             ...j.parentRoutes?.[parent],
             dimmed: dimAll,
             subtype: lineSubtype(members(parent), allChildren, subtypeByPair),
@@ -664,7 +663,6 @@ function TreeCanvas({
           type: "parent",
           data: {
             variant: "parent",
-            lane: 0,
             ...j.childRoutes?.[child],
             dimmed: dimAll,
             subtype: lineSubtype(allParents, members(child), subtypeByPair),
@@ -687,8 +685,7 @@ function TreeCanvas({
     for (const ev of timeline.events) {
       const { anchorAId: a, anchorBId: b } = ev;
       if (a !== b) {
-        const [x, y] = a < b ? [a, b] : [b, a];
-        marriedPairs.add(`partner:${x}-${y}`);
+        marriedPairs.add(partnerEdgeId(a, b));
       }
       // Bei einem absorbierten Paar (eine Doppelkarte) genügt eine Verbindung.
       for (const anchor of a === b ? [a] : [a, b]) {
@@ -699,7 +696,7 @@ function TreeCanvas({
           // Aus der Mitte des Paares heraus, nicht seitlich an einem Partner.
           sourceHandle: "children-source",
           type: "parent",
-          data: { variant: "event", dimmed: dimAll },
+          data: { variant: "event", ...timeline.eventRoutes.get(`${ev.id}:${anchor}`), dimmed: dimAll },
         });
       }
     }
@@ -825,6 +822,8 @@ function TreeCanvas({
         draggable: false,
         selectable: false,
         focusable: false,
+        // Feste Breite: Die Linien enden in der Mitte dieses Platzes.
+        style: { width: EVENT_BOX.width },
       }));
     });
 
