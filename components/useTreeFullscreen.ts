@@ -5,8 +5,15 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { FULLSCREEN_PARAM } from "./tree-url";
 
-/** Adressparameter des Vollbilds im Stammbaum (`/tree?vollbild=1`). */
+/** Adressparameter des Vollbilds von Stammbaum und Karte (`?vollbild=1`). */
 export { FULLSCREEN_PARAM };
+
+/** Adresse ohne die Parameter, die sich im Vollbild von selbst ändern dürfen. */
+function addressWithout(address: string, volatile: readonly string[]): string {
+  const url = new URL(address, window.location.origin);
+  for (const p of volatile) url.searchParams.delete(p);
+  return url.pathname + url.search + url.hash;
+}
 
 /** Aktuelle Adresse mit bzw. ohne `vollbild=1` (Pfad + Suche + Anker). */
 function addressWith(on: boolean): string {
@@ -18,8 +25,10 @@ function addressWith(on: boolean): string {
 
 const paramOn = () => new URL(window.location.href).searchParams.get(FULLSCREEN_PARAM) === "1";
 
+const NONE: readonly string[] = [];
+
 /**
- * Vollbild der Baumfläche. Der Zustand steht in der Adresse (`?vollbild=1`),
+ * Vollbild der Baumfläche und der Karte (MapExplorer, LifePathMap). Der Zustand steht in der Adresse (`?vollbild=1`),
  * wie schon `?herkunft=1`: Einschalten legt mit `history.pushState` einen
  * eigenen Verlaufseintrag an (ohne Server-Anfrage — Next.js gleicht
  * `useSearchParams` damit ab), deshalb beendet die Zurück-Taste bzw.
@@ -27,6 +36,10 @@ const paramOn = () => new URL(window.location.href).searchParams.get(FULLSCREEN_
  * beenden“ und Escape gehen denselben Schritt zurück, wenn der Eintrag von
  * hier stammt; sonst (Seite mit `?vollbild=1` geladen oder im Vollbild
  * weiternavigiert) wird nur der Parameter aus der Adresse genommen.
+ *
+ * `volatile`: Adressparameter, die die Seite im Vollbild selbst fortschreibt
+ * (auf der Karte `jahr`) — der Eintrag gilt trotzdem als der von hier. Als
+ * Konstante außerhalb der Komponente übergeben.
  *
  * Dargestellt wird das Vollbild als CSS-Überlagerung (FamilyTree). Auf
  * Touch-Geräten wird zusätzlich die Fullscreen-API des Browsers versucht
@@ -39,7 +52,7 @@ const paramOn = () => new URL(window.location.href).searchParams.get(FULLSCREEN_
  * `inert` (weder per Tab noch für Screenreader erreichbar) und die Seite
  * scrollt nicht.
  */
-export function useTreeFullscreen(overlay: React.RefObject<HTMLElement | null>) {
+export function useTreeFullscreen(overlay: React.RefObject<HTMLElement | null>, volatile: readonly string[] = NONE) {
   const params = useSearchParams();
   const on = params.get(FULLSCREEN_PARAM) === "1";
   /** Adresse des Eintrags, den `enter` angelegt hat. */
@@ -73,14 +86,14 @@ export function useTreeFullscreen(overlay: React.RefObject<HTMLElement | null>) 
     if (leaving.current || !paramOn()) return;
     leaving.current = true;
     const here = window.location.pathname + window.location.search + window.location.hash;
-    if (pushed.current === here) {
+    if (pushed.current !== null && addressWithout(pushed.current, volatile) === addressWithout(here, volatile)) {
       pushed.current = null;
       window.history.back();
     } else {
       pushed.current = null;
       window.history.replaceState(null, "", addressWith(false));
     }
-  }, []);
+  }, [volatile]);
 
   // Escape beendet das Vollbild (sofern nichts anderes die Taste schon
   // verbraucht hat, etwa ein offenes Menü).

@@ -835,7 +835,7 @@ input[type="radio"] {
   background: rgb(var(--surface));
 }
 
-/* Stammbaum im Vollbild (components/useTreeFullscreen.ts): die Seite
+/* Stammbaum und Karte im Vollbild (components/useTreeFullscreen.ts): die Seite
    dahinter scrollt nicht mit. */
 html.tree-fullscreen,
 html.tree-fullscreen body {

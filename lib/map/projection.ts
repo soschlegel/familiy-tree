@@ -42,6 +42,19 @@ export function fitViewBox(box: ViewBox, width: number, height: number): ViewBox
   return { x: box.x - (w - box.w) / 2, y: box.y, w, h: box.h };
 }
 
+/**
+ * Von Hand gewählter Ausschnitt nach einer Größenänderung der Fläche (Vollbild
+ * an und aus, Fenster gezogen): Mitte und gezeigte Kartenfläche bleiben
+ * gleich. Anders als `fitViewBox` ist das umkehrbar — wiederholtes Umschalten
+ * entfernt die Karte nicht Schritt für Schritt.
+ */
+export function resizeViewBox(box: ViewBox, width: number, height: number): ViewBox {
+  if (width <= 0 || height <= 0) return box;
+  const w = Math.sqrt((box.w * box.h * width) / height);
+  const h = (w * height) / width;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
 /** Zoom um einen Punkt (in Karteneinheiten); factor > 1 vergrößert. */
 export function zoomAt(box: ViewBox, factor: number, cx: number, cy: number): ViewBox {
   const w = Math.min(WORLD * 1.5, Math.max(4, box.w / factor));

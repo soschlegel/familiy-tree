@@ -3153,7 +3153,8 @@ Breite auf ±84° begrenzt.
 
 **Wichtige Funktionen/Typen:** `project`, `WORLD`, `MAX_LAT`, `ViewBox`,
 `VIEWS` (Europa, Welt), `fitViewBox` (auf Seitenverhältnis bringen ohne
-abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
+abzuschneiden), `resizeViewBox` (von Hand gewählter Ausschnitt nach einer
+Größenänderung: Mitte und gezeigte Fläche bleiben, umkehrbar), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 
 **Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 

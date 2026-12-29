@@ -1429,6 +1429,12 @@ Benutzer bekommt keinen gespeicherten Zustand.
   Schalter samt Cookie über alle drei Stellen; 390 px mit Tippflächen,
   axe hell und dunkel. Erwartet die mitgelieferte Liste ohne eigene oder
   ausgeblendete Einträge.
+- **`map-fullscreen.spec.ts`** — Karte im Vollbild (Knopf, Escape, Adresse
+  und Verlauf, eingeklappte Liste, Lebensweg, Telefon) und Abspielen (Ende,
+  Neustart vorn, Tempo, Anhalten durch Regler, Eingabe und Hintergrund-Tab,
+  kein Verlaufseintrag und keine Anfrage je Jahr, Ansage, „Bewegung
+  reduzieren“). Das Tempo prüft gemessene Abstände der Jahreswechsel nur
+  nach unten bzw. gegeneinander, nie feste Wartezeiten.
 - **`map.spec.ts`** — Karte „Wurzeln nach Jahr“ je Rolle und auf dem Telefon,
   Zeitreise (Regler per Tastatur und Eingabe, Jahr in der Adresse, Liste,
   Abspielen/Pause/Weiter, „Bewegung reduzieren“, Tippflächen); „Andere
