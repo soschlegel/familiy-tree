@@ -13,6 +13,41 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
+- Release **2026-12-29.3** (PRUEFSTAND): sieben Pakete in einem Zug, vom
+  Eigentümer vorab per Formular entschieden (Brain, „Stammbaum –
+  Entscheidungen“). Keine Migration.
+  - Aufräumen: MCP-Werkzeuge nach Themen unter `mcp/tools/` (Vertragstest
+    `tests/mcp-tools-contract.test.ts` hält Namen, Beschreibung, Schema und
+    Reihenfolge fest), Anzeigenamen in `lib/person-name.ts`, Gruppenbildung
+    über `lib/group-by.ts`.
+  - Export in Stücken (`lib/download.ts`, `lib/zip-stream.ts` mit ZIP64,
+    `planExport`/`exchangeJson`, `gedcomRecordWriter`): Fehler nach dem
+    ersten Byte brechen die Verbindung ab. Der Reverse-Proxy muss HTTP/1.1
+    zur App sprechen (`docs/betrieb/reverse-proxy.md`), sonst kann er einen
+    abgebrochenen Download als vollständig weiterreichen — am echten Proxy
+    nicht geprüft.
+  - Einspielen in Stücken (`lib/services/exchange-upload.ts`,
+    `exchange-file.ts`, `lib/zip-read.ts`, `lib/json-stream.ts`,
+    `lib/spool.ts`): Hochladen in 16-MB-Stücken in den Temp-Ordner des
+    Containers (Dateigröße plus 1 GB frei nötig), Lauf im Hintergrund, die
+    Karte fragt nach; weiter eine Transaktion mit 10 Minuten Zeitgrenze
+    (96 000 Personen brauchten auf dem Entwicklungsrechner gut 4 Minuten,
+    auf der NAS ungemessen). `POST /api/import` nimmt kein Formular mehr.
+  - Familienzeitleiste: Seiten kommen aus der Datenbank (`familyEntryKeys`);
+    die alte Fassung bleibt als Testhilfe
+    (`tests/family-timeline-reference.ts`) und muss bei gewollten
+    Änderungen mitgezogen werden.
+  - Stammbaum: Reihenfolge der Kästen in `lib/layer-order.ts`, waagerechte
+    Lage in `lib/layer-place.ts`, Bewertung an den gezeichneten Linien
+    (`lib/line-check.ts`), Zeitstrahl-Linien in `lib/timeline-lines.ts`,
+    geschätzte Lage ohne Geburtsdatum in `lib/birth-estimate.ts`. Garantie
+    „nie mehr Kreuzungen als das frühere Verfahren“ bis 2000 Kästen;
+    Messung mit `TREE_METRICS=1 npx vitest run tests/tree-order.test.ts`
+    (Maßstab: erzeugter Bestand mit 2166 Personen). Bekannte Reste in
+    großen Bäumen: einzelne täuschende Stellen, im Zeitstrahl einzelne
+    Linien durch Karten; die Breite bleibt, der Baum ist höher.
+  - Karte: Vollbild über `useTreeFullscreen`, Jahr auf der Karte, Abspielen
+    mit 1, 2 oder 5 Jahren je Sekunde (`SPEEDS` in `MapExplorer.tsx`).
 - Release **2026-12-29.2** über Pull Request #15 (Vitest 1994 bestanden,
   keiner übersprungen; E2E 654 bestanden, 1 übersprungen — im ersten
   Versuch scheiterte einmalig `e2e/read/data-page.spec.ts` am Wechsel zu
@@ -38,8 +73,7 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (`lib/in-chunks.ts`) — Postgres nimmt höchstens 32 767 Werte je
   Anweisung, und Prisma teilt nur eine einzelne Liste ohne weitere Werte
   selbst auf; neue Abfragen über Listen, die mit dem Bestand wachsen,
-  gehören über diesen Helfer. Keine Migration. Offen und als Aufgabe im
-  Brain: sehr große Sicherung im Speicher (Export in Stücken schreiben). Prüfstand:
+  gehören über diesen Helfer. Keine Migration. Prüfstand:
   Schema-Vergleich ohne Abweichung, Typecheck, Lint, Vitest 1990 bestanden
   und 0 übersprungen, `npm run test:e2e` 654 bestanden, 1 übersprungen. Nur
   an Mock-Daten und in Chromium geprüft.
