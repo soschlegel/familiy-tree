@@ -1,11 +1,13 @@
 /**
- * Messung der Linienführung im Stammbaum: Kreuzungen, Linien durch Karten,
- * aufeinanderliegende Stücke — und ein erzeugter großer Bestand mit Heiraten
- * zwischen entfernten Zweigen. Benutzt von tests/tree-lines.test.ts (feste
- * Regeln) und tests/tree-order.test.ts (Zahlen für den Vergleich zweier Stände).
+ * Messung der Linienführung im Stammbaum: Kennzahlen je Ansicht, Linien durch
+ * Karten (Kreuzungen und Überlagerungen: lib/line-check.ts) — und ein
+ * erzeugter großer Bestand mit Heiraten zwischen entfernten Zweigen. Benutzt
+ * von tests/tree-lines.test.ts (feste Regeln) und tests/tree-order.test.ts
+ * (Zahlen für den Vergleich zweier Stände).
  */
 import { EVENT_BOX, layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
-import { COUPLE_CONNECTOR, layoutLines, type Point, type TreeLine } from "@/lib/tree-lines";
+import { crossingPairs, firstAt, misleadingSpots, pieces, stackedPairs } from "@/lib/line-check";
+import { COUPLE_CONNECTOR, layoutLines, type TreeLine } from "@/lib/tree-lines";
 import { NODE_WIDTH, type LayoutNode, type TreeData } from "@/lib/tree-layout";
 
 export type Layout = Pick<ReturnType<typeof layoutGenerations>, "nodes" | "edges" | "junctions">;
@@ -15,75 +17,6 @@ export type Timeline = ReturnType<typeof layoutTimeline>;
 export const CARD_HEIGHT = 70;
 
 export const cardWidth = (n: LayoutNode) => (n.partner ? NODE_WIDTH * 2 + COUPLE_CONNECTOR : NODE_WIDTH);
-export const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
-export const isVertical = ([a, b]: [Point, Point]) => Math.abs(a[0] - b[0]) < 0.5;
-/** Teilstrecken einer Linie ohne die der Länge null. */
-export const segments = (l: TreeLine) =>
-  l.points
-    .slice(1)
-    .map((q, i): [Point, Point] => [l.points[i], q])
-    .filter(([a, b]) => Math.abs(a[0] - b[0]) > 0.5 || Math.abs(a[1] - b[1]) > 0.5);
-
-type Piece = { line: number; at: number; lo: number; hi: number };
-
-/** Alle senkrechten und waagerechten Teilstrecken, nach ihrer Lage sortiert. */
-function pieces(lines: TreeLine[]) {
-  const vertical: Piece[] = [];
-  const horizontal: Piece[] = [];
-  lines.forEach((l, line) => {
-    for (const s of segments(l)) {
-      const k = isVertical(s) ? 1 : 0;
-      const [lo, hi] = span(s[0][k], s[1][k]);
-      (k ? vertical : horizontal).push({ line, at: s[0][1 - k], lo, hi });
-    }
-  });
-  vertical.sort((a, b) => a.at - b.at);
-  horizontal.sort((a, b) => a.at - b.at);
-  return { vertical, horizontal };
-}
-
-/** Index des ersten Stücks mit `at` ≥ x. */
-function firstAt(list: Piece[], x: number): number {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (list[mid].at < x) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
-/** Paare von Linien verschiedener Herkunft, die sich kreuzen. */
-export function crossingPairs(lines: TreeLine[]): string[] {
-  const { vertical, horizontal } = pieces(lines);
-  const found = new Set<string>();
-  for (const h of horizontal) {
-    for (let i = firstAt(vertical, h.lo + 0.5); i < vertical.length && vertical[i].at < h.hi - 0.5; i++) {
-      const v = vertical[i];
-      if (h.at <= v.lo + 0.5 || h.at >= v.hi - 0.5 || lines[v.line].net === lines[h.line].net) continue;
-      const [a, b] = span(v.line, h.line);
-      found.add(`${lines[a].id} × ${lines[b].id}`);
-    }
-  }
-  return [...found];
-}
-
-/** Paare verschiedener Netze, von denen Stücke (waagerecht oder senkrecht) aufeinanderliegen. */
-export function stackedPairs(lines: TreeLine[], direction: "horizontal" | "vertical" = "horizontal"): string[] {
-  const list = pieces(lines)[direction];
-  const found = new Set<string>();
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length && list[j].at - list[i].at < 1; j++) {
-      const [a, b] = [list[i], list[j]];
-      if (lines[a.line].net === lines[b.line].net) continue;
-      // Senkrecht dürfen sich Linien am selben Kasten treffen (dessen Eltern bzw. Kinder und Ehen).
-      if (direction === "vertical" && (lines[a.line].to === lines[b.line].to || lines[a.line].from === lines[b.line].from)) continue;
-      if (Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) > 1) found.add(`${lines[a.line].id} = ${lines[b.line].id}`);
-    }
-  }
-  return [...found];
-}
 
 export type Box = { id: string; x: number; y: number; w: number; h: number };
 export const cardBoxes = (nodes: LayoutNode[]): Box[] => nodes.map((n) => ({ id: n.person.id, x: n.x, y: n.y, w: cardWidth(n), h: CARD_HEIGHT }));
@@ -120,7 +53,10 @@ export function measure(lines: TreeLine[], boxes: Box[], nodes: LayoutNode[]) {
     width: Math.round(Math.max(...nodes.map((n) => n.x + cardWidth(n))) - Math.min(...nodes.map((n) => n.x))),
   };
 }
-export const measureWhole = (l: Layout) => measure(layoutLines(l), cardBoxes(l.nodes), l.nodes);
+export const measureWhole = (l: Layout) => ({
+  ...measure(layoutLines(l), cardBoxes(l.nodes), l.nodes),
+  misleading: misleadingSpots(layoutLines(l), l.junctions).length,
+});
 
 /**
  * Erzeugter Bestand: mehrere Stammpaare, deren Nachkommen über sieben

@@ -3,9 +3,9 @@ import { NODE_HEIGHT, NODE_WIDTH, type CardSide, type LayoutEdge, type LayoutNod
 /**
  * Linienführung im Stammbaum: wo die waagerechten Stücke zwischen zwei
  * Kartenreihen liegen (`assignDrops`), welche Ecken eine Abstammungslinie hat
- * (`parentLinePoints`, gezeichnet von components/ParentEdge.tsx) und — für die
- * Prüfung in tests/tree-lines.test.ts — alle Linien eines Layouts als
- * Streckenzüge (`layoutLines`).
+ * (`parentLinePoints`, gezeichnet von components/ParentEdge.tsx) und alle
+ * Linien eines Layouts als Streckenzüge (`layoutLines`) — daran wird gemessen
+ * (lib/line-check.ts), im Layout selbst wie in den Tests.
  */
 
 export type Point = [number, number];
@@ -191,7 +191,7 @@ export function marriageAnchorX(x: number, width: number, end: "source" | "targe
 
 /**
  * Alle Linien der Ansichten Fokus und Generationen als Streckenzüge, genau wie
- * gezeichnet — damit Tests prüfen können, dass keine durch eine Karte läuft.
+ * gezeichnet — zum Vergleich mehrerer Anordnungen und für die Tests.
  * `net`: Linien desselben Ausgangspunkts dürfen sich ein Stück teilen.
  */
 export function layoutLines(layout: { nodes: LayoutNode[]; edges: LayoutEdge[]; junctions: ParentJunction[] }): TreeLine[] {

@@ -1,4 +1,5 @@
-import { orderLayers } from "./layer-order";
+import { alphabeticalOrder, layerOrders, orderLayers, type LayerGraph } from "./layer-order";
+import { crossingPairs, misleadingSpots, stackedPairs, type Misleading } from "./line-check";
 import {
   indexTree,
   NODE_HEIGHT,
@@ -14,7 +15,7 @@ import {
   type Waypoint,
 } from "./tree-layout";
 import { TimelineRouter, type TimelineNet } from "./timeline-lines";
-import { assignDrops, HANDLE_OFFSET, HANDLE_TOP, JUNCTION_SIZE, marriageAnchorX, type LineNet, type Point } from "./tree-lines";
+import { assignDrops, HANDLE_OFFSET, HANDLE_TOP, JUNCTION_SIZE, layoutLines, marriageAnchorX, type LineNet, type Point } from "./tree-lines";
 
 /**
  * Generationen-Layout.
@@ -328,13 +329,13 @@ function buildUnits(
 }
 
 /**
- * Ordnet die Kästen innerhalb jeder Generation (`orderLayers` in
- * lib/layer-order.ts). `couples`: Ehepaare auf zwei getrennten Karten. Ihre
- * Ehe-Linie läuft unter der Reihe entlang und kreuzt alles, was dazwischen
- * nach unten führt — ein gedachter gemeinsamer Punkt in der Ebene darunter
- * lässt sie mitzählen und holt die beiden nebeneinander.
+ * Kästen und Linienstücke als Nummern für lib/layer-order.ts. `couples`:
+ * Ehepaare auf zwei getrennten Karten. Ihre Ehe-Linie läuft unter der Reihe
+ * entlang und kreuzt alles, was dazwischen nach unten führt — ein gedachter
+ * gemeinsamer Punkt in der Ebene darunter lässt sie mitzählen und holt die
+ * beiden nebeneinander.
  */
-function orderUnits(units: Unit[], segments: Segment[], couples: [Unit, Unit][]): void {
+function layerGraph(units: Unit[], segments: Segment[], couples: [Unit, Unit][]): LayerGraph {
   const number = new Map(units.map((u, i) => [u, i]));
   const layer = units.map((u) => u.generation);
   const links = segments
@@ -345,8 +346,7 @@ function orderUnits(units: Unit[], segments: Segment[], couples: [Unit, Unit][])
     links.push([number.get(a)!, layer.length], [number.get(b)!, layer.length]);
     layer.push(a.generation + 1);
   }
-  const position = orderLayers({ layer, links });
-  units.forEach((u, i) => (u.order = position[i]));
+  return { layer, links };
 }
 
 /**
@@ -369,6 +369,7 @@ function placeHorizontally(
   units: Unit[],
   segments: Segment[],
   staggered: GenerationsOptions["staggered"],
+  shifts: Shifts,
 ): void {
   /** Abstand der linken Kanten zweier Nachbarn. */
   const pitchOf = (left: Unit, right: Unit) =>
@@ -465,6 +466,19 @@ function placeHorizontally(
   // entstanden so die breiten Leerräume am Rand jeder Ebene. Stattdessen nur
   // leere Spalten zusammenziehen.
   compactColumns(units);
+
+  // Einzelne Kästen zur Seite rücken; Nachbarn weichen nur so weit wie nötig.
+  if (shifts.size > 0) {
+    for (const layer of byGeneration.values()) {
+      layer.forEach((u, i) => {
+        const by = u.person ? (shifts.get(u.person.id) ?? shifts.get(u.partner?.id ?? "")) : undefined;
+        if (!by) return;
+        u.x += by;
+        for (let k = i; by > 0 && k + 1 < layer.length; k++) layer[k + 1].x = Math.max(layer[k + 1].x, layer[k].x + pitchOf(layer[k], layer[k + 1]));
+        for (let k = i; by < 0 && k > 0; k--) layer[k - 1].x = Math.min(layer[k - 1].x, layer[k].x - pitchOf(layer[k - 1], layer[k]));
+      });
+    }
+  }
 
   const minX = Math.min(...units.map((u) => u.x));
   for (const u of units) u.x -= minX;
@@ -604,21 +618,124 @@ export type GenerationsOptions = {
   staggered?: (left: TreePerson, right: TreePerson) => boolean;
   /** Senkrechter Abstand zwischen zwei Kartenreihen (Standard: V_GAP). */
   rowGap?: number;
+  /**
+   * Reihenfolge der Kästen: `best` (Standard) vergleicht mehrere an den
+   * gezeichneten Linien, `quick` nimmt den ersten Vorschlag — für den
+   * Zeitstrahl, der seine Linien selbst führt. `former` ist das frühere
+   * Verfahren, nur als Vergleichsmaß für die Tests.
+   */
+  order?: "best" | "quick" | "former";
 };
 
-export function layoutGenerations(
-  data: TreeData,
-  options: GenerationsOptions = {},
-): {
+export type GenerationsLayout = {
   nodes: LayoutNode[];
   edges: LayoutEdge[];
   junctions: ParentJunction[];
-} {
-  const idx = indexTree(data);
+};
+
+/** Kästen, die nach dem Anordnen um so viele Pixel zur Seite rücken, je Person. */
+type Shifts = ReadonlyMap<string, number>;
+
+/**
+ * Bis zu so vielen Kästen (samt Korridoren) wird verglichen. Darüber gilt die
+ * Reihenfolge aus `orderLayers` ohne Gegenprobe: Jeder Vergleich legt den Baum
+ * noch einmal ganz aus, und so große Bäume liegen ohnehin weit unter dem
+ * früheren Verfahren.
+ */
+export const COMPARE_LIMIT = 2000;
+/** So viele Kreuzungen wiegt eine Stelle auf, die eine falsche Abstammung vortäuscht. */
+const FAULT = 20;
+/** So viele Verschiebungen werden je Layout höchstens probiert; bei vielen Kästen entsprechend weniger. */
+const MAX_SHIFTS = 60;
+const SHIFT_BUDGET = 24_000;
+
+/**
+ * Generationen-Layout mit Gegenprobe: ausgelegt wird jeder Vorschlag für die
+ * Reihenfolge der Kästen, auch der des früheren Verfahrens, und gezählt wird
+ * an den gezeichneten Linien.
+ *
+ * - Nie mehr Kreuzungen als mit dem früheren Verfahren.
+ * - Stellen, die eine falsche Abstammung vortäuschen (`misleadingSpots`), sind
+ *   schwere Fehler; um sie aufzulösen, rücken einzelne Kästen zur Seite.
+ * - Sonst gewinnen die wenigsten Kreuzungen, bei Gleichstand der erste Vorschlag.
+ */
+export function layoutGenerations(data: TreeData, options: GenerationsOptions = {}): GenerationsLayout {
   const gen = options.generations
     ? normalizeGenerations(data, options.generations)
     : computeGenerations(data);
-  const pitch = NODE_HEIGHT + (options.rowGap ?? V_GAP);
+  const { units, segments, couples } = prepareUnits(data, gen, options);
+  const graph = layerGraph(units, segments, couples);
+  const arrange = (order: number[], shifts: Shifts = new Map()) => arrangeUnits(data, gen, options, order, shifts);
+  // Früher zählten Ehe-Linien zwischen zwei Karten beim Ordnen nicht mit.
+  const formerOrder = () => alphabeticalOrder(layerGraph(units, segments, []));
+  if (options.order === "former") return arrange(formerOrder());
+  if (options.order === "quick" || units.length > COMPARE_LIMIT) return arrange(orderLayers(graph));
+
+  type Judged = { order: number[]; layout: GenerationsLayout; shifts: Shifts; crossings: number; faults: number; spots: Misleading[] };
+  const judge = (order: number[], shifts?: Shifts): Judged => {
+    const layout = arrange(order, shifts);
+    const lines = layoutLines(layout);
+    const spots = misleadingSpots(lines, layout.junctions);
+    return { order, layout, shifts: shifts ?? new Map(), crossings: crossingPairs(lines).length, faults: spots.length + stackedPairs(lines).length, spots };
+  };
+  const cost = (j: Judged) => j.crossings + FAULT * j.faults;
+
+  const judged: Judged[] = [];
+  const seen = new Set<string>();
+  for (const order of layerOrders(graph)) {
+    // Zahlen gedachter Punkte (Ehepaare) am Ende spielen keine Rolle.
+    const key = order.slice(0, units.length).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    judged.push(judge(order));
+    if (cost(judged.at(-1)!) === 0) return judged.at(-1)!.layout;
+  }
+  const former = judge(formerOrder());
+  judged.push(former);
+
+  let tries = Math.min(MAX_SHIFTS, Math.floor(SHIFT_BUDGET / units.length));
+  /** Kästen rücken, solange das täuschende Stellen auflöst — möglichst ohne neue Kreuzung. */
+  const straighten = (from: Judged): Judged => {
+    let current = from;
+    const hopeless = new Set<string>();
+    /** Schon probiert, seit sich zuletzt etwas gebessert hat: Viele Stellen betreffen dieselben Kästen. */
+    const tried = new Set<string>();
+    for (;;) {
+      const spot = current.spots.find((s) => !hopeless.has(s.id));
+      if (!spot) return current;
+      let better: Judged | null = null;
+      search: for (const cards of spot.movable) {
+        for (const by of [16, -16, 28, -28]) {
+          const key = `${cards.join()}|${by}`;
+          if (tried.has(key)) continue;
+          tried.add(key);
+          if (tries-- <= 0) return better ?? current;
+          const shifts = new Map(current.shifts);
+          for (const id of cards) shifts.set(id, (shifts.get(id) ?? 0) + by);
+          const next = judge(current.order, shifts);
+          if (next.faults >= current.faults || next.crossings > former.crossings || cost(next) >= cost(better ?? current)) continue;
+          better = next;
+          if (next.crossings <= current.crossings) break search;
+        }
+      }
+      if (better) {
+        current = better;
+        tried.clear();
+      } else hopeless.add(spot.id);
+    }
+  };
+
+  let best: Judged | null = null;
+  for (const candidate of judged.filter((j) => j.crossings <= former.crossings).sort((a, b) => a.crossings - b.crossings)) {
+    const j = straighten(candidate);
+    if (!best || cost(j) < cost(best)) best = j;
+    if (best.faults === 0) break;
+  }
+  return best!.layout;
+}
+
+/** Kästen, Eltern-Kind-Paare und Korridore — vor jedem Anordnen frisch, denn das verändert sie. */
+function prepareUnits(data: TreeData, gen: Map<string, number>, options: GenerationsOptions) {
   const realUnits = buildUnits(data, gen, options.mergeCouples ?? true);
 
   const anchorOf = new Map<string, string>();
@@ -692,7 +809,21 @@ export function layoutGenerations(
     const b = unitById.get(anchorOf.get(r.toPersonId) ?? "");
     if (a && b && a !== b && a.generation === b.generation) couples.push([a, b]);
   }
-  orderUnits(units, segments, couples);
+  return { realUnits, units, segments, couples, pairs, anchorOf, unitById };
+}
+
+/** Legt den Baum mit dieser Reihenfolge der Kästen aus und führt seine Linien. */
+function arrangeUnits(
+  data: TreeData,
+  gen: Map<string, number>,
+  options: GenerationsOptions,
+  order: number[],
+  shifts: Shifts,
+): GenerationsLayout {
+  const idx = indexTree(data);
+  const pitch = NODE_HEIGHT + (options.rowGap ?? V_GAP);
+  const { realUnits, units, segments, pairs, anchorOf, unitById } = prepareUnits(data, gen, options);
+  units.forEach((u, i) => (u.order = order[i]));
 
   const byGeneration = new Map<number, Unit[]>();
   for (const u of units) {
@@ -704,7 +835,7 @@ export function layoutGenerations(
     layer.sort((a, b) => a.order - b.order);
   }
 
-  placeHorizontally(byGeneration, units, segments, options.staggered);
+  placeHorizontally(byGeneration, units, segments, options.staggered, shifts);
 
   // Seiten der Partner erst jetzt festlegen: dafür müssen die Eltern stehen.
   // Ein Kasten heißt wie seine linke Person, danach also neu verankern.
@@ -1115,6 +1246,7 @@ export function layoutTimeline(data: TreeData) {
   const BAND = NODE_HEIGHT + LINE_ROOM;
   const base = layoutGenerations(data, {
     mergeCouples: false,
+    order: "quick",
     staggered: (a, b) => {
       const [ya, yb] = [yearOf(a.birthDate), yearOf(b.birthDate)];
       return ya !== null && yb !== null && Math.abs(toY(ya) - toY(yb)) >= BAND;

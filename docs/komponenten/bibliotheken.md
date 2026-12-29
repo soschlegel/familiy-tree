@@ -24,7 +24,7 @@ Test-Briefkasten).
 | Daten und Regeln | `person-name`, `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `tree-lines`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `tree-lines`, `line-check`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
@@ -1722,9 +1722,10 @@ Karten.
 
 **Wichtige Funktionen/Typen:** `densestView(cards, view)` (Mitte des Fensters
 in Weltkoordinaten, in das die meisten Karten ganz passen, auf diese Karten
-ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Verglichen
-werden höchstens 400 gleichmäßig verteilte Stellen, damit sehr große Bäume
-nicht bremsen.
+ausgemittelt; bei Gleichstand die frühere Stelle), `CardBox`. Geprüft wird
+jede Karte als oberste und jede in ihrer Höhe als linke des Fensters — so
+entgeht der Suche keine Stelle. In sehr großen Bäumen nur höchstens 400
+gleichmäßig verteilte Oberkanten, damit sie nicht bremsen.
 
 **Benutzt von:** `components/FamilyTree.tsx`.
 
@@ -1735,7 +1736,8 @@ nicht bremsen.
 
 **Wichtige Funktionen/Typen:** `layoutGenerations(data, options)` (Knoten,
 Kanten, Treffpunkte; Optionen: Paare zusammenfassen, feste Ebenen,
-Zeilenabstand, versetzte Nachbarn `staggered`), `layoutTimeline(data)`,
+Zeilenabstand, versetzte Nachbarn `staggered`, Reihenfolge `order`),
+`layoutTimeline(data)`, `GenerationsLayout`, `COMPARE_LIMIT`,
 `partnerEdgeId`, `EVENT_BOX`, `MAX_COLUMN_GAP`.
 Jahre werden überall in UTC gelesen (`getUTCFullYear`) — Daten liegen als
 Mitternacht UTC vor; lokal gelesen säße eine Karte westlich von Greenwich
@@ -1757,10 +1759,30 @@ ein Jahr zu früh.
   Alphabet. Der Kasten heißt danach nach seiner linken Person.
 - **Platzhalter** belegen in übersprungenen Ebenen einen schmalen Korridor
   für Linien über mehr als eine Generation.
-- **Reihenfolge:** `orderLayers` (`lib/layer-order.ts`), für ganzen Baum,
-  Zeitstrahl und Fokus-Ansicht gleich. Ehepaare auf zwei getrennten Karten
+- **Reihenfolge:** Vorschläge aus `lib/layer-order.ts`. Ehepaare auf zwei getrennten Karten
   bekommen dafür in der Ebene darunter einen gedachten gemeinsamen Punkt: So
   zählt ihre Ehe-Linie bei den Kreuzungen mit, und die beiden rücken zusammen.
+- **Gegenprobe (ganzer Baum und Fokus-Ansicht):** Jeder Vorschlag wird ganz
+  ausgelegt und an den *gezeichneten* Linien gemessen (`lib/line-check.ts`),
+  auch der des früheren Verfahrens (`alphabeticalOrder`). Beim Ordnen zählen
+  einzelne gerade Linienstücke, gezeichnet werden rechtwinklige Bündel — die
+  beste Reihenfolge auf dem Papier war deshalb in einzelnen Auswahlen im Bild
+  schlechter als früher.
+  - **Garantie:** nie mehr Kreuzungen als mit dem früheren Verfahren, für jede
+    Familienauswahl, mit und ohne Ehen, jede Fokusperson und Tiefe.
+  - Darunter ist jede Stelle, die eine falsche Abstammung vortäuscht
+    (`misleadingSpots`), ein schwerer Fehler und wiegt 20 Kreuzungen. Um sie
+    aufzulösen, rücken einzelne Kästen 16 oder 28 px zur Seite (Nachbarn
+    weichen aus), höchstens 60 Versuche je Layout, bei vielen Kästen weniger.
+  - Danach gewinnen die wenigsten Kreuzungen, bei Gleichstand der erste
+    Vorschlag. Ein fehlerfreier Vorschlag ohne Kreuzung beendet die Suche.
+  - **Grenze:** über `COMPARE_LIMIT` (2000 Kästen samt Korridoren) gilt der
+    erste Vorschlag ohne Gegenprobe. Jeder Vergleich legt den Baum noch einmal
+    aus; in dieser Größe kostete das spürbar Zeit, und die Zahl der Kreuzungen
+    liegt dort ohnehin weit unter der des früheren Verfahrens.
+  - Der Zeitstrahl nimmt den ersten Vorschlag (`order: "quick"`), weil er
+    seine Linien selbst führt. `order: "former"` legt allein nach dem früheren
+    Verfahren aus — nur als Vergleichsmaß für die Tests.
 - **Waagerecht:** Kästen zur Mitte ihrer Nachbarn ziehen, Überlappungen
   auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
   zusammengezogen.
@@ -1772,11 +1794,8 @@ ein Jahr zu früh.
   Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
   Der Zeitstrahl führt seine Linien selbst (`routeTimeline`, siehe unten).
 - **Grenze:** Ganz ohne Kreuzungen geht es nicht, wenn weit entfernte Zweige
-  untereinander heiraten. Gesucht wird die kleinste Zahl an *Linienstücken*,
-  gezeichnet werden Bündel; in einzelnen Auswahlen (Familienfilter) kann eine
-  andere Reihenfolge deshalb um wenige Kreuzungen besser sein. In
-  Patchwork-Familien kann der Treffpunkt eines Paars genau unter der Linie
-  eines dritten Elternteils liegen.
+  untereinander heiraten. In großen Bäumen (ab einigen hundert Personen) kann
+  eine einzelne täuschende Stelle übrig bleiben, wenn kein Verschieben hilft.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
   der Generationenansicht ohne Doppelkarten. Nachbarn, deren Jahre weit genug
   auseinanderliegen, dürfen sich seitlich gut zur Hälfte überdecken
@@ -1801,8 +1820,11 @@ ein Jahr zu früh.
 auch wenn weit entfernte Zweige untereinander heiraten. Rechnet nur mit
 Nummern, ohne Personen und Maße.
 
-**Wichtige Funktionen/Typen:** `orderLayers(graph)` (Stelle je Knoten in
-seiner Ebene), `LayerGraph` (Ebene je Knoten, Linienstücke zwischen
+**Wichtige Funktionen/Typen:** `layerOrders(graph)` (alle Vorschläge, der
+beste zuerst; je Knoten die Stelle in seiner Ebene), `orderLayers(graph)` (nur
+der erste), `alphabeticalOrder(graph)` (das frühere Verfahren, im Ergebnis
+unverändert: Baryzentrum von der Ausgangsreihenfolge, danach Tausch von
+Nachbarn; Vergleichsmaß der Garantie in `layoutGenerations`), `LayerGraph` (Ebene je Knoten, Linienstücke zwischen
 benachbarten Ebenen; die Knotennummer ist die Ausgangsreihenfolge).
 
 **Verfahren:**
@@ -1814,8 +1836,10 @@ benachbarten Ebenen; die Knotennummer ist die Ausgangsreihenfolge).
 - Nachbessern („Sifting“): jeden Kasten an die beste Stelle seiner Ebene
   schieben; jede zweite Runde sind gleichwertige Stellen erlaubt, damit sich
   auch Kreuzungen lösen, für die zwei Ebenen gemeinsam umsortiert werden.
-- Die wenigsten Kreuzungen gewinnen, bei Gleichstand der frühere Versuch.
-- Über 300 Kästen (samt Korridoren) wird nur der beste Start nachgebessert.
+- Vorn steht der Vorschlag mit den wenigsten Kreuzungen, bei Gleichstand der
+  frühere Versuch. Gezählt werden gedachte gerade Linien, nicht die gezeichneten.
+- Über 300 Kästen (samt Korridoren) wird nur der beste Start nachgebessert; es
+  bleibt bei einem Vorschlag.
 - Kein Zufall: gleiche Daten, gleiches Bild. Fehlt eine Person, bleiben die
   übrigen fast alle in ihrer Reihenfolge.
 
@@ -1831,7 +1855,7 @@ kreuzen und keine durch eine Karte läuft.
 `parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
 `ParentEdge`; vorgegebene `points` des Zeitstrahls gehen vor),
 `marriageAnchorX`, `layoutLines(layout)` und `timelineLines(layout)` (alle
-Linien als Streckenzüge, für die Tests), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCTION_SIZE`,
+Linien als Streckenzüge, zum Messen), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCTION_SIZE`,
 `COUPLE_CONNECTOR`, `MARRIAGE_DROP`.
 
 **Regeln:**
@@ -1852,6 +1876,31 @@ Linien als Streckenzüge, für die Tests), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCT
 aufeinanderliegenden Stücke — ganzer Baum und jede Fokusperson der
 Mock-Daten; Zeitstrahl auch durch keine Hochzeit; Obergrenzen der Kreuzungen
 in allen drei Ansichten; Seiten der Doppelkarten; Ansatz der Ehe-Linie).
+
+### lib/line-check.ts
+**Zweck:** Prüft fertig geführte Linien. Das Layout wählt damit unter mehreren
+Anordnungen, die Tests prüfen damit das Ergebnis — beide messen dasselbe.
+
+**Wichtige Funktionen/Typen:** `crossingPairs` (Kreuzungen verschiedener
+Netze), `stackedPairs` (aufeinanderliegende Stücke), `misleadingSpots`
+(Ergebnis `Misleading`: die Stelle und die Kästen, deren Verschieben sie
+auflösen kann), `segments`, `pieces`.
+
+**Regeln für `misleadingSpots`:** Eine Stelle täuscht eine falsche Abstammung
+vor, wenn weniger als 10 px nebeneinander
+- zwei Senkrechte verschiedener Netze ein Stück gemeinsam laufen,
+- eine die andere knapp darunter (bis 60 px, weniger als eine Karte)
+  fortzusetzen scheint, oder
+- ein Treffpunkt auf oder unter einer fremden Senkrechten sitzt.
+
+Erlaubt ist, was stimmt: Linien am selben Ansatz oder zum selben Kind, und die
+Fortsetzung zu Kindern, deren Elternteil dort oben selbst ansetzt. Verglichen
+wird der Ansatz, nicht der Kasten: Von einer Doppelkarte gehen Linien des
+Paars und jedes Einzelnen aus.
+
+**Benutzt von:** `lib/layout-generations.ts`, `tests/tree-metrics.ts`.
+
+**Tests:** `tests/tree-lines.test.ts`.
 
 ### lib/timeline-lines.ts
 **Zweck:** Linienführung im Zeitstrahl. Dort gibt es keine Kartenreihen mit

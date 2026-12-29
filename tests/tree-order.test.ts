@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { focusSubgraph, layoutFocus } from "@/lib/focus-tree";
-import { orderLayers, type LayerGraph } from "@/lib/layer-order";
+import { alphabeticalOrder, layerOrders, orderLayers, type LayerGraph } from "@/lib/layer-order";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
 import type { TreeData } from "@/lib/tree-layout";
 import { timelineLines } from "@/lib/tree-lines";
@@ -27,6 +27,7 @@ describe("orderLayers", () => {
       expect(places).toEqual(places.map((_, i) => i));
     }
     expect(orderLayers({ layer: [], links: [] })).toEqual([]);
+    expect(alphabeticalOrder({ layer: [], links: [] })).toEqual([]);
   });
 
   it("entwirrt Zweige, die in der Ausgangsreihenfolge verschränkt stehen", () => {
@@ -37,6 +38,17 @@ describe("orderLayers", () => {
     };
     expect(crossingsOf(graph, graph.layer.map((_, v) => v))).toBeGreaterThan(0);
     expect(crossingsOf(graph, orderLayers(graph))).toBe(0);
+    expect(crossingsOf(graph, alphabeticalOrder(graph))).toBeLessThanOrEqual(crossingsOf(graph, graph.layer.map((_, v) => v)));
+  });
+
+  it("nennt mehrere Vorschläge, den mit den wenigsten Kreuzungen zuerst", () => {
+    // Vollständig verbundene Dreiergruppen: ohne Kreuzung geht es nicht.
+    const links = [0, 1, 2].flatMap((a) => [3, 4, 5].map((b): [number, number] => [a, b]));
+    const graph: LayerGraph = { layer: [0, 0, 0, 1, 1, 1], links };
+    const counts = layerOrders(graph).map((at) => crossingsOf(graph, at));
+    expect(counts.length).toBeGreaterThan(1);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(orderLayers(graph)).toEqual(layerOrders(graph)[0]);
   });
 
   it("stellt nicht verbundene Gruppen nebeneinander", () => {

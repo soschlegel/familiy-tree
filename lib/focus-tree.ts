@@ -6,7 +6,7 @@ import {
   type GraphEdge,
   type GraphIndex,
 } from "./graph";
-import { layoutGenerations } from "./layout-generations";
+import { layoutGenerations, type GenerationsOptions } from "./layout-generations";
 import type { TreeData, TreePerson } from "./tree-layout";
 
 /**
@@ -223,7 +223,10 @@ export const FOCUS_ROW_GAP = 92;
  * Ohne Ehen (Schalter „Ehen zeigen“) bleibt die reine Abstammung: Partner
  * ohne gemeinsames Kind im Ausschnitt fallen weg.
  */
-export function layoutFocus(data: FocusTreeData, { showMarriages = true } = {}) {
+export function layoutFocus(
+  data: FocusTreeData,
+  { showMarriages = true, order }: { showMarriages?: boolean; order?: GenerationsOptions["order"] } = {},
+) {
   let persons = data.persons;
   let relationships = data.relationships;
 
@@ -242,5 +245,5 @@ export function layoutFocus(data: FocusTreeData, { showMarriages = true } = {}) 
   const generations = new Map<string, number>();
   for (const p of persons) generations.set(p.id, data.members[p.id]?.generation ?? 0);
 
-  return layoutGenerations({ persons, relationships }, { generations, rowGap: FOCUS_ROW_GAP });
+  return layoutGenerations({ persons, relationships }, { generations, rowGap: FOCUS_ROW_GAP, order });
 }
