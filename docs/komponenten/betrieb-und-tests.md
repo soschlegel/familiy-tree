@@ -506,7 +506,9 @@ beim Build, nicht in der Edge-Laufzeit): startet den Suchindex im
 Hintergrund (`startSearchIndexer`, [suche.md](suche.md#abgleich-libsearchsyncts-und-zeitplan-libsearchschedulets))
 und den Zeitplan der Geburtstags-Erinnerungen per Push
 (`startNotificationScheduler`, außer mit `PUSH_NOTIFICATIONS=off` oder
-`NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)).
+`NOTIFY_AUTO=off`, [benachrichtigungen.md](benachrichtigungen.md)); dazu
+stündlich liegen gebliebene hochgeladene Sicherungen löschen
+(`startUploadSweeper`, [dienste.md](dienste.md#libservicesexchange-uploadts)).
 Blockiert den Start nicht. Die Importe stehen in einem Block, der nur in der
 Node-Laufzeit gilt: Der Entwicklungsserver übersetzt die Datei auch für die
 Edge-Laufzeit und lässt nur so die Node-Module dort weg (sonst Fehler 500
@@ -856,6 +858,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Partnerschaft mit Lücke, Mindestbreite, Mehrfach-Nachkomme, Zyklus, nicht
   sichtbarer Nachkomme, Obergrenze, Adoption, Begriffe, Zusammenfassung,
   Richtung in der Adresse, `arcLabelPlan` gleich `ringLabelPlan`.
+- **`exchange-file.test.ts`** — Sicherung in Stücken lesen: JSON bei jeder
+  Stückelung wie `JSON.parse`, abgeschnitten, umsortiert; ZIP aus JSZip und aus
+  der App, ZIP64, beschädigt, „Zip-Bombe“, Pfade außerhalb von `media/`; keine
+  Zwischendateien nach Fehlern.
 - **`download.test.ts`** — Downloads in Stücken: Inhalt, Fehler vor und
   mitten im Strom, Abbruch durch den Browser, HEAD; ZIP lesbar (Umlaute,
   Ordner, über 65 535 Dateien), fehlende Bilder mit `HINWEIS.txt`.
@@ -1132,6 +1138,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Eingaben: nie drei leibliche Eltern, kein Zyklus, Abbruch bzw. Auslassen nach
   dem Warten, inzwischen zusammengeführte Personen; dazu die Beziehungsregeln
   des JSON-Imports und geänderte Arten ohne Gleichzeitigkeit.
+- **`exchange-upload.db.test.ts`** — große Sicherung: hochladen in Stücken
+  (Wiederholung, Lücke, fremder Benutzer), Rundlauf von 2 400 erzeugten
+  Personen mit Bildern (löschen, einspielen, alles wie vorher), Fehler mitten
+  im Schreiben ohne Reste, Aufräumen liegen gebliebener Dateien.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1589,7 +1599,8 @@ zum nächsten Setup).
   „Alle sicheren auswählen“ und Abwahl, Nachprüfung mit 409 (nichts
   importiert, Auswahl zurückgesetzt), danach verknüpft; 390 px, dunkel, axe.
 - **`import.spec.ts`** — Import geänderter Exporte (JSON, ZIP mit Bild) und
-  des alten Formats, beschränkt auf eigene Datensätze.
+  des alten Formats, beschränkt auf eigene Datensätze; große Datei in Stücken
+  mit einem verlorenen Stück, Verwerfen beim Wechsel der Datei.
 - **`media.spec.ts`** — Bild hochladen, Porträt, ZIP-Export, Löschen und
   Wiederherstellen per Import.
 - **`merge-comfort.spec.ts`** — Dialog „Zusammenführen …“, alte Kennung

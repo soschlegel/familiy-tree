@@ -394,3 +394,36 @@ test("kaputte Datei wird mit Meldung abgelehnt", async ({ page, consoleGuard }) 
   await expect(page.getByRole("alert").filter({ hasText: "Datei entspricht nicht dem Austauschformat" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import ausführen", exact: true })).toBeDisabled();
 });
+
+test("große Datei geht in Stücken hoch, einmal für Vorschau und Import; Fehlversuche werden wiederholt", async ({ page, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED|ERR_CONNECTION/);
+  const id = `e2e-gross-${tag}`;
+  // Leerraum macht die Datei groß (zwei Stücke zu 16 MB), ohne viele Einträge.
+  const buffer = Buffer.from(`{"version":6,${" ".repeat(20 * 1024 * 1024)}"persons":[{"id":"${id}","givenName":"Groß ${tag}"}],"relationships":[]}`);
+  const pieces: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().includes("/api/import/upload/")) pieces.push(new URL(r.url()).searchParams.get("offset")!);
+  });
+  // Das erste Stück geht einmal verloren.
+  await page.route("**/api/import/upload/*?offset=0", (route) => route.abort("connectionfailed"), { times: 1 });
+  try {
+    const status = await chooseFile(page, "gross.json", "application/json", buffer);
+    await expect(status).toContainText("Personen: 1 neu, 0 aktualisiert", { timeout: IMPORT_TIMEOUT });
+    expect(pieces).toEqual(["0", "0", String(16 * 1024 * 1024)]);
+    await page.getByRole("button", { name: "Import ausführen", exact: true }).click();
+    await acceptConfirm(page, "Import ausführen", "was dort fehlt oder leer ist, bleibt");
+    await expect(page.getByRole("status").filter({ hasText: "Import abgeschlossen" })).toBeVisible({ timeout: IMPORT_TIMEOUT });
+    expect(pieces).toHaveLength(3);
+
+    // Andere Datei gewählt: Die hochgeladene wird verworfen.
+    await chooseFile(page, "klein.json", "application/json", Buffer.from(JSON.stringify({ version: 6, persons: [{ id, givenName: "Groß" }], relationships: [] })));
+    await expect(page.getByRole("status").filter({ hasText: "Personen: 0 neu, 1 aktualisiert" })).toBeVisible();
+    const discarded = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/import/upload/"));
+    await page.getByLabel("Exportdatei (JSON oder ZIP)").setInputFiles({ name: "andere.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+    expect((await discarded).status()).toBe(204);
+  } finally {
+    const api = await apiAs("admin");
+    await deletePerson(api, id);
+    await api.dispose();
+  }
+});

@@ -19,7 +19,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string } } }));
 vi.mock("@/lib/auth", () => ({ auth: async () => session.current }));
 
-import { POST } from "@/app/api/import/route";
+import { GET, POST } from "@/app/api/import/route";
+import { PUT } from "@/app/api/import/upload/[id]/route";
+import { POST as START } from "@/app/api/import/upload/route";
 import { prisma } from "@/lib/prisma";
 import { resetApiRateLimit } from "@/lib/rate-limit";
 import type { Scope } from "@/lib/scope";
@@ -69,12 +71,18 @@ describe.skipIf(Boolean(skipReason))("JSON/ZIP einspielen (Testdatenbank)", () =
   });
 
   async function send(data: File_ | Buffer, apply: boolean, name = "test.json") {
-    const form = new FormData();
     const body = Buffer.isBuffer(data) ? data : Buffer.from(JSON.stringify(data));
-    form.append("file", new File([new Uint8Array(body)], name));
-    const res = await POST(new Request(`http://localhost:3999/api/import?apply=${apply}`, { method: "POST", body: form, headers: { "content-length": String(body.length + 500) } }), {
-      params: Promise.resolve({}) as never,
-    });
+    const url = "http://localhost:3999/api/import";
+    const json = (to: string, value: unknown) => new Request(to, { method: "POST", body: JSON.stringify(value), headers: { "content-type": "application/json" } });
+    const none = { params: Promise.resolve({}) as never };
+    let res = await START(json(`${url}/upload`, { size: body.length }), none);
+    if (res.ok) {
+      const { upload } = (await res.json()) as { upload: string };
+      res = await PUT(new Request(`${url}/upload/${upload}?offset=0`, { method: "PUT", body: new Uint8Array(body), headers: { "content-length": String(body.length) } }), { params: Promise.resolve({ id: upload }) });
+      expect(await res.json()).toEqual({ received: body.length });
+      res = await POST(json(url, { upload, size: body.length, name, apply }), none);
+      while (res.status === 202) res = await GET(new Request(`${url}?upload=${upload}`), none);
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return { status: res.status, body: (await res.json()) as any };
   }

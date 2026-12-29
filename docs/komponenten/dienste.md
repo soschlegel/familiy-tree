@@ -153,6 +153,8 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `exchange-export.ts` | Export im Austauschformat: Umfang festlegen, Datensätze in Teilen laden und schreiben |
 | `export-archive.ts` | ZIP eines Exports: Hauptdatei und Bilder, eins nach dem anderen |
 | `exchange-import.ts` | Austauschformat (JSON/ZIP) einspielen: Auswertung, Vorschau, Ausführung in einer Transaktion |
+| `exchange-file.ts` | Sicherung (JSON/ZIP) in Stücken von der Platte lesen und prüfen |
+| `exchange-upload.ts` | Sicherung hochladen, Vorschau/Einspielen starten, aufräumen |
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
 | `release-notes.ts` | Neuigkeiten: zuletzt gesehenes Release je Benutzer merken |
@@ -3929,16 +3931,31 @@ Sicherung und Umzug. Fachliche Regeln:
 [austauschformat.md](../fachlich/austauschformat.md#regeln-beim-einspielen).
 
 **Wichtige Funktionen:**
-- `readExchangeUpload(buffer)` — JSON oder ZIP lesen und gegen das Schema prüfen.
-- `previewExchangeImport(scope, upload)` — Plan (`ExchangeImportPlan`: je Art
+- `previewExchangeImport(scope, datei)` — Plan (`ExchangeImportPlan`: je Art
   neu/wiedererkannt, `merged`, `warnings`), schreibt nichts.
-- `applyExchangeImport(scope, upload, dateiname)` — führt aus, liefert
+  `datei` ist ein Pfad auf der Platte.
+- `applyExchangeImport(scope, datei, dateiname)` — führt aus, liefert
   denselben Plan (dazu Hinweise auf unlesbare Bilder).
 
-**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie vergleicht
-die Datei mit dem Bestand (`Table` je Art: Bestand, neue Zeilen, Änderungen)
-und liefert die Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln
-gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+**Aufbau:** `evaluate` ist die einzige Auswertung für beide. Sie geht die
+Abschnitte nach Abhängigkeit durch (Personen, Beziehungen, Quellen,
+Ereignisse, Namen, Belege, Fremdkennungen, Rohdaten), je Abschnitt in Teilen
+zu 500 Datensätzen (`exchange-file.ts`), lädt den Bestand dazu und liefert die
+Schreibschritte; `write` führt sie nur noch aus. Neue Fachregeln gehören nach
+`evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen.
+
+`Table` je Art hält ganze Zeilen nur für den laufenden Teil: `flush` legt neue
+Zeilen und Änderungen in Zwischendateien ab (Vorschau: nirgends) und vergisst
+sie. Danach gibt es nur noch `has`, `stored` und `brief` (Spalten aus `slim`),
+nicht mehr `get`. Zeilen, die später noch einmal gebraucht werden, muss `hold`
+nennen: Kennung mehrfach in der Datei, zusammengeführte Träger, Beziehung unter
+zwei Kennungen. Wer eine Regel ergänzt, die auf frühere Zeilen zurückgreift,
+prüft zuerst `hold` und `slim`.
+
+**Was weiter mit der Datei wächst:** Kennungen und Verweise aller Datensätze,
+alle Beziehungen des Bestands (für die Regeln), Bildliste, Bildzuordnungen,
+Ortszuordnungen, Hinweise und die Angaben zu Zusammengeführten — nicht aber
+Volltexte und Bilder.
 
 **Regeln und Entscheidungen:**
 - Nie leeren: Fehlendes und ausdrücklich Leeres lassen Vorhandenes stehen,
@@ -3959,8 +3976,10 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
 - Fehlende Untereinträge eines zusammengeführten Trägers werden erst mit
   dessen Einträgen verglichen — nach denselben Regeln wie beim
   Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
-- Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
-  abgelegten Dateien wieder entfernt.
+- Bilder werden vor der Transaktion umgerechnet, eins nach dem anderen aus dem
+  Archiv; bei einem Abbruch werden die abgelegten Dateien wieder entfernt. Ein
+  beschädigtes Bild (auch: falsche Prüfsumme) oder eines über 200 MB wird mit
+  Hinweis übersprungen.
 - Beziehungsregeln wie in der App (`relationship-rules.ts`) prüft `evaluate`
   am Ergebnis der ganzen Datei: Eine neue Beziehung, die eine Regel verletzt,
   wird mit Hinweis übersprungen; ergäbe eine geänderte Art einen dritten
@@ -3974,10 +3993,20 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
   Vorschau zeigte. Passt ein anderer Schritt nicht mehr, bricht er ebenso ab.
 - Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
   `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
-  das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
-  12 000 Personen und rund 109 000 weiteren Einträgen (20 MB JSON, ohne
-  Bilder): neu 34–42 s, alles geändert 21 s, unverändert 5–6 s, Vorschau 3–23 s,
-  Prozess bis rund 940 MB. Auf einem NAS ist es ungemessen langsamer.
+  das Zehnfache. Gemessen am 29.12.2026 auf dem Entwicklungsrechner mit
+  erzeugten Beständen (`tests/large-stock.ts`, je Person knapp 10 Datensätze);
+  Spitze des ganzen Prozesses, in Klammern vor dem Lesen in Stücken:
+
+  | Datei | Vorschau | neu einspielen | unverändert | Arbeitsspeicher |
+  |---|---|---|---|---|
+  | 12 000 Personen, JSON 73 MB | 9–18 s | 78 s | 10 s | 335 MB (877 MB) |
+  | 24 000 Personen, JSON 145 MB | 10–13 s | 66 s | 15 s | 433 MB (1,4 GB) |
+  | 24 000 Personen, 240 Bilder, ZIP 202 MB | 10–13 s | 69 s | 14 s | 437 MB (1,6 GB) |
+  | 24 000 Personen, 240 Bilder, ZIP 5 GB | 9–14 s | 233 s (meist Bilder) | 14 s | 495 MB (ging nicht) |
+  | 96 000 Personen, JSON 581 MB | 48 s | 256 s | 86 s | 856 MB (nicht gemessen) |
+
+  Die Zeitgrenze der Transaktion ist damit die eigentliche Grenze; auf einem
+  NAS ist es ungemessen langsamer.
 - Der Suchindex wartet während des Imports (`withSearchHold`, `markImportInTx`).
 
 **Rechte/Datenschutz:** nur Administratoren (Route `data:import` und Dienst).
@@ -3989,12 +4018,81 @@ Eintrag `CREATE ImportBatch` (`exchange`, Plan, alle Personen der Datei nach
 Umleitung) und je neuer Ortszuordnung einem `CREATE Place` — in derselben
 Transaktion.
 
-**Benutzt von:** `app/api/import/route.ts`.
+**Benutzt von:** `exchange-upload.ts`.
 
 **Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
 Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
 abgelehnte Dateien, Rechte), `tests/import-race.db.test.ts` (Regeln,
-gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
+gleichzeitige Eingaben), `tests/exchange-upload.db.test.ts` (großer Rundlauf
+mit Bildern, Fehler mittendrin ohne Reste), `e2e/write/import.spec.ts`.
+
+### lib/services/exchange-file.ts
+
+**Zweck:** Eine Sicherung (JSON oder ZIP) von der Platte lesen, ohne sie ganz
+im Speicher zu halten.
+
+**Wichtige Funktionen:** `openExchangeFile(datei)` liest das JSON einmal durch
+(`lib/json-stream.ts`), prüft jeden Datensatz gegen `lib/exchange.ts` und legt
+die Datensätze je Abschnitt in einer Zwischendatei ab (`lib/spool.ts`). Das
+Ergebnis (`ExchangeUpload`) liefert die Abschnitte in Teilen, beliebig oft und
+in jeder Reihenfolge (`batches`), dazu Bildliste, Ortszuordnungen, mehrfache
+Kennungen (`repeated`), Verweise (`refs`) und einzelne Bilddateien (`readFile`).
+Danach immer `close()` — es löscht die Zwischendateien. `importWorkRoot()`:
+Ordner `familytree-einspielen` im Temp-Ordner des Systems.
+
+**Regeln:**
+- Reihenfolge der Abschnitte, Einrückung und unbekannte Felder sind
+  gleichgültig, fehlende Abschnitte gelten als leer. Ein Abschnitt, der zweimal
+  vorkommt, wird abgelehnt.
+- Unbrauchbares wirft `VALIDATION` mit verständlicher Meldung; Schemafehler
+  nennen die Stelle (die ersten drei).
+- Aus dem Archiv zählen nur `stammbaum.json` und Dateien unter `media/`. Namen
+  aus dem Archiv sind nie ein Pfad auf der Platte, nur Schlüssel zum
+  Nachschlagen; abgelegt wird unter zufälligen Namen.
+- Grenzen gegen bösartige Dateien: Stammbaumdaten entpackt 4 GB
+  (`MAX_JSON_BYTES`), 3 Mio. Datensätze (`MAX_EXCHANGE_RECORDS`), ein Bild
+  200 MB (`MAX_ARCHIVE_IMAGE_BYTES`), dazu die von `lib/zip-read.ts`.
+
+**Rechte/Datenschutz:** Die Zwischendateien enthalten Personendaten: Ordner
+und Dateien nur für den Benutzer der App lesbar, nach dem Lauf gelöscht.
+
+**Benutzt von:** `exchange-import.ts`, `exchange-upload.ts` (Ordner).
+**Tests:** `tests/exchange-file.test.ts`.
+
+### lib/services/exchange-upload.ts
+
+**Zweck:** Sicherung hochladen, Vorschau bzw. Einspielen daraus starten,
+Ergebnis abholen, aufräumen.
+
+**Wichtige Funktionen:** `startExchangeUpload(scope, größe)`,
+`writeExchangePiece(scope, id, stelle, inhalt)`, `discardExchangeUpload`,
+`startExchangeImport`, `exchangeImportResult(scope, id)` (wartet höchstens
+20 s, `null` = läuft noch), `startUploadSweeper()` (aus `instrumentation.ts`).
+
+**Regeln und Entscheidungen:**
+- Hochladen in Stücken zu 16 MB (`UPLOAD_PIECE_BYTES`), jedes als Strom auf die
+  Platte. So hängt eine große Datei weder am Arbeitsspeicher noch an der
+  Größengrenze des Reverse-Proxys noch an Nodes Zeitgrenze von 5 Minuten je
+  Anfrage. Ein Stück darf wiederholt werden; fehlt eines, wird es abgelehnt, und
+  vor dem Lesen muss die Größe stimmen.
+- Höchstens 64 GB (`MAX_BACKUP_BYTES`), und der Temp-Ordner braucht freien
+  Platz für die Datei plus 1 GB — sonst Meldung vor dem Hochladen.
+- Vorschau und Einspielen lesen dieselbe hochgeladene Datei. Beide laufen im
+  Prozess weiter, auch wenn niemand mehr wartet; je Datei nur ein Lauf
+  zugleich, ein doppelter Start landet beim laufenden.
+- Die Datei verschwindet nach dem Einspielen, wenn sie unbrauchbar ist, beim
+  Verwerfen und beim nächsten Hochladen desselben Benutzers. Nach einem
+  Konflikt oder einer Störung bleibt sie für einen zweiten Versuch. Was liegen
+  bleibt (Browser abgestürzt, Server neu gestartet), löscht der stündliche
+  Aufräumer nach 6 Stunden (`UPLOAD_TTL_MS`).
+- Stand der Läufe nur im Speicher: Nach einem Neustart ist er unbekannt, ein
+  unterbrochenes Einspielen ist dann zurückgerollt.
+
+**Rechte/Datenschutz:** nur Administratoren; jeder kommt nur an seine eigene
+Datei (Benutzer steckt im Dateinamen, als Prüfwert).
+
+**Benutzt von:** `app/api/import/route.ts`, `app/api/import/upload/**`,
+`instrumentation.ts`. **Tests:** `tests/exchange-upload.db.test.ts`.
 
 ### lib/services/gedcom-export.ts
 

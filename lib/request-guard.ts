@@ -62,7 +62,10 @@ const MIB = 1024 * 1024;
 
 /** Größter JSON-Körper gewöhnlicher Routen. */
 export const MAX_JSON_BODY_BYTES = 2 * MIB;
-/** Importe: Datei bis 200 MB (MAX_IMPORT_FILE_BYTES) plus Formularrahmen; Entscheidungslisten. */
+/**
+ * Importe: GEDCOM-Datei bis 200 MB (MAX_IMPORT_FILE_BYTES) plus Formularrahmen;
+ * Entscheidungslisten; Stücke einer Sicherung (exchange-upload.ts).
+ */
 export const MAX_IMPORT_BODY_BYTES = 201 * MIB;
 
 function uploadLimit(): number {
