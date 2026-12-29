@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Scope } from "@/lib/scope";
 import { getFamilyTimeline, scopeForEmail } from "@/lib/services";
+import { exchangeJson, planExport } from "@/lib/services/exchange-export";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
 import { mockDbSkipReason } from "./db-ready";
 import { createLargeStock, type LargeStock } from "./large-stock";
@@ -49,6 +50,16 @@ function canonical(text: string): string {
     .map((r) => r.split(/\n(?=1 )/).sort().join("\n"))
     .sort()
     .join("\n");
+}
+
+/** Austauschformat ebenso: Einträge je Abschnitt sortiert, ohne Exportzeitpunkt. */
+async function canonicalJson(scope: Scope, selection?: Parameters<typeof planExport>[1]): Promise<string> {
+  let text = "";
+  for await (const part of exchangeJson(await planExport(scope, selection))) text += part;
+  const { exportedAt: _, ...data } = JSON.parse(text) as Record<string, unknown>;
+  // Der gestreamte Text ist genau der, den JSON.stringify aus dem Ganzen macht.
+  expect(JSON.stringify(JSON.parse(text), null, 2)).toBe(text);
+  return JSON.stringify(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => JSON.stringify(x)).sort() : v]));
 }
 
 /** Längste Zeit ohne Runde der Ereignisschleife (so lange antwortet der Server niemandem). */
@@ -90,6 +101,18 @@ describe.skipIf(Boolean(skipReason))("Export und Zeitleiste unverändert (Testda
     const { text } = await buildGedcomExport(admin, { selection: { familyIds: ["mock-family-a", "mock-family-b", "mock-family-c"], withoutFamily: false } });
     expect(hash(canonical(text))).toBe("47645acd301781ed");
   }, 60_000);
+
+  it("Sicherung (JSON): gleicher Inhalt, keine lange Rechnung am Stück", async () => {
+    const { result, block } = await longestBlock(async () => {
+      let length = 0;
+      for await (const part of exchangeJson(await planExport(stock.viewer))) length += part.length;
+      return length;
+    });
+    expect(result).toBeGreaterThan(1_000_000);
+    expectTiming("JSON-Export: längste Zeit am Stück", block, 1000);
+    expect(hash(await canonicalJson(stock.viewer))).toBe("be50bf3ffcc05dbf");
+    expect(hash(await canonicalJson(admin, { familyIds: ["mock-family-a", "mock-family-b", "mock-family-c"], withoutFamily: false }))).toBe("1ef2e992a4935e45");
+  }, 120_000);
 
   it("Familienzeitleiste: gleicher Inhalt, keine lange Rechnung am Stück", async () => {
     const { result, block } = await longestBlock(() => getFamilyTimeline(stock.viewer, stock.familyId, { limit: 1000, offset: 1000 }));

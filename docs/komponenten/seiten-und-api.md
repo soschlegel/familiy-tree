@@ -1391,12 +1391,12 @@ geändertes Feld inzwischen anders gespeichert, 409 mit `conflicts` und
 
 - **`GET /api/export`** (angemeldet; enthält nur, was der Benutzer sehen
   darf): Suchparameter `format` =
-  - `json` (Standard): Austauschformat (`buildExport`) als Download
+  - `json` (Standard): Austauschformat (`exchangeJson`) als Download
     `stammbaum_<Datum>.json`;
   - `zip`: dazu die Bilddateien unter `media/`; nicht lesbare Bilder werden
     übersprungen und in `HINWEIS.txt` gezählt;
-  - `gedcom`: GEDCOM 5.5.1 (`buildGedcomExport`);
-  - `gedzip`: GEDCOM mit Bildern als ZIP (`buildGedcomZip`);
+  - `gedcom`: GEDCOM 5.5.1 (`prepareGedcomExport`);
+  - `gedzip`: GEDCOM mit Bildern als ZIP (`gedcomArchive`);
   - bei GEDCOM optional Familienauswahl `families=<id>,<id>` und
     `withoutFamily=1` (`parseExportSelection`) **oder** „Ab einer Person“
     `person=<id>` mit `partners=1`, `siblings=1`, `siblingFamilies=1`,
@@ -1405,6 +1405,13 @@ geändertes Feld inzwischen anders gespeichert, 409 mit `conflicts` und
     zugleich oder ungültige Generationen → 400); Dateiname dann
     `…_auswahl-ab-person-<Anzahl>-personen.ged|zip`;
   - anderes Format → 400.
+
+  Alle vier Downloads gehen in Stücken hinaus (`downloadResponse`,
+  `lib/download.ts`), ohne Längenangabe — der Browser zeigt keine Restzeit.
+  Rechte, Auswahl und Umfang stehen vor dem ersten Byte fest und melden
+  Fehler mit Statuscode. Ein Fehler danach bricht die Verbindung ab (der
+  Download schlägt fehl) und steht als `[download] …` im Protokoll. Bricht
+  der Browser ab, hört der Server auf.
 - **`GET /api/export/count`** (angemeldet): Zahlen der Auswahl „Ab einer
   Person“ für den Exportdialog — dieselben Parameter wie oben, Antwort
   `{ person, ancestors, descendants, siblings, partners, siblingFamilies,
