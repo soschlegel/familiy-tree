@@ -15,6 +15,7 @@ import {
 import { inChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import { canEditPerson, canViewPerson, editableFamilyIds, type Scope } from "../scope";
+import { groupBy } from "../group-by";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 import type { LoadedGraph } from "./graph-data";
 
@@ -184,8 +185,11 @@ export async function loadTreeOrigin(scope: Scope, graph: LoadedGraph, personIds
       ? await prisma.importLink.findMany({ where: { entityType: "PERSON", personId: { not: null } }, select })
       : [];
   const dir = await loadImportDirectory(links.map((l) => l.sourceTreeId));
-  const treesOf = new Map<string, (string | null)[]>();
-  for (const l of links) treesOf.set(l.personId!, [...(treesOf.get(l.personId!) ?? []), l.sourceTreeId]);
+  const treesOf = groupBy(
+    links,
+    (l) => l.personId,
+    (l) => l.sourceTreeId,
+  );
 
   const byPerson: Record<string, string[]> = {};
   const count = new Map<string, number>();
@@ -367,11 +371,7 @@ export async function getPersonOrigin(scope: Scope, personId: string): Promise<P
   // ohne Chip (er ist in der App entstanden: von Hand, über den KI-Zugang oder
   // beim Zusammenführen als Zweitangabe).
   const collect = (pick: (l: (typeof subLinks)[number]) => string | null) => {
-    const trees = new Map<string, (string | null)[]>();
-    for (const l of subLinks) {
-      const id = pick(l);
-      if (id) trees.set(id, [...(trees.get(id) ?? []), l.sourceTreeId]);
-    }
+    const trees = groupBy(subLinks, pick, (l) => l.sourceTreeId);
     const out: Record<string, string[]> = {};
     for (const [id, list] of trees) {
       for (const t of list) remember(t);

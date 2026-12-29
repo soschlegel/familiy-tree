@@ -35,6 +35,8 @@ import { plural } from "../plural";
 import { loadImportDirectory, type ImportDirectory } from "./origin";
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { nameChangeSet } from "../change-sets";
+import { nameWithAdditions, personName } from "../person-name";
+import { groupBy } from "../group-by";
 import { GRAPH_TX_OPTIONS, lockFamilyGraph } from "./graph-lock";
 import { recordPersonRedirect } from "./redirects";
 
@@ -292,7 +294,6 @@ export type MergePlan = {
   token: string;
 };
 
-const personName = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 /**
  * Unterscheidungsmerkmal eines Eintrags in Sätzen: Dubletten heißen fast
@@ -338,13 +339,19 @@ function stateToken(s: MergeSnapshot): string {
 }
 
 function ancestors(edges: { from: string; to: string }[], start: string[]): Set<string> {
-  const parents = new Map<string, string[]>();
-  for (const e of edges) parents.set(e.to, [...(parents.get(e.to) ?? []), e.from]);
+  const parents = groupBy(
+    edges,
+    (e) => e.to,
+    (e) => e.from,
+  );
   return walk(parents, start);
 }
 function descendants(edges: { from: string; to: string }[], start: string[]): Set<string> {
-  const children = new Map<string, string[]>();
-  for (const e of edges) children.set(e.from, [...(children.get(e.from) ?? []), e.to]);
+  const children = groupBy(
+    edges,
+    (e) => e.from,
+    (e) => e.to,
+  );
   return walk(children, start);
 }
 function walk(next: Map<string, string[]>, start: string[]): Set<string> {
@@ -700,7 +707,7 @@ export function summarizePlan(scope: Scope, plan: MergePlan): MergeSummary {
   ];
   const newNames = plan.resolved.names.map((n: NameDraft) => ({
     type: n.type,
-    text: `${PERSON_NAME_TYPE_LABEL[n.type]}: ${[n.prefix, n.givenName, n.nickname ? `„${n.nickname}“` : null, n.familyName, n.suffix].filter(Boolean).join(" ")}`,
+    text: `${PERSON_NAME_TYPE_LABEL[n.type]}: ${nameWithAdditions(n)}`,
   }));
   const dropped = [...plan.resolved.dropped, ...plan.collapses.flatMap((c) => c.dropped.map((d) => `${c.label}: ${d}`))];
   const role = roleLabels(keep as unknown as PersonValues, other as unknown as PersonValues);

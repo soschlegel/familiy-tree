@@ -27,6 +27,7 @@ import { Prisma } from "@prisma/client";
 
 import { plainText } from "../source-classify";
 import { EVENT_TYPE_LABEL, PERSON_NAME_TYPE_LABEL, eventTitle, type EventTypeName, type PersonNameTypeName } from "../events";
+import { personName } from "../person-name";
 
 export const SEARCH_KINDS = ["PERSON", "PERSON_NAME", "EVENT", "RELATIONSHIP", "SOURCE", "CITATION"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
@@ -142,7 +143,7 @@ export function buildDocument(kind: SearchKind, r: Row): SearchDoc {
     }
     case "PERSON_NAME": {
       const label = PERSON_NAME_TYPE_LABEL[r.type as PersonNameTypeName] ?? "Name";
-      const name = [r.givenName, r.familyName].filter(Boolean).join(" ");
+      const name = personName(r);
       return { ...base, context: `Notiz zum Namen (${label}${name ? `: ${name}` : ""})`, text: join([clean(r.notes)]) };
     }
     case "EVENT": {

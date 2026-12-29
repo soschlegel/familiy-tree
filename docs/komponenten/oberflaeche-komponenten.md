@@ -68,7 +68,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Layout (lib/)**
 
-- `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `displayName`, `lifeSpan`, `formatDate`.
+- `lib/tree-layout.ts` — gemeinsame Typen (`TreeData`, `TreePerson`, `LayoutNode`, `MarriageInfo`), Kartenmaße `NODE_WIDTH`/`NODE_HEIGHT`, Anzeigehilfen `lifeSpan`, `formatDate`.
 - `lib/layout-generations.ts` — `layoutGenerations` (Ebenen nach Abstammung, Paare als Doppelkarten, Treffpunkte, Korridore über übersprungene Ebenen, Linienführung mit `lib/tree-lines.ts`) und `layoutTimeline` (senkrechte Jahresachse, Hochzeiten als eigene Ereignisse mit Positionen und Achsenmarken).
 - `lib/focus-tree.ts` — Auswahl des Ausschnitts und `layoutFocus` (dasselbe Layout mit fest vorgegebenen Ebenen relativ zur Fokusperson), dazu `FOCUS_DEPTH`, `parseDepth`, Typ `TreeView`.
 - `lib/reference.ts` — Linien-Schlüssel und -Beschriftungen (`LINE_KEYS`, `LINE_CODE` VV/VM/MV/MM, `LINE_LABEL`), `edgeLine` (Farbe einer Eltern-Kind-Verbindung), Cookie-Namen, Typ `ReferenceSummary` und `oneOffPerson` (einmalige Ansicht per `?person=`).

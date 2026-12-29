@@ -15,6 +15,7 @@ import {
 import type { ConsistencyKind } from "@/lib/consistency";
 import { lifeSpan } from "@/lib/tree-layout";
 import { plural } from "@/lib/plural";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 import { formatCount, PresumedDeceasedNote } from "@/components/StatisticsCharts";
 import { DuplicateList } from "@/components/DuplicateList";
 import { DisclosureIcon } from "@/components/DisclosureIcon";
@@ -68,7 +69,6 @@ const CONSISTENCY_LABEL: Record<ConsistencyKind, string> = {
   eventAfterDeath: "Ereignis nach dem Tod",
 };
 
-const fullName = (p: PersonBrief) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 function PersonLink({ person, detail }: { person: PersonBrief; detail?: string }) {
   return (
@@ -76,7 +76,7 @@ function PersonLink({ person, detail }: { person: PersonBrief; detail?: string }
       href={`/people/${person.id}`}
       className="flex items-baseline gap-2 rounded-md px-2 py-1 text-sm hover:bg-stone-100 max-md:py-3 dark:hover:bg-stone-800"
     >
-      <span className="truncate font-medium">{fullName(person)}</span>
+      <span className="truncate font-medium">{personName(person)}</span>
       <span className="ml-auto shrink-0 text-xs muted">{detail ?? lifeSpan(person)}</span>
     </Link>
   );
@@ -85,7 +85,7 @@ function PersonLink({ person, detail }: { person: PersonBrief; detail?: string }
 /** Beide Partner einer Beziehungslücke; nicht freigegebene als Platzhalter. */
 function PairLink({ persons, relationshipId, detail }: { persons: PersonRef[]; relationshipId: string; detail?: string }) {
   const first = persons.find((p): p is PersonBrief => !p.restricted);
-  const names = persons.map((p) => (p.restricted ? "Nicht freigegeben" : fullName(p))).join(" & ");
+  const names = persons.map((p) => (p.restricted ? RESTRICTED_NAME : personName(p))).join(" & ");
   const body = (
     <>
       <span className="truncate font-medium">{names}</span>
@@ -359,7 +359,7 @@ export default async function ResearchPage() {
                           <li key={n} className="rounded-md px-2 py-1 text-sm">
                             {i.persons[0] ? (
                               <Link href={`/people/${i.persons[0].id}`} className="link-title">
-                                {fullName(i.persons[0])}
+                                {personName(i.persons[0])}
                               </Link>
                             ) : null}
                             <span className="block text-xs muted">{i.message}</span>

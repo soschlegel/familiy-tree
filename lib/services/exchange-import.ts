@@ -19,6 +19,7 @@ import { markImportInTx, withSearchHold } from "../search/hold";
 import { safeHttpUrl } from "../source-classify";
 import { deleteObject } from "../storage";
 import { MAX_BIOLOGICAL_PARENTS, PERSON_FACTS, relationshipFacts, subtypeMatchesType } from "../validation";
+import { personName } from "../person-name";
 import { conflictError, forbiddenError, ServiceError } from "./errors";
 import { lockFamilyGraph } from "./graph-lock";
 import { placeRefsFor } from "./place-identity";
@@ -418,10 +419,9 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
 
   const personRecords = new Map<string, Row[]>();
   const nameInFile = new Map<string, string>();
-  const nameOf = (p: Row) => [p.givenName, p.familyName].filter(Boolean).join(" ");
   for (const p of data.persons) {
     const id = current(p.id);
-    if (redirects.has(p.id)) nameInFile.set(p.id, nameOf(p));
+    if (redirects.has(p.id)) nameInFile.set(p.id, personName(p));
     else plan.persons[persons.stored(id) ? "update" : "create"]++;
     if (survivors.has(id)) {
       push(personRecords, id, p);
@@ -443,7 +443,7 @@ async function evaluate(scope: Scope, { data, files }: ExchangeUpload, stored?: 
     }
     persons.patch(id, patch);
     plan.merged.push({
-      into: { id, name: nameOf(existing) },
+      into: { id, name: personName(existing) },
       from: [...redirects].filter(([, to]) => to === id).map(([from]) => ({ id: from, name: nameInFile.get(from) ?? null })),
       filled,
       kept,

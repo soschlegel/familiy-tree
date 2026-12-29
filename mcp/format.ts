@@ -16,6 +16,7 @@ import {
   type FuzzyDate,
 } from "../lib/dates";
 import { isRecordedDeceased } from "../lib/life-status";
+import { RESTRICTED_NAME, differingBirthName, personName } from "../lib/person-name";
 
 export type PersonLike = {
   id: string;
@@ -93,9 +94,11 @@ export function dateFields(
   };
 }
 
+/** Name im KI-Zugang: „Anna Beispiel (geb. Muster)“ — ohne Geburtsnamen, wenn er dem Nachnamen gleicht. */
 export function displayName(p: Pick<PersonLike, "givenName" | "familyName" | "birthName">): string {
-  const base = [p.givenName, p.familyName].filter(Boolean).join(" ");
-  return p.birthName && p.birthName !== p.familyName ? `${base} (geb. ${p.birthName})` : base;
+  const base = personName(p);
+  const born = differingBirthName(p);
+  return born ? `${base} (geb. ${born})` : base;
 }
 
 /**
@@ -131,7 +134,7 @@ export function lifespan(
 }
 
 export function ref(p: PersonLike): Ref {
-  if (p.restricted) return { id: p.id, name: "Nicht freigegeben", restricted: true };
+  if (p.restricted) return { id: p.id, name: RESTRICTED_NAME, restricted: true };
   return { id: p.id, name: displayName(p), lifespan: lifespan(p) };
 }
 

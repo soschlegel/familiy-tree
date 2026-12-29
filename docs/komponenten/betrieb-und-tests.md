@@ -935,6 +935,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Jahres, Zeitreise (Spanne des Reglers, Alter, wer lebte, Gruppen und
   Sortierung, In diesem Jahr, Hochzeiten), Projektion, Laufzeit bei vielen
   Personen.
+- **`mcp-tools-contract.test.ts`** — Namen, Reihenfolge, Beschreibungen und
+  Schemata aller MCP-Werkzeuge als Prüfwerte (unverändert nach Umbauten).
 - **`mcp-format.test.ts`** — Formatierungshilfen der MCP-Antworten.
 - **`media-links.test.ts`** — base64-Eingang, Abruf per Adresse mit
   SSRF-Schutz (ohne echtes Netz) und die Belegbild-Regel.
@@ -946,6 +948,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`form-state.test.ts`** — gemeinsame Regeln der Bearbeitungsformulare:
   geänderte Felder, ausgeblendete Felder, Übertragen auf einen neueren Stand,
   Vergleichswert und Anzeige.
+- **`group-by.test.ts`** — gemeinsame Gruppenbildung: Reihenfolge, Zeilen ohne
+  Schlüssel, eigener Wert je Zeile, Zahlen als Schlüssel.
+- **`person-name.test.ts`** — Anzeigenamen: fehlende Teile, Geburtsname
+  (immer bzw. nur abweichend), Zusätze, Platzhalter verborgener Personen.
 - **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
   Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und

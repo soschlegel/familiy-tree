@@ -5,6 +5,7 @@ import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
 import { favoritePersonIds, listFamilies, searchPersons, type PersonSort } from "@/lib/services";
 import { lifeSpan } from "@/lib/tree-layout";
+import { nameWithAdditions, personName } from "@/lib/person-name";
 import { Avatar } from "@/components/Avatar";
 import { AutoSubmitCheckbox, AutoSubmitSelect } from "@/components/AutoSubmit";
 import { FavoriteButton, StarIcon } from "@/components/FavoriteButton";
@@ -98,7 +99,7 @@ export default async function PeoplePage({
       const variant = otherNames.find(
         (n) => n.personId === x.id && missing.some((w) => has(n.givenName, w) || has(n.familyName, w) || has(n.nickname, w)),
       );
-      if (variant) hints.push(`auch: ${[variant.givenName, variant.nickname && `„${variant.nickname}“`, variant.familyName].filter(Boolean).join(" ")}`);
+      if (variant) hints.push(`auch: ${nameWithAdditions(variant)}`);
     }
     if (placeNeedle) {
       // Geburts-/Sterbeort erklärt sich selbst; sonst kam der Ort aus einem Ereignis oder einer Ehe.
@@ -249,7 +250,7 @@ export default async function PeoplePage({
                 <Avatar person={p} size="md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold group-hover:text-accent-800 dark:group-hover:text-accent-200">
-                    {[p.givenName, p.familyName].filter(Boolean).join(" ")}
+                    {personName(p)}
                   </span>
                   <span className="block truncate text-sm muted">
                     {lifeSpan(p) || "Lebensdaten unbekannt"}
@@ -276,7 +277,7 @@ export default async function PeoplePage({
               <FavoriteButton
                 variant="icon"
                 personId={p.id}
-                personName={[p.givenName, p.familyName].filter(Boolean).join(" ")}
+                personName={personName(p)}
                 initial={favorites.has(p.id)}
                 className="absolute right-1.5 top-1.5"
               />

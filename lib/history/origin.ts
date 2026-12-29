@@ -3,7 +3,7 @@
  * Bestätigung durch einen Administrator und Dublettenschutz — reine
  * Funktionen ohne Datenbank. Laden, Rechte und Protokoll:
  * lib/services/history.ts; die KI schreibt über die MCP-Werkzeuge
- * (mcp/tools.ts, add_history_event usw.).
+ * (mcp/tools/, add_history_event usw.).
  *
  * Regeln (Entscheidungen des Eigentümers):
  * - Einträge der KI sind sofort für alle sichtbar, tragen aber den Vermerk

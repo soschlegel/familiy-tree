@@ -254,5 +254,3 @@ export function toRelationshipDto(r: Relationship): RelationshipDto {
  */
 export const MANUAL_ORIGIN_LABEL = "von Hand erfasst";
 
-export const fullName = (p: { givenName: string; familyName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");

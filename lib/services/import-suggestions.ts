@@ -12,6 +12,8 @@ import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
 import { importStep } from "../gedcom-import/probe";
 import { pace } from "../pace";
+import { personName } from "../person-name";
+import { groupBy } from "../group-by";
 import { loadImportDirectory } from "./origin";
 
 /**
@@ -182,11 +184,11 @@ export async function suggestImportLinks(
     const gp = graph.persons.get(id);
     return gp ? relativeNameKey(gp.givenName, gp.familyName) : "";
   };
-  const variantsOf = new Map<string, DupPerson["variants"]>();
-  for (const n of m.names) {
-    if (!n.personRef || !newRefs.has(n.personRef)) continue;
-    variantsOf.set(n.personRef, [...(variantsOf.get(n.personRef) ?? []), { givenName: n.givenName, familyName: n.familyName }]);
-  }
+  const variantsOf = groupBy(
+    m.names,
+    (n) => (n.personRef && newRefs.has(n.personRef) ? n.personRef : null),
+    (n) => ({ givenName: n.givenName, familyName: n.familyName }),
+  );
   const filePeople = new Map<string, LinkPerson>();
   for (const ref of newRefs) {
     const p = personBy.get(ref);
@@ -295,7 +297,7 @@ export async function suggestImportLinks(
     const list = result.byRef.get(ref) ?? [];
     list.push({
       personId: appSide,
-      label: [[gp.givenName, gp.familyName].filter(Boolean).join(" "), life(ap.birth, ap.death)].filter(Boolean).join(" "),
+      label: [personName(gp), life(ap.birth, ap.death)].filter(Boolean).join(" "),
       origin: originOf(ap),
       confidence: pair.confidence,
       cls: suggestionClass(pair),

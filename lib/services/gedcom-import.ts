@@ -45,6 +45,8 @@ import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
 import { pace } from "../pace";
 import { importStep, withImportSteps } from "../gedcom-import/probe";
+import { personName } from "../person-name";
+import { groupBy } from "../group-by";
 
 /**
  * GEDCOM-Import mit Vorschau und Abgleich bei erneutem Import. Nur
@@ -356,14 +358,7 @@ async function matchExisting(mapped: MappedImport, sourceTreeId: string, extraPe
     l.personId ?? l.relationshipId ?? l.eventId ?? l.personNameId ?? l.citationId ?? l.sourceId ?? null;
   // Mehrere Einträge unter demselben Schlüssel gibt es, wenn eine Xref schon
   // einmal abgelehnt wurde (siehe unten): dann entscheidet, wer passt.
-  const byKey = new Map<string, (typeof links)[number][]>();
-  for (const l of links) {
-    if (!l.externalKey) continue;
-    const key = `${l.entityType}|${l.externalKey}`;
-    const list = byKey.get(key);
-    if (list) list.push(l);
-    else byKey.set(key, [l]);
-  }
+  const byKey = groupBy(links, (l) => (l.externalKey ? `${l.entityType}|${l.externalKey}` : null));
   const claimed = new Set<string>();
   const usedLinks = new Set<string>();
   const secondary = new Set<string>();
@@ -883,7 +878,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
       case "relationships":
         return relLabel.get(x.ref as string) ?? "";
       case "names":
-        return `${PERSON_NAME_TYPE_LABEL[x.type as PersonNameTypeName]}: ${[x.givenName, x.familyName].filter(Boolean).join(" ")} — ${ownerLabel(mapped.owners[x.ref as string])}`;
+        return `${PERSON_NAME_TYPE_LABEL[x.type as PersonNameTypeName]}: ${personName(x)} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "events":
         return `${eventTitle({ type: x.type as EventTypeName, label: x.label as string | null })}${x.isAlternative ? " (abweichende Angabe)" : ""} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "sources":
@@ -1072,7 +1067,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
 async function appLabels(missing: Match["missing"]): Promise<Map<string, { label: string; ownerPersonIds: string[] }>> {
   const out = new Map<string, { label: string; ownerPersonIds: string[] }>();
   const idsOf = (k: PlanKind) => missing.filter((m) => m.kind === k).map((m) => m.appId);
-  const pName = (p: { givenName: string; familyName: string | null } | null) => (p ? `${p.givenName} ${p.familyName ?? ""}`.trim() : "?");
+  const pName = (p: { givenName: string; familyName: string | null } | null) => (p ? personName(p) : "?");
   for (const p of await prisma.person.findMany({ where: { id: { in: idsOf("persons") } }, select: { id: true, givenName: true, familyName: true } })) {
     out.set(p.id, { label: pName(p), ownerPersonIds: [] });
   }
@@ -1093,7 +1088,7 @@ async function appLabels(missing: Match["missing"]): Promise<Map<string, { label
     });
   }
   for (const n of await prisma.personName.findMany({ where: { id: { in: idsOf("names") } }, select: { id: true, type: true, givenName: true, familyName: true, personId: true, person: { select: sel } } })) {
-    out.set(n.id, { label: `${PERSON_NAME_TYPE_LABEL[n.type as PersonNameTypeName]}: ${[n.givenName, n.familyName].filter(Boolean).join(" ")} — ${pName(n.person)}`, ownerPersonIds: [n.personId] });
+    out.set(n.id, { label: `${PERSON_NAME_TYPE_LABEL[n.type as PersonNameTypeName]}: ${personName(n)} — ${pName(n.person)}`, ownerPersonIds: [n.personId] });
   }
   for (const c of await prisma.citation.findMany({
     where: { id: { in: idsOf("citations") } },
@@ -1582,7 +1577,7 @@ export async function verifyImportLinks(
         ref,
         personId: s.personId,
         file: item?.label ?? ref,
-        existing: offered?.label ?? holder?.name ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
+        existing: offered?.label ?? holder?.name ?? (visible && target ? personName(target) : "eine vorhandene Person"),
         reason,
       });
     if (!holder && (!item || !offered)) {
@@ -1738,11 +1733,7 @@ async function reuseEqualSubRecords(
     const existing = await inChunks(owners, (chunk) =>
       prisma.event.findMany({ where: { OR: [{ personId: { in: chunk } }, { relationshipId: { in: chunk } }] }, orderBy: { createdAt: "asc" } }),
     );
-    const byOwner = new Map<string, typeof existing>();
-    for (const e of existing) {
-      const o = (e.personId ?? e.relationshipId)!;
-      byOwner.set(o, [...(byOwner.get(o) ?? []), e]);
-    }
+    const byOwner = groupBy(existing, (e) => e.personId ?? e.relationshipId);
     const fileRows = pendingEvents.map(({ e, owner }) => {
       const date = resolveBulkDate(e.date ?? undefined);
       return { ref: e.ref, owner, row: { ...e, ...fuzzyColumns("date", date.value), datePhrase: date.phrase } };
@@ -1796,8 +1787,11 @@ async function reuseEqualSubRecords(
     const uidHits = uidOf.size
       ? await inChunks([...uidOf.values()], (c) => prisma.externalId.findMany({ where: { system: "UID", value: { in: c }, sourceId: { not: null } }, select: { value: true, sourceId: true } }))
       : [];
-    const byUid = new Map<string, string[]>();
-    for (const h of uidHits) byUid.set(h.value.toUpperCase(), [...(byUid.get(h.value.toUpperCase()) ?? []), h.sourceId!]);
+    const byUid = groupBy(
+      uidHits,
+      (h) => h.value.toUpperCase(),
+      (h) => h.sourceId!,
+    );
     const candidateIds = [...new Set([...[...sourcesAt.values()].flatMap((s) => [...s]), ...uidHits.map((h) => h.sourceId!)])];
     const rows = candidateIds.length
       ? await inChunks(candidateIds, (chunk) => prisma.source.findMany({ where: { id: { in: chunk } }, orderBy: { createdAt: "asc" } }))
@@ -1836,11 +1830,7 @@ async function reuseEqualSubRecords(
         select: { id: true, sourceId: true, personId: true, relationshipId: true, eventId: true, fact: true, detail: true, url: true, confidence: true, text: true },
       }),
     );
-    const byKey = new Map<string, string[]>();
-    for (const c of existing) {
-      const k = citationKeyExact(c);
-      byKey.set(k, [...(byKey.get(k) ?? []), c.id]);
-    }
+    const byKey = groupBy(existing, citationKeyExact, (c) => c.id);
     for (const { c, like } of pendingCitations) {
       await pace();
       const id = (byKey.get(citationKeyExact(like)) ?? []).find((x) => !used.has(x));

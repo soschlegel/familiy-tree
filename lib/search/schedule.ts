@@ -2,7 +2,7 @@
  * Wann der Suchindex abgeglichen wird — im App-Prozess, ohne Worker.
  *
  * - `requestSearchSync()`: nach einer Änderung (lib/api.ts nach jeder
- *   schreibenden Anfrage, mcp/tools.ts nach jedem Schreibwerkzeug,
+ *   schreibenden Anfrage, mcp/tools/ nach jedem Schreibwerkzeug,
  *   lib/audit.ts bei jedem Protokolleintrag). Entprellt (SYNC_DELAY_MS nach
  *   der letzten Anfrage), läuft im Hintergrund und blockiert nichts; Fehler
  *   landen nur im Log — Speichern scheitert nie an der Suche.
