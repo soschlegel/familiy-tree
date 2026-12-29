@@ -5,6 +5,8 @@ import { loadGraph, type GraphPerson, type GraphRelationship, type LoadedGraph }
 import type { Event as EventRow } from "@prisma/client";
 
 import { eventTitle, type EventTypeName } from "../events";
+import { groupBy } from "../group-by";
+import { pace } from "../pace";
 import { loadEventsFor } from "./events";
 import {
   formatDateWithPhrase,
@@ -112,19 +114,19 @@ function storedEvent(
   };
 }
 
-function personStoredEvents(p: GraphPerson, rows: EventRow[]): TimelineEvent[] {
+/** `rows`: nur die Ereignisse dieser Person (der Aufrufer gruppiert einmal). */
+function personStoredEvents(p: GraphPerson, rows: EventRow[] = []): TimelineEvent[] {
   return rows
-    .filter((e) => e.personId === p.id)
     .map((e) => storedEvent(e, [toPersonBrief(p)], `von ${fullName(p)}`))
     .filter((e): e is TimelineEvent => e !== null);
 }
 
-function relationshipStoredEvents(graph: LoadedGraph, r: GraphRelationship, rows: EventRow[]): TimelineEvent[] {
+/** `rows`: nur die Ereignisse dieser Beziehung. */
+function relationshipStoredEvents(graph: LoadedGraph, r: GraphRelationship, rows: EventRow[] = []): TimelineEvent[] {
   const anyVisible =
     (graph.persons.get(r.from)?.visible ?? false) || (graph.persons.get(r.to)?.visible ?? false);
   if (!anyVisible) return [];
   return rows
-    .filter((e) => e.relationshipId === r.id)
     .map((e) => storedEvent(e, [ref(graph, r.from), ref(graph, r.to)], `von ${label(graph, r.from)} und ${label(graph, r.to)}`))
     .filter((e): e is TimelineEvent => e !== null);
 }
@@ -245,8 +247,10 @@ export async function getPersonTimeline(
   const partnerRelIds = (graph.index.partnersOf.get(personId) ?? []).map((e) => e.id);
   const stored = await loadEventsFor({ personIds: [personId], relationshipIds: partnerRelIds }, { includeAlternatives: false });
 
+  const storedOfRelationship = groupBy(stored, (e) => e.relationshipId);
+
   events.push(...withRole(lifeEvents(self), "self"));
-  events.push(...withRole(personStoredEvents(self, stored), "self"));
+  events.push(...withRole(personStoredEvents(self, stored.filter((e) => e.personId === personId)), "self"));
   const selfBirth = fuzzyField(self, "birthDate");
   const selfDeath = fuzzyField(self, "deathDate");
   if (!selfBirth) missing.push("Geburtsdatum");
@@ -261,7 +265,7 @@ export async function getPersonTimeline(
     const r = relById.get(e.id)!;
     const otherId = r.from === personId ? r.to : r.from;
     events.push(...withRole(relationshipEvents(graph, r), "partner"));
-    events.push(...withRole(relationshipStoredEvents(graph, r, stored), "partner"));
+    events.push(...withRole(relationshipStoredEvents(graph, r, storedOfRelationship.get(r.id)), "partner"));
     if (!r.startDate) {
       missing.push(
         `${r.subtype === "MARRIED" || r.subtype === "DIVORCED" ? "Heiratsdatum" : "Beginn der Partnerschaft"} mit ${label(graph, otherId)}`,
@@ -382,11 +386,19 @@ export async function getFamilyTimeline(
     { personIds: [...memberIds], relationshipIds: rels.map((r) => r.id) },
     { includeAlternatives: false },
   );
+  // Einmal gruppieren statt je Mitglied alle Ereignisse zu durchsuchen (das
+  // wuchs quadratisch), mit Pausen für andere Anfragen.
+  const storedOfPerson = groupBy(stored, (e) => e.personId);
+  const storedOfRelationship = groupBy(stored, (e) => e.relationshipId);
   const events: TimelineEvent[] = members.flatMap(lifeEvents);
-  for (const m of members) events.push(...personStoredEvents(m, stored));
+  for (const m of members) {
+    events.push(...personStoredEvents(m, storedOfPerson.get(m.id)));
+    await pace();
+  }
   for (const r of rels) {
     events.push(...relationshipEvents(graph, r));
-    events.push(...relationshipStoredEvents(graph, r, stored));
+    events.push(...relationshipStoredEvents(graph, r, storedOfRelationship.get(r.id)));
+    await pace();
   }
 
   const from = options.fromYear;

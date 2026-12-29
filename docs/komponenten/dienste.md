@@ -1179,7 +1179,10 @@ Umweg, Übereinstimmung mit der Bezugsperson für jedes Paar, Abgleich mit
 - `getFamilyTimeline(scope, familyId, {fromYear, toYear, limit, offset})` —
   Geburten und Todesfälle der sichtbaren Mitglieder, ihre Ereignisse,
   Beziehungen und Beziehungsereignisse; seitenweise (Standard 100, höchstens
-  1000).
+  1000). Berechnet wird immer die ganze Familie, geliefert die Seite. Die
+  Ereignisse werden einmal nach Träger gruppiert (`lib/group-by.ts`), die
+  Schleifen machen Pausen (`lib/pace.ts`) — je Mitglied alle Ereignisse zu
+  durchsuchen dauerte bei 17 000 Personen Minuten statt Sekunden.
 
 **Regeln und Entscheidungen:** Abweichende Zweitangaben und undatierte
 Ereignisse erscheinen nicht. Ist die Person als verstorben erfasst, aber ohne
@@ -1200,6 +1203,7 @@ gleich aus.
 **Benutzt von:** MCP `get_timeline`. Keine Seite der Web-App.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/research.db.test.ts`,
+`tests/export-unchanged.db.test.ts` (Prüfwerte, längste Zeit am Stück),
 `tests/sources.db.test.ts`, MCP-Tests.
 
 ### lib/services/consistency.ts

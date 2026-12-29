@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Scope } from "@/lib/scope";
-import { scopeForEmail } from "@/lib/services";
+import { getFamilyTimeline, scopeForEmail } from "@/lib/services";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
 import { mockDbSkipReason } from "./db-ready";
 import { createLargeStock, type LargeStock } from "./large-stock";
@@ -90,4 +90,15 @@ describe.skipIf(Boolean(skipReason))("Export und Zeitleiste unverändert (Testda
     const { text } = await buildGedcomExport(admin, { selection: { familyIds: ["mock-family-a", "mock-family-b", "mock-family-c"], withoutFamily: false } });
     expect(hash(canonical(text))).toBe("47645acd301781ed");
   }, 60_000);
+
+  it("Familienzeitleiste: gleicher Inhalt, keine lange Rechnung am Stück", async () => {
+    const { result, block } = await longestBlock(() => getFamilyTimeline(stock.viewer, stock.familyId, { limit: 1000, offset: 1000 }));
+    expect(result!.total).toBe(5998);
+    expect(hash(JSON.stringify(result!.events))).toBe("b1e427ad0756b90d");
+    expectTiming("Familienzeitleiste: längste Zeit am Stück", block, 1000);
+
+    const mock = await getFamilyTimeline(admin, "mock-family-a", { limit: 1000 });
+    expect(mock!.events.some((e) => e.kind === "event")).toBe(true);
+    expect(hash(JSON.stringify(mock!.events))).toBe("823c01025fe3cbb4");
+  }, 120_000);
 });
