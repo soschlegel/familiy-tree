@@ -469,6 +469,8 @@ Karte „Wurzeln nach Jahr“ ([karte-und-orte.md](../fachlich/karte-und-orte.md
   Bezugsperson nicht, siehe `ReferenceBar`), `mode` = `vorfahren` (Standard), `alle` oder `lebensweg`,
   `jahr` (Startjahr; sonst das Jahr mit den meisten Personen), beim
   Lebensweg `art` = `person` (Standard), `vaterlinie` oder `mutterlinie`.
+  `vollbild=1` — Karte bildschirmfüllend, alle Betriebsarten; wie beim Baum
+  nur im Browser ausgewertet (`useTreeFullscreen`).
 - **Daten:** `loadMapView` (aus `lib/services/map.ts`) mit Person, Cookie
   der Bezugsperson und Modus, dazu `loadReferenceSummary` für die Leiste; beim Lebensweg stattdessen nur
   `loadLifePathView` (`lib/services/life-path.ts`) — die Kartendaten der
@@ -1612,7 +1614,7 @@ Route `areas`).
 |---|---|
 | Anmeldung, Navigation, Rechte | `e2e/read/auth.spec.ts`, `navigation.spec.ts`, `permissions.spec.ts`, `mobile.spec.ts` |
 | Baum | `e2e/read/tree-focus.spec.ts`, `tree-whole.spec.ts`, `reference.spec.ts`; `e2e/write/reference.spec.ts` |
-| Karte, Orte | `e2e/read/map.spec.ts`; `e2e/write/places.spec.ts` |
+| Karte, Orte | `e2e/read/map.spec.ts`, `map-fullscreen.spec.ts`; `e2e/write/places.spec.ts` |
 | Lebensweg | `e2e/read/lifepath.spec.ts`; Unit: `tests/life-path.test.ts`, `tests/life-path.db.test.ts` |
 | Personen | `e2e/read/people-list.spec.ts`, `person-families.spec.ts`, `dates.spec.ts`; `e2e/write/person-lifecycle.spec.ts`, `genealogy.spec.ts`, `dates.spec.ts` |
 | Statistik | `e2e/read/statistics.spec.ts`; Unit: `tests/statistics.test.ts`, `tests/statistics.db.test.ts` |

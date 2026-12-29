@@ -8,6 +8,7 @@ export const HELP_LINKS = {
   startseite: "/hilfe/startseite#wie-wird-gezaehlt",
   karte: "/hilfe/karte#wie-wird-gezaehlt",
   zeitreise: "/hilfe/karte#zeitreise-wer-lebte-in-diesem-jahr",
+  karteAbspielen: "/hilfe/karte#abspielen-und-vollbild",
   wurzeln:"/hilfe/karte#wurzeln-auf-der-personenseite",
   lebensweg: "/hilfe/karte#lebensweg",
   orteZuordnen: "/hilfe/orte-zuordnen",

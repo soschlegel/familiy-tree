@@ -43,7 +43,10 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   Feld „Gehe zu“ (auf die Spanne begrenzt) und „Abspielen“ mit
   Pause/Weiter und drei Tempi. Abspielen startet nur auf Knopfdruck, nie
   von selbst — deshalb gibt es den Knopf auch bei „Bewegung reduzieren“
-  (früher dort ausgeblendet; Anwender vermissten ihn). Daneben die Liste **„Wer lebte J?“**: genau die Lebenden
+  (früher dort ausgeblendet; Anwender vermissten ihn). Tempo: 1, 2 oder 5
+  Jahre je Sekunde. Es hält am letzten Jahr an (keine Schleife), bei jeder
+  Wahl eines Jahres von Hand und wenn der Tab in den Hintergrund geht. Das
+  laufende Jahr steht groß unten links auf der Karte. Daneben die Liste **„Wer lebte J?“**: genau die Lebenden
   der Zählzeile, mit Alter, Ort (wie die Karte) und Link; nach Ort
   gruppiert (Standard), nach Name oder Alter; ein gewählter Kreis bzw. Ort
   filtert sie. **Alter** = J − Geburtsjahr, ersatzweise Taufjahr; „etwa“
@@ -70,6 +73,10 @@ Klick auf einen Kreis listet die Personen mit Link zur Personenseite.
   die Gegend, in der in diesem Jahr mindestens 80 % der Personen leben,
   samt naher Orte anderer Jahre; weit entfernte Orte (etwa einzelner
   Auswanderer) zeigt „Orte“. Reiner Blick — gezählt wird unverändert.
+- **Vollbild** — Knopf „Vollbild“ oben rechts auf der Karte, auch beim
+  Lebensweg; gleiches Verhalten wie im Stammbaum (`?vollbild=1`, Escape,
+  Zurück). Es bleiben Zeitstrahl mit Abspielen, Ausschnitte, Zoom und Jahr;
+  die Liste ist eingeklappt.
 - **Telefon** — über der Karte stehen nur die eingeklappte Auswahl, Jahr,
   „Abspielen“ und Regler, das Übrige hinter „Mehr“; Zahlen und Listen
   folgen unter der Karte.

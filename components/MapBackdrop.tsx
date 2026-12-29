@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo, useState, type ButtonHTMLAttributes, type Rea
 import { loadCountries, type Country } from "@/lib/map/countries";
 import { borderPx, formatKm, graticuleStep, mainBounds, placeLabels, scaleBar, textWidth, type Rect } from "@/lib/map/labels";
 import { MAX_LAT, project, WORLD, type ViewBox } from "@/lib/map/projection";
+import { FULLSCREEN_BUTTON_CLASS, FullscreenIcon } from "./TreeViewSwitch";
 
 /**
  * Gemeinsamer Kartengrund der SVG-Karten (MapExplorer, LifePathMap,
@@ -41,17 +42,18 @@ const Shapes = memo(function Shapes({ countries, titles }: { countries: Country[
 
 /**
  * Bereiche, die die schwebenden Bedienelemente belegen (Ausschnitt-Leiste
- * oben links, Zoom oben rechts, „heutige Grenzen“ unten links, Maßstab unten
- * rechts) — Beschriftungen bleiben dort weg, damit nichts verdeckt wird.
+ * oben links, Vollbild und darunter Zoom oben rechts, „heutige Grenzen“ und
+ * — mit `year` — darüber das Jahr unten links, Maßstab unten rechts) — Beschriftungen bleiben dort weg, damit nichts verdeckt wird.
  */
-export function overlayRects(size: { w: number; h: number }, opts: { toolbarWidth?: number; zoom?: boolean } = {}): Rect[] {
-  const { toolbarWidth = 200, zoom = true } = opts;
+export function overlayRects(size: { w: number; h: number }, opts: { toolbarWidth?: number; zoom?: boolean; year?: boolean } = {}): Rect[] {
+  const { toolbarWidth = 200, zoom = true, year = false } = opts;
   const r: Rect[] = [
     { x0: 0, y0: 0, x1: toolbarWidth, y1: 56 },
     { x0: 0, y0: size.h - 34, x1: 120, y1: size.h },
     { x0: size.w - 140, y0: size.h - 44, x1: size.w, y1: size.h },
   ];
-  if (zoom) r.push({ x0: size.w - 56, y0: 0, x1: size.w, y1: 104 });
+  if (zoom) r.push({ x0: size.w - 160, y0: 0, x1: size.w, y1: 60 }, { x0: size.w - 56, y0: 0, x1: size.w, y1: 156 });
+  if (year) r.push({ x0: 0, y0: size.h - 130, x1: 175, y1: size.h });
   return r;
 }
 
@@ -252,10 +254,66 @@ export function MapToolButton({ className = "", ...props }: ButtonHTMLAttributes
   );
 }
 
-/** Zoom-Knöpfe +/− (rechts oben). */
+/**
+ * Überlagerung einer Karte im Vollbild: fest über der ganzen Seite, so hoch
+ * wie der sichtbare Bereich, mit Abstand zu Kerbe und Gestenleiste — wie im
+ * Stammbaum (Zustand und Stilllegen der Seite: useTreeFullscreen). `!m-0`:
+ * Die Seite setzt ihren Teilen Abstände (`space-y-4`), die auch hier gälten.
+ */
+export const MAP_FULLSCREEN_CLASS =
+  "fixed inset-0 z-[60] !m-0 flex h-[100dvh] flex-col gap-2 bg-paper pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))]";
+
+/** Knopf „Vollbild“ rechts oben in der Karte, in Aussehen und Verhalten wie im Stammbaum. */
+export function MapFullscreenButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="map-fullscreen"
+      aria-pressed={on}
+      aria-label={on ? "Vollbild beenden" : "Vollbild"}
+      onClick={onToggle}
+      title={on ? "Zurück zur normalen Ansicht (Escape)" : "Karte bildschirmfüllend zeigen"}
+      className={FULLSCREEN_BUTTON_CLASS}
+    >
+      <FullscreenIcon exit={on} />
+      {/* Telefon: kurz, damit der Knopf neben die Ausschnitt-Leiste passt;
+          auf sehr schmalen nur das Symbol. */}
+      <span className="max-[359px]:hidden">
+        {on ? (
+          <>
+            <span className="sm:hidden">Beenden</span>
+            <span className="max-sm:hidden">Vollbild beenden</span>
+          </>
+        ) : (
+          "Vollbild"
+        )}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Das laufende Jahr groß auf der Karte (unten links, über „heutige Grenzen“),
+ * auf eigenem Grund, damit es über Land, Meer und Kreisen lesbar bleibt. Nur
+ * für das Auge: Screenreader hören das Jahr am Regler und beim Anhalten.
+ */
+export function MapYear({ year, note }: { year: number; note?: string }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute bottom-9 left-2 z-[1] rounded-lg bg-surface/90 px-2.5 py-1 text-stone-900 shadow-card backdrop-blur-sm dark:bg-stone-900/90 dark:text-stone-50"
+      data-testid="map-year-overlay"
+    >
+      <span className="block font-serif text-4xl font-semibold leading-none tabular-nums sm:text-5xl">{year}</span>
+      {note && <span className="mt-1 block text-xs tabular-nums">{note}</span>}
+    </div>
+  );
+}
+
+/** Zoom-Knöpfe +/− (rechts oben, unter „Vollbild“). */
 export function MapZoomButtons({ onZoom }: { onZoom: (factor: number) => void }) {
   return (
-    <MapToolGroup vertical className="absolute right-2 top-2">
+    <MapToolGroup vertical className="absolute right-3 top-16 md:top-12">
       <MapToolButton className="text-lg leading-none" onClick={() => onZoom(1.5)} aria-label="Hineinzoomen">
         +
       </MapToolButton>
