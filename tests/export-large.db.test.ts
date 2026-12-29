@@ -10,11 +10,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inChunks, inChunksById, sumInChunks } from "@/lib/in-chunks";
 import { prisma } from "@/lib/prisma";
 import type { Scope } from "@/lib/scope";
-import { getFamilyTimeline, getStatistics, scopeForEmail } from "@/lib/services";
+import { getFamilyTimeline, getStatistics, scopeForEmail, searchPersons } from "@/lib/services";
 import { dismissalsAmong, loadDuplicateReviews, personStates } from "@/lib/services/duplicate-reviews";
 import { buildExport } from "@/lib/services/exchange-export";
 import { parseExportRequest } from "@/lib/services/export-selection";
 import { buildGedcomExport } from "@/lib/services/gedcom-export";
+import { MAX_PAGE_SIZE } from "@/lib/services/persons";
 import { mockDbSkipReason } from "./db-ready";
 import { createLargeStock, type LargeStock } from "./large-stock";
 
@@ -131,6 +132,20 @@ describe.skipIf(Boolean(skipReason))("Großer Bestand (Testdatenbank)", () => {
   it("GEDCOM: alle Personen, Quellen und Bilder", async () => {
     const { stats } = await buildGedcomExport(stock.viewer);
     expect(stats).toMatchObject({ persons: PERSONS, sources: stock.counts.sources, media: stock.counts.media, droppedPointers: 0 });
+  }, 120_000);
+
+  it("Personenliste: ohne Angabe höchstens 1000, mit offset lückenlos bis zur Gesamtzahl", async () => {
+    const seen: string[] = [];
+    for (;;) {
+      const { items, total } = await searchPersons(stock.viewer, { offset: seen.length });
+      expect(total).toBe(PERSONS);
+      expect(items).toHaveLength(Math.min(MAX_PAGE_SIZE, PERSONS - seen.length));
+      seen.push(...items.map((p) => p.id));
+      if (seen.length >= total) break;
+    }
+    expect([...seen].sort()).toEqual(stock.personIds);
+    // Eine größere Seite gibt es auch auf Wunsch nicht.
+    expect((await searchPersons(stock.viewer, { limit: 50_000 })).items).toHaveLength(MAX_PAGE_SIZE);
   }, 120_000);
 
   it("Zeitleiste einer großen Familie und Statistik", async () => {

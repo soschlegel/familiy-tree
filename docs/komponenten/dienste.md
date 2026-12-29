@@ -372,8 +372,10 @@ einschließlich Familienzuordnung.
   8) muss in Vor-, Nach-, Geburts- oder Rufname bzw. einem weiteren Namen
   vorkommen; Ort sucht in Geburts-/Sterbeort, Ereignisorten, Heirats-/
   Scheidungsorten und Ereignisorten der Beziehungen. Sortierung nach Name,
-  Geburt auf-/absteigend oder zuletzt geändert; höchstens 1000 je Seite
-  (`MAX_PAGE_SIZE`). `deceased` filtert nach der Regel aus
+  Geburt auf-/absteigend oder zuletzt geändert; immer seitenweise: höchstens
+  1000 je Aufruf (`MAX_PAGE_SIZE`), auch ohne `limit` — wer mehr braucht,
+  blättert mit `offset`, bis die Gesamtzahl erreicht ist. (Ohne Grenze
+  scheiterte die Abfrage ab 32 768 Personen.) `deceased` filtert nach der Regel aus
   `lib/life-status.ts` (Häkchen „verstorben“ oder Sterbedatum, -wortlaut,
   -ort bzw. Todesursache). Ergebnis: Liste mit Beziehungszahl und
   Gesamtzahl; jede Zeile trägt `deceased` als wirksamen Wert.

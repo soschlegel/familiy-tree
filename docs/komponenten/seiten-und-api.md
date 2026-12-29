@@ -1161,7 +1161,9 @@ Fehlercodes aus den Grundregeln.
 
 - **`GET /api/persons`**: `searchPersons`. Suchparameter `q`, `familyId`,
   `limit`, `offset`, `sort`. Antwort ist ein Array (ohne
-  `relationCount`), Gesamtzahl im Kopf `X-Total-Count`. Den Ortsfilter der
+  `relationCount`), Gesamtzahl im Kopf `X-Total-Count`. Höchstens 1000
+  Personen je Antwort, auch ohne `limit`; ist `X-Total-Count` größer, mit
+  `offset` weiterblättern. Den Ortsfilter der
   Personenliste bietet diese Route nicht an.
 - **`GET /api/persons/pick`**: `searchPickablePersons` für das Auswahlfeld;
   Suchparameter `q`, `exclude` (Kennung, die fehlen soll). Antwort

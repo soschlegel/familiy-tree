@@ -568,7 +568,9 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
         "Search persons visible to the configured user. All filters are combined (AND). " +
         "`query`: every word must occur in given, family, birth name or nickname, or in one of the person's other names " +
         "(married name, spelling variant, alias …; case-insensitive substring). " +
-        "Use this first to find person IDs. Results are paginated (default 20, max 100); check `hasMore`.",
+        "Use this first to find person IDs. Results are paginated (default 20, max 100): `total` counts all matches, `persons` holds only this page. " +
+        "If `hasMore` is true the list is incomplete — call again with `offset` increased by the number of persons returned " +
+        "(or narrow the filters) before concluding that someone is missing or counting persons.",
       inputSchema: {
         query: z.string().optional().describe("Name words, e.g. 'Anna Becker'."),
         family_id: z.string().optional().describe("Only persons of this family (see list_families)."),
@@ -595,12 +597,12 @@ export function registerReadTools(baseServer: McpServer, ctx: ToolContext): void
           ),
         sort: z.enum(["name", "birth_date", "birth_date_desc", "updated_at"]).optional().describe("Default: name."),
         limit: z.number().int().min(1).max(100).optional().describe("Default 20."),
-        offset: z.number().int().min(0).optional(),
+        offset: z.number().int().min(0).optional().describe("Number of matches to skip (default 0) — for the next page: previous offset + persons returned."),
       },
       outputSchema: {
-        total: z.number(),
+        total: z.number().describe("All matches, not only this page."),
         offset: z.number(),
-        hasMore: z.boolean(),
+        hasMore: z.boolean().describe("true = more matches after this page."),
         persons: z.array(refSchema),
       },
       annotations: { title: "Personen suchen", ...READ_ONLY },
