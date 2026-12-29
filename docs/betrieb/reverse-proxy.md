@@ -8,6 +8,7 @@ Für den Proxy wichtig:
 | Ziel | `http://127.0.0.1:3080` (bzw. LAN-IP der NAS, siehe NPM) |
 | Upload-Größe | Bilder bis 15 MB (`MAX_UPLOAD_BYTES`), ZIP-Importe unter *Daten* (`/admin/data`) deutlich mehr — Limit mindestens 20 MB, besser 1 GB |
 | Zeitlimit | großer ZIP-Import kann über 60 s dauern — Lese-Timeout 300 s |
+| Downloads unter *Daten* | gehen in Stücken hinaus, ohne `Content-Length`. Das erste Byte kommt erst, wenn der Umfang feststeht (bei 24 000 Personen auf dem Entwicklungsrechner 10–15 s, auf einer NAS länger), danach laufend — ein Lese-Timeout von 300 s gilt je Pause, nicht für den ganzen Download. Puffern darf der Proxy, nötig ist es nicht. Zur App **HTTP/1.1** verwenden: Bei HTTP/1.0 kann der Proxy einen abgebrochenen Download nicht von einem fertigen unterscheiden und reicht eine unvollständige Datei als vollständig weiter (an der App direkt geprüft, nicht an einem echten Proxy) |
 | Header | `Host` unverändert durchreichen; `Authorization` durchreichen (KI-Zugang; tun alle drei unten ohne Zutun); `X-Forwarded-For` mit der Adresse des Clients **anhängen** — daran hängt die Sperre nach Fehlversuchen am KI-Zugang. Fehlt der Header, teilen sich alle KI-Clients eine Sperre |
 | WebSocket, SSE | nicht nötig (auch nicht für den KI-Zugang) |
 | Sicherheits-Header | `Strict-Transport-Security` setzt der Proxy. **Keine eigene `Content-Security-Policy`** setzen oder hinzufügen (auch nicht über Vorlagen wie „Security Headers“ in NPM): die App setzt sie selbst, für jede Seite mit einer neuen Nonce. Eine zweite Richtlinie gilt zusätzlich, der Browser muss beide erfüllen — ohne die Nonce blockiert sie die Skripte, die Seiten bleiben leer bzw. reagieren nicht. Ebenso keine vorhandene `Content-Security-Policy` der App entfernen oder umschreiben. Zum Abschalten dient `CSP_MODE` ([Fehlersuche](fehlersuche.md#content-security-policy)) |
@@ -51,7 +52,11 @@ Host*:
   ```nginx
   client_max_body_size 1g;
   proxy_read_timeout 300s;
+  proxy_http_version 1.1;
   ```
+
+  Die dritte Zeile, weil Nginx zur App sonst je nach Version HTTP/1.0
+  spricht (siehe „Downloads“ oben; nicht an einem echten Proxy geprüft).
 
 NPM reicht `Host` und `X-Forwarded-*` von sich aus durch.
 

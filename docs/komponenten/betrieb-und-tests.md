@@ -856,6 +856,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Partnerschaft mit Lücke, Mindestbreite, Mehrfach-Nachkomme, Zyklus, nicht
   sichtbarer Nachkomme, Obergrenze, Adoption, Begriffe, Zusammenfassung,
   Richtung in der Adresse, `arcLabelPlan` gleich `ringLabelPlan`.
+- **`download.test.ts`** — Downloads in Stücken: Inhalt, Fehler vor und
+  mitten im Strom, Abbruch durch den Browser, HEAD; ZIP lesbar (Umlaute,
+  Ordner, über 65 535 Dateien), fehlende Bilder mit `HINWEIS.txt`.
 - **`duplicates.test.ts`** — Bewertung und Paarbildung der
   Dublettenerkennung, Vorfahren/Nachkommen-Regel.
 - **`export-lineage.test.ts`** — GEDCOM-Exportauswahl „Ab einer Person“:
@@ -1100,7 +1103,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Person“, GEDCOM), Personenliste seitenweise, Familienzeitleiste,
   Statistik, Dublettenbausteine; dazu, was Prisma selbst aufteilt und was
   nicht.
-- **`export-unchanged.db.test.ts`** — GEDCOM-Export und Familienzeitleiste
+- **`export-stream.db.test.ts`** — Änderungen während eines Exports: Gelöschtes
+  und auf nicht Freigegebenes Umgehängtes fehlt samt allem, was darauf
+  verweist; GEDCOM bricht ab, wenn eine Person verschwindet; Zeiger in
+  Rohdaten nur auf Exportiertes.
+- **`export-unchanged.db.test.ts`** — Sicherung (JSON), GEDCOM-Export und Familienzeitleiste
   liefern dasselbe wie vor dem Umbau für große Bestände: Prüfwerte an 3000
   erzeugten Personen mit Paaren und an den Mock-Daten (unabhängig von der
   Reihenfolge der Beziehungen); längste Zeit am Stück. Nach gewollten

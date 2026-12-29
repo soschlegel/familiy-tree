@@ -1,17 +1,16 @@
-import JSZip from "jszip";
-
 import { prisma } from "../prisma";
 import type { Scope } from "../scope";
-import { getObjectBuffer } from "../storage";
+import { textBytes } from "../download";
 import {
+  applyPartnership,
+  encodeUtf8,
   familiesFromRelationshipsPaced,
   formatGedcomDate,
   parseGedcomDate,
-  writeGedcomPaced,
+  gedcomRecordWriter,
   type GedcomCitation,
   type GedcomDate,
   type GedcomDatePoint,
-  type GedcomDocument,
   type GedcomEvent,
   type GedcomEventType,
   type GedcomExtension,
@@ -20,6 +19,7 @@ import {
   type GedcomName,
   type GedcomNode,
   type GedcomNoteRef,
+  type GedcomOutline,
   type GedcomPartnerStatus,
   type GedcomPerson,
   type GedcomPrivacy,
@@ -38,16 +38,17 @@ import {
 } from "../gedcom-import/mapping";
 import type { EventTypeName } from "../events";
 import { groupBy } from "../group-by";
-import { inChunks } from "../in-chunks";
-import { mapPaced, pace } from "../pace";
-import { buildExport } from "./exchange-export";
+import { IN_CHUNK, inChunks } from "../in-chunks";
+import { pace } from "../pace";
+import { atOwners, batches, exportLoaders, mediaFilesOf, planExport } from "./exchange-export";
+import { exportArchive } from "./export-archive";
 import { gedcomPlaceResolver } from "./place-export";
 import { selectionFileSuffix, type AnyExportSelection } from "../export-selection";
 import { REJECTED_RAW_SUFFIX } from "./import-apply";
 
 /**
  * GEDCOM-Export (5.5.1, UTF-8) aus dem sichtbaren Bestand — dieselbe Grenze
- * wie der JSON/ZIP-Export (buildExport): unsichtbare Personen fehlen, Beziehungen
+ * wie der JSON/ZIP-Export (planExport): unsichtbare Personen fehlen, Beziehungen
  * zu ihnen ebenso. Die App-Werte sind maßgeblich; aus dem beim Import
  * aufbewahrten Originaldatensatz (Rohdaten) kommt zurück, was die App nicht
  * abbildet — fremde Tags (z.B. MyHeritage `_UPD`, `_PHOTO_RIN`),
@@ -64,10 +65,12 @@ import { REJECTED_RAW_SUFFIX } from "./import-apply";
  * nur auf zitierte und damit exportierte Quellen, Rohdaten-Zeiger wie oben
  * umgeschrieben bzw. entfernt).
  *
- * Große Bestände: Was an einem Träger hängt, wird einmal vorab gruppiert
- * (`groupBy`), nie je Person gesucht; alle Schleifen über den Bestand geben
- * der Ereignisschleife Zeit (`lib/pace.ts`), damit der Server währenddessen
- * andere Anfragen beantwortet.
+ * Große Bestände: Nur das Gerüst (Kennungen, Familien, Verweisziele) liegt
+ * im Speicher; die Datensätze werden in Teilen geladen und gleich geschrieben.
+ * Was an einem Träger hängt, wird je Teil einmal gruppiert (`groupBy`), nie je
+ * Person gesucht; alle Schleifen über den Bestand geben der Ereignisschleife
+ * Zeit (`lib/pace.ts`), damit der Server währenddessen andere Anfragen
+ * beantwortet.
  */
 
 type Row = Record<string, unknown>;
@@ -264,145 +267,273 @@ function remapNode(n: GedcomNode, map: Map<string, string>): GedcomNode | null {
 // Export
 // ---------------------------------------------------------------------------
 
-export type GedcomExportResult = {
-  text: string;
-  bytes: Uint8Array;
+/** Datensatz in der Form des Austauschformats (`exportLoaders`). */
+type Loaded<K extends keyof ReturnType<typeof exportLoaders>> = Row & Awaited<ReturnType<ReturnType<typeof exportLoaders>[K]>>[number];
+
+export type GedcomStream = {
   fileName: string;
+  /** Dateiname der Variante mit Bildern. */
+  zipName: string;
   /** Bilddateien für die ZIP-Variante: Name im Archiv → Speicherschlüssel. */
   mediaFiles: Map<string, string>;
+  /** Inhalt der Datei in Stücken; einmal lesbar. */
+  text: () => AsyncGenerator<string>;
+  /** Zahlen zum Geschriebenen — vollständig, sobald `text` zu Ende gelesen ist. */
   stats: { persons: number; families: number; sources: number; events: number; media: number; extensionsFromRaw: number; droppedPointers: number; rejectedFamilies: number };
-  warnings: number;
+  warnings: () => number;
 };
 
-export async function buildGedcomExport(
-  scope: Scope,
-  options: { mediaPrefix?: string; selection?: AnyExportSelection | null } = {},
-): Promise<GedcomExportResult> {
-  const { data, keyByFileName } = await buildExport(scope, options.selection ?? null);
-  const d = data as unknown as {
-    persons: (Row & { id: string; media: { mediaId: string; isPrimary: boolean }[] })[];
-    relationships: (Row & { id: string; type: string; subtype: string; fromPersonId: string; toPersonId: string; media?: { mediaId: string; isPrimary: boolean }[] })[];
-    media: { id: string; fileName: string; caption: string | null; mimeType: string }[];
-    sources: (Row & { id: string; title: string; mediaId?: string | null; media?: { mediaId: string }[] })[];
-    citations: (Row & { id: string; sourceId: string; personId: string | null; relationshipId: string | null; eventId: string | null; fact: string; url?: string | null; media?: { mediaId: string }[] })[];
-    events: (Row & { id: string; personId: string | null; relationshipId: string | null; type: EventTypeName; isAlternative: boolean; media?: { mediaId: string }[] })[];
-    personNames: (Row & { id: string; personId: string; type: string })[];
-    externalIds: { id: string; system: string; value: string; personId: string | null; relationshipId: string | null; eventId: string | null; sourceId: string | null; mediaId: string | null }[];
-    rawRecords: { id: string; personId: string | null; relationshipId: string | null; sourceId: string | null; recordType: string; xref: string | null; content: unknown; superseded: boolean }[];
-  };
-  const prefix = options.mediaPrefix ?? "media/";
-  // Zugeordnete Orte: heutige Form „Ort, Region, Land“ mit MAP und dem
-  // Originaltext als NOTE (lib/services/place-export.ts).
-  const gedPlace = await gedcomPlaceResolver([
-    ...d.persons.flatMap((p) => [p.birthPlace, p.deathPlace]),
-    ...d.relationships.flatMap((r) => [r.startPlace, r.endPlace]),
-    ...d.events.map((e) => e.place),
-  ] as (string | null | undefined)[]);
+/** Träger, an denen Herkunft, Belege usw. hängen. */
+type OriginColumn = "personId" | "relationshipId" | "eventId" | "citationId";
 
-  // Herkunft: Schlüssel der Quelle für Personen, Beziehungen, Ereignisse, Belege
-  // (in Teilen; ein Link hat genau einen Träger, und unten zählt nur die
-  // Reihenfolge der Links desselben Trägers).
-  const linksAt = (col: "personId" | "relationshipId" | "eventId" | "citationId", list: { id: string }[]) =>
-    inChunks(list.map((x) => x.id), (part) =>
+/**
+ * Herkunft (Importlinks) der genannten Datensätze: Schlüssel in der Quelle und
+ * maßgeblicher Baum. Zusammengeführte Datensätze haben mehrere Links
+ * (docs/fachlich/dubletten.md). Maßgeblich für Schlüssel, Originaldatensatz und _UID ist
+ * der ursprüngliche Link des Datensatzes (ohne mergedFromId), sonst der
+ * älteste. Die Kennungen der anderen Bäume bleiben in der App (Herkunft,
+ * Fremdkennungen, Rohdaten) und im JSON-Export erhalten.
+ * `treeOf` nennt nur Datensätze aus mehreren Bäumen.
+ */
+async function loadOrigins(carriers: Partial<Record<OriginColumn, Iterable<string>>>) {
+  const keyOf = new Map<string, string>();
+  const primaryTree = new Map<string, string | null>();
+  const treesOf = new Map<string, Set<string | null>>();
+  const primaryRank = new Map<string, number>();
+  for (const col of Object.keys(carriers) as OriginColumn[]) {
+    // In Teilen: Ein Link hat genau einen Träger, und es zählt nur die
+    // Reihenfolge der Links desselben Trägers.
+    const links = await inChunks(carriers[col]!, (part) =>
       prisma.importLink.findMany({
         where: { [col]: { in: part } },
         select: { personId: true, relationshipId: true, eventId: true, citationId: true, externalKey: true, sourceTreeId: true, mergedFromId: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     );
-  const links = [
-    ...(await linksAt("personId", d.persons)),
-    ...(await linksAt("relationshipId", d.relationships)),
-    ...(await linksAt("eventId", d.events)),
-    ...(await linksAt("citationId", d.citations)),
-  ];
-  // Zusammengeführte Datensätze haben mehrere Links
-  // (docs/fachlich/dubletten.md). Maßgeblich für Schlüssel, Originaldatensatz und _UID ist
-  // der ursprüngliche Link des Datensatzes (ohne mergedFromId), sonst der
-  // älteste. Die Kennungen der anderen Bäume bleiben in der App (Herkunft,
-  // Fremdkennungen, Rohdaten) und im JSON-Export erhalten.
-  const keyOf = new Map<string, string>();
-  const primaryTree = new Map<string, string | null>();
-  const treesOf = new Map<string, Set<string | null>>();
-  const primaryRank = new Map<string, number>();
-  for (const l of links) {
-    await pace();
-    const id = l.personId ?? l.relationshipId ?? l.eventId ?? l.citationId;
-    if (!id) continue;
-    const trees = treesOf.get(id);
-    if (trees) trees.add(l.sourceTreeId);
-    else treesOf.set(id, new Set([l.sourceTreeId]));
-    const rank = l.mergedFromId ? 1 : 0;
-    if (primaryRank.has(id) && primaryRank.get(id)! <= rank) continue;
-    primaryRank.set(id, rank);
-    primaryTree.set(id, l.sourceTreeId);
-    if (l.externalKey) keyOf.set(id, l.externalKey);
-    else keyOf.delete(id);
-  }
-  /** Nur bei Datensätzen aus mehreren Bäumen: Lauf → Baum (für Rohdaten und _UID). */
-  const multiTree = new Set([...treesOf].filter(([, t]) => t.size > 1).map(([id]) => id));
-  const batchTree = new Map<string, string | null>();
-  if (multiTree.size) {
-    const rawIds = d.rawRecords.filter((r) => multiTree.has(r.personId ?? r.relationshipId ?? "")).map((r) => r.id);
-    const extIds = d.externalIds.filter((x) => multiTree.has(x.personId ?? x.relationshipId ?? x.eventId ?? "")).map((x) => x.id);
-    for (const r of await inChunks(rawIds, (part) => prisma.importRawRecord.findMany({ where: { id: { in: part } }, select: { id: true, batch: { select: { sourceTreeId: true } } } }))) {
-      batchTree.set(r.id, r.batch?.sourceTreeId ?? null);
-    }
-    for (const x of await inChunks(extIds, (part) => prisma.externalId.findMany({ where: { id: { in: part } }, select: { id: true, batch: { select: { sourceTreeId: true } } } }))) {
-      batchTree.set(x.id, x.batch?.sourceTreeId ?? null);
+    for (const l of links) {
+      const id = l.personId ?? l.relationshipId ?? l.eventId ?? l.citationId;
+      if (!id) continue;
+      const trees = treesOf.get(id);
+      if (trees) trees.add(l.sourceTreeId);
+      else treesOf.set(id, new Set([l.sourceTreeId]));
+      const rank = l.mergedFromId ? 1 : 0;
+      if (primaryRank.has(id) && primaryRank.get(id)! <= rank) continue;
+      primaryRank.set(id, rank);
+      primaryTree.set(id, l.sourceTreeId);
+      if (l.externalKey) keyOf.set(id, l.externalKey);
+      else keyOf.delete(id);
     }
   }
-  /** Gehört ein Rohdatensatz bzw. eine Kennung zu einem anderen als dem maßgeblichen Baum? */
-  const fromOtherTree = (carrier: string, rowId: string | undefined) =>
-    multiTree.has(carrier) && rowId !== undefined && batchTree.has(rowId) && batchTree.get(rowId) !== primaryTree.get(carrier);
+  const treeOf = new Map([...treesOf].filter(([, t]) => t.size > 1).map(([id]) => [id, primaryTree.get(id) ?? null]));
+  return { keyOf, treeOf };
+}
 
-  // Originaldatensätze (gültiger Stand) je Träger
-  const rawBy = new Map<string, RawContent>();
+/** Lauf → Baum je Zeile (`load`: Rohdaten bzw. Fremdkennungen mit ihrem Lauf). */
+const treesOfRows = async (ids: string[], load: (part: string[]) => Promise<{ id: string; batch: { sourceTreeId: string | null } | null }[]>) =>
+  new Map((await inChunks(ids, load)).map((r) => [r.id, r.batch?.sourceTreeId ?? null]));
+
+const withTree = { id: true, batch: { select: { sourceTreeId: true } } } as const;
+
+/** Gültige Rohdatensätze ohne Inhalt, dazu ob der Inhalt ein Originaldatensatz ist. */
+async function rawIndex(ids: Iterable<string>) {
+  const meta = new Map<string, { id: string; personId: string | null; relationshipId: string | null; sourceId: string | null; recordType: string; xref: string | null }>();
+  const original = new Set<string>();
+  for (const part of batches(ids, IN_CHUNK)) {
+    const where = { id: { in: part }, supersededAt: null };
+    const found = new Map(
+      (await prisma.importRawRecord.findMany({ where, select: { id: true, personId: true, relationshipId: true, sourceId: true, recordType: true, xref: true } })).map((r) => [r.id, r]),
+    );
+    for (const id of part) if (found.has(id)) meta.set(id, found.get(id)!);
+    for (const r of await prisma.importRawRecord.findMany({ where: { ...where, content: { path: ["format"], equals: RAW_FORMAT } }, select: { id: true } })) original.add(r.id);
+  }
+  return { meta, original };
+}
+
+/** Inhalte von Rohdatensätzen (Kennung → Original). */
+const rawContents = async (ids: string[]) =>
+  new Map((await prisma.importRawRecord.findMany({ where: { id: { in: ids } }, select: { id: true, content: true } })).map((r) => [r.id, r.content as unknown as RawContent]));
+
+/** Der Bestand hat sich nach dem Festlegen geändert: lieber kein Export als einer mit Verweisen ins Leere. */
+const changedMeanwhile = (what: string) => new Error(`GEDCOM-Export: ${what} wurde während des Exports gelöscht — bitte erneut herunterladen`);
+
+/**
+ * Bereitet den Export vor: legt fest, was hineinkommt (`planExport`), und
+ * baut das Gerüst der Datei — Kennungen, Familien mit Partnern und Kindern,
+ * Archive, Ziele der Verweise. Nur das bleibt im Speicher; `text()` lädt
+ * Personen, Familien und Quellen in Teilen und schreibt sie Datensatz für
+ * Datensatz.
+ */
+export async function prepareGedcomExport(scope: Scope, options: { mediaPrefix?: string; selection?: AnyExportSelection | null } = {}): Promise<GedcomStream> {
+  const plan = await planExport(scope, options.selection ?? null);
+  const load = exportLoaders(plan);
+  const prefix = options.mediaPrefix ?? "media/";
+  // Zugeordnete Orte: heutige Form „Ort, Region, Land“ mit MAP und dem
+  // Originaltext als NOTE (lib/services/place-export.ts).
+  const gedPlace = await gedcomPlaceResolver([...plan.placeTexts]);
+  const personIds = plan.persons;
+  const exportedSources = plan.sources;
+
+  // --- Originaldatensätze (gültiger Stand) je Träger ----------------------------
+  const { meta: rawRecords, original } = await rawIndex(plan.rawRecords);
+  /** Nur bei Datensätzen aus mehreren Bäumen: maßgeblicher Baum. */
+  const treeOf = new Map<string, string | null>();
+  for (const col of ["personId", "relationshipId"] as const) {
+    for (const part of batches((col === "personId" ? plan.persons : plan.relationships).keys(), IN_CHUNK)) {
+      for (const [id, tree] of (await loadOrigins({ [col]: part })).treeOf) treeOf.set(id, tree);
+      await pace();
+    }
+  }
+  const rawTree = await treesOfRows(
+    [...rawRecords.values()].filter((r) => treeOf.has(r.personId ?? r.relationshipId ?? "")).map((r) => r.id),
+    (part) => prisma.importRawRecord.findMany({ where: { id: { in: part } }, select: withTree }),
+  );
+  /** „Satzart|Träger“ → Rohdatensatz mit dem Original. */
+  const rawIdOf = new Map<string, string>();
   const xrefMap = new Map<string, string>();
   const xrefAmbiguous = new Set<string>();
-  for (const r of d.rawRecords) {
-    if (r.superseded) continue;
-    const c = r.content as RawContent;
-    if (c?.format !== RAW_FORMAT) continue;
+  const personXref = new Map<string, string>();
+  for (const r of rawRecords.values()) {
+    if (r.recordType === RAW_TYPES.person && r.personId && r.xref) personXref.set(r.personId, r.xref);
+    if (!original.has(r.id)) continue;
     const carrier = r.personId ?? r.relationshipId ?? r.sourceId;
     if (!carrier) continue;
     const primaryKind =
       (r.recordType === RAW_TYPES.person && r.personId) ||
       (r.recordType === RAW_TYPES.family && r.relationshipId) ||
       (r.recordType === RAW_TYPES.source && r.sourceId);
-    if (primaryKind && fromOtherTree(carrier, r.id)) continue;
-    if (primaryKind) rawBy.set(`${r.recordType}|${carrier}`, c);
-    if (r.xref && primaryKind) {
+    if (!primaryKind) continue;
+    // Gehört der Rohdatensatz zu einem anderen als dem maßgeblichen Baum?
+    if (treeOf.has(carrier) && rawTree.has(r.id) && rawTree.get(r.id) !== treeOf.get(carrier)) continue;
+    rawIdOf.set(`${r.recordType}|${carrier}`, r.id);
+    if (r.xref) {
       if (xrefMap.has(r.xref) && xrefMap.get(r.xref) !== carrier) xrefAmbiguous.add(r.xref);
       xrefMap.set(r.xref, carrier);
     }
   }
   for (const x of xrefAmbiguous) xrefMap.delete(x);
 
-  const extIdsOf = new Map<string, { type: string; value: string }[]>();
-  for (const x of d.externalIds) {
-    const t = x.personId ?? x.relationshipId ?? x.eventId ?? x.sourceId;
-    if (!t || x.mediaId) continue;
-    if (fromOtherTree(t, x.id)) continue;
-    const list = extIdsOf.get(t) ?? [];
-    list.push({ type: x.system, value: x.value });
-    extIdsOf.set(t, list);
+  // --- Gerüst: Familien -----------------------------------------------------------
+  const outlinePersons = [...plan.persons].map(([id, p]) => ({ id, sex: (p.gender as GedcomPerson["sex"]) ?? ("UNKNOWN" as const) }));
+  const edges = [...plan.relationships].map(([id, r]) => ({ id, ...r }));
+  /** Abstammung je Kind — für die Belege, die dort stehen. */
+  const parentLinksOf = groupBy(
+    edges.filter((r) => r.type === "PARENT_OF"),
+    (r) => r.toPersonId,
+    (r) => r.id,
+  );
+  // Ohne Ereignisse und Status: die kommen beim Schreiben dazu (applyPartnership).
+  const families: GedcomFamily[] = await familiesFromRelationshipsPaced({
+    persons: outlinePersons,
+    partnerships: edges.filter((r) => r.type === "PARTNER_OF").map((r) => ({ id: r.id, personIds: [r.fromPersonId, r.toPersonId] as [string, string] })),
+    parentChild: edges
+      .filter((r) => r.type === "PARENT_OF")
+      .map((r) => ({ parentId: r.fromPersonId, childId: r.toPersonId, kind: KIND_OUT[r.subtype] ?? "BIOLOGICAL" })),
+  });
+  const familyIds = new Set(families.map((f) => f.id));
+
+  // Abgelehnte Familien (Beziehung verstieß beim Import gegen eine Regel der
+  // App, z.B. Paar zugleich Eltern und Kind): ihr Original liegt in den
+  // Rohdaten einer beteiligten Person. Wieder als FAM ausgeben, damit ein
+  // Hin- und Rückweg die Familie behält — Partner und Ereignisse, Notizen und
+  // Belege; Kinder nicht (ihre Abstammung steht bei den übrigen Familien,
+  // ein zweites FAMC wäre doppelt). Nur wenn beide Partner exportiert werden.
+  /** Belege des Originals auf exportierte Quellen umbiegen; nicht auffindbare entfallen (sie stehen im Original). */
+  const remapCitations = (list: GedcomCitation[] | undefined, sourceIds: Record<string, string>) =>
+    (list ?? []).flatMap((c) => {
+      if (!c.sourceId) return [c];
+      const id = sourceIds[c.sourceId] ?? xrefMap.get(c.sourceId);
+      return id && exportedSources.has(id) ? [{ ...c, sourceId: id }] : [];
+    });
+  const rejectedFamily = (id: string, content: RawContent | undefined): GedcomFamily | null => {
+    const c = content as (RawContent & { rejected?: { type: string; reason: string; personIds?: string[]; sourceIds?: Record<string, string> } }) | undefined;
+    const orig = c?.record as unknown as GedcomFamily | undefined;
+    if (!c?.rejected || c.rejected.type !== "PARTNER_OF" || !orig) return null;
+    // Partner über die Xref ihres eigenen Originaldatensatzes zuordnen (eindeutig
+    // je Person, auch wenn mehrere Bäume dieselben Xrefs benutzen).
+    const involved = c.rejected.personIds ?? [];
+    const sourceIds = c.rejected.sourceIds ?? {};
+    const partners = orig.partners.map((x) => involved.find((p) => personXref.get(p) === x) ?? xrefMap.get(x));
+    if (partners.length !== 2 || partners.some((p) => !p || !personIds.has(p))) return null;
+    return {
+      ...orig,
+      id,
+      partners: partners as string[],
+      children: [],
+      events: orig.events.map((e) => ({ ...e, citations: remapCitations(e.citations, sourceIds), media: (e.media ?? []).filter((m) => !m.mediaId), notes: inlineNotes(e.notes, c) })),
+      notes: inlineNotes(orig.notes, c),
+      citations: remapCitations(orig.citations, sourceIds),
+      media: (orig.media ?? []).filter((m) => !m.mediaId),
+    };
+  };
+  /** Kennung der Familie → Rohdatensatz. */
+  const rejected = new Map<string, string>();
+  const candidates = [...rawRecords.values()].filter((r) => original.has(r.id) && r.personId && r.recordType === `${RAW_TYPES.family}${REJECTED_RAW_SUFFIX}`);
+  for (const part of batches(candidates)) {
+    const contents = await rawContents(part.map((r) => r.id));
+    for (const r of part) {
+      const id = `REJ-${r.personId}-${r.xref ?? families.length}`;
+      const fam = familyIds.has(id) ? null : rejectedFamily(id, contents.get(r.id));
+      if (!fam) continue;
+      // Im Gerüst nur Kennung und Partner; der Inhalt kommt beim Schreiben.
+      families.push({ ...fam, events: [], notes: [], citations: [], media: [], extensions: [] });
+      familyIds.add(id);
+      rejected.set(id, r.id);
+    }
   }
-  const mediaById = new Map(d.media.map((m) => [m.id, m]));
-  const mediaUrlsOf = new Map<string, Set<string>>();
-  for (const x of d.externalIds) {
-    if (!x.mediaId || x.system !== "MEDIA_URL") continue;
-    const urls = mediaUrlsOf.get(x.mediaId);
-    if (urls) urls.add(x.value);
-    else mediaUrlsOf.set(x.mediaId, new Set([x.value]));
+
+  // --- Gerüst: Archive, Ziele der Verweise ------------------------------------------
+  const repositories: GedcomRepository[] = [];
+  const repoByName = new Map<string, GedcomRepository>();
+  for (const { repository: name } of plan.sources.values()) {
+    if (!name || repoByName.has(name)) continue;
+    const repo: GedcomRepository = { id: `R${repositories.length + 1}`, name, notes: [], externalIds: [], extensions: [] };
+    repositories.push(repo);
+    repoByName.set(name, repo);
   }
+  // Verweise in Rohdaten: Original-Xref → exportierte Kennung, sonst entfernen
+  const targets = new Map([...xrefMap].filter(([, id]) => personIds.has(id) || familyIds.has(id) || exportedSources.has(id)));
+
+  const stats: GedcomStream["stats"] = {
+    persons: plan.persons.size,
+    families: families.length,
+    sources: plan.sources.size,
+    events: 0,
+    media: plan.media.size,
+    extensionsFromRaw: 0,
+    rejectedFamilies: rejected.size,
+    droppedPointers: 0,
+  };
+  const remapped = <T>(record: T): T => {
+    forEachExtensionList(record, (list) =>
+      list.flatMap((e) => {
+        const n = remapNode(e.node, targets);
+        if (!n) stats.droppedPointers++;
+        return n ? [{ path: e.path, node: n }] : [];
+      }),
+    );
+    return record;
+  };
+
+  const outline: GedcomOutline = {
+    header: { dialect: "UNKNOWN", majorVersion: 5, externalIds: [], extensions: [] },
+    persons: outlinePersons,
+    families,
+    sources: [...plan.sources.keys()].map((id) => ({ id })),
+    repositories,
+    notes: [],
+    media: [],
+    submitters: [],
+    unknownRecords: [],
+  };
+  const writer = gedcomRecordWriter(outline, { sourceId: "STAMMBAUM", sourceName: "Stammbaum", submitterName: "Stammbaum-Export", now: plan.exportedAt });
+
   /**
    * Verweis auf eine mitexportierte Bilddatei (im ZIP unter media/). Personen,
    * Partnerschaften und Quellen nutzen dieselbe Form — sonst läge ein Bild im
    * Archiv, auf das die .ged-Datei nirgends verweist.
    */
   const appMediaLink = (mediaId: string, primary: boolean): GedcomMediaLink | null => {
-    const asset = mediaById.get(mediaId);
+    const asset = plan.media.get(mediaId);
     if (!asset) return null;
     return {
       primary,
@@ -427,57 +558,113 @@ export async function buildGedcomExport(
     if (app.length) target.media = [...app, ...(target.media ?? [])];
     return target;
   };
-  const citationIndex = {
-    personId: groupBy(d.citations, (c) => c.personId),
-    relationshipId: groupBy(d.citations, (c) => c.relationshipId),
-    eventId: groupBy(d.citations, (c) => c.eventId),
-  };
-  await pace();
-  const citationsBy = (field: keyof typeof citationIndex, id: string) => citationIndex[field].get(id) ?? [];
-  const namesOf = groupBy(d.personNames, (n) => n.personId);
-  const citationOf = (c: (typeof d.citations)[number], idx: OriginalIndex | null, raw: RawContent): GedcomCitation => {
-    const base: GedcomCitation = { sourceId: c.sourceId, texts: c.text ? [String(c.text)] : [], notes: [], media: [], externalIds: [], extensions: [] };
-    // Fundstelle und Adresse des Eintrags stehen in GEDCOM gemeinsam in PAGE.
-    const page = [c.detail, c.url].filter(Boolean).join(", ");
-    if (page) base.page = String(page);
-    if (c.confidence) {
-      base.confidence = c.confidence as GedcomCitation["confidence"];
-      base.quality = c.confidence === "HIGH" ? 3 : c.confidence === "MEDIUM" ? 2 : 1;
-    }
-    const k = keyOf.get(c.id);
-    return withAppMedia(overlayCitation(base, k && idx ? idx.citations.get(k) : undefined, (c.text as string | null) ?? null, raw), c.media);
-  };
-  const eventsOfPerson = groupBy(d.events, (e) => e.personId);
-  const eventsOfRel = groupBy(d.events, (e) => e.relationshipId);
-  await pace();
-  const appEvent = (e: (typeof d.events)[number], idx: OriginalIndex | null, raw: RawContent): GedcomEvent => {
-    const type: GedcomEventType = EVENT_OUT[e.type] ?? (e.type as GedcomEventType);
-    const g = ev(type);
-    if (e.type === "MILITARY_SERVICE") g.label = (e.label as string) || "Militärdienst";
-    else if (e.label) g.label = String(e.label);
-    if (e.value) g.value = String(e.value);
-    const date = appDateToGedcom(e, "date");
-    if (date) g.date = date;
-    if (e.place) g.place = gedPlace(String(e.place));
-    if (e.address) g.address = { text: String(e.address), phones: [], emails: [], faxes: [], urls: [] };
-    if (e.cause) g.cause = String(e.cause);
-    if (e.age) g.age = String(e.age);
-    if (e.agency) g.agency = String(e.agency);
-    g.notes = inlineNote(e.notes as string | null);
-    g.externalIds = extIdsOf.get(e.id) ?? [];
-    g.citations = citationsBy("eventId", e.id).map((c) => citationOf(c, idx, raw));
-    const k = keyOf.get(e.id);
-    return withAppMedia(overlayEvent(g, k && idx ? idx.events.get(k) : undefined, raw, (e.notes as string | null) ?? null), e.media);
-  };
 
-  let extensionsFromRaw = 0;
-  let rejectedFamilies = 0;
+  /**
+   * Alles, was an einem Teil der Personen, Beziehungen bzw. Quellen hängt —
+   * nach Träger gruppiert, in der Reihenfolge des Exports.
+   */
+  const attached = async (rawType: string, owners: { personId?: string[]; relationshipId?: string[]; sourceId?: string[] }, withParentLinks: string[] = []) => {
+    const { personId = [], relationshipId = [], sourceId = [] } = owners;
+    const slim = { id: true, createdAt: true } as const;
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    const events = await load.events(ids(await atOwners({ personId, relationshipId }, (where) => prisma.event.findMany({ where, select: slim }))));
+    const eventId = events.map((e) => e.id);
+    const rawIds = [...personId, ...relationshipId, ...sourceId].flatMap((id) => rawIdOf.get(`${rawType}|${id}`) ?? []);
+    const [citations, externalIds, personNames, contents] = await Promise.all([
+      atOwners({ personId, relationshipId: [...relationshipId, ...withParentLinks], eventId }, (where) => prisma.citation.findMany({ where, select: slim })).then((rows) => load.citations(ids(rows))),
+      atOwners({ personId, relationshipId, eventId, sourceId }, (where) => prisma.externalId.findMany({ where, select: slim })).then((rows) => load.externalIds(ids(rows))),
+      personId.length
+        ? prisma.personName
+            .findMany({ where: { personId: { in: personId } }, orderBy: [{ personId: "asc" }, { sortOrder: "asc" }, { id: "asc" }], select: { id: true } })
+            .then((rows) => load.personNames(ids(rows)))
+        : [],
+      rawContents(rawIds),
+    ]);
+    const { keyOf, treeOf: trees } = await loadOrigins({ personId, relationshipId, eventId, citationId: citations.map((c) => c.id) });
+    const carrierOf = (x: (typeof externalIds)[number]) => x.personId ?? x.relationshipId ?? x.eventId ?? x.sourceId;
+    const idTree = await treesOfRows(
+      externalIds.filter((x) => trees.has(carrierOf(x) ?? "")).map((x) => x.id),
+      (part) => prisma.externalId.findMany({ where: { id: { in: part } }, select: withTree }),
+    );
+    const extIdsOf = groupBy(
+      externalIds.filter((x) => {
+        const t = carrierOf(x);
+        return t && !x.mediaId && !(trees.has(t) && idTree.has(x.id) && idTree.get(x.id) !== trees.get(t));
+      }),
+      carrierOf,
+      (x) => ({ type: x.system, value: x.value }),
+    );
+    const raw = new Map<string, RawContent>();
+    for (const id of [...personId, ...relationshipId, ...sourceId]) {
+      const content = contents.get(rawIdOf.get(`${rawType}|${id}`) ?? "");
+      if (content) raw.set(id, content);
+    }
+    const citationIndex = {
+      personId: groupBy(citations, (c) => c.personId),
+      relationshipId: groupBy(citations, (c) => c.relationshipId),
+      eventId: groupBy(citations, (c) => c.eventId),
+    };
+    const citationsBy = (field: keyof typeof citationIndex, id: string) => citationIndex[field].get(id) ?? [];
+    const citationOf = (c: Loaded<"citations">, idx: OriginalIndex | null, raw: RawContent): GedcomCitation => {
+      const base: GedcomCitation = { sourceId: c.sourceId, texts: c.text ? [String(c.text)] : [], notes: [], media: [], externalIds: [], extensions: [] };
+      // Fundstelle und Adresse des Eintrags stehen in GEDCOM gemeinsam in PAGE.
+      const page = [c.detail, c.url].filter(Boolean).join(", ");
+      if (page) base.page = String(page);
+      if (c.confidence) {
+        base.confidence = c.confidence as GedcomCitation["confidence"];
+        base.quality = c.confidence === "HIGH" ? 3 : c.confidence === "MEDIUM" ? 2 : 1;
+      }
+      const k = keyOf.get(c.id);
+      return withAppMedia(overlayCitation(base, k && idx ? idx.citations.get(k) : undefined, (c.text as string | null) ?? null, raw), c.media);
+    };
+    const appEvent = (e: Loaded<"events">, idx: OriginalIndex | null, raw: RawContent): GedcomEvent => {
+      const type: GedcomEventType = EVENT_OUT[e.type as EventTypeName] ?? (e.type as GedcomEventType);
+      const g = ev(type);
+      if (e.type === "MILITARY_SERVICE") g.label = (e.label as string) || "Militärdienst";
+      else if (e.label) g.label = String(e.label);
+      if (e.value) g.value = String(e.value);
+      const date = appDateToGedcom(e, "date");
+      if (date) g.date = date;
+      if (e.place) g.place = gedPlace(String(e.place));
+      if (e.address) g.address = { text: String(e.address), phones: [], emails: [], faxes: [], urls: [] };
+      if (e.cause) g.cause = String(e.cause);
+      if (e.age) g.age = String(e.age);
+      if (e.agency) g.agency = String(e.agency);
+      g.notes = inlineNote(e.notes as string | null);
+      g.externalIds = extIdsOf.get(e.id) ?? [];
+      g.citations = citationsBy("eventId", e.id).map((c) => citationOf(c, idx, raw));
+      const k = keyOf.get(e.id);
+      return withAppMedia(overlayEvent(g, k && idx ? idx.events.get(k) : undefined, raw, (e.notes as string | null) ?? null), e.media);
+    };
+    return {
+      raw,
+      keyOf,
+      extIdsOf,
+      citationsBy,
+      citationOf,
+      appEvent,
+      namesOf: groupBy(personNames, (n) => n.personId),
+      eventsOfPerson: groupBy(events, (e) => e.personId),
+      eventsOfRel: groupBy(events, (e) => e.relationshipId),
+    };
+  };
+  type Attached = Awaited<ReturnType<typeof attached>>;
+
+  /** Internetadressen, unter denen ein Bild im Original stand (schon heruntergeladen). */
+  const mediaUrls = async (mediaIds: string[]) => {
+    const rows = await prisma.externalId.findMany({ where: { mediaId: { in: mediaIds }, system: "MEDIA_URL" }, select: { id: true, mediaId: true, value: true } });
+    return groupBy(
+      rows.filter((x) => plan.externalIds.has(x.id)),
+      (x) => x.mediaId,
+      (x) => x.value,
+    );
+  };
 
   // --- Personen ---------------------------------------------------------------
-  const persons: GedcomPerson[] = await mapPaced(d.persons, (p) => {
-    const raw = rawBy.get(`${RAW_TYPES.person}|${p.id}`) ?? {};
+  const toPerson = (p: Loaded<"persons">, at: Attached & { mediaUrlsOf: Map<string, string[]> }): GedcomPerson => {
+    const raw = at.raw.get(p.id) ?? {};
     const orig = raw.record as unknown as GedcomPerson | undefined;
-    const pk = keyOf.get(p.id);
+    const pk = at.keyOf.get(p.id);
     const idx = orig && pk ? indexOriginalPerson(orig, pk) : null;
     const origPrimary = orig?.names?.find((n) => n.preferred) ?? orig?.names?.[0];
 
@@ -514,7 +701,7 @@ export async function buildGedcomExport(
       }
     }
     const names: GedcomName[] = [primary];
-    for (const n of namesOf.get(p.id) ?? []) {
+    for (const n of at.namesOf.get(p.id) ?? []) {
       const g = n.givenName ? String(n.givenName) : undefined;
       const s = n.familyName ? String(n.familyName) : undefined;
       const name: GedcomName = {
@@ -543,16 +730,16 @@ export async function buildGedcomExport(
 
     const events: GedcomEvent[] = [];
     const personCitations: GedcomCitation[] = [];
-    for (const c of citationsBy("personId", p.id).filter((c) => !c.eventId)) {
-      if (c.fact === "NAME") primary.citations.push(citationOf(c, idx, raw));
-      else if (c.fact !== "BIRTH" && c.fact !== "DEATH") personCitations.push(citationOf(c, idx, raw));
+    for (const c of at.citationsBy("personId", p.id).filter((c) => !c.eventId)) {
+      if (c.fact === "NAME") primary.citations.push(at.citationOf(c, idx, raw));
+      else if (c.fact !== "BIRTH" && c.fact !== "DEATH") personCitations.push(at.citationOf(c, idx, raw));
     }
     for (const [type, key, place, fact] of [
       ["BIRTH", "birthDate", "birthPlace", "BIRTH"],
       ["DEATH", "deathDate", "deathPlace", "DEATH"],
     ] as const) {
       const date = appDateToGedcom(p, key);
-      const cites = citationsBy("personId", p.id).filter((c) => !c.eventId && c.fact === fact);
+      const cites = at.citationsBy("personId", p.id).filter((c) => !c.eventId && c.fact === fact);
       const main = idx?.main[type];
       // Verstorben ohne Sterbeangaben (Häkchen): „1 DEAT Y“.
       const deceasedOnly = type === "DEATH" && p.deceased === true;
@@ -562,7 +749,7 @@ export async function buildGedcomExport(
       if (p[place]) g.place = gedPlace(String(p[place]));
       if (type === "DEATH" && p.deathCause) g.cause = String(p.deathCause);
       if (!date && !g.place && !g.cause) g.value = "Y";
-      g.citations = cites.map((c) => citationOf(c, idx, raw));
+      g.citations = cites.map((c) => at.citationOf(c, idx, raw));
       if (main) {
         g.externalIds = main.externalIds ?? [];
         overlayEvent(g, main, raw, undefined);
@@ -570,8 +757,8 @@ export async function buildGedcomExport(
       }
       events.push(g);
     }
-    for (const e of (eventsOfPerson.get(p.id) ?? []).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))) {
-      events.push(appEvent(e, idx, raw));
+    for (const e of (at.eventsOfPerson.get(p.id) ?? []).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))) {
+      events.push(at.appEvent(e, idx, raw));
     }
 
     const media: GedcomMediaLink[] = [];
@@ -579,7 +766,7 @@ export async function buildGedcomExport(
     for (const m of p.media) {
       const link = appMediaLink(m.mediaId, m.isPrimary);
       if (!link) continue;
-      for (const u of mediaUrlsOf.get(m.mediaId) ?? []) downloadedUrls.add(u);
+      for (const u of at.mediaUrlsOf.get(m.mediaId) ?? []) downloadedUrls.add(u);
       media.push(link);
     }
     for (const l of orig?.media ?? []) {
@@ -596,7 +783,7 @@ export async function buildGedcomExport(
       notes: inlineNote(p.notes as string | null),
       citations: personCitations,
       media,
-      externalIds: extIdsOf.get(p.id) ?? [],
+      externalIds: at.extIdsOf.get(p.id) ?? [],
       privacy: orig?.privacy ?? PRIVACY_NONE,
       parentFamilies: [],
       spouseFamilies: [],
@@ -605,20 +792,20 @@ export async function buildGedcomExport(
     if (orig?.updated) person.updated = orig.updated;
     if (orig?.changed) person.changed = orig.changed;
     if (person.notes.length && orig && notesText(orig.notes ?? [], raw) === p.notes) person.notes = inlineNotes(orig.notes, raw);
-    if (orig) extensionsFromRaw++;
+    if (orig) stats.extensionsFromRaw++;
+    // Belege zur Abstammung: am Kind (GEDCOM kennt keinen Ort dafür an der Familie)
+    for (const link of parentLinksOf.get(p.id) ?? []) for (const c of at.citationsBy("relationshipId", link)) person.citations.push(at.citationOf(c, null, {}));
     return person;
-  });
-  const personIds = new Set(persons.map((p) => p.id));
+  };
 
   // --- Familien ---------------------------------------------------------------
-  const partnerships = d.relationships.filter((r) => r.type === "PARTNER_OF" && personIds.has(r.fromPersonId) && personIds.has(r.toPersonId));
-  const famInput = await mapPaced(partnerships, (r) => {
-    const raw = rawBy.get(`${RAW_TYPES.family}|${r.id}`) ?? {};
+  const toFamily = (outlined: GedcomFamily, r: Loaded<"relationships">, at: Attached): GedcomFamily => {
+    const raw = at.raw.get(r.id) ?? {};
     const orig = raw.record as unknown as GedcomFamily | undefined;
-    const rk = keyOf.get(r.id);
+    const rk = at.keyOf.get(r.id);
     const idx = orig && rk ? indexOriginalFamily(orig, rk) : null;
     const events: GedcomEvent[] = [];
-    const cites = citationsBy("relationshipId", r.id).filter((c) => !c.eventId);
+    const cites = at.citationsBy("relationshipId", r.id).filter((c) => !c.eventId);
     const start = appDateToGedcom(r, "startDate");
     const end = appDateToGedcom(r, "endDate");
     const married = r.subtype === "MARRIED" || r.subtype === "DIVORCED";
@@ -628,7 +815,7 @@ export async function buildGedcomExport(
       if (r.startPlace) g.place = gedPlace(String(r.startPlace));
       if (!start && !g.place) g.value = "Y";
       if (married) {
-        g.citations = cites.filter((c) => c.fact === "PARTNERSHIP").map((c) => citationOf(c, idx, raw));
+        g.citations = cites.filter((c) => c.fact === "PARTNERSHIP").map((c) => at.citationOf(c, idx, raw));
         if (idx?.main.MARRIAGE) overlayEvent(g, idx.main.MARRIAGE, raw, undefined);
       }
       events.push(g);
@@ -641,100 +828,31 @@ export async function buildGedcomExport(
       if (div && idx?.main.DIVORCE) overlayEvent(g, idx.main.DIVORCE, raw, undefined);
       events.push(g);
     }
-    for (const e of (eventsOfRel.get(r.id) ?? []).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))) events.push(appEvent(e, idx, raw));
-    return { r, raw, orig, idx, events, cites, married };
-  });
-  const families: GedcomFamily[] = await familiesFromRelationshipsPaced({
-    persons: persons.map((p) => ({ id: p.id, sex: p.sex })),
-    partnerships: famInput.map((f) => ({
-      id: f.r.id,
-      personIds: [f.r.fromPersonId, f.r.toPersonId] as [string, string],
-      status: STATUS_OUT[f.r.subtype] ?? "UNKNOWN",
-      events: f.events,
-    })),
-    parentChild: d.relationships
-      .filter((r) => r.type === "PARENT_OF" && personIds.has(r.fromPersonId) && personIds.has(r.toPersonId))
-      .map((r) => ({ parentId: r.fromPersonId, childId: r.toPersonId, kind: KIND_OUT[r.subtype] ?? "BIOLOGICAL" })),
-  });
-  const famById = new Map(families.map((f) => [f.id, f]));
-  for (const f of famInput) {
-    await pace();
-    const fam = famById.get(f.r.id);
-    if (!fam) continue;
-    fam.notes = inlineNote(f.r.notes as string | null);
-    fam.citations = f.cites.filter((c) => !(f.married && c.fact === "PARTNERSHIP" && f.events.some((e) => e.type === "MARRIAGE"))).map((c) => citationOf(c, f.idx, f.raw));
-    fam.externalIds = extIdsOf.get(f.r.id) ?? [];
-    const famMedia = (f.r.media ?? []).map((m) => appMediaLink(m.mediaId, m.isPrimary)).filter((m): m is GedcomMediaLink => m !== null);
+    for (const e of (at.eventsOfRel.get(r.id) ?? []).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))) events.push(at.appEvent(e, idx, raw));
+    const fam: GedcomFamily = { ...outlined };
+    applyPartnership(fam, STATUS_OUT[r.subtype] ?? "UNKNOWN", events);
+    fam.notes = inlineNote(r.notes as string | null);
+    fam.citations = cites.filter((c) => !(married && c.fact === "PARTNERSHIP" && events.some((e) => e.type === "MARRIAGE"))).map((c) => at.citationOf(c, idx, raw));
+    fam.externalIds = at.extIdsOf.get(r.id) ?? [];
+    const famMedia = r.media.map((m) => appMediaLink(m.mediaId, m.isPrimary)).filter((m): m is GedcomMediaLink => m !== null);
     fam.media = famMedia;
-    if (f.orig) {
-      fam.extensions = f.orig.extensions ?? [];
-      fam.media = [...famMedia, ...(f.orig.media ?? []).filter((m) => !m.mediaId)];
-      if (f.orig.privacy) fam.privacy = f.orig.privacy;
-      if (f.orig.updated) fam.updated = f.orig.updated;
-      if (f.orig.changed) fam.changed = f.orig.changed;
-      if (fam.notes.length && notesText(f.orig.notes ?? [], f.raw) === f.r.notes) fam.notes = inlineNotes(f.orig.notes, f.raw);
-      extensionsFromRaw++;
+    if (orig) {
+      fam.extensions = orig.extensions ?? [];
+      fam.media = [...famMedia, ...(orig.media ?? []).filter((m) => !m.mediaId)];
+      if (orig.privacy) fam.privacy = orig.privacy;
+      if (orig.updated) fam.updated = orig.updated;
+      if (orig.changed) fam.changed = orig.changed;
+      if (fam.notes.length && notesText(orig.notes ?? [], raw) === r.notes) fam.notes = inlineNotes(orig.notes, raw);
+      stats.extensionsFromRaw++;
     }
-  }
-  // Abgelehnte Familien (Beziehung verstieß beim Import gegen eine Regel der
-  // App, z.B. Paar zugleich Eltern und Kind): ihr Original liegt in den
-  // Rohdaten einer beteiligten Person. Wieder als FAM ausgeben, damit ein
-  // Hin- und Rückweg die Familie behält — Partner und Ereignisse, Notizen und
-  // Belege; Kinder nicht (ihre Abstammung steht bei den übrigen Familien,
-  // ein zweites FAMC wäre doppelt). Nur wenn beide Partner exportiert werden.
-  const personXref = new Map<string, string>();
-  for (const r of d.rawRecords) if (!r.superseded && r.recordType === RAW_TYPES.person && r.personId && r.xref) personXref.set(r.personId, r.xref);
-  const exportedSources = new Set(d.sources.map((s) => s.id));
-  /** Belege des Originals auf exportierte Quellen umbiegen; nicht auffindbare entfallen (sie stehen im Original). */
-  const remapCitations = (list: GedcomCitation[] | undefined, sourceIds: Record<string, string>) =>
-    (list ?? []).flatMap((c) => {
-      if (!c.sourceId) return [c];
-      const id = sourceIds[c.sourceId] ?? xrefMap.get(c.sourceId);
-      return id && exportedSources.has(id) ? [{ ...c, sourceId: id }] : [];
-    });
-  for (const r of d.rawRecords) {
-    await pace();
-    if (r.superseded || r.recordType !== `${RAW_TYPES.family}${REJECTED_RAW_SUFFIX}` || !r.personId) continue;
-    const c = r.content as RawContent & { rejected?: { type: string; reason: string; personIds?: string[]; sourceIds?: Record<string, string> } };
-    if (c?.format !== RAW_FORMAT || !c.rejected || c.rejected.type !== "PARTNER_OF") continue;
-    const orig = c.record as unknown as GedcomFamily | undefined;
-    if (!orig) continue;
-    // Partner über die Xref ihres eigenen Originaldatensatzes zuordnen (eindeutig
-    // je Person, auch wenn mehrere Bäume dieselben Xrefs benutzen).
-    const involved = c.rejected.personIds ?? [];
-    const partners = orig.partners.map((x) => involved.find((id) => personXref.get(id) === x) ?? xrefMap.get(x));
-    if (partners.length !== 2 || partners.some((p) => !p || !personIds.has(p))) continue;
-    const id = `REJ-${r.personId}-${r.xref ?? families.length}`;
-    if (famById.has(id)) continue;
-    const fam: GedcomFamily = {
-      ...orig,
-      id,
-      partners: partners as string[],
-      children: [],
-      events: orig.events.map((e) => ({ ...e, citations: remapCitations(e.citations, c.rejected!.sourceIds ?? {}), media: (e.media ?? []).filter((m) => !m.mediaId), notes: inlineNotes(e.notes, c) })),
-      notes: inlineNotes(orig.notes, c),
-      citations: remapCitations(orig.citations, c.rejected.sourceIds ?? {}),
-      media: (orig.media ?? []).filter((m) => !m.mediaId),
-    };
-    families.push(fam);
-    famById.set(id, fam);
-    rejectedFamilies++;
-  }
-
-  // Belege zur Abstammung: am Kind (GEDCOM kennt keinen Ort dafür an der Familie)
-  const personById = new Map(persons.map((p) => [p.id, p]));
-  for (const r of d.relationships.filter((x) => x.type === "PARENT_OF")) {
-    await pace();
-    const child = personById.get(r.toPersonId);
-    if (!child) continue;
-    for (const c of citationsBy("relationshipId", r.id)) child.citations.push(citationOf(c, null, {}));
-  }
+    return fam;
+  };
 
   // --- Quellen und Archive -------------------------------------------------------
-  const repositories: GedcomRepository[] = [];
-  const repoByName = new Map<string, string>();
-  const sources: GedcomSource[] = await mapPaced(d.sources, (s) => {
-    const raw = rawBy.get(`${RAW_TYPES.source}|${s.id}`) ?? {};
+  /** Archive, deren Anschrift schon feststeht: die erste Quelle des Archivs liefert sie. */
+  const addressed = new Set<string>();
+  const toSource = (s: Loaded<"sources">, at: Attached): GedcomSource => {
+    const raw = at.raw.get(s.id) ?? {};
     const orig = raw.record as unknown as GedcomSource | undefined;
     const src: GedcomSource = {
       id: s.id,
@@ -744,7 +862,7 @@ export async function buildGedcomExport(
       repositories: [],
       notes: [],
       media: [],
-      externalIds: extIdsOf.get(s.id) ?? [],
+      externalIds: at.extIdsOf.get(s.id) ?? [],
       extensions: [],
     };
     const srcMedia = s.mediaId ? appMediaLink(s.mediaId, false) : null;
@@ -765,7 +883,7 @@ export async function buildGedcomExport(
         if (orig.text !== undefined) src.text = orig.text;
         src.notes = inlineNotes(orig.notes, raw);
       } else src.notes = inlineNote(appNotes);
-      extensionsFromRaw++;
+      stats.extensionsFromRaw++;
     } else src.notes = inlineNote(appNotes);
     // Hauptscan zuerst, dann die weiteren Bilder der Quelle (OBJE unter SOUR).
     const more = (s.media ?? [])
@@ -774,96 +892,76 @@ export async function buildGedcomExport(
       .filter((m): m is GedcomMediaLink => m !== null);
     src.media.unshift(...(srcMedia ? [srcMedia] : []), ...more);
     if (s.repository) {
-      const name = String(s.repository);
-      let rid = repoByName.get(name);
-      if (!rid) {
-        rid = `R${repositories.length + 1}`;
-        const origRepo = raw.repositories?.find((r) => r.name === name);
-        repositories.push({ id: rid, name, notes: [], externalIds: [], extensions: [], ...(origRepo?.address ? { address: origRepo.address } : {}) });
-        repoByName.set(name, rid);
+      const name = s.repository;
+      const repo = repoByName.get(name);
+      if (repo && !addressed.has(name)) {
+        addressed.add(name);
+        const address = raw.repositories?.find((r) => r.name === name)?.address;
+        if (address) repo.address = address;
       }
-      src.repositories.push({ repositoryId: rid, callNumbers: s.callNumber ? [String(s.callNumber)] : [], notes: [], extensions: [] });
+      src.repositories.push({ ...(repo ? { repositoryId: repo.id } : { name }), callNumbers: s.callNumber ? [String(s.callNumber)] : [], notes: [], extensions: [] });
     }
     return src;
-  });
-
-  const doc: GedcomDocument = {
-    header: { dialect: "UNKNOWN", majorVersion: 5, externalIds: [], extensions: [] },
-    persons,
-    families,
-    sources,
-    repositories,
-    notes: [],
-    media: [],
-    submitters: [],
-    unknownRecords: [],
   };
 
-  // Verweise in Rohdaten: Original-Xref → exportierte Kennung, sonst entfernen
-  const targets = new Map<string, string>();
-  const exported = new Set([...persons.map((p) => p.id), ...families.map((f) => f.id), ...sources.map((s) => s.id)]);
-  for (const [xref, carrier] of xrefMap) if (exported.has(carrier)) targets.set(xref, carrier);
-  let droppedPointers = 0;
-  const remapList = (list: GedcomExtension[]) =>
-    list
-      .map((e) => {
-        const n = remapNode(e.node, targets);
-        if (!n) droppedPointers++;
-        return n ? { path: e.path, node: n } : null;
-      })
-      .filter((e): e is GedcomExtension => e !== null);
-  // Datensatz für Datensatz (statt das ganze Dokument auf einmal), mit Pausen.
-  const seen = new Set<object>();
-  for (const part of Object.values(doc)) {
-    for (const record of Array.isArray(part) ? part : [part]) {
-      forEachExtensionList(record, remapList, seen);
-      await pace();
+  async function* text(): AsyncGenerator<string> {
+    yield writer.head();
+    for (const part of batches(plan.persons.keys())) {
+      const rows = await load.persons(part);
+      if (rows.length < part.length) throw changedMeanwhile("eine Person");
+      const at = {
+        ...(await attached(
+          RAW_TYPES.person,
+          { personId: part },
+          part.flatMap((id) => parentLinksOf.get(id) ?? []),
+        )),
+        mediaUrlsOf: await mediaUrls(rows.flatMap((p) => p.media.map((m) => m.mediaId))),
+      };
+      for (const p of rows) {
+        const person = remapped(toPerson(p, at));
+        stats.events += person.events.length;
+        yield writer.person(person);
+        await pace();
+      }
     }
+    for (const part of batches(families)) {
+      const rows = new Map((await load.relationships(part.map((f) => f.id))).map((r) => [r.id, r]));
+      const at = await attached(RAW_TYPES.family, { relationshipId: [...rows.keys()] });
+      const contents = await rawContents(part.flatMap((f) => rejected.get(f.id) ?? []));
+      for (const f of part) {
+        const r = rows.get(f.id);
+        const fam = remapped(r ? toFamily(f, r, at) : (rejectedFamily(f.id, contents.get(rejected.get(f.id) ?? "")) ?? f));
+        stats.events += fam.events.length;
+        yield writer.family(fam);
+        await pace();
+      }
+    }
+    for (const part of batches(plan.sources.keys())) {
+      const rows = await load.sources(part);
+      if (rows.length < part.length) throw changedMeanwhile("eine Quelle");
+      const at = await attached(RAW_TYPES.source, { sourceId: part });
+      for (const s of rows) {
+        yield writer.source(remapped(toSource(s, at)));
+        await pace();
+      }
+    }
+    repositories.forEach(remapped);
+    yield writer.tail();
   }
 
-  const result = await writeGedcomPaced(doc, { sourceId: "STAMMBAUM", sourceName: "Stammbaum", submitterName: "Stammbaum-Export" });
-  const mediaFiles = new Map<string, string>();
-  for (const [name, key] of keyByFileName) mediaFiles.set(name, key);
-  const stamp = new Date().toISOString().slice(0, 10);
-  return {
-    text: result.text,
-    bytes: result.bytes,
-    fileName: `stammbaum_${stamp}${selectionFileSuffix(options.selection ?? null)}.ged`,
-    mediaFiles,
-    stats: {
-      persons: persons.length,
-      families: families.length,
-      sources: sources.length,
-      events: persons.reduce((n, p) => n + p.events.length, 0) + families.reduce((n, f) => n + f.events.length, 0),
-      media: mediaFiles.size,
-      extensionsFromRaw,
-      rejectedFamilies,
-      droppedPointers,
-    },
-    warnings: result.warnings.length,
-  };
+  const base = `stammbaum_${plan.exportedAt.toISOString().slice(0, 10)}${selectionFileSuffix(options.selection ?? null)}`;
+  return { fileName: `${base}.ged`, zipName: `${base}.zip`, mediaFiles: mediaFilesOf(plan), text, stats, warnings: () => writer.warnings.length };
 }
 
-/** ZIP: stammbaum.ged + media/<Datei> (wie der ZIP-Export). */
-export async function buildGedcomZip(scope: Scope, selection: AnyExportSelection | null = null): Promise<{ buffer: Buffer; fileName: string; missing: number }> {
-  const g = await buildGedcomExport(scope, { mediaPrefix: "media/", selection });
-  const zip = new JSZip();
-  zip.file("stammbaum.ged", g.bytes);
-  const folder = zip.folder("media")!;
-  let missing = 0;
-  for (const [name, key] of g.mediaFiles) {
-    const buf = await getObjectBuffer(key).catch(() => null);
-    if (buf) folder.file(name, buf);
-    else missing++;
-  }
-  if (missing) {
-    zip.file(
-      "HINWEIS.txt",
-      missing === 1
-        ? "1 Bilddatei konnte nicht gelesen werden und fehlt in diesem Archiv.\n"
-        : `${missing} Bilddateien konnten nicht gelesen werden und fehlen in diesem Archiv.\n`,
-    );
-  }
-  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 1 } });
-  return { buffer, fileName: g.fileName.replace(/\.ged$/, ".zip"), missing };
+/** ZIP in Stücken: stammbaum.ged + media/<Datei> (wie der ZIP-Export). */
+export const gedcomArchive = (g: GedcomStream): AsyncGenerator<Uint8Array> => exportArchive("stammbaum.ged", textBytes(g.text()), g.mediaFiles);
+
+export type GedcomExportResult = Omit<GedcomStream, "text" | "zipName" | "warnings"> & { text: string; bytes: Uint8Array; warnings: number };
+
+/** Derselbe Export am Stück — für Tests und kleine Bestände, nicht für den Download. */
+export async function buildGedcomExport(scope: Scope, options: { mediaPrefix?: string; selection?: AnyExportSelection | null } = {}): Promise<GedcomExportResult> {
+  const g = await prepareGedcomExport(scope, options);
+  let text = "";
+  for await (const part of g.text()) text += part;
+  return { fileName: g.fileName, mediaFiles: g.mediaFiles, stats: g.stats, warnings: g.warnings(), text, bytes: encodeUtf8(text) };
 }

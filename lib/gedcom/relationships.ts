@@ -151,6 +151,24 @@ export const familiesFromRelationships = (input: RelationshipsInput): GedcomFami
 /** Dasselbe mit Pausen für die Ereignisschleife (lib/pace.ts). */
 export const familiesFromRelationshipsPaced = (input: RelationshipsInput): Promise<GedcomFamily[]> => runPaced(familySteps(input));
 
+/**
+ * Ereignisse und Status einer Partnerschaft an ihre Familie: Heirat bzw.
+ * Scheidung ohne eigenes Ereignis wird als „Y“ ergänzt. Einzeln benutzbar, um
+ * die Ereignisse erst beim Schreiben der Familie zu laden (GEDCOM-Export).
+ */
+export function applyPartnership(f: GedcomFamily, status: GedcomPartnerStatus | undefined, events: GedcomEvent[]): void {
+  f.events = [...events];
+  if (status === "MARRIED" && !f.events.some((e) => e.type === "MARRIAGE")) {
+    f.events.unshift({ type: "MARRIAGE", value: "Y", notes: [], citations: [], media: [], externalIds: [], extensions: [] });
+  }
+  if (status === "DIVORCED" && !f.events.some((e) => e.type === "DIVORCE" || e.type === "ANNULMENT")) {
+    f.events.push({ type: "DIVORCE", value: "Y", notes: [], citations: [], media: [], externalIds: [], extensions: [] });
+  }
+  // Ausdrücklich unverheiratet: Markierung, die der Writer als _STAT schreibt.
+  if (status === "UNMARRIED") f.statusMarker = { tag: "_STAT", value: UNMARRIED_MARKER };
+  computeFamilyStatus(f);
+}
+
 function* familySteps(input: RelationshipsInput): Steps<GedcomFamily[]> {
   const sexOf = new Map(input.persons.map((p) => [p.id, p.sex]));
   const families: GedcomFamily[] = [];
@@ -184,15 +202,7 @@ function* familySteps(input: RelationshipsInput): Steps<GedcomFamily[]> {
     );
     f.partners = roles.partners;
     f.partnerRoles = roles.roles;
-    f.events = [...(p.events ?? [])];
-    if (p.status === "MARRIED" && !f.events.some((e) => e.type === "MARRIAGE")) {
-      f.events.unshift({ type: "MARRIAGE", value: "Y", notes: [], citations: [], media: [], externalIds: [], extensions: [] });
-    }
-    if (p.status === "DIVORCED" && !f.events.some((e) => e.type === "DIVORCE" || e.type === "ANNULMENT")) {
-      f.events.push({ type: "DIVORCE", value: "Y", notes: [], citations: [], media: [], externalIds: [], extensions: [] });
-    }
-    // Ausdrücklich unverheiratet: Markierung, die der Writer als _STAT schreibt.
-    if (p.status === "UNMARRIED") f.statusMarker = { tag: "_STAT", value: UNMARRIED_MARKER };
+    applyPartnership(f, p.status, p.events ?? []);
     addCouple(f);
   }
 

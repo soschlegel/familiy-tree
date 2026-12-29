@@ -12,6 +12,7 @@ die Vorschau-Oberfläche und der Export der App bauen darauf auf (Schritt G3).
 import {
   parseGedcom,          // Bytes/Text → { document, warnings, unknownTags, encoding, stats }
   writeGedcom,          // document → { text, bytes, idMap, warnings }   (5.5.1, UTF-8, optional BOM)
+  gedcomRecordWriter,   // dasselbe Datensatz für Datensatz (großer Export)
   diagnoseGedcom,       // document → Diagnosen (Schwere + deutsche Meldung), ändert nichts
   diffDocuments,        // (alt, neu) → je Datensatzart neu/entfernt/geändert/nur Stempel/gleich
   deriveRelationships,  // Familien → Partnerschaften + Eltern-Kind (App-Begriffe)

@@ -150,7 +150,8 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `gedcom-photos.ts` | Fotos aus einer GEDCOM-Datei herunterladen |
 | `import-jobs.ts` | GEDCOM-Import im Hintergrund ausführen |
 | `import-linking.ts` | „Importe verbinden“ (Abgleich und Zusammenführen im Hintergrund) |
-| `exchange-export.ts` | Export (JSON/ZIP) des sichtbaren Bestands |
+| `exchange-export.ts` | Export im Austauschformat: Umfang festlegen, Datensätze in Teilen laden und schreiben |
+| `export-archive.ts` | ZIP eines Exports: Hauptdatei und Bilder, eins nach dem anderen |
 | `exchange-import.ts` | Austauschformat (JSON/ZIP) einspielen: Auswertung, Vorschau, Ausführung in einer Transaktion |
 | `gedcom-export.ts` | GEDCOM-Export (Datei bzw. ZIP mit Bildern) |
 | `export-selection.ts` | Auswahl für den GEDCOM-Export (Familien, ab einer Person) |
@@ -178,7 +179,7 @@ Grundsätze der Schicht (reine async-Funktionen, Scope, kein `next/*`,
 `loadGraph` und die Graph-Typen.
 
 **Regeln und Entscheidungen:** Nicht über den Sammel-Export erreichbar sind
-`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `exchange-import`, `gedcom-export`,
+`map`, `life-path`, `places`, `export-selection`, `exchange-export`, `export-archive`, `exchange-import`, `gedcom-export`,
 `gedcom-import`, `gedcom-photos`, `import-jobs`, `import-linking`,
 `import-suggestions`, `import-cleanup`, `place-identity` und `media`;
 sie werden mit ihrem Pfad importiert (z.B. `@/lib/services/map`). Warum
@@ -3830,9 +3831,18 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
 `exchangePlacesFor`; Begründungen nur bei Admin-Export).
 
 **Wichtige Funktionen:**
-- `buildExport(scope, auswahl?)` — Personen, Beziehungen, Ereignisse, weitere
-  Namen, Belege, Quellen, Fremdkennungen, Rohdaten und Bilder; dazu die
-  Zuordnung Bilddateiname → Speicherschlüssel für das ZIP.
+- `planExport(scope, auswahl?)` — legt fest, was hinausgeht (`ExportPlan`):
+  Kennungen je Art in der Reihenfolge der Datei, dazu nur Schmales
+  (Beziehungskanten, Ortstexte, Bildnamen und Speicherschlüssel). Hier
+  stecken Rechte und Auswahl.
+- `exportLoaders(plan)` — je Art ein Lader: Kennungen → fertige Zeilen der
+  Datei, geprüft gegen den Plan.
+- `exchangeJson(plan)` — die Datei als Text in Stücken; zusammengesetzt genau
+  `JSON.stringify(datei, null, 2)`.
+- `mediaFilesOf(plan)` — Bilddateiname → Speicherschlüssel für das ZIP.
+- `atOwners`, `batches`, `EXPORT_BATCH` (500) — Bausteine, auch für GEDCOM.
+- `buildExport(scope, auswahl?)` — derselbe Export als ein Objekt, nur für
+  Tests und kleine Bestände.
 
 **Regeln und Entscheidungen:**
 - Nur Beziehungen, deren **beide** Seiten exportiert werden — eine halbe
@@ -3850,15 +3860,40 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
 - Jede Größe: Was an exportierten Trägern hängt, wird je Spalte und in Teilen
   geladen (`atOwners`), jede Zeile einmal, danach nach Anlage sortiert;
   Personen, Beziehungen und Quellen in der Reihenfolge der Datenbank
-  (`inOrder`: erst nur die Kennungen, dann die Datensätze in Teilen — ein
-  einziges großes Ergebnis zu lesen hielte den Server an). Das
-  Zusammensetzen macht Pausen (`mapPaced`, `lib/pace.ts`).
+  (`inOrder`). Das Schreiben macht Pausen (`pace`, `lib/pace.ts`).
   In einer einzigen Anweisung brach der Export ab, sobald
   Personen, Beziehungen, Ereignisse, Quellen und Bilder zusammen über
   32 767 lagen. Scheitert eine Abfrage, scheitert der Export — er ist nie
   still unvollständig.
-- Der Export entsteht vollständig im Speicher (kein Streaming); die Route
-  wandelt ihn für JSON und ZIP am Stück in Text um.
+- Zwei Schritte: Beim Festlegen kommen nur Kennungen und Verweise aus der
+  Datenbank, die Datensätze danach in Teilen zu 500, die nach dem Schreiben
+  vergessen werden. Im Speicher bleiben der Plan, die Angaben zu den Bildern
+  (nicht ihre Dateien) und die Ortszuordnungen (`places`, am Stück geladen).
+  Der Plan wächst mit dem Bestand, aber nur um Kennungen.
+- Zwischen beiden Schritten vergeht so lange, wie der Browser zum Laden
+  braucht. Die Lader prüfen deshalb jede Zeile erneut: Was gelöscht wurde
+  oder jetzt auf etwas nicht Exportiertes zeigt, entfällt und verlässt den
+  Plan, damit nichts Späteres darauf verweist. Bewusst keine lange
+  Datenbank-Transaktion: Ein langsamer Download hielte sie und eine
+  Verbindung offen.
+- Gemessen am 29.12.2026 am Produktions-Build der Mock-Umgebung
+  (Entwicklungsrechner, Windows; Spitze des ganzen Serverprozesses, im
+  Leerlauf rund 240 MB), 24 000 erzeugte Personen mit 84 000 Ereignissen,
+  dazu 2 600 importierte, 240 Bilder zu 3 MB:
+
+  | Download | Größe | Speicher vorher → nachher | Dauer vorher → nachher | 12 000 Personen, 120 Bilder: Speicher nachher |
+  |---|---|---|---|---|
+  | JSON | 158 MB | 1 448 → 636 MB | 18 → 23 s | 499 MB |
+  | ZIP mit Bildern | 728 MB | 5 111 → 741 MB | 96 → 24 s | 582 MB |
+  | GEDCOM | 16 MB | 1 659 → 945 MB | 46 → 42 s | 606 MB |
+  | GEDCOM mit Bildern | 722 MB | 4 791 → 828 MB | 131 → 46 s | 630 MB |
+
+  Dauer je ein Lauf, sie schwankt deutlich (GEDCOM vorher 29–46 s).
+  Die Spitze enthält viel, was Node nur noch nicht aufgeräumt hat: Mit einer
+  Heap-Grenze von 256 MB laufen Festlegen und Schreiben beider Formate durch
+  (Prozess höchstens rund 460 MB). Längste Zeit am Stück 30–170 ms; dazu
+  einmalig gut 1 s, wenn der GEDCOM-Export das Ortsverzeichnis erst laden
+  muss (`lib/places/gazetteer-file.ts`, wie vorher).
 
 **Rechte/Datenschutz:** Beschränkt auf sichtbare Personen — sonst wäre der
 Export ein Weg, das Rechtekonzept mit einem Klick zu umgehen. Die
@@ -3869,8 +3904,23 @@ Familienauswahl verengt nur zusätzlich.
 **Benutzt von:** `app/api/export/route.ts`; `gedcom-export.ts`.
 
 **Tests:** `tests/export-large.db.test.ts` (Bestand über der
-Parametergrenze), `tests/gedcom-export-selection.db.test.ts`,
+Parametergrenze), `tests/export-unchanged.db.test.ts` (Prüfwerte der
+Ausgabe, längste Zeit am Stück), `tests/export-stream.db.test.ts`
+(Änderungen während des Exports), `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
+
+### lib/services/export-archive.ts
+
+**Zweck:** `exportArchive(name, inhalt, bilder, zusatz?)` — das ZIP beider
+Exporte in Stücken: Hauptdatei, dann die Bilder unter `media/`, jedes einzeln
+gelesen und geschrieben (`lib/zip-stream.ts`).
+
+**Regeln:** Ein fehlendes oder unlesbares Bild kippt den Export nicht; die
+Anzahl steht am Ende des Archivs in `HINWEIS.txt` (`zusatz` ergänzt den
+Text). Unlesbare Bilder nennt das Server-Protokoll.
+
+**Benutzt von:** `app/api/export/route.ts`, `gedcom-export.ts`.
+**Tests:** `tests/download.test.ts`.
 
 ### lib/services/exchange-import.ts
 
@@ -3952,20 +4002,23 @@ gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
 oder ZIP mit Bildern.
 
 **Wichtige Funktionen:**
-- `buildGedcomExport(scope, {mediaPrefix, selection})` — GEDCOM-Text und
-  Bytes, Dateiname, Bilddateien und Statistik (Personen, Familien, Quellen,
-  Ereignisse, Bilder, aus Rohdaten übernommene Zusätze, entfernte Zeiger,
-  zurückgeschriebene abgelehnte Familien).
-- `buildGedcomZip(scope, selection)` — ZIP mit `stammbaum.ged` und
-  `media/<Datei>`; fehlende Bilddateien werden gezählt und in einer
-  `HINWEIS.txt` genannt.
+- `prepareGedcomExport(scope, {mediaPrefix, selection})` — legt den Export
+  fest und baut das Gerüst der Datei; liefert Dateinamen, Bilddateien,
+  `text()` (Inhalt in Stücken, einmal lesbar) und die Statistik (Personen,
+  Familien, Quellen, Ereignisse, Bilder, aus Rohdaten übernommene Zusätze,
+  entfernte Zeiger, zurückgeschriebene abgelehnte Familien) — vollständig
+  erst nach dem Lesen.
+- `gedcomArchive(export)` — ZIP in Stücken mit `stammbaum.ged` und
+  `media/<Datei>` (`export-archive.ts`).
+- `buildGedcomExport(…)` — derselbe Export am Stück, nur für Tests und
+  kleine Bestände.
 - `appDateToGedcom(zeile, schlüssel)` — App-Datum → GEDCOM-Datum.
 
 **Regeln und Entscheidungen:**
 - Zugeordnete Orte: PLAC in der heutigen Form „Ort, Region, Land“ mit MAP
   und dem Originaltext als NOTE (`lib/services/place-export.ts`); ein
   ursprünglicher PLAC aus den Rohdaten wird dann nicht darübergelegt.
-- Dieselbe Grenze wie `buildExport`; die App-Werte sind maßgeblich. Aus dem
+- Dieselbe Grenze wie `planExport`; die App-Werte sind maßgeblich. Aus dem
   beim Import aufbewahrten Originaldatensatz kommt zurück, was die App nicht
   abbildet (fremde Tags, Koordinaten, strukturierte Anschriften,
   Fotoverweise, Privatsphäre-Angaben, genaue Verlässlichkeitswerte).
@@ -3979,20 +4032,22 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
-- Große Bestände: Herkunftseinträge, Orte und Läufe werden wie in
-  `buildExport` in Teilen abgefragt. Was an einem Träger hängt (Namen,
-  Belege, Ereignisse), wird einmal vorab gruppiert (`lib/group-by.ts`), nie
-  je Person gesucht — sonst wächst die Rechenzeit quadratisch. Alle
-  Schleifen über den Bestand geben der Ereignisschleife Zeit
-  (`lib/pace.ts`), auch Familienbildung und Schreiber
-  (`familiesFromRelationshipsPaced`, `writeGedcomPaced`): Der Server
-  beantwortet während des Exports andere Anfragen. Gemessen am 29.12.2026 auf
-  dem Entwicklungsrechner mit 12 000 Personen: 6 s statt 25 s, längste Zeit
-  am Stück unter 0,1 s statt 20 s.
+- Große Bestände: Im Speicher liegt nur das Gerüst — Kennungen, Familien mit
+  Partnern und Kindern (jede Person nennt ihre Familien), Archive und die
+  Ziele der Verweise aus Rohdaten. Personen, Familien und Quellen lädt
+  `text()` in Teilen zu 500 samt allem, was daran hängt (Namen, Belege,
+  Ereignisse, Herkunft, Originaldatensätze; `attached`), schreibt sie
+  Datensatz für Datensatz (`gedcomRecordWriter`) und vergisst sie. Je Teil
+  wird nach Träger gruppiert (`lib/group-by.ts`), nie je Person gesucht.
+  Alle Schleifen geben der Ereignisschleife Zeit (`lib/pace.ts`). Messwerte
+  bei `exchange-export.ts`.
+- Wird während des Downloads eine Person oder Quelle gelöscht, bricht der
+  Export ab: Andere Datensätze der Datei verweisen schon auf sie. Bei
+  gelöschten Beziehungen bleibt die Familie ohne Ereignisse stehen.
 - Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
   auch der Import wieder als Häkchen.
 
-**Rechte/Datenschutz:** wie `buildExport` (sichtbarer Bestand).
+**Rechte/Datenschutz:** wie `planExport` (sichtbarer Bestand).
 
 **Protokoll:** —
 
@@ -4000,7 +4055,8 @@ oder ZIP mit Bildern.
 
 **Tests:** `tests/export-large.db.test.ts`,
 `tests/export-unchanged.db.test.ts` (Prüfwerte der Ausgabe, längste Zeit am
-Stück), `tests/gedcom-export-selection.db.test.ts`,
+Stück), `tests/export-stream.db.test.ts` (Änderungen während des Exports,
+Zeiger in Rohdaten), `tests/gedcom-export-selection.db.test.ts`,
 `tests/gedcom-import.db.test.ts` (Rundreise), `tests/media-links.db.test.ts`,
 `tests/merge.db.test.ts`; Schreiber: `tests/gedcom-writer.test.ts`;
 `e2e/read/export.spec.ts`, `e2e/read/gedcom-export-dialog.spec.ts`.

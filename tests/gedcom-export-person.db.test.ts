@@ -10,11 +10,12 @@ import { describe, expect, it, beforeAll } from "vitest";
 import JSZip from "jszip";
 
 import { prisma } from "@/lib/prisma";
+import { collect } from "./collect";
 import { mockDbSkipReason } from "./db-ready";
 import type { Scope } from "@/lib/scope";
 import { scopeForEmail, searchPersons } from "@/lib/services";
 import { buildExport } from "@/lib/services/exchange-export";
-import { buildGedcomExport, buildGedcomZip } from "@/lib/services/gedcom-export";
+import { buildGedcomExport, gedcomArchive, prepareGedcomExport } from "@/lib/services/gedcom-export";
 import { exportLineageCount, exportStartPersonCard, parseExportRequest } from "@/lib/services/export-selection";
 import { isPersonSelection, personCard, personSelectionParams, type PersonExportSelection } from "@/lib/export-selection";
 import { DEFAULT_LINEAGE_OPTIONS, type LineageOptions } from "@/lib/export-lineage";
@@ -178,9 +179,9 @@ describe.skipIf(Boolean(skipReason))("GEDCOM-Export „Ab einer Person“ (Testd
 
   it("ZIP: nur Bilder exportierter Datensätze, jedes in der .ged verknüpft", async () => {
     const sel = await select(admin, L.selfEditor, { partners: true, siblings: true, descendants: true });
-    const z = await buildGedcomZip(admin, sel);
-    expect(z.fileName).toMatch(/_auswahl-ab-person-\d+-personen\.zip$/);
-    const zip = await JSZip.loadAsync(z.buffer);
+    const z = await prepareGedcomExport(admin, { selection: sel });
+    expect(z.zipName).toMatch(/_auswahl-ab-person-\d+-personen\.zip$/);
+    const zip = await JSZip.loadAsync(await collect(gedcomArchive(z)));
     const text = await zip.file("stammbaum.ged")!.async("string");
     expect(danglingPointers(text)).toEqual([]);
     for (const f of Object.values(zip.files).filter((f) => !f.dir && f.name.startsWith("media/"))) expect(text).toContain(`FILE ${f.name}`);

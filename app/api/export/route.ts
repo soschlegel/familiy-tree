@@ -1,19 +1,23 @@
 import { NextResponse } from "next/server";
-import JSZip from "jszip";
 
 import { route } from "@/lib/api";
-import { plural } from "@/lib/plural";
-import { getObjectBuffer } from "@/lib/storage";
-import { buildExport } from "@/lib/services/exchange-export";
-import { buildGedcomExport, buildGedcomZip } from "@/lib/services/gedcom-export";
+import { downloadResponse, textBytes } from "@/lib/download";
+import { exchangeJson, mediaFilesOf, planExport } from "@/lib/services/exchange-export";
+import { exportArchive } from "@/lib/services/export-archive";
+import { gedcomArchive, prepareGedcomExport } from "@/lib/services/gedcom-export";
 import { parseExportRequest } from "@/lib/services/export-selection";
 
 export const runtime = "nodejs";
 
 /**
- * Export als JSON (?format=json) oder als ZIP mit den Bilddateien
- * (?format=zip). Nur wer Bilder sehen darf, darf auch exportieren — der
- * Export enthält denselben Bestand.
+ * Export als JSON (?format=json), als ZIP mit den Bilddateien (?format=zip),
+ * als GEDCOM (?format=gedcom) oder GEDCOM mit Bildern (?format=gedzip). Nur
+ * wer Bilder sehen darf, darf auch exportieren — der Export enthält denselben
+ * Bestand.
+ *
+ * Alle vier gehen in Stücken hinaus (lib/download.ts): Rechte, Auswahl und
+ * Umfang stehen vorher fest und melden Fehler mit Statuscode; ein Fehler
+ * danach bricht den Download ab.
  */
 export const GET = route(null, async (ctx, req) => {
   const params = new URL(req.url).searchParams;
@@ -23,84 +27,26 @@ export const GET = route(null, async (ctx, req) => {
   // Optional mit Familienauswahl (?families=<id>,<id>&withoutFamily=1, siehe
   // lib/services/export-selection.ts) oder „Ab einer Person“ (?person=<id>&partners=1…,
   // parseExportRequest) — ohne: alles Sichtbare wie bisher.
-  if (format === "gedcom") {
+  if (format === "gedcom" || format === "gedzip") {
     const selection = await parseExportRequest(ctx.scope, params);
-    const g = await buildGedcomExport(ctx.scope, { selection });
-    return new NextResponse(new Uint8Array(g.bytes), {
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${g.fileName}"`,
-      },
-    });
+    const g = await prepareGedcomExport(ctx.scope, { selection });
+    return format === "gedcom"
+      ? downloadResponse(req, { name: g.fileName, type: "text/plain; charset=utf-8", chunks: textBytes(g.text()) })
+      : downloadResponse(req, { name: g.zipName, type: "application/zip", chunks: gedcomArchive(g) });
   }
-  if (format === "gedzip") {
-    const selection = await parseExportRequest(ctx.scope, params);
-    const z = await buildGedcomZip(ctx.scope, selection);
-    return new NextResponse(new Uint8Array(z.buffer), {
-      headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${z.fileName}"` },
-    });
+  if (format !== "json" && format !== "zip") {
+    return NextResponse.json({ error: "format muss json, zip, gedcom oder gedzip sein" }, { status: 400 });
   }
 
-  const { data, keyByFileName } = await buildExport(ctx.scope);
-  const stamp = new Date().toISOString().slice(0, 10);
-
+  const plan = await planExport(ctx.scope);
+  const json = textBytes(exchangeJson(plan));
+  const name = `stammbaum_${plan.exportedAt.toISOString().slice(0, 10)}`;
   if (format === "json") {
-    return new NextResponse(JSON.stringify(data, null, 2), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="stammbaum_${stamp}.json"`,
-      },
-    });
+    return downloadResponse(req, { name: `${name}.json`, type: "application/json; charset=utf-8", chunks: json });
   }
-
-  if (format !== "zip") {
-    return NextResponse.json(
-      { error: "format muss json, zip, gedcom oder gedzip sein" },
-      { status: 400 },
-    );
-  }
-
-  const zip = new JSZip();
-  zip.file("stammbaum.json", JSON.stringify(data, null, 2));
-
-  const folder = zip.folder("media")!;
-  let missing = 0;
-
-  for (const [fileName, storageKey] of keyByFileName) {
-    try {
-      const content = await getObjectBuffer(storageKey);
-      if (!content) {
-        missing++;
-        continue;
-      }
-      folder.file(fileName, content);
-    } catch (err) {
-      // Ein einzelnes fehlendes Bild darf den gesamten Export nicht kippen.
-      console.error("[export] Bild übersprungen:", storageKey, err);
-      missing++;
-    }
-  }
-
-  if (missing > 0) {
-    zip.file(
-      "HINWEIS.txt",
-      `${plural(missing, "Bilddatei konnte", "Bilddateien konnten")} nicht gelesen werden und ${missing === 1 ? "fehlt" : "fehlen"} in diesem Archiv.\n` +
-        `Die zugehörigen Einträge stehen weiterhin in stammbaum.json.\n`,
-    );
-  }
-
-  const buffer = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    // Bilder sind bereits WebP-komprimiert — hohe Stufen kosten viel Zeit
-    // und bringen fast nichts.
-    compressionOptions: { level: 1 },
-  });
-
-  return new NextResponse(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="stammbaum_${stamp}.zip"`,
-    },
+  return downloadResponse(req, {
+    name: `${name}.zip`,
+    type: "application/zip",
+    chunks: exportArchive("stammbaum.json", json, mediaFilesOf(plan), "Die zugehörigen Einträge stehen weiterhin in stammbaum.json.\n"),
   });
 });
