@@ -3876,7 +3876,8 @@ träfe, was die anderen ausschließen) — dort die Gegenmenge im Code bilden.
 **Benutzt von:** Dienste `exchange-export`, `gedcom-export`, `place-export`,
 `exchange-import`, `gedcom-import`, `gedcom-photos`, `import-apply`,
 `import-linking`, `imports`, `duplicates`, `duplicate-reviews`, `events`,
-`map`, `origin`, `places`. **Tests:** `tests/export-large.db.test.ts`.
+`graph-data`, `map`, `origin`, `places`, `timeline`. **Tests:**
+`tests/export-large.db.test.ts`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.
