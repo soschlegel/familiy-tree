@@ -1,81 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { focusSubgraph, layoutFocus } from "@/lib/focus-tree";
-import { layoutGenerations } from "@/lib/layout-generations";
-import { assignDrops, COUPLE_CONNECTOR, layoutLines, parentLinePoints, type Point, type TreeLine } from "@/lib/tree-lines";
-import { NODE_HEIGHT, NODE_WIDTH, type LayoutNode, type TreeData } from "@/lib/tree-layout";
+import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
+import { crossingPairs, isVertical, misleadingSpots, segments, span, stackedPairs } from "@/lib/line-check";
+import { assignDrops, COUPLE_CONNECTOR, layoutLines, parentLinePoints, timelineLines } from "@/lib/tree-lines";
+import { NODE_HEIGHT, NODE_WIDTH, type TreeData } from "@/lib/tree-layout";
 import { mockData, mockTreeData } from "./helpers";
+import { cardBoxes, distantMarriages, throughBoxes, timelineBoxes, type Layout } from "./tree-metrics";
 
-type Layout = ReturnType<typeof layoutGenerations>;
-
-/** Gezeichnete Höhe der Karte (components/PersonNode.tsx); NODE_HEIGHT enthält etwas Luft. */
-const CARD_HEIGHT = 70;
-
-const width = (n: LayoutNode) => (n.partner ? NODE_WIDTH * 2 + COUPLE_CONNECTOR : NODE_WIDTH);
-const segments = (l: TreeLine) =>
-  l.points
-    .slice(1)
-    .map((q, i): [Point, Point] => [l.points[i], q])
-    .filter(([a, b]) => Math.abs(a[0] - b[0]) > 0.5 || Math.abs(a[1] - b[1]) > 0.5);
-const isVertical = ([a, b]: [Point, Point]) => Math.abs(a[0] - b[0]) < 0.5;
-const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
-
-/** Linien, die durch eine Personenkarte laufen. */
-function throughCards(layout: Layout): string[] {
-  const hits: string[] = [];
-  for (const line of layoutLines(layout)) {
-    for (const n of layout.nodes) {
-      const hit = segments(line).some(([a, b]) => {
-        const [x0, x1] = span(a[0], b[0]);
-        const [y0, y1] = span(a[1], b[1]);
-        return x0 < n.x + width(n) - 1 && x1 > n.x + 1 && y0 < n.y + CARD_HEIGHT - 1 && y1 > n.y + 1;
-      });
-      if (hit) hits.push(`${line.id} × ${n.person.id}`);
-    }
-  }
-  return hits;
-}
-
-/** Paare von Linien verschiedener Herkunft, die sich kreuzen. */
-function crossings(layout: Layout): string[] {
-  const lines = layoutLines(layout);
-  const found: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    for (let j = i + 1; j < lines.length; j++) {
-      if (lines[i].net === lines[j].net) continue;
-      const crosses = segments(lines[i]).some((s) =>
-        segments(lines[j]).some((t) => {
-          if (isVertical(s) === isVertical(t)) return false;
-          const [v, h] = isVertical(s) ? [s, t] : [t, s];
-          const [y0, y1] = span(v[0][1], v[1][1]);
-          const [x0, x1] = span(h[0][0], h[1][0]);
-          return v[0][0] > x0 + 0.5 && v[0][0] < x1 - 0.5 && h[0][1] > y0 + 0.5 && h[0][1] < y1 - 0.5;
-        }),
-      );
-      if (crosses) found.push(`${lines[i].id} × ${lines[j].id}`);
-    }
-  }
-  return found;
-}
-
-/** Waagerechte Stücke verschiedener Netze, die aufeinanderliegen. */
-function stackedBuses(layout: Layout): string[] {
-  const lines = layoutLines(layout);
-  const found: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    for (let j = i + 1; j < lines.length; j++) {
-      if (lines[i].net === lines[j].net) continue;
-      for (const [a, b] of segments(lines[i]).filter((s) => !isVertical(s))) {
-        for (const [c, d] of segments(lines[j]).filter((s) => !isVertical(s))) {
-          const [x0, x1] = span(a[0], b[0]);
-          const [u0, u1] = span(c[0], d[0]);
-          if (Math.abs(a[1] - c[1]) < 1 && Math.min(x1, u1) - Math.max(x0, u0) > 1) found.push(`${lines[i].id} = ${lines[j].id}`);
-        }
-      }
-    }
-  }
-  return found;
-}
+const whole = (layout: Layout) => ({ lines: layoutLines(layout), boxes: cardBoxes(layout.nodes) });
+const crossings = (layout: Layout) => crossingPairs(layoutLines(layout));
 
 const person = (id: string, birthYear: number | null = null): TreeData["persons"][number] => ({
   id,
@@ -105,16 +39,166 @@ const allFocusLayouts = () => {
 describe("Linienführung (Mock-Daten)", () => {
   it("keine Linie läuft durch eine Karte, keine zwei Linien liegen aufeinander", () => {
     for (const layout of [layoutGenerations(mockTreeData()), ...allFocusLayouts()]) {
-      expect(throughCards(layout)).toEqual([]);
-      expect(stackedBuses(layout)).toEqual([]);
+      const { lines, boxes } = whole(layout);
+      expect(throughBoxes(lines, boxes)).toEqual([]);
+      expect(stackedPairs(lines)).toEqual([]);
     }
+  });
+
+  it("ganzer Baum: wenige Kreuzungen, auch zwischen entfernten Zweigen", () => {
+    // Mit Baryzentrum von der alphabetischen Reihenfolge aus waren es 39 bzw.
+    // ohne Ehen 96, im erzeugten Bestand 906 (tests/tree-order.test.ts).
+    const mock = mockTreeData();
+    expect(crossings(layoutGenerations(mock)).length).toBeLessThanOrEqual(17);
+    const descent = { ...mock, relationships: mock.relationships.filter((r) => r.type === "PARENT_OF") };
+    expect(crossings(layoutGenerations(descent)).length).toBeLessThanOrEqual(47);
+    expect(crossings(layoutGenerations(distantMarriages(400, 4))).length).toBeLessThanOrEqual(559);
   });
 
   it("Fokus-Ansicht: kaum noch Kreuzungen", () => {
     // Über alle 199 Fokuspersonen zusammen; mit festen Spuren reihum waren es
-    // 29. Übrig bleibt die Patchwork-Familie (je zwei Kreuzungen).
+    // 29. Übrig bleibt die Patchwork-Familie (höchstens zwei je Ansicht).
     const total = allFocusLayouts().reduce((sum, l) => sum + crossings(l).length, 0);
-    expect(total).toBeLessThanOrEqual(10);
+    expect(total).toBeLessThanOrEqual(6);
+  });
+});
+
+/** Alle Ansichten der Mock-Daten in Generationen- und Fokus-Ansicht, je mit beiden Verfahren. */
+function* allViews(): Generator<{ name: string; now: Layout; former: () => Layout }> {
+  const mock = mockTreeData();
+  const families = [...new Set(mock.persons.flatMap((p) => p.familyIds ?? []))].sort();
+  for (let pick = 0; pick < 1 << families.length; pick++) {
+    // Keine gewählt heißt: alle anzeigen (wie components/FamilyTree.tsx).
+    const chosen = families.filter((_, i) => pick & (1 << i));
+    const keep = new Set(mock.persons.filter((p) => pick === 0 || p.familyIds?.some((id) => chosen.includes(id))).map((p) => p.id));
+    for (const marriages of [true, false]) {
+      const data: TreeData = {
+        persons: mock.persons.filter((p) => keep.has(p.id)),
+        relationships: mock.relationships.filter((r) => keep.has(r.fromPersonId) && keep.has(r.toPersonId) && (marriages || r.type === "PARENT_OF")),
+      };
+      yield {
+        name: `Familien ${chosen.join("+") || "alle"}${marriages ? "" : " ohne Ehen"}`,
+        now: layoutGenerations(data),
+        former: () => layoutGenerations(data, { order: "former" }),
+      };
+    }
+  }
+  const seen = new Set<string>();
+  for (const { id } of mock.persons) {
+    for (let up = 1; up <= 4; up++) {
+      for (let down = 1; down <= 4; down++) {
+        const focus = focusSubgraph(mock, id, { up, down })!;
+        // Reicht der Bestand nicht tiefer, wäre es noch einmal derselbe Ausschnitt.
+        const key = `${id}|${focus.persons.map((p) => p.id).join()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        for (const showMarriages of [true, false]) {
+          yield {
+            name: `Fokus ${id}, ${up} auf, ${down} ab${showMarriages ? "" : " ohne Ehen"}`,
+            now: layoutFocus(focus, { showMarriages }),
+            former: () => layoutFocus(focus, { showMarriages, order: "former" }),
+          };
+        }
+      }
+    }
+  }
+}
+
+describe("Jede Familienauswahl, jede Fokusperson, jede Tiefe (Mock-Daten)", () => {
+  it("nie mehr Kreuzungen als mit dem früheren Verfahren, keine vorgetäuschte Abstammung", { timeout: 60_000 }, () => {
+    const worse: string[] = [];
+    const misleading: string[] = [];
+    let views = 0;
+    for (const { name, now, former } of allViews()) {
+      views++;
+      const lines = layoutLines(now);
+      const count = crossingPairs(lines).length;
+      if (count > 0) {
+        const before = crossings(former()).length;
+        if (count > before) worse.push(`${name}: ${before} → ${count}`);
+      }
+      const spots = [...misleadingSpots(lines, now.junctions).map((s) => s.id), ...stackedPairs(lines), ...stackedPairs(lines, "vertical"), ...throughBoxes(lines, cardBoxes(now.nodes))];
+      if (spots.length > 0) misleading.push(`${name}: ${spots.join(", ")}`);
+    }
+    expect(views).toBeGreaterThan(1000);
+    expect(worse).toEqual([]);
+    expect(misleading).toEqual([]);
+  });
+
+  it("gilt auch im erzeugten Bestand mit entfernten Heiraten", { timeout: 60_000 }, () => {
+    // Hier hatten zwei Fokuspersonen einmal fünf statt drei Kreuzungen.
+    const data = distantMarriages(200, 3);
+    for (const { id } of data.persons) {
+      const focus = focusSubgraph(data, id, { up: 4, down: 4 })!;
+      const now = layoutFocus(focus);
+      expect(crossings(now).length, id).toBeLessThanOrEqual(crossings(layoutFocus(focus, { order: "former" })).length);
+      expect(misleadingSpots(layoutLines(now), now.junctions), id).toEqual([]);
+    }
+  });
+});
+
+describe("misleadingSpots", () => {
+  const line = (id: string, from: string, to: string, points: [number, number][]) => ({ id, net: id, from, to, points });
+  const junction = { id: "j", x: 100, y: 60, parentUnitIds: ["b", "c"], childUnitIds: ["k"] };
+  const own = [
+    line("in", "b", "j", [[200, 0], [200, 64], [100, 64]]),
+    line("out", "j", "k", [[100, 64], [100, 100]]),
+  ].map((l) => ({ ...l, net: "j" }));
+
+  it("erkennt einen Treffpunkt unter der Linie eines fremden Elternteils", () => {
+    const foreign = line("fremd", "a", "x", [[100, 0], [100, 40], [0, 40], [0, 100]]);
+    const spots = misleadingSpots([foreign, ...own], [junction]);
+    expect(spots.length).toBeGreaterThan(0);
+    // Auflösen lässt sich das am Kind des Treffpunkts oder am fremden Kind.
+    expect(spots[0].movable).toEqual([["k"], ["x"]]);
+    const aside = { ...foreign, points: foreign.points.map(([x, y]): [number, number] => [x === 100 ? 84 : x, y]) };
+    expect(misleadingSpots([aside, ...own], [junction])).toEqual([]);
+  });
+
+  it("lässt gelten, was stimmt: Fortsetzung zum eigenen Kind, gemeinsamer Ansatz", () => {
+    // b hat noch ein Kind allein; dessen Linie zweigt über dem Treffpunkt ab, unter dem b selbst steht.
+    const under = { ...junction, x: 200 };
+    const lines = [
+      line("allein", "b", "x", [[200, 0], [200, 40], [0, 40], [0, 100]]),
+      { ...line("in", "b", "j", [[200, 0], [200, 64]]), net: "j" },
+      { ...line("out", "j", "k", [[200, 64], [200, 100]]), net: "j" },
+    ];
+    expect(misleadingSpots(lines, [under])).toEqual([]);
+  });
+});
+
+describe("Linienführung im Zeitstrahl", () => {
+  it("läuft durch keine Karte und keine Hochzeit, nichts liegt aufeinander (Mock-Daten)", () => {
+    // Mit festen Spuren: 573 Durchläufe, 172 Überlagerungen, 970 Kreuzungen.
+    const mock = mockTreeData();
+    const descent = { ...mock, relationships: mock.relationships.filter((r) => r.type === "PARENT_OF") };
+    for (const [data, most] of [[mock, 460], [descent, 72]] as const) {
+      const t = layoutTimeline(data);
+      const lines = timelineLines(t);
+      expect(throughBoxes(lines, timelineBoxes(t))).toEqual([]);
+      expect(stackedPairs(lines)).toEqual([]);
+      expect(stackedPairs(lines, "vertical")).toEqual([]);
+      expect(crossingPairs(lines).length).toBeLessThanOrEqual(most);
+    }
+  });
+
+  it("jede Linie besteht nur aus senkrechten und waagerechten Stücken und beginnt am Kasten senkrecht", () => {
+    for (const line of timelineLines(layoutTimeline(mockTreeData()))) {
+      const pieces = segments(line);
+      for (const [a, b] of pieces) expect(Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])), line.id).toBeLessThan(0.5);
+      expect(isVertical(pieces[0]), line.id).toBe(true);
+      if (!line.id.includes(":in:")) expect(isVertical(pieces.at(-1)!), line.id).toBe(true);
+    }
+  });
+
+  it("verkraftet widersprüchliche Daten: Kind älter als der Elternteil, ohne Geburtsjahr, Ringschluss", () => {
+    const data: TreeData = {
+      persons: [person("a", 1950), person("b", 1900), person("c"), person("d", 1950)],
+      relationships: [rel("PARENT_OF", "a", "b"), rel("PARENT_OF", "c", "b"), rel("PARENT_OF", "b", "a"), rel("PARTNER_OF", "a", "d")],
+    };
+    const t = layoutTimeline(data);
+    for (const l of timelineLines(t)) for (const [x, y] of l.points) expect(Number.isFinite(x) && Number.isFinite(y), l.id).toBe(true);
+    expect(layoutTimeline({ persons: [], relationships: [] }).nodes).toEqual([]);
   });
 });
 

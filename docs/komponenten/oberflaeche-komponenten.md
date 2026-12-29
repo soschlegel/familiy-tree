@@ -82,7 +82,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - Knotentypen: `person` (`PersonNode`; eine Person oder Doppelkarte eines Paares), `junction` (`JunctionNode` aus `MarriageNode.tsx`; Treffpunkt, an dem beide Elternlinien zusammenlaufen und sich auf die Kinder verteilen), `marriage` (`MarriageNode`; nur im Zeitstrahl, Hochzeit als Ereignis auf ihrem Datum).
 - Kantentypen: `marriage` (`MarriageEdge`; Ehe zwischen zwei getrennt stehenden Knoten, unter der Kartenreihe herumgeführt) und `parent` (`ParentEdge`; Abstammung, Treffpunkt-Zuläufe/-Abgänge und im Zeitstrahl die Anbindung der Partner an ein Hochzeitsereignis, Variante `event`).
 - Absorbierte Paare (Doppelkarte) tragen ihre Ehe nicht als Kante, sondern als Verbindungsstück in der Karte (`MarriageLink` in `PersonNode.tsx`).
-- Im Zeitstrahl ersetzt `FamilyTree` die direkte Ehe-Kante eines Paares durch zwei Ereignis-Kanten zum Hochzeitsknoten.
+- Im Zeitstrahl ersetzt `FamilyTree` die direkte Ehe-Kante eines Paares durch zwei Ereignis-Kanten zum Hochzeitsknoten (Wege aus `eventRoutes`). Der Hochzeitsknoten hat die feste Breite `EVENT_BOX.width`, damit die Linien in seiner Mitte enden.
 
 **Linienfarben**
 
@@ -346,9 +346,9 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Wo eingesetzt:** Kantentyp `parent` in `FamilyTree`.
 
-**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Höhe des waagerechten Stücks (`drop`; im Zeitstrahl Spur), Wegpunkte durch Korridore übersprungener Ebenen, Dimmung, optional Ahnenlinie.
+**Props/Daten:** Variante (Abstammung oder Ereignis), Elternschaftsart, Höhe des waagerechten Stücks (`drop`), Wegpunkte durch Korridore übersprungener Ebenen, im Zeitstrahl stattdessen alle Ecken (`points`), Dimmung, optional Ahnenlinie.
 
-**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Die Ecken rechnet `parentLinePoints` (`lib/tree-lines.ts`); die Höhe verschiedener Elternpaare ist so gewählt, dass sich möglichst wenige Linien kreuzen (`assignDrops`), im Zeitstrahl nach festen Spuren versetzt. Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
+**Verhalten:** Das waagerechte Stück sitzt dicht unter dem Elternknoten, sodass Geschwister eine gemeinsame „Sammelschiene“ teilen. Die Ecken rechnet `parentLinePoints` (`lib/tree-lines.ts`); die Höhe verschiedener Elternpaare ist so gewählt, dass sich möglichst wenige Linien kreuzen (`assignDrops`). Im Zeitstrahl weicht die Linie Karten und Hochzeiten aus (`lib/timeline-lines.ts`). Über Wegpunkte führt die Linie durch reservierte Korridore statt quer durch Zwischenebenen. Steht das Kind direkt darunter, wird eine gerade Linie gezeichnet. Ahnenlinien färben die Linie über die CSS-Variable der Linie und machen sie dicker; das Strichmuster bleibt, damit Farbe nie das einzige Merkmal ist. Die Kante trägt `data-line` für Tests.
 
 **Server oder Client:** Client.
 

@@ -20,6 +20,12 @@ describe("densestView (Startausschnitt des Zeitstrahls)", () => {
     expect(densestView(cards, { w: 500, h: 400 })).toEqual({ x: 2125, y: 1075, count: 3 });
   });
 
+  it("findet auch Fenster, in deren Mitte keine Karte steht", () => {
+    // Vier Karten in den Ecken: Um keine von ihnen herum mittig passt mehr als eine Nachbarin.
+    const corners = [card(0, 0), card(290, 0), card(0, 340), card(290, 340)];
+    expect(densestView(corners, { w: 390, h: 390 })).toEqual({ x: 195, y: 195, count: 4 });
+  });
+
   it("bei Gleichstand die frühere (obere) Stelle", () => {
     expect(densestView([card(3000, 900), card(0, 100)], { w: 300, h: 300 })!.y).toBe(125);
   });

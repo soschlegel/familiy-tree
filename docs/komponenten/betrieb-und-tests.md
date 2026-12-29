@@ -786,6 +786,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
   `duringImport(person, import, aufruf)` hält einen Import mitten im Schreiben
   an (gesperrte Zeile einer Person, die er ändert) und startet dann den Aufruf.
+- **`tree-metrics.ts`** — Kennzahlen der Linien im Stammbaum (Kreuzungen,
+  Linien durch Kästen, Überlagerungen, täuschende Stellen, Breite,
+  Rechenzeit; gemessen mit `lib/line-check.ts`) und `distantMarriages`:
+  erzeugter Bestand mit Heiraten zwischen entfernten Zweigen, fester
+  Startwert, ohne Datenbank.
 - **`large-stock.ts`** — `createLargeStock(präfix, personen)`: großer
   erzeugter Bestand (eigene Familie, Beziehungen, Ereignisse, Quellen, Bilder,
   Herkunft) in Sammelanweisungen, mit Zahlen je Art und `remove()`.
@@ -928,6 +933,18 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   Verbindung, Abgleich mit `findBloodRelation`, 12 000 Personen.
 - **`layout.test.ts`** — Generationen- und Zeitstrahl-Layout, auch mit
   Hochzeiten.
+- **`tree-lines.test.ts`** — Linien in Fokus, ganzem Baum und Zeitstrahl:
+  durch keine Karte und keine Hochzeit, nichts aufeinander, Obergrenzen der
+  Kreuzungen (nur senken, nie anheben), Doppelkarten, widersprüchliche Daten.
+  Für jede Familienauswahl (mit und ohne Ehen) und jede Fokusperson in jeder
+  Tiefe der Mock-Daten: nie mehr Kreuzungen als mit dem früheren Verfahren
+  (`order: "former"`) und keine Stelle, die eine falsche Abstammung vortäuscht
+  (`misleadingSpots`), etwa ein Treffpunkt unter der Linie eines Dritten.
+- **`tree-order.test.ts`** — Reihenfolge der Kästen (`lib/layer-order.ts`):
+  Entwirren, mehrere Vorschläge, getrennte Gruppen, Beständigkeit, großer
+  Bestand. Die Kennzahlen
+  aller Ansichten für den Vergleich zweier Stände gibt
+  `TREE_METRICS=1 npx vitest run tests/tree-order.test.ts` als Tabelle aus.
 - **`life-status.test.ts`** — zentrale Regel lebend/verstorben
   (`lib/life-status.ts`): Häkchen allein, jede einzelne Sterbeangabe,
   „vermutlich verstorben“ nach Geburt, Verstorbene ohne Sterbedatum, ihre
