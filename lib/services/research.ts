@@ -1,6 +1,6 @@
 import { prisma } from "../prisma";
 import { countLifeStatus, deathDateGapOf, lifeStatusOf, type LifeStatusCounts } from "../life-status";
-import { maskPerson, type Scope } from "../scope";
+import { maskPerson, personVisibilityFilter, type Scope } from "../scope";
 import {
   ancestorsOf,
   descendantsOf,
@@ -254,7 +254,7 @@ export async function getStatistics(scope: Scope): Promise<Statistics> {
   }
 
   const personImages = await prisma.personMedia.count({
-    where: { personId: { in: [...visibleIds] } },
+    where: { person: personVisibilityFilter(scope) },
   });
 
   return {

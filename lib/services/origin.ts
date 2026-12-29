@@ -12,6 +12,7 @@ import {
   type OriginEntry,
   type TreeOrigin,
 } from "../origin";
+import { inChunks } from "../in-chunks";
 import { prisma } from "../prisma";
 import { canEditPerson, canViewPerson, editableFamilyIds, type Scope } from "../scope";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
@@ -176,12 +177,12 @@ export async function loadTreeOrigin(scope: Scope, graph: LoadedGraph, personIds
     return Boolean(p && canEditPerson(scope, p.familyIds));
   };
   const ids = (personIds ?? [...graph.persons.keys()]).filter(editable);
-  const links = ids.length
-    ? await prisma.importLink.findMany({
-        where: { entityType: "PERSON", personId: personIds ? { in: ids } : { not: null } },
-        select: { personId: true, sourceTreeId: true },
-      })
-    : [];
+  const select = { personId: true, sourceTreeId: true } as const;
+  const links = personIds
+    ? await inChunks(ids, (part) => prisma.importLink.findMany({ where: { entityType: "PERSON", personId: { in: part } }, select }))
+    : ids.length
+      ? await prisma.importLink.findMany({ where: { entityType: "PERSON", personId: { not: null } }, select })
+      : [];
   const dir = await loadImportDirectory(links.map((l) => l.sourceTreeId));
   const treesOf = new Map<string, (string | null)[]>();
   for (const l of links) treesOf.set(l.personId!, [...(treesOf.get(l.personId!) ?? []), l.sourceTreeId]);
@@ -421,7 +422,7 @@ export async function originOverview(scope: Scope): Promise<OriginOverview> {
   if (!canSeeOrigin(scope)) throw forbiddenError("die Herkunft zu sehen");
   const persons = await prisma.person.findMany({
     where: scope.isAdmin ? {} : { families: { some: { familyId: { in: editableFamilyIds(scope) } } } },
-    select: { id: true, importLinks: { where: { entityType: "PERSON" }, select: { sourceTreeId: true } } },
+    select: { id: true, importLinks: { select: { sourceTreeId: true } } }, // Links an einer Person sind immer „PERSON“
   });
   const dir = await loadImportDirectory(persons.flatMap((p) => p.importLinks.map((l) => l.sourceTreeId)));
   const count = new Map<string, number>();

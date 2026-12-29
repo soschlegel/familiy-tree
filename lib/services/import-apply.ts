@@ -32,7 +32,6 @@ import {
   ALL_SUBTYPES,
   CITATION_CONFIDENCES,
   CITATION_FACTS,
-  MAX_BIOLOGICAL_PARENTS,
   PERSON_FACTS,
   SOURCE_KINDS,
   defaultSubtype,
@@ -46,9 +45,12 @@ import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./
 import { auditActor, auditData, fieldChanges } from "../audit";
 import { markImportInTx, withSearchHold } from "../search/hold";
 import { importStep } from "../gedcom-import/probe";
+import { sumInChunks } from "../in-chunks";
 import { pace } from "../pace";
 import { changeSetIdOf } from "../change-sets";
+import { lockFamilyGraph } from "./graph-lock";
 import { importLinkColumn, loadRowsForFingerprint, MAX_RAW_RECORD_BYTES, newId } from "./imports";
+import { checkRelationshipRules, loadRuleEdges, type RuleEdge } from "./relationship-rules";
 import { eventKey, resolvePersonMerge, type ExistingName, type PersonValues } from "../merge-rules";
 
 /**
@@ -477,6 +479,10 @@ export async function applyGenealogyImport(
       for (const k of Object.keys(LIST_SCHEMAS)) if (Array.isArray((input as Record<string, unknown>)[k])) (input as Record<string, unknown>)[k] = [];
     }
     const run = async (db: Db) => {
+      // Zuerst die Sperre des Beziehungsgraphen: Alles, was die Regeln prüfen,
+      // wird danach in dieser Transaktion gelesen und gilt bis zu ihrem Ende.
+      // Der Probelauf schreibt nichts und hält niemanden auf.
+      if (!options.dryRun) await lockFamilyGraph(db);
       await markImportInTx(db);
       return applyInTx(scope, data, db, options.onInvalid ?? "throw", options.now ?? new Date(), options.dryRun ?? false);
     };
@@ -713,7 +719,8 @@ async function applyInTx(
   const relCreates: Pending<z.infer<typeof relationshipItem>>[] = [];
   const relUpdates: Pending<z.infer<typeof relationshipItem>>[] = [];
   const relTypeById = new Map<string, RelationTypeName>();
-  const batchEdges: { id: string; type: RelationTypeName; subtype: string; from: string; to: string }[] = [];
+  const batchEdges: RuleEdge[] = [];
+  const subtypeChanges = new Map<string, string>();
   for (const r of data.relationships) {
     await pace();
     if (isBad("relationships", r.ref)) continue;
@@ -759,12 +766,20 @@ async function applyInTx(
       }
     }
     if (r.action === "create") batchEdges.push({ id: id!, type: r.type, subtype, from: a, to: b });
+    else if (id && (r.action === "update" || r.action === "updateIfUnchanged")) {
+      // Andere Art aus der Datei — nur, wenn sie auch geschrieben wird (unten, „Aktualisieren“).
+      const old = existing.relationships.rows.get(id);
+      const link = existing.relationships.linkBy.get(`${id}|${r.ref}`);
+      const applies = old && (r.action === "update" || (link && link.importHash === importFingerprint("RELATIONSHIP", old)));
+      if (applies && old.subtype !== subtype) subtypeChanges.set(id, subtype);
+    }
     relTypeById.set(id ?? "", r.type);
     queue("relationships", r, row, relCreates, relUpdates);
   }
-  // Neue Kante → ref (erste ref mit dieser ID, wie eine Suche über alle), erst beim ersten Fehler.
+  // Kante → ref (erste ref mit dieser ID, wie eine Suche über alle), erst beim ersten Fehler.
   let refOfEdge: Map<string, string> | null = null;
-  await checkRelationshipRules(db, batchEdges, (edgeId, message) => {
+  const ruleEdges = batchEdges.length || subtypeChanges.size ? await loadRuleEdges(db) : [];
+  await checkRelationshipRules(ruleEdges, batchEdges, subtypeChanges, (edgeId, message) => {
     if (!refOfEdge) {
       refOfEdge = new Map();
       for (const [k, v] of Object.entries(ids.relationships)) if (!refOfEdge.has(v)) refOfEdge.set(v, k);
@@ -1158,19 +1173,15 @@ async function applyInTx(
       sizeBytes: size,
     });
   }
-  const or: Prisma.ImportRawRecordWhereInput[] = [];
-  if (replaceTargets.personId.size) or.push({ personId: { in: [...replaceTargets.personId] } });
-  if (replaceTargets.relationshipId.size) or.push({ relationshipId: { in: [...replaceTargets.relationshipId] } });
-  if (replaceTargets.sourceId.size) or.push({ sourceId: { in: [...replaceTargets.sourceId] } });
-  if (or.length) {
+  for (const col of ["personId", "relationshipId", "sourceId"] as const) {
     // Abgelehnte Beziehungen, die bei einer Person liegen, überholt nur ein
     // neuer Stand derselben Familie (rehomeRejected), nicht der Personendatensatz.
     if (write) {
-      superseded += (
+      superseded += await sumInChunks(replaceTargets[col], async (part) => (
         await db.importRawRecord.updateMany({
           where: {
             AND: [
-              { OR: or },
+              { [col]: { in: part } },
               // Nur Rohdaten desselben Baums (bzw. ohne Lauf): Hat der Träger
               // auch Rohdaten eines anderen Imports (verknüpft oder
               // zusammengeführt), bleiben diese gültig — der GEDCOM-Export
@@ -1182,7 +1193,7 @@ async function applyInTx(
           },
           data: { supersededAt: now },
         })
-      ).count;
+      ).count);
     }
   }
   // Rohdaten sind groß (ganze Datensätze als JSON): Stücke nach Größe.
@@ -1649,93 +1660,5 @@ async function updateRow(db: Db, entity: ImportEntity, id: string, row: Record<s
     case "MEDIA":
       await db.mediaAsset.update({ ...where, data: row as Prisma.MediaAssetUpdateInput });
       break;
-  }
-}
-
-/**
- * Regeln für neue Beziehungen über Bestand und Import hinweg: keine
- * Dubletten (auch umgekehrt), nicht zugleich Partner und Elternteil,
- * höchstens zwei leibliche Eltern, keine Zyklen.
- */
-async function checkRelationshipRules(
-  db: Db,
-  edges: { id: string; type: RelationTypeName; subtype: string; from: string; to: string }[],
-  fail: (edgeId: string, message: string) => void,
-): Promise<void> {
-  if (edges.length === 0) return;
-  const involved = [...new Set(edges.flatMap((e) => [e.from, e.to]))];
-  const existing = await db.relationship.findMany({
-    where: { OR: [{ fromPersonId: { in: involved } }, { toPersonId: { in: involved } }] },
-    select: { id: true, type: true, subtype: true, fromPersonId: true, toPersonId: true },
-  });
-  const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  const seenTyped = new Set(existing.map((r) => `${r.type}|${pairKey(r.fromPersonId, r.toPersonId)}`));
-  const partnerPairs = new Set(existing.filter((r) => r.type === "PARTNER_OF").map((r) => pairKey(r.fromPersonId, r.toPersonId)));
-  const parentPairs = new Set(existing.filter((r) => r.type === "PARENT_OF").map((r) => pairKey(r.fromPersonId, r.toPersonId)));
-  const bioCount = new Map<string, number>();
-  for (const r of existing) {
-    if (r.type === "PARENT_OF" && r.subtype === "BIOLOGICAL") bioCount.set(r.toPersonId, (bioCount.get(r.toPersonId) ?? 0) + 1);
-  }
-
-  // Zyklen: alle Eltern-Kind-Kanten (der Weg kann über Unbeteiligte führen).
-  const hasParentEdges = edges.some((e) => e.type === "PARENT_OF");
-  const children = new Map<string, string[]>();
-  if (hasParentEdges) {
-    const all = await db.relationship.findMany({ where: { type: "PARENT_OF" }, select: { fromPersonId: true, toPersonId: true } });
-    for (const r of all) children.set(r.fromPersonId, [...(children.get(r.fromPersonId) ?? []), r.toPersonId]);
-  }
-  const reaches = (start: string, target: string) => {
-    const stack = [start];
-    const seen = new Set<string>([start]);
-    while (stack.length) {
-      const cur = stack.pop()!;
-      if (cur === target) return true;
-      for (const n of children.get(cur) ?? []) {
-        if (seen.has(n)) continue;
-        seen.add(n);
-        stack.push(n);
-      }
-    }
-    return false;
-  };
-
-  // Eltern-Kind-Kanten zuerst: Widersprechen sich eine Abstammung und eine
-  // Partnerschaft derselben zwei Personen (z.B. Kind als Partner seiner
-  // Mutter), trägt die Abstammung den Baum, und die Partnerschaft ist der
-  // wahrscheinlichere Fehler — sie wird ausgelassen, nicht die Abstammung.
-  // Innerhalb einer Art bleibt die Reihenfolge der Datei (stabile Sortierung).
-  const ordered = [...edges].sort((x, y) => Number(x.type !== "PARENT_OF") - Number(y.type !== "PARENT_OF"));
-  for (const e of ordered) {
-    await pace();
-    const pk = pairKey(e.from, e.to);
-    const typed = `${e.type}|${pk}`;
-    if (seenTyped.has(typed)) {
-      fail(e.id, "Diese Beziehung existiert bereits");
-      continue;
-    }
-    if (e.type === "PARENT_OF" && partnerPairs.has(pk)) {
-      fail(e.id, "Diese beiden Personen sind bereits als Partner verbunden");
-      continue;
-    }
-    if (e.type === "PARTNER_OF" && parentPairs.has(pk)) {
-      fail(e.id, "Eltern und Kind können nicht als Partner verbunden werden");
-      continue;
-    }
-    if (e.type === "PARENT_OF") {
-      if (e.subtype === "BIOLOGICAL" && (bioCount.get(e.to) ?? 0) >= MAX_BIOLOGICAL_PARENTS) {
-        fail(e.id, `Mehr als ${MAX_BIOLOGICAL_PARENTS} leibliche Elternteile`);
-        continue;
-      }
-      if (reaches(e.to, e.from)) {
-        fail(e.id, "Diese Eltern-Kind-Beziehung würde einen Zyklus erzeugen");
-        continue;
-      }
-      children.set(e.from, [...(children.get(e.from) ?? []), e.to]);
-      parentPairs.add(pk);
-      if (e.subtype === "BIOLOGICAL") bioCount.set(e.to, (bioCount.get(e.to) ?? 0) + 1);
-    } else {
-      partnerPairs.add(pk);
-    }
-    seenTyped.add(typed);
   }
 }

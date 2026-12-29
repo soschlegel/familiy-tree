@@ -75,14 +75,21 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 - **Transaktionen.** Einfache CRUD-Dienste schreiben ohne explizite
   Transaktion (eine Anweisung, dann Audit). Explizit transaktional sind:
   Zusammenführen (`mergePersons`, je Paar eine Transaktion) und Beziehungen
-  anlegen/ändern — beide unter derselben Sperre `lockFamilyGraph`
-  (`graph-lock.ts`), Massenimport (`applyGenealogyImport`, bis
-  5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, Lock je
-  Lauf), Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
+  anlegen/ändern, Massenimport (`applyGenealogyImport`, bis
+  5 Minuten), GEDCOM-Import (`applyGedcomImport`, bis 10 Minuten, dazu ein Lock
+  je Lauf) und JSON/ZIP-Import (`applyExchangeImport`, bis 10 Minuten) — alle
+  unter derselben Sperre `lockFamilyGraph` (`graph-lock.ts`), immer als erste
+  Anweisung der Transaktion; dazu Bilder (`addMedia`, `linkMedia`, `unlinkMedia`), Familienzuordnung
   (`setPersonFamilies`), Orte (Aktualisierungen stückweise).
 - **Bilder aufräumen.** Wer Personen, Beziehungen, Ereignisse, Belege oder
   Quellen löscht, merkt sich vorher die angehängten Bilder und entfernt danach
   mit `removeOrphanedMedia` (`media.ts`) die, die an nichts mehr hängen.
+- **Lange Kennungslisten nur in Teilen.** Eine Liste, die mit dem Bestand
+  wachsen kann, geht nie am Stück in eine Bedingung: `inChunks`,
+  `inChunksById` bzw. `sumInChunks` (`lib/in-chunks.ts`,
+  [bibliotheken.md](bibliotheken.md)) — oder statt der Liste eine Bedingung
+  über die Sichtbarkeit (`personVisibilityFilter`). Sonst scheitert die
+  Abfrage ab etwa 32 000 Kennungen, bei mehreren Listen an deren Summe.
 
 ## Übersicht
 
@@ -96,7 +103,9 @@ beide). Ereignisse, Belege, Namen und Rohdaten folgen ihrem Träger.
 | `tree.ts` | Baumdaten mit Platzhaltern, Fokus-Ausschnitt |
 | `persons.ts` | Personensuche, Personendetail, Personen anlegen/ändern/löschen, Familienzuordnung |
 | `relationships.ts` | Beziehungen anlegen/ändern/löschen mit allen Strukturregeln |
+| `form-base.ts` | Stand-Kennung je Feld, veraltete Felder finden, Konflikt melden — für alle Bearbeitungsformulare |
 | `graph-lock.ts` | Eine Transaktionssperre für alles, was den Beziehungsgraphen nach Regeln ändert |
+| `relationship-rules.ts` | Beziehungsregeln für viele Beziehungen auf einmal (beide Importe) |
 | `events.ts` | Lebensereignisse an Person bzw. Beziehung |
 | `names.ts` | Weitere Namen einer Person |
 | `sources.ts` | Quellen und Belege |
@@ -273,9 +282,11 @@ nutzt stattdessen `authorizeAiCall` (`ai-access.ts`).
 
 ### lib/services/graph-data.ts
 
-**Zweck:** Lädt den kompletten Stammbaumgraphen in zwei Abfragen (alle
-Personen mit Lebensdaten, Hauptbild, Familien; alle Beziehungen mit Daten,
-Orten, Hauptbild) und berechnet je Person `visible`.
+**Zweck:** Lädt den kompletten Stammbaumgraphen in wenigen Abfragen (alle
+Personen mit Lebensdaten und Familien; alle Beziehungen mit Daten und Orten;
+die Hauptbilder beider) und berechnet je Person `visible`. Die Hauptbilder
+sind eigene Abfragen: Als Unterabfrage mit Bedingung scheiterten sie ab
+32 767 Personen an der Parametergrenze.
 
 **Wichtige Funktionen:**
 - `loadGraph(scope)` — liefert `persons` (Map), `relationships` und einen
@@ -464,6 +475,34 @@ verlassenen sehen die Änderung).
 `tests/mcp-http.db.test.ts`); `e2e/write/person-lifecycle.spec.ts`,
 `e2e/read/people-list.spec.ts`, `e2e/read/person-families.spec.ts`.
 
+### lib/services/form-base.ts
+
+**Zweck:** Gemeinsamer Weg der Dienste, gleichzeitige Änderungen zu erkennen:
+Das Formular schickt zu seiner Änderung die Kennung jedes Felds, wie es beim
+Laden gespeichert war (`base`).
+
+**Wichtige Funktionen:** `formState(regeln, werte)` (Werte und Kennungen für
+das Formular), `parseFormBase` (Kennungen prüfen; ungültig → `VALIDATION`),
+`staleFields` (Felder der Änderung, die inzwischen anders gespeichert sind —
+nicht, wenn heute schon dasselbe drinsteht), `assertNotStale` (`CONFLICT` mit
+`conflicts`, `current` und `issues` am Feld), `withCurrent` (Regelverstoß samt
+heutigem Stand, damit das Formular zeigt, wogegen die Eingabe verstößt),
+`formStamp`.
+
+**Regeln und Entscheidungen:** Die Kennungen werden aus den gespeicherten
+Werten berechnet, nichts davon steht in der Datenbank. Ohne `base` (MCP,
+Aufrufer mit einzelnen Feldern) prüft der Dienst nichts und die letzte
+Änderung gilt. Der Dienst liest, prüft und schreibt in einer Transaktion mit
+gesperrter Zeile. Nicht über `lib/services/index.ts` ausgeführt.
+
+**Rechte:** keine eigenen — Aufrufer prüfen vorher das Bearbeitungsrecht.
+
+**Benutzt von:** den Diensten, die einen Eintrag aus einem Formular ändern:
+`persons.ts` (mit `person-form.ts`), `events.ts`, `relationships.ts`,
+`sources.ts` (Quellen und Belege), `names.ts`.
+
+**Tests:** `tests/person-form.db.test.ts`, `tests/entry-forms.db.test.ts`.
+
 ### lib/services/person-form.ts
 
 **Zweck:** Stand einer Person für das Bearbeitungsformular: Werte in
@@ -491,7 +530,11 @@ löschen — mit allen Strukturregeln.
 - `createRelationship(scope, input)` — neue Beziehung. Eine Person, die der
   Benutzer nicht sehen darf, gilt wie eine nicht vorhandene (`NOT_FOUND`,
   nicht `FORBIDDEN` — sonst verriete die Antwort, dass es sie gibt).
-- `updateRelationship(scope, id, patch)` — Art, Zeitraum, Orte, Notiz ändern.
+- `updateRelationship(scope, id, patch, {base})` — Art, Zeitraum, Orte, Notiz
+  ändern. Mit `base` (Formular) `CONFLICT`, wenn ein Feld der Änderung
+  inzwischen anders gespeichert ist (`form-base.ts`); ohne `base` gilt die
+  letzte Änderung.
+- `relationshipFormState(zeile)` — Stand für das Formular „Beziehung ändern“.
 - `deleteRelationship(scope, id)` — Beziehung löschen; mit ihr gehen
   (Cascade) ihre Ereignisse und Belege, deren danach verwaiste Bilder
   werden ebenfalls entfernt. Über den KI-Zugang abgelehnt (`CONFLICT`,
@@ -519,8 +562,18 @@ löschen — mit allen Strukturregeln.
   gemeinsame Person, und mit nur einer Sperre gibt es keine Reihenfolge, die
   zu einem Deadlock führen könnte. In der Transaktion wird nur deren
   Verbindung benutzt. Die Importe (`import-apply.ts`, `exchange-import.ts`)
-  schreiben Beziehungen gesammelt mit eigener Regelprüfung und nehmen diese
-  Sperre **nicht**.
+  nehmen dieselbe Sperre und prüfen gesammelt (`relationship-rules.ts`).
+  **Während eines Imports warten Anlegen, Ändern und Zusammenführen**, bis er
+  geschrieben ist. Ihre Transaktion hat dafür
+  `GRAPH_TX_OPTIONS` (11 Minuten, länger als jeder Import): Die Zeit läuft
+  schon beim Warten, und Prisma bricht einen wartenden Aufruf nicht vorher ab —
+  mit der früheren Grenze von 2 Minuten wartete er bis zum Ende und scheiterte
+  dann. Jeder wartende Aufruf hält eine Datenbankverbindung. Bricht ein
+  Reverse-Proxy vorher ab, sieht der Benutzer einen Fehler, obwohl die
+  Beziehung nach dem Import noch angelegt wird. Gemessen am 28.12.2026 auf dem
+  (stark ausgelasteten) Entwicklungsrechner, Dauer der Sperre: GEDCOM neu mit
+  5 000 Personen 55 s, mit 10 000 Personen 133 s, derselbe erneut 36 s;
+  JSON mit 10 000 Personen neu 61 s, unverändert unter 1 s.
 - Die verknüpften Personen sind beim Ändern fest: eine falsche Zuordnung wird
   gelöscht und neu angelegt, nicht umgebogen. Datumsregeln laufen auf dem
   zusammengeführten Stand.
@@ -541,12 +594,39 @@ Wunsch); MCP: `create_relationship`, `update_relationship`,
 `delete_relationship`.
 
 **Tests:** `tests/relationship-race.db.test.ts` (gleichzeitige Aufrufe),
+`tests/entry-forms.db.test.ts` (gleichzeitige Änderungen im Formular),
 `tests/services.db.test.ts`, `tests/genealogy.db.test.ts`,
 `tests/media-cleanup.db.test.ts`, `tests/merge.db.test.ts`,
 `tests/reference.db.test.ts`, `tests/changelog.db.test.ts`, MCP-Tests;
 `e2e/write/genealogy.spec.ts`, `e2e/write/person-lifecycle.spec.ts`.
 (`tests/graph.test.ts` prüft die Variante von `wouldCreateCycle` aus
 `lib/graph.ts`.)
+
+### lib/services/relationship-rules.ts
+
+**Zweck:** Dieselben Strukturregeln wie in `relationships.ts`, aber für viele
+Beziehungen auf einmal und im Speicher — für den GEDCOM-/Massenimport und den
+JSON/ZIP-Import.
+
+**Wichtige Funktionen:**
+- `loadRuleEdges(db)` — alle Beziehungen des Bestands (nur Typ, Art, Enden).
+- `checkRelationshipRules(bestand, neue, geänderteArten, fail)` — keine
+  Dubletten (auch umgekehrt), nicht zugleich Partner und Elternteil, höchstens
+  zwei leibliche Eltern (auch, wenn eine vorhandene Beziehung erst „leiblich“
+  wird), keine Zyklen. Was nicht geht, meldet `fail`; es zählt nicht mit.
+
+**Regeln und Entscheidungen:**
+- Geprüft wird das Ergebnis, nicht die Reihenfolge der Datei: Wer „leiblich“
+  verliert, macht Platz für einen neuen leiblichen Elternteil derselben Datei.
+- Eltern-Kind-Beziehungen gehen vor Partnerschaften; sonst gilt die
+  Reihenfolge der Datei.
+- Schon im Bestand verletzte Regeln werden nicht gemeldet.
+- Wer danach schreibt, lädt den Bestand unter `lockFamilyGraph`.
+
+**Benutzt von:** `import-apply.ts`, `exchange-import.ts`.
+
+**Tests:** `tests/import-race.db.test.ts`, `tests/genealogy.db.test.ts`,
+`tests/json-import.db.test.ts`.
 
 ### lib/services/events.ts
 
@@ -571,12 +651,17 @@ an einer Person oder Beziehung. Welche Angabe wo steht, regelt
 - `toEventDto(row, canEdit)`, `compareEvents(a, b)` — Darstellung (mit
   deutschem Titel und Datumstext) und Reihenfolge (datierte nach Anker, dann
   `sortOrder`, undatierte zuletzt).
+- `eventFormState(dto)` — Stand für das Formular „Ereignis ändern“.
 
 **Regeln und Entscheidungen:** Die Fachregeln aus `lib/events.ts`
 (`eventIssues`) gelten bei Anlegen und Ändern — u.a. dass Geburt, Tod, Heirat
 und Scheidung nur als abweichende Zweitangabe (`isAlternative`) erlaubt sind
 und `CUSTOM` eine Bezeichnung braucht. Der Träger eines Ereignisses bleibt
-beim Ändern fest. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
+beim Ändern fest. **Gleichzeitige Änderungen:** `updateEvent` liest, prüft und
+schreibt in einer Transaktion mit gesperrter Zeile; mit `base` (Formular)
+`CONFLICT`, wenn ein Feld der Änderung inzwischen anders gespeichert ist, und
+ein Verstoß gegen die Fachregeln nennt den heutigen Stand (`form-base.ts`).
+Ohne `base` gilt die letzte Änderung. Löschen nimmt die Belege des Ereignisses (Cascade) mit;
 Bilder, die danach an nichts mehr hängen, werden entfernt.
 
 **Rechte/Datenschutz:** Wie bei Belegen: An einer Person gelten deren
@@ -592,7 +677,8 @@ Titel und Feldänderungen, `DELETE Event` (vorheriger Stand).
 `gedcom-import.ts`; MCP: `add_event`, `update_event`, `delete_event`,
 `list_events`.
 
-**Tests:** `tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, `tests/changelog.db.test.ts`,
 `tests/media-links.db.test.ts`, MCP-Tests; `e2e/write/genealogy.spec.ts`.
 
 ### lib/services/names.ts
@@ -609,7 +695,9 @@ als“ …). Der Hauptname bleibt an der Person.
   Nachname, Zusatz).
 
 **Regeln und Entscheidungen:** Nach einer Änderung muss mindestens Vorname,
-Nachname oder Rufname übrig bleiben (`VALIDATION`).
+Nachname oder Rufname übrig bleiben (`VALIDATION`). Gleichzeitige Änderungen
+wie bei Ereignissen (`base`, `form-base.ts`); `nameFormState(name)` liefert den
+Stand für das Formular.
 
 **Rechte/Datenschutz:** Rechte = Rechte an der Person; unsichtbar →
 `NOT_FOUND`, nur lesbar → `FORBIDDEN`.
@@ -621,7 +709,8 @@ Nachname oder Rufname übrig bleiben (`VALIDATION`).
 `app/api/names/[id]/route.ts`; `persons.ts` (Detail), `gedcom-import.ts`
 (Löschen auf Wunsch); MCP: `add_name_variant`.
 
-**Tests:** `tests/genealogy.db.test.ts`, MCP-Tests.
+**Tests:** `tests/entry-forms.db.test.ts` (gleichzeitige Änderungen),
+`tests/genealogy.db.test.ts`, MCP-Tests.
 
 ### lib/services/families.ts
 
@@ -676,7 +765,10 @@ MCP: `list_families`.
 - `canCreateSources(scope)` — Administrator oder Bearbeitungsrecht in einer
   Familie.
 - `createSource`, `updateSource`, `deleteSource` — Quellen ändern.
-- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern.
+- `getSourceForm(scope, id)` — Stand für das Formular „Quelle bearbeiten“.
+- `createCitation`, `updateCitation`, `deleteCitation` — Belege ändern;
+  gleichzeitige Änderungen wie bei Quellen.
+- `citationFormState(beleg)` — Stand für das Formular „Beleg ändern“.
 
 **Regeln und Entscheidungen:**
 - **Beleg an einem Ereignis:** Person bzw. Beziehung des Ereignisses werden
@@ -692,6 +784,13 @@ MCP: `list_families`.
 - Zur Anzeige werden ältere Importe aufbereitet (Adresse aus der Fundstelle,
   HTML im Text, Art der Quelle aus den Fundstellen geschätzt —
   `lib/source-classify.ts`); gespeichert bleibt der Originalwert.
+- **Gleichzeitige Änderungen:** `updateSource` liest, prüft und schreibt in
+  einer Transaktion mit gesperrter Zeile; mit `base` (Formular) `CONFLICT`,
+  wenn ein Feld der Änderung inzwischen anders gespeichert ist
+  (`form-base.ts`), ohne `base` gilt die letzte Änderung. Das Formular zeigt
+  aufbereitete Werte; weil nur Geändertes gesendet wird, ersetzt Speichern die
+  Originalwerte älterer Importe nicht mehr. Die angezeigte Art kann sich mit
+  den Belegen ändern — verglichen wird deshalb die gespeicherte.
 - Quell-Adressen werden nur als http/https ausgegeben (`safeHttpUrl`).
 - Löschen einer Quelle nimmt alle Belege mit; Bilder, die nur an der Quelle
   bzw. ihren Belegen hingen, werden entfernt.
@@ -1163,7 +1262,8 @@ MCP) und die Markierung „kein Duplikat“. Bewertung und Klassen
   Paares (MCP `review_duplicate`) samt Fingerabdruck beider Personen; eine
   neue ersetzt die alte (`replacedVerdict` im Ergebnis). Begründung 10 bis
   2000 Zeichen; `suggestedKeepId` nur bei `MERGE` und nur eine der beiden.
-- Bausteine in `lib/services/duplicate-reviews.ts`: `personStates`
+- Bausteine in `lib/services/duplicate-reviews.ts`: `dismissalsAmong` („Kein
+  Duplikat“-Markierungen unter beliebig vielen Personen), `personStates`
   (Fingerabdruck je Person aus Stammdaten-`updatedAt`, Namensvarianten,
   Ereignissen, Familien und Beziehungen — Belege und Bilder zählen bewusst
   nicht), `loadDuplicateReviews` (Einschätzungen mit `stale`, Name des
@@ -2981,7 +3081,14 @@ Beziehungen, Ereignisse, Quellen, Belege, Fremdkennungen und Rohdaten in
   umgekehrt), nicht zugleich Partner und Elternteil, höchstens zwei leibliche
   Eltern, keine Zyklen (über alle Eltern-Kind-Kanten). Eltern-Kind-Kanten
   werden zuerst geprüft: Widerspricht eine Partnerschaft einer Abstammung,
-  fällt die Partnerschaft weg.
+  fällt die Partnerschaft weg. Auch eine **geänderte Art** zählt: Würde
+  „leiblich“ aus der Datei einen dritten leiblichen Elternteil ergeben, ist der
+  Eintrag ungültig und die Beziehung bleibt, wie sie in der App ist.
+  Umsetzung: `relationship-rules.ts`.
+- **Sperre:** Außer beim Probelauf nimmt der Aufruf zuerst `lockFamilyGraph`.
+  Vorhandene Einträge und Beziehungen liest er erst danach; bis zum Ende der
+  Transaktion kann niemand sonst Beziehungen anlegen, ändern oder Personen
+  zusammenführen.
 - **Nichts geht verloren:** Rohdaten einer abgelehnten Beziehung bleiben bei
   einer beteiligten Person (mit Grund) erhalten. Rohdaten über 256 KB sind
   ungültig (die Originaldatei enthält sie). Mit `replace` werden ältere
@@ -3018,7 +3125,8 @@ Der Austausch-Import (`exchange-import.ts`, „Daten einspielen“) benutzt
 diesen Dienst **nicht**, sondern schreibt selbst.
 
 **Tests:** `tests/genealogy.db.test.ts`, `tests/genealogy.test.ts`
-(`resolveBulkDate`), `tests/changelog.db.test.ts`, `tests/merge.db.test.ts`,
+(`resolveBulkDate`), `tests/import-race.db.test.ts` (gleichzeitige Eingaben),
+`tests/changelog.db.test.ts`, `tests/merge.db.test.ts`,
 indirekt alle GEDCOM-Import-Tests.
 
 ### lib/services/gedcom-import.ts
@@ -3143,6 +3251,14 @@ Administratoren.
 - Eine neue Familie darf nicht schon existieren.
 - Fremdkennungen werden nur ergänzt, wo sie fehlen; Rohdaten nur, wo sie sich
   geändert haben.
+- **Gleichzeitige Eingaben:** Die Transaktion nimmt zuerst `lockFamilyGraph`,
+  dann den Lock je Lauf. Der Abgleich lief vorher; deshalb prüft sie unter der
+  Sperre, dass es alle wiedererkannten Personen und gewählten Ziele noch gibt
+  (sonst `CONFLICT` „bitte erneut ausführen“, der Lauf bleibt offen; ein neuer
+  Abgleich findet die bleibende Person). Eine inzwischen angelegte Beziehung,
+  mit der eine der Datei nicht mehr zusammenpasst, bleibt; die der Datei wird
+  wie sonst als „nicht übernehmbar“ ausgelassen und gezählt. Vorschauen nehmen
+  die Sperre nicht.
 - **Doppeltes Absenden** ändert nichts: Lock je Lauf, abgeschlossener Lauf
   liefert das gespeicherte Ergebnis; wer währenddessen kommt, wartet auf die
   laufenden Nacharbeiten. Stehen nach einem Abbruch Nacharbeiten offen, holt
@@ -3192,7 +3308,8 @@ Hintergrund).
 `tests/import-linking.db.test.ts`, `tests/import-suggestions.db.test.ts`
 (Vorschläge, Verknüpfen, Nachprüfung, Rollback),
 `tests/import-falscher-baum.db.test.ts` (falscher Baum, neu nummeriert,
-echte Änderungen, Zweifelsfälle entscheiden), `tests/merge.db.test.ts`
+echte Änderungen, Zweifelsfälle entscheiden),
+`tests/import-race.db.test.ts` (gleichzeitige Eingaben), `tests/merge.db.test.ts`
 (Parser und Zuordnung: `tests/gedcom-*.test.ts`);
 `e2e/write/gedcom-import.spec.ts`, `e2e/write/import-suggestions.spec.ts`,
 `e2e/write/import-sources.spec.ts`.
@@ -3724,6 +3841,14 @@ Nimmt die Ortszuordnungen der exportierten Ortstexte mit (`places`,
   zitierten.
 - Bilder an exportierten Personen, Beziehungen, Ereignissen, Belegen und
   Quellen reisen mit; ein Hauptscan nur, wenn der Benutzer ihn sehen darf.
+- Jede Größe: Was an exportierten Trägern hängt, wird je Spalte und in Teilen
+  geladen (`atOwners`), jede Zeile einmal, danach nach Anlage sortiert;
+  Personen „Ab einer Person“ und Quellen in der Reihenfolge der Datenbank
+  (`inOrder`). In einer einzigen Anweisung brach der Export ab, sobald
+  Personen, Beziehungen, Ereignisse, Quellen und Bilder zusammen über
+  32 767 lagen. Scheitert eine Abfrage, scheitert der Export — er ist nie
+  still unvollständig.
+- Der Export entsteht vollständig im Speicher (kein Streaming).
 
 **Rechte/Datenschutz:** Beschränkt auf sichtbare Personen — sonst wäre der
 Export ein Weg, das Rechtekonzept mit einem Klick zu umgehen. Die
@@ -3733,7 +3858,8 @@ Familienauswahl verengt nur zusätzlich.
 
 **Benutzt von:** `app/api/export/route.ts`; `gedcom-export.ts`.
 
-**Tests:** `tests/gedcom-export-selection.db.test.ts`,
+**Tests:** `tests/export-large.db.test.ts` (Bestand über der
+Parametergrenze), `tests/gedcom-export-selection.db.test.ts`,
 `tests/media-links.db.test.ts`; `e2e/read/export.spec.ts`.
 
 ### lib/services/exchange-import.ts
@@ -3775,9 +3901,17 @@ gehören nach `evaluate`, damit Vorschau und Ausführung nicht auseinanderlaufen
   Zusammenführen (`compareEvents`, `personNameKey`, `citationKeyExact`).
 - Bilder werden vor der Transaktion umgerechnet; bei einem Abbruch werden die
   abgelegten Dateien wieder entfernt.
-- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM). Ändert sich
-  der Bestand zwischen Auswertung und Schreiben so, dass ein Schritt nicht
-  mehr passt, bricht der Import ab (`CONFLICT`, nichts geändert).
+- Beziehungsregeln wie in der App (`relationship-rules.ts`) prüft `evaluate`
+  am Ergebnis der ganzen Datei: Eine neue Beziehung, die eine Regel verletzt,
+  wird mit Hinweis übersprungen; ergäbe eine geänderte Art einen dritten
+  leiblichen Elternteil, bleibt nur die Art stehen (mit Hinweis).
+- Eine Transaktion für alles, Zeitgrenze 10 Minuten (wie GEDCOM), zuerst
+  `lockFamilyGraph`. `evaluate` lief vorher; unter der Sperre prüft
+  `assertStillValid` am heutigen Stand, dass es die Personen der Datei noch
+  gibt und die geplanten Beziehungen keine Regel verletzen. Sonst bricht der
+  Import ab (`CONFLICT` mit Grund, nichts geändert, „bitte … erneut“) — er
+  wertet nicht still neu aus, weil er sonst etwas anderes schriebe als die
+  Vorschau zeigte. Passt ein anderer Schritt nicht mehr, bricht er ebenso ab.
 - Neue Zeilen über `createMany`, Änderungen gebündelt (`updateRows`, ein
   `UPDATE … FROM jsonb_populate_recordset` je 500 Zeilen) — einzeln dauerte
   das Zehnfache. Gemessen am 26.12.2026 auf dem Entwicklungsrechner mit
@@ -3799,8 +3933,8 @@ Transaktion.
 
 **Tests:** `tests/json-import.db.test.ts` (fehlende und leere Felder,
 Auffangwerte, Version 1, Rundlauf, Zusammengeführte samt Bildern, Abbruch, unlesbares Bild,
-abgelehnte Dateien, Rechte),
-`e2e/write/import.spec.ts`.
+abgelehnte Dateien, Rechte), `tests/import-race.db.test.ts` (Regeln,
+gleichzeitige Eingaben), `e2e/write/import.spec.ts`.
 
 ### lib/services/gedcom-export.ts
 
@@ -3835,6 +3969,9 @@ oder ZIP mit Bildern.
 - Beim Import abgelehnte Beziehungen (Rohdaten mit `:ABGELEHNT`) werden als
   Familie zurückgeschrieben.
 - Teil-Export: Verweise nur auf mitexportierte Datensätze.
+- Herkunftseinträge, Orte und Läufe werden wie in `buildExport` in Teilen
+  abgefragt. Das Zusammensetzen durchsucht Namen und Belege je Person neu;
+  die Rechenzeit wächst deshalb quadratisch mit dem Bestand.
 - Verstorben ohne Sterbedaten (nur das Häkchen): `1 DEAT Y` — so liest es
   auch der Import wieder als Häkchen.
 
@@ -3844,7 +3981,8 @@ oder ZIP mit Bildern.
 
 **Benutzt von:** `app/api/export/route.ts`.
 
-**Tests:** `tests/gedcom-export-selection.db.test.ts`,
+**Tests:** `tests/export-large.db.test.ts`,
+`tests/gedcom-export-selection.db.test.ts`,
 `tests/gedcom-import.db.test.ts` (Rundreise), `tests/media-links.db.test.ts`,
 `tests/merge.db.test.ts`; Schreiber: `tests/gedcom-writer.test.ts`;
 `e2e/read/export.spec.ts`, `e2e/read/gedcom-export-dialog.spec.ts`.
@@ -3871,11 +4009,11 @@ und Zahlen für den Dialog liefern (Regeln in `lib/export-selection.ts` und
 - `exportStartPersonCard(scope, id)` — Name und Lebensdaten (`personCard`,
   wie die Suchtreffer im Dialog) einer sichtbaren Person für die Vorbelegung (eigene Person bzw. Einstieg von der
   Personenseite), sonst `null`.
-- `selectionPersonFilter(auswahl)` — Datenbankfilter: Personen der gewählten
-  Familien und/oder ohne Familie bzw. die berechneten Kennungen „Ab einer
-  Person“. Derselbe Weg für beide Arten: `buildExport` filtert damit, alles
-  Weitere (Beziehungen, FAM, Belege, Bilder) folgt wie bei der
-  Familienauswahl.
+- `selectionPersonFilter(auswahl)` — Datenbankfilter der Familienauswahl:
+  Personen der gewählten Familien und/oder ohne Familie. „Ab einer Person“
+  hat beliebig viele Kennungen; `buildExport` lädt sie deshalb in Teilen
+  statt über eine Bedingung. Alles Weitere (Beziehungen, FAM, Belege,
+  Bilder) folgt bei beiden Arten gleich aus den Personen.
 - `exportFamilyOverview(scope)` — Familien des Benutzers, Personenzahlen je
   Kombination von Familien (für die Zählung im Dialog), Zahl der Personen
   ohne Familie (nur für Administratoren).

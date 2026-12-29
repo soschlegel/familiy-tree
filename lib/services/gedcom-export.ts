@@ -37,6 +37,7 @@ import {
   type OriginalIndex,
 } from "../gedcom-import/mapping";
 import type { EventTypeName } from "../events";
+import { inChunks } from "../in-chunks";
 import { buildExport } from "./exchange-export";
 import { gedcomPlaceResolver } from "./place-export";
 import { selectionFileSuffix, type AnyExportSelection } from "../export-selection";
@@ -292,19 +293,22 @@ export async function buildGedcomExport(
   ] as (string | null | undefined)[]);
 
   // Herkunft: Schlüssel der Quelle für Personen, Beziehungen, Ereignisse, Belege
-  const ids = (list: { id: string }[]) => list.map((x) => x.id);
-  const links = await prisma.importLink.findMany({
-    where: {
-      OR: [
-        { personId: { in: ids(d.persons) } },
-        { relationshipId: { in: ids(d.relationships) } },
-        { eventId: { in: ids(d.events) } },
-        { citationId: { in: ids(d.citations) } },
-      ],
-    },
-    select: { personId: true, relationshipId: true, eventId: true, citationId: true, externalKey: true, sourceTreeId: true, mergedFromId: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+  // (in Teilen; ein Link hat genau einen Träger, und unten zählt nur die
+  // Reihenfolge der Links desselben Trägers).
+  const linksAt = (col: "personId" | "relationshipId" | "eventId" | "citationId", list: { id: string }[]) =>
+    inChunks(list.map((x) => x.id), (part) =>
+      prisma.importLink.findMany({
+        where: { [col]: { in: part } },
+        select: { personId: true, relationshipId: true, eventId: true, citationId: true, externalKey: true, sourceTreeId: true, mergedFromId: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+    );
+  const links = [
+    ...(await linksAt("personId", d.persons)),
+    ...(await linksAt("relationshipId", d.relationships)),
+    ...(await linksAt("eventId", d.events)),
+    ...(await linksAt("citationId", d.citations)),
+  ];
   // Zusammengeführte Datensätze haben mehrere Links
   // (docs/fachlich/dubletten.md). Maßgeblich für Schlüssel, Originaldatensatz und _UID ist
   // der ursprüngliche Link des Datensatzes (ohne mergedFromId), sonst der
@@ -331,10 +335,10 @@ export async function buildGedcomExport(
   if (multiTree.size) {
     const rawIds = d.rawRecords.filter((r) => multiTree.has(r.personId ?? r.relationshipId ?? "")).map((r) => r.id);
     const extIds = d.externalIds.filter((x) => multiTree.has(x.personId ?? x.relationshipId ?? x.eventId ?? "")).map((x) => x.id);
-    for (const r of await prisma.importRawRecord.findMany({ where: { id: { in: rawIds } }, select: { id: true, batch: { select: { sourceTreeId: true } } } })) {
+    for (const r of await inChunks(rawIds, (part) => prisma.importRawRecord.findMany({ where: { id: { in: part } }, select: { id: true, batch: { select: { sourceTreeId: true } } } }))) {
       batchTree.set(r.id, r.batch?.sourceTreeId ?? null);
     }
-    for (const x of await prisma.externalId.findMany({ where: { id: { in: extIds } }, select: { id: true, batch: { select: { sourceTreeId: true } } } })) {
+    for (const x of await inChunks(extIds, (part) => prisma.externalId.findMany({ where: { id: { in: part } }, select: { id: true, batch: { select: { sourceTreeId: true } } } }))) {
       batchTree.set(x.id, x.batch?.sourceTreeId ?? null);
     }
   }

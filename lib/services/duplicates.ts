@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { canEditPerson, canViewPerson, editableFamilyIds, viewableFamilyIds, type Scope } from "../scope";
 import { fuzzyField } from "../dates";
+import { inChunks, inChunksById } from "../in-chunks";
 import { findDuplicatePairs, reasonTexts, scoreDuplicate, type Confidence, type DupPerson } from "../duplicates";
 import { evidenceSentence } from "../import-linking";
 import { firstGivenKey, nameKey } from "../name-keys";
@@ -14,6 +15,7 @@ import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import {
   canonicalPair,
+  dismissalsAmong,
   DUPLICATE_VERDICTS,
   loadDuplicateReviews,
   matchesReviewFilter,
@@ -111,8 +113,10 @@ export async function loadDuplicatePeople(scope: Scope, graph?: LoadedGraph): Pr
   const visible = [...g.persons.values()].filter((p) => p.visible);
   const ids = visible.map((p) => p.id);
   const [names, links] = await Promise.all([
-    prisma.personName.findMany({ where: { personId: { in: ids } }, select: { personId: true, givenName: true, familyName: true } }),
-    prisma.importLink.findMany({ where: { personId: { in: ids }, sourceTreeId: { not: null } }, select: { personId: true, sourceTreeId: true } }),
+    inChunks(ids, (part) => prisma.personName.findMany({ where: { personId: { in: part } }, select: { personId: true, givenName: true, familyName: true } })),
+    inChunks(ids, (part) =>
+      prisma.importLink.findMany({ where: { personId: { in: part }, sourceTreeId: { not: null } }, select: { personId: true, sourceTreeId: true } }),
+    ),
   ]);
   const namesOf = new Map<string, { givenName: string | null; familyName: string | null }[]>();
   for (const n of names) namesOf.set(n.personId, [...(namesOf.get(n.personId) ?? []), n]);
@@ -152,10 +156,7 @@ export async function listDuplicateCandidates(
   const maxYearDiff = Math.max(0, Math.min(10, options.maxYearDiff ?? 2));
   const { graph, people } = await loadDuplicatePeople(scope);
   const ids = people.map((p) => p.id);
-  const dismissedRows = await prisma.duplicateDismissal.findMany({
-    where: { personAId: { in: ids }, personBId: { in: ids } },
-    select: { personAId: true, personBId: true },
-  });
+  const dismissedRows = await dismissalsAmong(ids);
   const dismissed = new Set(dismissedRows.map((d) => pairKey(d.personAId, d.personBId)));
   const pairs = findDuplicatePairs(people, {
     maxYearDiff,
@@ -314,15 +315,14 @@ export async function listDuplicatesOfPerson(
   //    Kandidaten eingetragene Vorfahren bzw. Nachkommen sind.
   const ids = [personId, ...candidateIds];
   const [rows, rels, links, dismissedRows, lineal] = await Promise.all([
-    prisma.person.findMany({ where: { id: { in: ids } }, select: DUP_SELECT }),
-    prisma.relationship.findMany({
-      where: { OR: [{ fromPersonId: { in: ids } }, { toPersonId: { in: ids } }] },
-      select: { type: true, fromPersonId: true, toPersonId: true },
-    }),
-    prisma.importLink.findMany({
-      where: { personId: { in: ids } },
-      select: { personId: true, sourceTreeId: true },
-    }),
+    inChunks(ids, (part) => prisma.person.findMany({ where: { id: { in: part } }, select: DUP_SELECT })),
+    inChunksById(ids, (part) =>
+      prisma.relationship.findMany({
+        where: { OR: [{ fromPersonId: { in: part } }, { toPersonId: { in: part } }] },
+        select: { id: true, type: true, fromPersonId: true, toPersonId: true },
+      }),
+    ),
+    inChunks(ids, (part) => prisma.importLink.findMany({ where: { personId: { in: part } }, select: { personId: true, sourceTreeId: true } })),
     prisma.duplicateDismissal.findMany({
       where: { OR: [{ personAId: personId }, { personBId: personId }] },
       select: { personAId: true, personBId: true },

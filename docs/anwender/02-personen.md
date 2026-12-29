@@ -13,14 +13,18 @@ Unter **Weitere Angaben** stehen Rufname/Spitzname, Namenszusätze (vorn z.B. �
 
 Ändern kannst du später alles mit **Bearbeiten** auf der Personenseite.
 
-### Wenn jemand anderes gleichzeitig etwas ändert
+## Wenn jemand anderes gleichzeitig etwas ändert
 
-Manchmal arbeiten zwei an derselben Person, oder die KI trägt etwas ein, während du das Formular offen hast. Dabei geht nichts still verloren:
+Manchmal arbeiten zwei an derselben Person, oder die KI trägt etwas ein, während du ein Formular offen hast. Dabei geht nichts still verloren. Das gilt beim Bearbeiten von Personen, Lebensereignissen, weiteren Namen, Beziehungen, Quellen und Belegen:
 
 - Beim Speichern wird nur übernommen, **was du selbst geändert hast**. Hat jemand inzwischen den Geburtsort ergänzt und du nur eine Notiz geschrieben, bleibt beides.
-- Habt ihr **dasselbe Feld** geändert, speichert die App noch nichts und meldet oben im Formular **Inzwischen von jemand anderem geändert**. Zu jedem dieser Felder steht dort der heutige Wert und deine Eingabe. Wähle **Heutigen Wert übernehmen** oder **Meine Eingabe behalten** und klick noch einmal auf **Änderungen speichern**.
+- Habt ihr **dasselbe Feld** geändert, speichert die App noch nichts und meldet im Formular **Inzwischen von jemand anderem geändert**. Zu jedem dieser Felder steht dort der heutige Wert und deine Eingabe. Wähle **Heutigen Wert übernehmen** oder **Meine Eingabe behalten** und speichere noch einmal.
+- Hast du **nichts geändert**, wird beim Speichern auch nichts überschrieben.
+- Wurde der Eintrag inzwischen **gelöscht** oder mit einem anderen zusammengelegt, meldet das Formular bei Ereignissen, Namen, Beziehungen, Quellen und Belegen **Diesen Eintrag gibt es nicht mehr**. Kopiere dir heraus, was du noch brauchst, und klick auf **Eingaben verwerfen**. Neu angelegt wird dabei nichts.
 
 Deine übrigen Eingaben bleiben dabei im Formular stehen. Ein Datum gilt mit Zusätzen wie „um“ als ein Feld.
+
+Bei Beziehungen hängt es von **Näheres** ab, welche Felder du siehst. Stellst du „geschieden“ auf „verheiratet“ um, werden Scheidungsdatum und Scheidungsort geleert. Hat sie gerade jemand anderes geändert, fragt die App auch hier nach.
 
 Bei Notizen gilt der ganze Text als ein Feld. Möchtest du beide Fassungen behalten, wähle **Meine Eingabe behalten** und kopiere dir aus dem heutigen Wert dazu, was noch fehlt.
 

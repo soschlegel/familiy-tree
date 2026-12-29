@@ -1,6 +1,7 @@
 import type { EventType } from "@prisma/client";
 
 import { fuzzyField, type FuzzyDate } from "../dates";
+import { inChunks } from "../in-chunks";
 import { ancestorDistances } from "../kinship";
 import {
   buildMapData,
@@ -106,36 +107,32 @@ export async function loadMapView(
   );
 
   // Ereignisse mit Ort: an Personen der Auswahl und an deren Partnerschaften.
-  const eventWhere =
-    mode === "all"
-      ? { isAlternative: false, place: { not: null } }
-      : {
-          isAlternative: false,
-          place: { not: null },
-          OR: [{ personId: { in: ids } }, { relationshipId: { in: relIds } }],
-        };
+  const eventSelect = {
+    personId: true,
+    relationshipId: true,
+    type: true,
+    date: true,
+    datePrecision: true,
+    dateQualifier: true,
+    dateTo: true,
+    dateToPrecision: true,
+    place: true,
+  } as const;
+  const loadEvents = (owner: { personId?: { in: string[] }; relationshipId?: { in: string[] } }) =>
+    prisma.event.findMany({ where: { isAlternative: false, place: { not: null }, ...owner }, select: eventSelect });
   // Taufen (auch ohne Ort): ersetzen für Beginn und Alter die fehlende Geburt.
-  const baptismWhere = {
-    isAlternative: false,
-    date: { not: null },
-    type: { in: BAPTISM_TYPES },
-    ...(mode === "all" ? { personId: { not: null } } : { personId: { in: ids } }),
-  };
-  const [events, coordRows, baptisms] = await Promise.all([
+  const loadBaptisms = (personId: { not: null } | { in: string[] }) =>
     prisma.event.findMany({
-      where: eventWhere,
-      select: {
-        personId: true,
-        relationshipId: true,
-        type: true,
-        date: true,
-        datePrecision: true,
-        dateQualifier: true,
-        dateTo: true,
-        dateToPrecision: true,
-        place: true,
-      },
-    }),
+      where: { isAlternative: false, date: { not: null }, type: { in: BAPTISM_TYPES }, personId },
+      select: { personId: true, date: true, datePrecision: true, dateQualifier: true, dateTo: true, dateToPrecision: true },
+    });
+  const [events, coordRows, baptisms] = await Promise.all([
+    mode === "all"
+      ? loadEvents({})
+      : Promise.all([
+          inChunks(ids, (part) => loadEvents({ personId: { in: part } })),
+          inChunks(relIds, (part) => loadEvents({ relationshipId: { in: part } })),
+        ]).then((lists) => lists.flat()),
     prisma.place.findMany({
       where: { unresolvable: false, latitude: { not: null }, longitude: { not: null } },
       select: {
@@ -149,10 +146,7 @@ export async function loadMapView(
         gazetteerId: true,
       },
     }),
-    prisma.event.findMany({
-      where: baptismWhere,
-      select: { personId: true, date: true, datePrecision: true, dateQualifier: true, dateTo: true, dateToPrecision: true },
-    }),
+    mode === "all" ? loadBaptisms({ not: null }) : inChunks(ids, (part) => loadBaptisms({ in: part })),
   ]);
   const baptismOf = new Map<string, FuzzyDate>();
   for (const e of baptisms) {

@@ -71,7 +71,7 @@ export type LoadedGraph = {
 };
 
 export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
-  const [persons, relationships] = await Promise.all([
+  const [persons, relationships, personMedia, relationshipMedia] = await Promise.all([
     prisma.person.findMany({
       orderBy: [{ familyName: "asc" }, { givenName: "asc" }, { id: "asc" }],
       select: {
@@ -96,7 +96,6 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
         birthDateToPrecision: true,
         deathDateTo: true,
         deathDateToPrecision: true,
-        media: { where: { isPrimary: true }, take: 1, select: { mediaId: true } },
         families: { select: { familyId: true } },
       },
     }),
@@ -120,10 +119,15 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
         endDateToPrecision: true,
         startPlace: true,
         endPlace: true,
-        media: { where: { isPrimary: true }, take: 1, select: { mediaId: true } },
       },
     }),
+    // Porträts eigens statt als Unterabfrage mit Bedingung: Die nennt jede
+    // Person einzeln und scheitert ab 32 767 Personen (lib/in-chunks.ts).
+    prisma.personMedia.findMany({ where: { isPrimary: true }, select: { personId: true, mediaId: true } }),
+    prisma.relationshipMedia.findMany({ where: { isPrimary: true }, select: { relationshipId: true, mediaId: true } }),
   ]);
+  const primaryOf = new Map(personMedia.map((m) => [m.personId, m.mediaId]));
+  const primaryOfRelationship = new Map(relationshipMedia.map((m) => [m.relationshipId, m.mediaId]));
 
   const map = new Map<string, GraphPerson>();
   for (const p of persons) {
@@ -150,7 +154,7 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
       deathDateTo: p.deathDateTo,
       deathDateToPrecision: p.deathDateToPrecision,
       familyIds,
-      primaryMediaId: p.media[0]?.mediaId ?? null,
+      primaryMediaId: primaryOf.get(p.id) ?? null,
       visible: canViewPerson(scope, familyIds),
     });
   }
@@ -173,7 +177,7 @@ export async function loadGraph(scope: Scope): Promise<LoadedGraph> {
     endDateToPrecision: r.endDateToPrecision,
     startPlace: r.startPlace,
     endPlace: r.endPlace,
-    primaryMediaId: r.media[0]?.mediaId ?? null,
+    primaryMediaId: primaryOfRelationship.get(r.id) ?? null,
   }));
 
   return { persons: map, relationships: rels, index: buildGraphIndex(rels) };

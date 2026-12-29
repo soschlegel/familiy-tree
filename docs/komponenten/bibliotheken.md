@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `person-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -29,12 +29,12 @@ Test-Briefkasten).
 | Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
-| Anwender-Hilfe | `help/markdown`, `help/content`, `help/links` |
+| Anwender-Hilfe | `help/markdown`, `help/content`, `help/section`, `help/links` |
 | Einstellungen | `settings/registry` |
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `in-chunks`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -609,31 +609,103 @@ vorhandenen Wortlaut bei gleichem Datum; unlesbar mit Häkchen → nur
 Wortlaut).
 
 **Benutzt von:** `components/DateInput.tsx`, Bearbeitungsseiten für
-Personen und Quellen, `person-form`.
+Personen und Quellen, `form-state`.
 
 **Tests:** keine eigenen.
 
-### lib/person-form.ts
-**Zweck:** Regeln des Personenformulars für Browser, Dienst und Tests: was
-hat der Benutzer geändert, was geht an die API, wie kommen Eingaben auf einen
-neueren Stand.
+### lib/form-state.ts
+**Zweck:** Gemeinsame Regeln aller Bearbeitungsformulare, die vor
+gleichzeitigen Änderungen schützen — für Browser, Dienst und Tests. Je Art
+beschreibt eine kleine Datei die Felder.
 
-**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
-und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
-`changedPersonFields` (geänderte Felder), `personPayload` (API-Felder, leere
-Texte als `null`), `rebasePersonForm` (Eigenes bleibt, der Rest wird der
-heutige Stand), `copyPersonField`, `personFieldText` (Anzeigeform),
-`deathRecordedIn`, `deceasedIn`.
+**Wichtige Funktionen/Typen:** `formRules(beschreibung)` liefert für eine
+Formularart `changed` (vom Benutzer geänderte Felder), `payload` (API-Felder,
+leere Texte als `null`), `rebase` (Eigenes bleibt, der Rest wird der heutige
+Stand), `copy`, `text` (Anzeigeform), `labelOf` (Beschriftung, auch vom Stand
+abhängig), `effective`/`hidden` (ausgeblendete Felder) und `key`
+(Vergleichswert). `storedDateValues` (gespeichertes Datum in Formularform);
+Typen `FormState` (Werte und Stand-Kennungen), `FormBase`, `FieldConflict`.
 
 **Regeln:** Ein Datum mit Genauigkeit, Zusatz, Ende und Wortlaut ist ein
 Feld. Andere Schreibweise desselben Datums, Rand-Leerzeichen und Zeilenenden
-sind keine Änderung. „Verstorben“ zählt nur, wenn keine Sterbeangabe im
+sind keine Änderung. Blendet eine Auswahl des Benutzers ein Feld aus, das
+vorher zu sehen war, gehört dessen Leeren zur Änderung; ein Feld, das er weder
+vorher noch nachher sieht, bleibt unberührt.
+
+**Benutzt von:** den Formulardateien je Art (`person-form` …),
+`components/useEditForm.ts`, `components/EditConflict.tsx`,
+`lib/services/form-base.ts`.
+
+**Tests:** `tests/form-state.test.ts`, `tests/person-form.test.ts`.
+
+### lib/person-form.ts
+**Zweck:** Felder und Besonderheiten des Personenformulars; die gemeinsamen
+Regeln stehen in [`lib/form-state.ts`](#libform-statets).
+
+**Wichtige Funktionen/Typen:** `PersonFormValues`, `PersonFormState` (Werte
+und Stand-Kennungen), `PersonFieldConflict`, `PERSON_FIELD_LABEL`,
+`PERSON_FORM` (Regeln; einzeln auch als `changedPersonFields`,
+`personPayload`, `rebasePersonForm`, `personFieldText`), `deathRecordedIn`,
+`deceasedIn`.
+
+**Regeln:** „Verstorben“ zählt nur, wenn keine Sterbeangabe im
 Formular steht.
 
 **Benutzt von:** `components/PersonForm.tsx`, `lib/services/person-form.ts`,
 `lib/services/persons.ts`.
 
 **Tests:** `tests/person-form.test.ts`.
+
+### lib/event-form.ts
+**Zweck:** Felder des Formulars „Ereignis ändern“ (`EVENT_FORM`,
+`eventFormValues`, `isAltOnly`); gemeinsame Regeln: `lib/form-state.ts`.
+
+**Regeln:** Bei Geburt, Tod, Heirat und Scheidung ergibt sich „Abweichende
+Angabe“ aus der Art. Das Wertfeld heißt in Meldungen wie im Formular
+(„Beruf“). Ein GEDCOM-Kürzel in der Bezeichnung erscheint übersetzt; solange
+der Benutzer sie nicht ändert, wird sie nicht gesendet und bleibt gespeichert,
+wie sie in der Datei stand.
+
+**Benutzt von:** `components/EventSection.tsx`, `lib/services/events.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
+
+### lib/relationship-form.ts
+**Zweck:** Felder des Formulars „Beziehung ändern“ (`RELATIONSHIP_FORM`,
+`relationshipFormValues`), dazu die Beschriftungen der Arten (`SUBTYPE_LABEL`)
+und der Datums- und Ortsfelder je Art (`relationDetailLabels`); gemeinsame
+Regeln: `lib/form-state.ts`.
+
+**Regeln:** Wechselt der Benutzer die Art und verschwindet dadurch ein Feld
+(geschieden → verheiratet: Scheidungsdatum und -ort), wird es geleert. Ein
+gespeicherter Wert, den das Formular nie gezeigt hat, bleibt stehen.
+
+**Benutzt von:** `components/RelationshipEditor.tsx`,
+`lib/services/relationships.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
+
+### lib/source-form.ts
+**Zweck:** Felder des Formulars „Quelle bearbeiten“ (`SOURCE_FORM`,
+`sourceFormValues`); gemeinsame Regeln: `lib/form-state.ts`. Die Auswahl des
+Hauptscans ist ein Feld; weitere Bilder der Quelle laufen über eigene Aufrufe
+und gehören nicht dazu.
+
+**Benutzt von:** `components/SourceForm.tsx`, `lib/services/sources.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
+
+### lib/name-form.ts, lib/citation-form.ts
+**Zweck:** Felder der Formulare „Namen ändern“ (`NAME_FORM`,
+`nameFormValues`) und „Beleg ändern“ (`CITATION_FORM`,
+`citationFormValues`: Angabe, Fundstelle, Verlässlichkeit); gemeinsame Regeln:
+`lib/form-state.ts`.
+
+**Benutzt von:** `components/NameVariants.tsx`,
+`components/CitationSection.tsx`, `lib/services/names.ts`,
+`lib/services/sources.ts`.
+
+**Tests:** `tests/entry-forms.db.test.ts`, `e2e/write/entry-conflict.spec.ts`.
 
 ### lib/picker.ts
 **Zweck:** Regeln der Auswahlfelder für Person und Quelle, gemeinsam für
@@ -3148,6 +3220,33 @@ anderem Ordner für Tests). Im Betrieb einmal gelesen und behalten, in der
 Entwicklung bei jedem Aufruf. Ins Standalone-Image kommen die Dateien über
 `outputFileTracingIncludes` in `next.config.mjs`.
 
+### lib/help/section.ts
+**Zweck:** Einen Abschnitt für das Hilfe-Fenster herausschneiden. Rein.
+
+**Verhalten:** `helpSection(doc, hash)` liefert Überschrift, Ebene und Blöcke
+von der Überschrift mit diesem Anker bis zur nächsten gleicher oder höherer
+Ebene (Unterabschnitte gehören dazu; steht die Überschrift in einem
+Hinweiskasten, nur dessen Inhalt); ohne Anker das ganze Thema, unbekannt →
+`null`. `parseHelpHref` und `helpPageHref` übersetzen zwischen
+`/hilfe/thema#anker` und `HelpTarget`; `HelpSectionDto` ist die Antwort der
+API.
+
+**Benutzt von:** `app/api/help/[topic]/route.ts`, `components/HelpWindow.tsx`,
+`components/HelpLink.tsx`. **Tests:** `tests/help.test.ts`.
+
+### lib/help/trail.ts
+**Zweck:** Weg durch das Hilfe-Fenster (`HelpTrail`: die nacheinander
+geöffneten Erklärungen, leer = geschlossen) und sein Abgleich mit dem
+Browser-Verlauf. Rein.
+
+**Verhalten:** `goOn` hängt eine Erklärung an und merkt sich den Titel der
+verlassenen; `trailState`/`readTrail` schreiben und lesen den Weg in
+`history.state` (fremde Einträge → leer); `historySteps(from, to)` sagt, wie
+viele Schritte zurück und welche neuen Einträge nötig sind.
+
+**Benutzt von:** `components/HelpWindow.tsx`. **Tests:**
+`tests/help-trail.test.ts`.
+
 ### lib/help/links.ts
 **Zweck:** Ziele der Kontexthilfe (`HELP_LINKS`: Karte, Wurzeln, Orte zuordnen,
 Linien, Ringe, Bezugsperson, Dubletten, Dubletten-Klassen, KI-Vorprüfung der
@@ -3155,7 +3254,7 @@ Dubletten, KI-Zugang, Einstellungen, Statistik, Verwandtschaft und deren
 Abschnitt „Nicht freigegebene Personen“) an einer
 Stelle, damit der Test prüfen kann, dass Thema und Anker existieren.
 
-**Benutzt von:** `components/HelpLink.tsx`, `components/DuplicateBanner.tsx`.
+**Benutzt von:** `components/HelpLink.tsx` (alle Hilfe-Links der App).
 
 **Tests:** `tests/help.test.ts` (Leser, Sicherheit der Links und gegen
 rohes HTML, alle Querverweise und Kontexthilfe-Ziele gegen die echten
@@ -3535,6 +3634,27 @@ dasselbe, nur die Pausen unterscheiden sich.
 **Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom-import/mapping.ts`,
 `lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
 `import-apply`, `import-suggestions`, `imports`.
+
+### lib/in-chunks.ts
+**Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000
+(`IN_CHUNK`), weil Postgres höchstens 32 767 Werte je Anweisung nimmt.
+
+**Wichtige Funktionen:** `inChunks(kennungen, laden)` (Zeilen aller Teile;
+doppelte Kennungen zählen einmal), `inChunksById` (jede Zeile einmal — nötig,
+wenn eine Abfrage mehrere Spalten mit derselben Liste vergleicht),
+`sumInChunks` (`count`, `updateMany`, `deleteMany`).
+
+**Regeln:** Prisma teilt nur `findMany` mit einer einzigen langen Liste und
+ohne weitere Werte selbst auf. Zwei Listen, eine Liste mit weiteren
+Bedingungen, `count`, `updateMany`, `deleteMany` und `notIn` scheitern. In
+rohem SQL zählt `= ANY(liste)` als ein Wert und braucht keine Teile. Sortiert
+ist nur innerhalb eines Teils. `notIn` lässt sich nicht aufteilen (jeder Teil
+träfe, was die anderen ausschließen) — dort die Gegenmenge im Code bilden.
+
+**Benutzt von:** Dienste `exchange-export`, `gedcom-export`, `place-export`,
+`exchange-import`, `gedcom-import`, `gedcom-photos`, `import-apply`,
+`import-linking`, `imports`, `duplicates`, `duplicate-reviews`, `events`,
+`map`, `origin`, `places`. **Tests:** `tests/export-large.db.test.ts`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.

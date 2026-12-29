@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 
 import { apiFetch } from "./api-client";
+import { HelpAnchor } from "./HelpLink";
 import { PersonPicker } from "./PersonPicker";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
 import { CONFIDENCE_LABEL } from "@/lib/duplicates";
-import { HELP_LINKS } from "@/lib/help/links";
 import type { PickerPerson } from "@/lib/picker";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonDuplicates } from "@/lib/services/duplicates";
@@ -85,9 +85,9 @@ export function MergeDialog({ personId, personName }: { personId: string; person
             <h3 id={`${titleId}-c`} className="eyebrow">
               Mögliche Dubletten dieser Person
             </h3>
-            <Link href={HELP_LINKS.dublettenKlassen} className="btn-link text-xs" data-testid="merge-help-link">
+            <HelpAnchor to="dublettenKlassen" className="btn-link text-xs" testId="merge-help-link">
               Was bedeuten die Klassen?
-            </Link>
+            </HelpAnchor>
           </div>
           {error ? (
             <p role="alert" className="alert-error mt-2">

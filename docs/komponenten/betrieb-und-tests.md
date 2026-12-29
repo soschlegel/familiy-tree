@@ -490,7 +490,7 @@ Workflow nicht — die Prüfungen dort sind Handarbeit (AGENTS.md, Abschnitt 3).
   nach dem Speichern und nach Importen, MCP), `/admin/places` und die
   Ortsseiten `/places/**`, damit die
   Datei im Standalone-Bundle landet (dort einmal unter `geo/`).
-- Ebenso `docs/anwender/*.md` für `/hilfe` und `/hilfe/**`
+- Ebenso `docs/anwender/*.md` für `/hilfe`, `/hilfe/**` und `/api/help/**`
   (Anwender-Hilfe, `lib/help/content.ts`).
 - `webpack`: Regel `resourceQuery: /raw/` → `asset/source` — `import … from
   "…?raw"` liefert den Dateiinhalt als Text. Damit ist `CHANGELOG.md`
@@ -559,7 +559,9 @@ abzuschreiben. Inhalt im Einzelnen:
 Schreibt das Ergebnis des Generators in die Mock-Datenbank. Verweigert (Code
 2) jede Datenbank und jeden Medienordner ohne Mock-/Test-Endung. Ablauf:
 alle App-Tabellen per `TRUNCATE … CASCADE` leeren (auch Importläufe,
-Herkunft, Rohdaten, Sitzungen, Orte), dann Familien, Benutzer, KI-Schlüssel
+Herkunft, Rohdaten, Sitzungen, Orte; kollidiert das mit einer Abfrage eines
+schon laufenden Servers — „deadlock detected“, etwa beim Start des
+E2E-Laufs —, wird es bis zu fünfmal wiederholt), dann Familien, Benutzer, KI-Schlüssel
 (nur als Hash), Familienrechte, Personen, Familienzugehörigkeit,
 Beziehungen, eigene Personen der Benutzer, Ereignisse, weitere Namen anlegen
 (alle Benutzer mit dem neuesten Release aus `CHANGELOG.md` als gesehen,
@@ -782,6 +784,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`advisory-lock.ts`** — `whileBlocked(lock, blocked, meanwhile)`: echte
   Nebenläufigkeit ohne feste Wartezeiten; hält eine Transaktionssperre, bis
   der zweite Aufruf darauf wartet, und ändert dann den Bestand dazwischen.
+  `duringImport(person, import, aufruf)` hält einen Import mitten im Schreiben
+  an (gesperrte Zeile einer Person, die er ändert) und startet dann den Aufruf.
+- **`large-stock.ts`** — `createLargeStock(präfix, personen)`: großer
+  erzeugter Bestand (eigene Familie, Beziehungen, Ereignisse, Quellen, Bilder,
+  Herkunft) in Sammelanweisungen, mit Zahlen je Art und `remove()`.
 - **`merge-fixtures.ts`** — erzeugt kleine, sich überschneidende
   GEDCOM-Bäume mit erfundenen Namen und je Aufruf eigener Projekt-/Datensatz-
   Kennung und eigenem Familiennamen, damit sich Läufe nicht vermischen
@@ -881,8 +888,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`rate-limit.test.ts`** — Anfragegrenzen: Zeitfenster, Zuordnung der
   Pfade, KI-Schlüssel, Abschalten.
 - **`confirm-dialog.test.ts`** — keine Rückfragen des Browsers
-  (`window.confirm`, `confirm(` ohne `useConfirm`) in `app/` und
-  `components/`.
+  (`window.confirm`, `confirm(` ohne `useConfirm`) und keine Meldungen über
+  `alert(` in `app/` und `components/`.
 - **`csp.test.ts`** — Content-Security-Policy: jede Direktive der Seiten
   (Produktion, Dev-Server, http/https, Report-Only), Ziele der
   OAuth-Anmeldung in `form-action` (abgeglichen mit den Anbietern von
@@ -936,6 +943,9 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`merge-safety.test.ts`** — „Importe verbinden“ ohne falsche Sicherheit, kleine
   feste Fälle: Verwandte mit anderem Nachnamen nie „sicher“, Begründungen
   zählen nach Kennung (Ortsname „Kindelbrück“), „kein Duplikat“ über Dritte.
+- **`form-state.test.ts`** — gemeinsame Regeln der Bearbeitungsformulare:
+  geänderte Felder, ausgeblendete Felder, Übertragen auf einen neueren Stand,
+  Vergleichswert und Anzeige.
 - **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
   Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und
@@ -1061,6 +1071,11 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`graph-data.db.test.ts`** — `loadGraph`: Angaben wie gespeichert,
   Reihenfolge, Sichtbarkeit, höchstens fünf Abfragen, keine Notiztexte (nur
   lesend).
+- **`export-large.db.test.ts`** — Bestand über der Grenze von 32 767 Werten
+  je Anweisung (6 600 erzeugte Personen mit 19 800 Ereignissen): Export
+  vollständig (alles, eingeschränkter Benutzer, Familienauswahl, „Ab einer
+  Person“, GEDCOM), Familienzeitleiste, Statistik, Dublettenbausteine; dazu,
+  was Prisma selbst aufteilt und was nicht.
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.
@@ -1077,6 +1092,10 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   ändern: nie drei leibliche Eltern, kein Zyklus (auch ohne gemeinsame
   Person), nicht Partner und Elternteil zugleich; Zusammenführen und Anlegen
   warten aufeinander; viele Aufrufe ohne Deadlock.
+- **`import-race.db.test.ts`** — GEDCOM- und JSON-Import gegen gleichzeitige
+  Eingaben: nie drei leibliche Eltern, kein Zyklus, Abbruch bzw. Auslassen nach
+  dem Warten, inzwischen zusammengeführte Personen; dazu die Beziehungsregeln
+  des JSON-Imports und geänderte Arten ohne Gleichzeitigkeit.
 - **`import-linking.db.test.ts`** — zwei Importe derselben Familie abgleichen,
   zusammenführen, Fortsetzen nach Unterbrechung.
 - **`merge-edges.db.test.ts`** — Zyklusprüfung beim Zusammenführen: derselbe
@@ -1181,6 +1200,12 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
   verschiedene Felder, dasselbe Feld, Datum als ein Feld, Datumsregel gegen
   ein neues Datum, „verstorben“, zwei gleichzeitige Speicherungen, ohne
   Stand-Kennung (KI-Zugang), Antwort der Route.
+- **`entry-forms.db.test.ts`** — zwei Bearbeiter an demselben Ereignis,
+  derselben Beziehung, derselben Quelle, demselben weiteren Namen oder
+  demselben Beleg: nur Geändertes wird geschrieben, dasselbe Feld, gleiche
+  Eingabe, zwei gleichzeitige Speicherungen, ohne Stand-Kennung (KI-Zugang),
+  Antwort der Route, inzwischen gelöscht; Datum mit Wortlaut, ausgeblendete
+  Felder einer Beziehung, GEDCOM-Kürzel als Bezeichnung, Art einer Quelle.
 - **`history.db.test.ts`** — Zeitgeschichte: anlegen, ändern, löschen,
   mitgelieferte aus- und einblenden mit Wirkung auf die Anzeigeliste,
   Prüfung, nur Administratoren (lesen alle), Protokoll samt Anzeige in der
@@ -1320,6 +1345,11 @@ Benutzer bekommt keinen gespeicherten Zustand.
   „Abbrechen“, bleibt im Fenster und kehrt zurück; Enter, Escape, Hintergrund
   und „Zurück“ brechen ab; fünf Rückfragen auf Telefon und Rechner, hell und
   dunkel, mit axe. Ändernde Anfragen sind gesperrt.
+- **`help-window.spec.ts`** — Kontexthilfe im Fenster: Inhalt gleich der
+  Hilfeseite (sechs Stellen), Tastatur und Fokus, alle Wege zum Schließen,
+  „Zurück“ und Verlauf, Rollposition, Eingaben bleiben, Weiterblättern,
+  Strg-/mittlerer Klick, ohne JavaScript, Laden und Fehler, über einem anderen
+  Fenster und im Vollbild, Telefon/Rechner hell/dunkel mit axe.
 - **`csp.spec.ts`** — Content-Security-Policy: Seite mit Nonce, jedes
   Skript trägt sie, jede Antwort eine neue; feste Richtlinie der API; ein
   eingeschleuster Inline-Handler wird blockiert und gemeldet (prüft den
@@ -1538,9 +1568,15 @@ zum nächsten Setup).
 - **`person-conflict.spec.ts`** — zwischen Laden und Speichern des Formulars
   ändert jemand anderes die Person: verschiedene Felder ohne Rückfrage,
   dieselben Felder mit Meldung und Entscheidung je Feld, erneute Änderung.
+- **`entry-conflict.spec.ts`** — dasselbe für Ereignis, Beziehung, Quelle,
+  weiteren Namen und Beleg: verschiedene Felder, dasselbe Feld mit Entscheidung
+  per Tastatur, Speichern ohne Änderung (kein Aufruf), inzwischen gelöscht;
+  Bilder des Konfliktkastens (390/1440 px, hell und dunkel) mit axe. Dazu
+  Wechsel der Beziehungsart während einer Änderung am Scheidungsdatum.
 - **`places.spec.ts`** — Orte zuordnen (nicht zuordenbar, zurücksetzen,
-  automatisch, aus Verzeichnis, von Hand, Protokoll), stellt den
-  Ausgangszustand wieder her.
+  automatisch, aus Verzeichnis, von Hand, Protokoll), Ortsauswahl im
+  Personenformular (auch: nicht übernommen, Meldung auf der Personenseite);
+  stellt den Ausgangszustand wieder her.
 - **`notifications.spec.ts`** — Benachrichtigungen als Bearbeiter:
   einschalten (Browser-Abo nachgebildet, Erlaubnis echt erteilt), Gerät in
   der Liste „(dieses Gerät)“, Schalter nach Neuladen, Testmitteilung an die

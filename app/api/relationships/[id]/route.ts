@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { route } from "@/lib/api";
+import { route, readPatch } from "@/lib/api";
 import { deleteRelationship, updateRelationship } from "@/lib/services";
 
 type Params = { id: string };
@@ -10,7 +10,8 @@ type Params = { id: string };
  * eine falsche Zuordnung wird gelöscht und neu angelegt, nicht umgebogen.
  */
 export const PATCH = route<Params>(null, async (ctx, req, { id }) => {
-  const relationship = await updateRelationship(ctx.scope, id, await req.json());
+  const { patch, base } = await readPatch(req);
+  const relationship = await updateRelationship(ctx.scope, id, patch, { base });
   return NextResponse.json(relationship);
 });
 

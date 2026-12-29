@@ -1,4 +1,4 @@
-# Übergabe (Stand 28.12.2026)
+# Übergabe (Stand 29.12.2026)
 
 Kurze Arbeitsnotiz für die nächste Sitzung: Stand, Arbeitsumgebung, Fallen,
 offene Punkte. Was gebaut ist, beschreibt
@@ -13,7 +13,27 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-28.1** vorbereitet. Import: Treffer nur über die
+- Release **2026-12-29.1** vorbereitet. Hilfe als Fenster über der Seite
+  (`components/HelpWindow.tsx`, gemeinsames Fenster `ModalDialog`, Route
+  `GET /api/help/[topic]`, Verlauf in `lib/help/trail.ts`; `newTab` an
+  `HelpLink` entfällt). Gleichzeitige Änderungen für Ereignisse,
+  Beziehungen, Quellen, weitere Namen und Belege über gemeinsame Bausteine
+  (`lib/form-state.ts`, `lib/services/form-base.ts`,
+  `components/useEditForm.ts`, `components/EditConflict.tsx`) — das
+  Personenformular läuft ebenfalls darauf. Importe nehmen
+  `lockFamilyGraph` und prüfen die Beziehungsregeln unter der Sperre
+  (`lib/services/relationship-rules.ts`; wartende Aufrufe bis 11 Minuten,
+  `GRAPH_TX_OPTIONS`). Abfragen mit langen Kennungslisten laufen in Teilen
+  (`lib/in-chunks.ts`) — Postgres nimmt höchstens 32 767 Werte je
+  Anweisung, und Prisma teilt nur eine einzelne Liste ohne weitere Werte
+  selbst auf; neue Abfragen über Listen, die mit dem Bestand wachsen,
+  gehören über diesen Helfer. Keine Migration. Offen und als Aufgaben im
+  Brain: GEDCOM-Export blockiert bei großen Beständen den Server,
+  `searchPersons` ohne `limit`, sehr große Sicherung im Speicher. Prüfstand:
+  Schema-Vergleich ohne Abweichung, Typecheck, Lint, Vitest 1990 bestanden
+  und 0 übersprungen, `npm run test:e2e` 654 bestanden, 1 übersprungen. Nur
+  an Mock-Daten und in Chromium geprüft.
+- Davor: Release **2026-12-28.1** über Pull Request #13 ausgerollt. Import: Treffer nur über die
   laufende Nummer werden gegen Name, Geburt und Geschlecht geprüft
   (`lib/services/import-xref-check.ts`, `plausiblySameEntry`), Zweifelsfälle
   müssen in der Vorschau entschieden werden
@@ -238,6 +258,12 @@ Typecheck, Lint, Vitest) und nur die Playwright-Specs des eigenen Bereichs
 [docs/entwicklung/mock-daten.md](docs/entwicklung/mock-daten.md).
 
 ### Bekannte Fallen dieser Umgebung
+
+- **E2E-Setup und Deadlock:** Der Testserver läuft schon, wenn das Setup die
+  Mock-Daten neu aufbaut; das Leeren (`TRUNCATE`) konnte mit einer seiner
+  Abfragen kollidieren („deadlock detected“), dann lief kein einziger Test.
+  `prisma/seed-mock.ts` wiederholt das Leeren jetzt bis zu fünfmal. Tritt
+  es trotzdem auf: Lauf wiederholen, nicht im Code der App suchen.
 
 - **Vitest nach einem E2E-Lauf:** Der E2E-Lauf hinterlässt Testpersonen in
   der Mock-Datenbank des Ordners; danach zählen einige Datenbanktests eine

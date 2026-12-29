@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 
-import { test, expect, authFile } from "../support/fixtures";
+import { test, expect, authFile, expectNoA11yViolations, expectNoHorizontalOverflow } from "../support/fixtures";
 import { apiAs, deletePerson, uniq } from "../support/api";
 import { mock } from "../support/mock";
 
@@ -152,6 +152,63 @@ test.describe("Ort auswählen, Personenseite, Ortsseite", () => {
     } finally {
       const api = await apiAs("admin");
       await deletePerson(api, id);
+      await api.put("/api/places", { data: { action: "reset", text: "Danzig" } });
+      await api.dispose();
+    }
+  });
+});
+
+test.describe("Ortswahl nicht übernommen", () => {
+  test.use({ storageState: authFile("editor") });
+  test("die Personenseite sagt es nach dem Speichern, mit Grund, ohne Meldung des Browsers", async ({ page, consoleGuard }, info) => {
+    consoleGuard.allow(/409|500|Failed to load resource/);
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    const text = `Probeort ${uniq()}`;
+    const api = await apiAs("admin");
+    const put = await api.put("/api/places", { data: { action: "coordinates", text, latitude: 52.5, longitude: 10.5, label: "Erfundener Hof", precision: "PLACE" } });
+    expect(put.status(), await put.text()).toBe(200);
+    let id = "";
+    try {
+      await page.goto("/people/new");
+      await page.getByLabel("Vorname").fill("E2E Ida");
+      await page.getByLabel("Nachname").fill(`Ortswahl${uniq().replace(/[^a-z]/g, "")}`);
+      // Die Auswahl kommt für beide Felder aus dem Verzeichnis (Antwort hier nachgebildet).
+      await page.route("**/api/places/suggest?*candidates=1*", (route) =>
+        route.fulfill({ json: { candidates: [{ label: "Anderer Hof", gazetteerId: null, latitude: 50, longitude: 9, precision: "PLACE", kind: "own", population: null, own: true, recommended: false }] } }),
+      );
+      // Beim Sterbeort scheitert das Speichern der Auswahl am Server.
+      await page.route("**/api/places/choose", (route) =>
+        route.request().postDataJSON().text === "Danzig" ? route.fulfill({ status: 500, json: { error: "Interner Fehler." } }) : route.continue(),
+      );
+      for (const [i, [field, value]] of [["Geburtsort", text], ["Sterbeort", "Danzig"]].entries()) {
+        await page.getByLabel(field).fill(value);
+        const hint = page.getByTestId("place-hint").nth(i);
+        await hint.getByTestId("place-choose").click();
+        await hint.getByTestId("place-candidates").getByRole("button", { name: /^Anderer Hof/ }).click();
+        await expect(hint).toHaveAttribute("data-status", "chosen");
+      }
+      await page.getByRole("button", { name: "Person anlegen" }).click();
+      await expect(page).toHaveURL(/\/people\/[^/]+\?ortswahl=birthPlace,deathPlace$/);
+      id = new URL(page.url()).pathname.split("/").pop()!;
+      const notice = page.getByTestId("place-choice-notice");
+      await expect(notice).toContainText("Die Person ist gespeichert, aber nicht jede Ortsauswahl.");
+      await expect(notice).toContainText(`Geburtsort „${text}“: Dieser Ort ist schon von Hand zugeordnet („Erfundener Hof“). Das ändert nur ein Administrator.`);
+      await expect(notice).toContainText("Sterbeort „Danzig“: Die Auswahl wurde nicht übernommen. Versuche es über „Bearbeiten“ noch einmal.");
+      expect(dialogs).toEqual([]);
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expectNoHorizontalOverflow(page);
+        await expectNoA11yViolations(page);
+        await page.screenshot({ path: info.outputPath(`ortswahl-${width}.png`) });
+      }
+    } finally {
+      if (id) await deletePerson(api, id);
+      await api.put("/api/places", { data: { action: "reset", text } });
       await api.put("/api/places", { data: { action: "reset", text: "Danzig" } });
       await api.dispose();
     }

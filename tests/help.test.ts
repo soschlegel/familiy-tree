@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { getHelpTopic, listHelpTopics } from "@/lib/help/content";
 import { HELP_LINKS } from "@/lib/help/links";
 import { collectLinks, headingIds, parseHelpMarkdown, parseInline, resolveHref, slugify } from "@/lib/help/markdown";
+import { helpPageHref, helpSection, parseHelpHref } from "@/lib/help/section";
 import { renderHelpBlocks } from "@/components/help-render";
 
 const html = (md: string) => renderToStaticMarkup(createElement("div", null, renderHelpBlocks(parseHelpMarkdown(md).blocks)));
@@ -136,5 +137,71 @@ describe("Anwender-Hilfe: Inhalte in docs/anwender/", () => {
     writeFileSync(path.join(dir, "notiz.md"), "# Notiz");
     expect(listHelpTopics(dir).map((t) => t.slug)).toEqual(["eins", "zwei"]);
     expect(getHelpTopic("readme", dir)).toBeNull();
+  });
+});
+
+describe("Anwender-Hilfe: Abschnitt für das Hilfe-Fenster", () => {
+  const doc = parseHelpMarkdown(
+    [
+      "# Thema", "Einleitung.",
+      "## Eins", "Text eins.", "### Eins a", "Text eins a.", "#### Tief", "Text tief.", "### Eins b", "Text eins b.",
+      "## Zwei", "Text zwei.", "> ### Im Kasten\n>\n> Text im Kasten.",
+      "## Drei", "Text drei.", "### Drei a", "Letzter Text.",
+      "## Leer",
+    ].join("\n\n"),
+  );
+  const text = (hash: string | null) => {
+    const s = helpSection(doc, hash);
+    return s && renderToStaticMarkup(createElement("div", null, renderHelpBlocks(s.blocks))).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  };
+
+  it("reicht bis zur nächsten Überschrift gleicher oder höherer Ebene", () => {
+    expect(helpSection(doc, "eins")).toMatchObject({ title: "Eins", level: 2 });
+    expect(text("eins")).toBe("|Text eins.|Eins a|Text eins a.|Tief|Text tief.|Eins b|Text eins b.|");
+    expect(text("eins-a")).toBe("|Text eins a.|Tief|Text tief.|");
+    expect(text("tief")).toBe("|Text tief.|");
+    expect(text("eins-b")).toBe("|Text eins b.|");
+  });
+
+  it("letzte Überschriften laufen bis zum Ende; eine leere bleibt leer", () => {
+    expect(text("drei")).toBe("|Text drei.|Drei a|Letzter Text.|");
+    expect(text("drei-a")).toBe("|Letzter Text.|");
+    expect(helpSection(doc, "leer")?.blocks).toEqual([]);
+  });
+
+  it("Überschrift in einem Hinweiskasten: nur dessen Inhalt", () => {
+    expect(text("im-kasten")).toBe("|Text im Kasten.|");
+  });
+
+  it("ohne Anker das ganze Thema, unbekannter Anker null", () => {
+    expect(helpSection(doc, null)).toEqual({ title: "Thema", level: 1, blocks: doc.blocks });
+    expect(helpSection(doc, "gibt-es-nicht")).toBeNull();
+    expect(helpSection(doc, "")).toBeNull();
+  });
+
+  it("jede Kontexthilfe der App liefert einen nicht leeren Abschnitt", () => {
+    for (const [key, url] of Object.entries(HELP_LINKS)) {
+      const target = parseHelpHref(url)!;
+      expect(helpPageHref(target), key).toBe(url);
+      const section = helpSection(getHelpTopic(target.slug)!.doc, target.hash);
+      expect(section?.title, key).toBeTruthy();
+      expect(section!.blocks.some((b) => b.type !== "heading"), key).toBe(true);
+    }
+  });
+
+  it("im Fenster: Unterüberschriften schließen an <h2> an, ohne Anker; Verweise wie vorgegeben", () => {
+    const md = parseHelpMarkdown("# T\n\n## A\n\n### B\n\nSiehe [**Karte**](05-karte.md#lebensweg).\n");
+    const render = (level: number, blocks = md.blocks) =>
+      renderToStaticMarkup(
+        createElement(
+          "div",
+          null,
+          renderHelpBlocks(blocks, { baseLevel: level, link: (href, children, key) => createElement("i", { key, title: href.kind }, ...children) }),
+        ),
+      );
+    expect(render(1)).toMatch(/<h3 class=[^>]*>A<\/h3><h4 class=[^>]*>B<\/h4>/);
+    expect(render(2, helpSection(md, "a")!.blocks)).toMatch(/<h3 class=[^>]*>B<\/h3>/);
+    expect(render(1)).toContain('<i title="help"><strong');
+    expect(render(1)).not.toMatch(/ id=|<a /);
   });
 });

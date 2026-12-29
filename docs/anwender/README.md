@@ -21,8 +21,9 @@ selben Commit fortschreiben (AGENTS.md, Abschnitt „Anwender-Hilfe“).
   Überschriften, Absätze, Listen (eine Ebene), `> Hinweiskasten`, Tabellen,
   **fett**, *kursiv*, `Code`, Links. Kein HTML — es wird als Text angezeigt.
 - Anker entstehen aus Überschriften („Wie wird gezählt?“ →
-  `wie-wird-gezaehlt`). Die Kontexthilfe der App verlinkt einige davon
-  (`lib/help/links.ts`); `tests/help.test.ts` prüft, dass es sie gibt.
+  `wie-wird-gezaehlt`). Die Kontexthilfe der App zeigt einige davon
+  als Fenster (`lib/help/links.ts`): von der Überschrift bis zur nächsten
+  gleicher oder höherer Ebene — ein Abschnitt soll für sich verständlich sein; `tests/help.test.ts` prüft, dass es sie gibt.
   Eine Überschrift umbenennen heißt also auch dort nachziehen.
 
 ## Stil

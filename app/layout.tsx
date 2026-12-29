@@ -9,6 +9,7 @@ import { can } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { buildInfo, buildLabel } from "@/lib/build-info";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
+import { HelpWindowProvider } from "@/components/HelpWindow";
 import { MainContainer, NavBar, type NavItem } from "@/components/NavBar";
 import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { releaseNotes } from "@/lib/release-notes-data";
@@ -163,9 +164,12 @@ export default async function RootLayout({
             }
           />
         )}
-        {/* Eine Dialog-Instanz für alle Rückfragen (useConfirm). */}
+        {/* Je eine Instanz für alle Rückfragen (useConfirm) und für die
+            Kontexthilfe im Fenster (HelpLink). */}
         <ConfirmProvider>
-          <MainContainer>{children}</MainContainer>
+          <HelpWindowProvider>
+            <MainContainer>{children}</MainContainer>
+          </HelpWindowProvider>
         </ConfirmProvider>
         {whatsNew.show.length > 0 && (
           <WhatsNewDialog releases={whatsNew.show} more={whatsNew.more} latestId={releases[0].id} />

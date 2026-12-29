@@ -263,7 +263,7 @@ test("Vorschau ist barrierefrei und passt auf 390 px", async ({ page }) => {
   await expect(page.getByTestId("gedcom-preview")).toHaveCount(0);
 });
 
-test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Beziehung ausgelassen, kein Foto-Abruf", async ({ page }) => {
+test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Beziehung ausgelassen, kein Foto-Abruf", async ({ page }, info) => {
   const outside = watchOutbound(page);
   await preview(page, `e2e-${tag}.ged`, V1);
 
@@ -275,8 +275,39 @@ test("erster Import in eine neue Familie: Vorschlag angenommen, ungültige Bezie
   await expect(links.getByTestId("gedcom-links-chosen")).toContainText("1 Verknüpfung ausgewählt");
   await expect(page.getByTestId("gedcom-what-links")).toContainText("1 Person der Datei wird mit einer vorhandenen Person verknüpft");
 
+  // Fehlende Angaben zur Familie melden sich am Feld, bevor die Rückfrage erscheint.
+  const run = page.getByRole("button", { name: "GEDCOM-Import ausführen" });
+  const familyError = page.locator("#family-error");
+  await page.getByRole("radio", { name: "Vorhandenen Familien zuordnen" }).check();
+  const choices = page.getByRole("group", { name: "Vorhandene Familien" }).getByRole("checkbox");
+  await choices.first().uncheck();
+  await run.click();
+  await expect(familyError).toHaveText("Bitte mindestens eine Familie wählen.");
+  await expect(choices.first()).toBeFocused();
+  await expect(confirmBox(page)).toHaveCount(0);
+
   await page.getByRole("radio", { name: "Neue Familie anlegen" }).check();
-  await page.getByLabel("Name der neuen Familie").fill(FAMILY_NEW);
+  await expect(familyError).toHaveCount(0);
+  const name = page.getByLabel("Name der neuen Familie");
+  await name.fill("  ");
+  await run.click();
+  await expect(familyError).toHaveText("Bitte einen Namen für die neue Familie angeben.");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription("Bitte einen Namen für die neue Familie angeben.");
+  await expect(confirmBox(page)).toHaveCount(0);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await name.scrollIntoViewIfNeeded();
+    await expectNoHorizontalOverflow(page);
+    await expectNoA11yViolations(page);
+    await page.screenshot({ path: info.outputPath(`familienname-fehlt-${width}.png`) });
+  }
+  await name.fill(FAMILY_OWN);
+  await expect(familyError).toHaveCount(0);
+  await run.click();
+  await expect(familyError).toContainText("Eine Familie mit diesem Namen gibt es schon");
+  await expect(confirmBox(page)).toHaveCount(0);
+  await name.fill(FAMILY_NEW);
   await expect(page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ })).not.toBeChecked();
   await apply(page, "1 Person der Datei wird mit vorhandenen Personen verknüpft (ergänzt, nicht überschrieben).");
 
@@ -348,7 +379,22 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
   // In der App geändert: für alle die Dateiversion, Carl als Ausnahme App-Version.
   const edited = group(page, "edited");
   await expect(edited.getByTestId("gedcom-item")).toHaveCount(2);
+  // Die Rückfrage warnt nur, wenn wirklich etwas überschrieben wird.
+  const overwrites = "ersetzt die Datei, was in der App geändert wurde";
+  const run = page.getByRole("button", { name: "GEDCOM-Import ausführen" });
+  await run.click();
+  await expect(confirmBox(page)).toContainText("Import jetzt ausführen?");
+  await expect(confirmBox(page)).not.toContainText(overwrites);
+  await expect(confirmBox(page)).not.toHaveAttribute("data-danger", "true");
+  await cancelConfirm(page);
+  await edited.getByRole("combobox", { name: /^Version für Berta/ }).selectOption("file");
+  await run.click();
+  await expect(confirmBox(page)).toHaveAttribute("data-danger", "true");
+  await shootConfirm(page, info, "rueckfrage-ueberschreiben");
+  await cancelConfirm(page, `Achtung: Bei 1 Eintrag ${overwrites}.`);
   await edited.getByRole("radio", { name: "Dateiversion übernehmen" }).check();
+  await run.click();
+  await cancelConfirm(page, `Achtung: Bei 2 Einträgen ${overwrites}.`);
   await edited.getByRole("combobox", { name: /^Version für Carl/ }).selectOption("keep");
   await expect(page.getByTestId("gedcom-what")).toContainText("2 in der App geänderte Einträge übernehmen die Dateiversion — 1 davon nach deiner Einzelwahl andersherum");
 
@@ -366,7 +412,7 @@ test("geänderte Datei: in der Datei geändert, in der App geändert (alle + Ein
   const photos = page.getByRole("checkbox", { name: /Fotos jetzt herunterladen/ });
   await photos.check();
   await page.getByRole("button", { name: "GEDCOM-Import ausführen" }).click();
-  for (const text of ["Die Angaben der Datei werden in den Stammbaum übernommen.", "Achtung: 1 Eintrag wird endgültig gelöscht.", "Fotos werden von fremden Servern heruntergeladen."]) {
+  for (const text of ["Die Angaben der Datei werden in den Stammbaum übernommen.", `Achtung: Bei 1 Eintrag ${overwrites}.`, "Achtung: 1 Eintrag wird endgültig gelöscht.", "Fotos werden von fremden Servern heruntergeladen."]) {
     await expect(confirmBox(page)).toContainText(text);
   }
   await expect(confirmBox(page)).toHaveAttribute("data-danger", "true");

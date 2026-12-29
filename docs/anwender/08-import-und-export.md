@@ -128,10 +128,16 @@ Belege, die erst durch zusammengelegte Quellen oder Ereignisse gleich werden, z�
 Der Normalfall ist, denselben Baum regelmäßig neu zu exportieren und einzuspielen. Die App erkennt jeden Eintrag wieder:
 
 - **In der Datei geändert** wird übernommen.
-- **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben.
+- **In der App geändert** bleibt wie in der App — außer du stellst ausdrücklich „Dateiversion übernehmen“ ein. Hier Geändertes wird also nie still überschrieben: Vor dem Ausführen nennt die Rückfrage, bei wie vielen Einträgen die Datei ersetzt, was in der App geändert wurde.
 - **Fehlt in der Datei** bleibt erhalten. Gelöscht wird nur, was du einzeln ankreuzt und beim Ausführen noch einmal bestätigst.
 
 Nichts geht verloren: Was die App nicht abbilden kann, bewahrt sie unverändert auf und schreibt es beim GEDCOM-Export zurück. Die Originaldatei jedes Imports kannst du auf der Seite „Daten“ unter **Importe** wieder herunterladen.
+
+### Wenn während eines Imports jemand weiterarbeitet
+
+Solange ein Import schreibt, warten neue oder geänderte **Beziehungen** und das **Zusammenführen** von Personen, bis er fertig ist. Bei großen Dateien kann das ein paar Minuten dauern. Lass die Seite so lange offen. Kommt trotzdem eine Fehlermeldung, sieh nach dem Import zuerst nach, ob die Änderung doch angekommen ist, bevor du sie noch einmal machst.
+
+Umgekehrt achtet auch der Import auf das, was andere kurz vorher eingetragen haben: Es gibt nie mehr als zwei leibliche Eltern, und niemand wird sein eigener Vorfahre. Passt eine Angabe der Datei nicht mehr dazu, lässt der GEDCOM-Import sie aus und zählt sie im Ergebnis mit. Das Einspielen einer Sicherung bricht in diesem Fall ganz ab: Es ist nichts geändert, und du führst es einfach erneut aus. Dasselbe gilt für beide, wenn eine Person der Datei gerade zusammengeführt oder gelöscht wurde.
 
 ### Rohdaten der Importe
 
@@ -179,7 +185,7 @@ Der Name erscheint überall, wo der Import genannt wird: im [Stammbaum](04-stamm
 
 ### Familien beim Import
 
-Sichtbarkeit hängt an Familien (siehe [Erste Schritte](01-erste-schritte.md#familien-wer-was-sieht)). Neue Personen kommen deshalb standardmäßig in **keine** Familie — dann sieht sie nur der Administrator, bis er sie zuordnet. Du kannst sie aber gleich vorhandenen Familien oder einer neuen Familie zuordnen. Personen, die in der Datei als privat oder lebend markiert sind, bleiben auf Wunsch (Standard) ohne Familie.
+Sichtbarkeit hängt an Familien (siehe [Erste Schritte](01-erste-schritte.md#familien-wer-was-sieht)). Neue Personen kommen deshalb standardmäßig in **keine** Familie — dann sieht sie nur der Administrator, bis er sie zuordnet. Du kannst sie aber gleich vorhandenen Familien oder einer neuen Familie zuordnen. Fehlt dabei die Auswahl oder der Name der neuen Familie, oder gibt es den Namen schon, steht das direkt am Feld — die App fragt erst nach, wenn alles ausgefüllt ist. Personen, die in der Datei als privat oder lebend markiert sind, bleiben auf Wunsch (Standard) ohne Familie.
 
 ### Fotos aus MyHeritage
 
@@ -197,6 +203,7 @@ Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unte
 - **Eine Sicherung entfernt nie eine Angabe.** Was du erst nach der Sicherung eingetragen hast, bleibt stehen, wenn das Feld in der Datei leer ist. Auch „unbekannt“ oder „Sonstige“ in der Datei (zum Beispiel beim Geschlecht, beim Ehestand oder bei der Art einer Quelle) ersetzt keine genauere Angabe. Das Häkchen „verstorben“ nimmt ein Import nie zurück. Möchtest du ein Feld leeren, mach das von Hand beim jeweiligen Eintrag.
 - **Steht in der Datei etwas anderes, gilt die Datei.** Eine alte Sicherung kann also eine Angabe, die du später berichtigt hast, wieder auf den alten Stand setzen. Bei einem anderen Datum wird das ganze Datum ersetzt, auch das Ende eines Zeitraums.
 - **Zusammengeführte Personen kommen nicht zurück.** Hast du nach der Sicherung zwei Einträge zusammengeführt, bleibt es bei einem. Die Vorschau nennt diese Personen: Leere Felder werden aus der Datei ergänzt, abweichende Angaben bleiben, wie sie in der App stehen.
+- **Beziehungen folgen denselben Regeln wie in der App.** Gäbe die Datei einem Kind einen dritten leiblichen Elternteil oder machte sie jemanden zu seinem eigenen Vorfahren, wird diese Beziehung ausgelassen; die Vorschau nennt sie als Hinweis.
 - **Ganz oder gar nicht:** Bricht der Import ab, ist nichts geändert.
 
 Personen, die du nach der Sicherung **gelöscht** hast, legt der Import wieder an.

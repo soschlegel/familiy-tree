@@ -10,8 +10,12 @@ import { requireScope } from "@/lib/session";
 import { editableFamilyIds } from "@/lib/scope";
 import {
   canCreateSources,
+  citationFormState,
   compareEvents,
+  eventFormState,
   getPersonDetail,
+  nameFormState,
+  relationshipFormState,
   listDuplicatesOfPerson,
   listFamilies,
   hasSources,
@@ -29,7 +33,7 @@ import {
   partnershipNoun,
 } from "@/lib/partner-labels";
 import { EventSection, type EventOwnerOption, type EventRow } from "@/components/EventSection";
-import { NameVariants } from "@/components/NameVariants";
+import { NameVariants, type NameRow } from "@/components/NameVariants";
 import { PERSON_FACTS, relationshipFacts } from "@/lib/validation";
 import {
   CitationSection,
@@ -67,6 +71,7 @@ import {
 } from "@/components/RelationshipEditor";
 import { DisclosureIcon } from "@/components/DisclosureIcon";
 import { familySummary } from "@/lib/family-summary";
+import { placeKey } from "@/lib/places/normalize";
 
 export const dynamic = "force-dynamic";
 
@@ -292,15 +297,49 @@ function Group({
   );
 }
 
+/**
+ * Meldung nach dem Speichern im Personenformular (`?ortswahl=birthPlace,…`):
+ * Die Person ist gespeichert, die Auswahl im Ortsfeld nicht. Text und Grund
+ * stammen aus dem heutigen Stand, nie aus der Adresse.
+ */
+async function PlaceChoiceNotice({ fields, places, isAdmin }: { fields: string; places: { birthPlace: string | null; deathPlace: string | null }; isAdmin: boolean }) {
+  const named = fields.split(",");
+  const failed = ([["birthPlace", "Geburtsort"], ["deathPlace", "Sterbeort"]] as const).flatMap(([key, label]) => {
+    const text = places[key]?.trim();
+    return named.includes(key) && text ? [{ label, text }] : [];
+  });
+  if (!failed.length) return null;
+  // Eine Zuordnung von Hand ändert nur ein Administrator (choosePlaceForEntry).
+  const fixed = isAdmin
+    ? []
+    : await prisma.place.findMany({ where: { key: { in: failed.map((f) => placeKey(f.text)) }, source: "MANUAL", unresolvable: false }, select: { key: true, label: true } });
+  return (
+    <div role="status" className="alert-warning space-y-1" data-testid="place-choice-notice">
+      <p className="font-medium">Die Person ist gespeichert, aber nicht jede Ortsauswahl.</p>
+      {failed.map(({ label, text }) => {
+        const manual = fixed.find((p) => p.key === placeKey(text));
+        return (
+          <p key={label}>
+            {label} „{text}“:{" "}
+            {manual
+              ? `Dieser Ort ist schon von Hand zugeordnet${manual.label ? ` („${manual.label}“)` : ""}. Das ändert nur ein Administrator.`
+              : "Die Auswahl wurde nicht übernommen. Versuche es über „Bearbeiten“ noch einmal."}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export default async function PersonPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ rel?: string; bezug?: string }>;
+  searchParams: Promise<{ rel?: string; bezug?: string; ortswahl?: string }>;
 }) {
   const { id } = await params;
-  const { rel: linkedRelation, bezug } = await searchParams;
+  const { rel: linkedRelation, bezug, ortswahl } = await searchParams;
 
   // Nicht sichtbar = nicht vorhanden. Ein eigener Hinweis würde bestätigen,
   // dass es diese Person gibt. Verwandte, die der Benutzer nicht sehen darf,
@@ -419,8 +458,11 @@ export default async function PersonPage({
       .filter((c) => c.eventId === e.id)
       .map((c) => ({ id: c.id, sourceId: c.source.id, sourceTitle: c.source.title, detail: c.detail })),
     media: (e.media ?? []).map((m) => ({ mediaId: m.mediaId, caption: m.caption })),
+    base: canEdit && e.canEdit ? eventFormState(e).base : null,
     documentImages: documentImagesOf(e.id, new Set((e.media ?? []).map((m) => m.mediaId))),
   }));
+
+  const nameRows: NameRow[] = detail.names.map((n) => ({ ...n, base: canEdit ? nameFormState(n).base : null }));
 
   // Alle Belegbilder der Seite in einer Übersicht, je Bild mit Herkunft.
   const documentImages = new Map<string, { mediaId: string; caption: string | null; where: string[] }>();
@@ -474,6 +516,7 @@ export default async function PersonPage({
     url: c.url,
     confidence: c.confidence,
     canEdit: c.canEdit,
+    base: c.canEdit ? citationFormState(c).base : null,
     source: c.source,
     relationshipId: c.relationshipId,
     relationLabel: c.relationship ? relationLabel(c.relationship) : null,
@@ -517,6 +560,7 @@ export default async function PersonPage({
       endDatePhrase: r.endDatePhrase,
       endPlace: r.endPlace,
       citationCount: citationCount.get(r.relationshipId) ?? 0,
+      base: canEdit ? relationshipFormState(r).base : null,
       otherId: r.other.id,
       otherName: r.other.restricted ? "Nicht freigegeben" : name(r.other),
       otherRestricted: Boolean(r.other.restricted),
@@ -669,6 +713,10 @@ export default async function PersonPage({
           ← Alle Personen
         </Link>
       </nav>
+
+      {ortswahl && canEdit && (
+        <PlaceChoiceNotice fields={ortswahl} places={{ birthPlace: person.birthPlace, deathPlace: person.deathPlace }} isAdmin={scope.isAdmin} />
+      )}
 
       {duplicates && <DuplicateBanner personId={person.id} duplicates={duplicates} />}
 
@@ -824,7 +872,7 @@ export default async function PersonPage({
             origin={origin?.chips}
           />
 
-          <NameVariants personId={person.id} names={detail.names} canEdit={canEdit} origin={origin?.chips} />
+          <NameVariants personId={person.id} names={nameRows} canEdit={canEdit} origin={origin?.chips} />
 
           {/* Verwandtschaft zur Bezugsperson neben den Wurzeln. */}
           <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
