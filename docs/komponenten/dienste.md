@@ -239,7 +239,7 @@ sollen sie immer über `formatFuzzyDate`/`lifeSpan` (sonst wird „1850“ zu
   (`maskPerson`).
 - `toRelationshipDto(r)` — Beziehung samt allen Datumsfeldern und Orten.
 - `lifeDatePrecision(p)` — fehlende Genauigkeit/Zusatz = tagesgenau/exakt.
-- `iso(d)`, `fullName(p)`, `MANUAL_ORIGIN_LABEL` („von Hand erfasst“).
+- `iso(d)`, `MANUAL_ORIGIN_LABEL` („von Hand erfasst“).
   Wie ein Import genannt wird (Buchstabe, Anzeigename, Dateiname nur für
   Administratoren), sagt seit dem Paket „Herkunft“ allein
   `loadImportDirectory` in `origin.ts`; das frühere `importLabel` ist
@@ -253,7 +253,7 @@ der Benutzer selbst kennt (`visibleFamilyIds`).
 
 **Protokoll:** —
 
-**Benutzt von:** den meisten Diensten; `fullName` und `iso` auch in Seiten,
+**Benutzt von:** den meisten Diensten; `iso` auch in Seiten,
 Komponenten, `mcp/format.ts`, `mcp/tools/` und mehreren `lib/*`-Modulen.
 
 **Tests:** keine eigenen; indirekt über alle Dienst-Tests.

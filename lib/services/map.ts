@@ -15,6 +15,7 @@ import { regionKeysOf } from "../places/region-codes";
 import { prisma } from "../prisma";
 import { LINE_KEYS, relationsFromReference, type LineKey } from "../reference";
 import type { Scope } from "../scope";
+import { personName } from "../person-name";
 import { loadGraph } from "./graph-data";
 import { resolveReference, visibleIndex, type ReferenceChoice } from "./reference";
 
@@ -47,7 +48,6 @@ export type MapView = {
   ms: number;
 };
 
-const nameOf = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 export async function loadMapView(
   scope: Scope,
@@ -75,7 +75,7 @@ export async function loadMapView(
     const p = graph.persons.get(id)!;
     return {
       id,
-      name: nameOf(p),
+      name: personName(p),
       birth: fuzzyField(p, "birthDate"),
       birthPhrase: p.birthDatePhrase,
       birthPlace: p.birthPlace,
@@ -201,14 +201,14 @@ export async function loadMapView(
   return {
     mode,
     person: refPerson
-      ? { id: refPerson.id, name: nameOf(refPerson), isSelf: refId === choice.selfId, source: choice.source }
+      ? { id: refPerson.id, name: personName(refPerson), isSelf: refId === choice.selfId, source: choice.source }
       : null,
     grandparents: ref
       ? (Object.fromEntries(
           LINE_KEYS.map((k) => {
             const g = ref.grandparents[k];
             const gp = g ? graph.persons.get(g) : null;
-            return [k, gp && gp.visible ? { id: gp.id, name: nameOf(gp) } : null];
+            return [k, gp && gp.visible ? { id: gp.id, name: personName(gp) } : null];
           }),
         ) as Record<LineKey, { id: string; name: string } | null>)
       : null,

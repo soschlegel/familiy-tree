@@ -5,6 +5,7 @@ import { bulkToFuzzy } from "../gedcom-import/dates";
 import type { MappedImport, MappedPerson } from "../gedcom-import/mapping";
 import { isRecordedDeceased } from "../life-status";
 import { lifeSpanOf } from "../tree-layout";
+import { personName } from "../person-name";
 import { conflictError, validationError } from "./errors";
 import type { ImportSuggestionsResult } from "./import-suggestions";
 import type { XrefMismatch } from "./import-xref-check";
@@ -48,14 +49,13 @@ export function doubtfulCases(mismatches: Map<string, XrefMismatch>, matched: Ma
   return Object.fromEntries([...mismatches].filter(([ref]) => !matched.has(ref)).map(([ref, m]) => [ref, m.persons.map((p) => p.id)]));
 }
 
-const fullName = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 const span = (p: Parameters<typeof isRecordedDeceased>[0], birth: FuzzyDate | null, birthPhrase: string | null | undefined, death: FuzzyDate | null, deathPhrase: string | null | undefined) =>
   lifeSpanOf({ birth, birthPhrase, death, deathPhrase, deceased: isRecordedDeceased(p) });
 
 function filePerson(p: MappedPerson): DoubtfulPerson {
   const death = bulkToFuzzy(p.death);
   return {
-    name: fullName(p),
+    name: personName(p),
     birthName: p.birthName,
     lifeSpan: span(
       { deathDate: death ? p.death?.date : null, deathDatePhrase: p.death?.phrase, deathPlace: p.deathPlace, deathCause: p.deathCause, deceased: p.deceased },
@@ -76,7 +76,7 @@ export async function doubtfulPersons(ids: string[]): Promise<Map<string, Doubtf
   for (let i = 0; i < ids.length; i += CHUNK) {
     for (const p of await prisma.person.findMany({ where: { id: { in: ids.slice(i, i + CHUNK) } } })) {
       out.set(p.id, {
-        name: fullName(p),
+        name: personName(p),
         birthName: p.birthName,
         lifeSpan: span(p, fuzzyField(p, "birthDate"), p.birthDatePhrase, fuzzyField(p, "deathDate"), p.deathDatePhrase),
         gender: p.gender,

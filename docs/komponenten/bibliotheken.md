@@ -21,7 +21,7 @@ Test-Briefkasten).
 |---|---|
 | Anmeldung, Rechte, Anfrage-Rahmen | `auth`, `dev-login`, `email-login`, `email-login-mail`, `authz`, `session`, `api`, `request-guard`, `csp`, `rate-limit`, `health-cache`, `scope`, `ai-tokens`, `prisma` |
 | Protokoll | `audit`, `change-sets`, `change-time` |
-| Daten und Regeln | `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
+| Daten und Regeln | `person-name`, `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
@@ -638,6 +638,39 @@ vorher noch nachher sieht, bleibt unberührt.
 
 **Tests:** `tests/form-state.test.ts`, `tests/person-form.test.ts`.
 
+### lib/person-name.ts
+**Zweck:** Anzeigenamen — die eine Stelle, an der aus den Namensfeldern Text
+wird, für Server, Browser und KI-Zugang. Neue Stellen setzen keine Namen
+selbst zusammen.
+
+**Varianten:**
+
+| Funktion | Beispiel | Wo |
+|---|---|---|
+| `personName` | „Anna Beispiel“ | überall, wo nichts anderes steht; ohne beide Teile leer — den Ersatztext („ohne Namen“ im Änderungsprotokoll, „Unbekannt“ in der Suche) gibt der Aufrufer |
+| `personNameWithBirth` | „Anna Beispiel geb. Muster“ | Dublettenliste, Dublettenhinweis, Folgepaare, Zusammenführen — zeigt den Geburtsnamen immer, wenn er erfasst ist |
+| `differingBirthName` | „Muster“ oder `null` | Lebenslauf („…, geb. Muster,“) und KI-Zugang („… (geb. Muster)“): nur, wenn er vom Nachnamen abweicht |
+| `nameWithAdditions` | „Dr. Anna „Anni“ Beispiel jun.“ | weitere Namen, Vorschau des Zusammenführens, Namenstreffer der Personenliste, erster Satz des Lebenslaufs |
+| `RESTRICTED_NAME` | „Nicht freigegeben“ | Platzhalter verborgener Personen (`maskPerson`, KI-Zugang, Anzeige) |
+
+**Regeln:**
+
+- Personenliste und Kopf der Personenseite zeigen „geb. …“ in der
+  Unterzeile, sobald ein Geburtsname erfasst ist — auch bei gleichem
+  Nachnamen, sonst wäre er dort nicht zu sehen.
+- Mitten im Satz heißt es bewusst klein „nicht freigegeben“
+  (Änderungsprotokoll, Zeitleiste, Legenden) — kein Name, deshalb nicht aus
+  diesem Modul.
+- Nur zum Anzeigen. Eigene Regeln behalten: Vergleichsformen
+  (`lib/name-keys.ts`, `relativeNameKey` in `lib/duplicates.ts`), die
+  GEDCOM-Schreibweise (`gedcom-export`, `lib/gedcom/`), die Kurzform der
+  Ringe nach Platz (`fitName` in `lib/ancestor-rings.ts`) und die Baumkarte
+  (Vor- und Nachname in zwei Zeilen).
+
+**Benutzt von:** Seiten, Komponenten, den meisten Diensten, `lib/scope.ts`,
+`lib/biography.ts`, `lib/consistency.ts`, `mcp/format.ts`. **Tests:**
+`tests/person-name.test.ts`.
+
 ### lib/person-form.ts
 **Zweck:** Felder und Besonderheiten des Personenformulars; die gemeinsamen
 Regeln stehen in [`lib/form-state.ts`](#libform-statets).
@@ -712,7 +745,7 @@ und gehören nicht dazu.
 Dienst und Browser.
 
 **Wichtige Funktionen/Typen:** `PICKER_LIMIT` (20), `PickerResult`
-(`items`, `more`), `PickerPerson`, `pickerName`, `searchWords` (Suchtext →
+(`items`, `more`), `PickerPerson`, `searchWords` (Suchtext →
 höchstens 8 Wörter, auch für `searchPersons` und `listSources`), `dateTerm`,
 `pickerTerms`, `foundByName`.
 
@@ -1669,7 +1702,7 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 `MarriageEvent`, `ParentJunction` (Treffpunkt zweier Elternteile),
 `NODE_WIDTH` (180), `NODE_HEIGHT` (76), `indexTree`, `formatDate`,
 `formatDateOf` (vollständige Datumsgruppe samt Ende und Wortlaut),
-`displayName`, `lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
+`lifeSpan` („1850 – 1912“, „* um 1850“, „† 1912“; Wortlaut
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
 „† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
@@ -1945,7 +1978,7 @@ zeichnen. Rein; was ankommt, hat der Dienst schon nach Rechten gefiltert.
 
 **Wichtige Funktionen/Typen:** `ringSegments(data)`, `shownRingCount`
 (Nachfahren: nur so viele Ringe, wie es Generationen gibt, mindestens 3),
-`slotKey`, `personName`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
+`slotKey`, `PARENT_COLORS` (Vater/Mutter in der Mischfarbe
 ihrer Seite), Typ `RingsData`.
 
 **Regeln:** Liniennummer der Vorfahren: Großeltern-Linie 0–3 (VV, VM, MV,

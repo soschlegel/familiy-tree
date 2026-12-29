@@ -72,11 +72,10 @@ import {
 import { DisclosureIcon } from "@/components/DisclosureIcon";
 import { familySummary } from "@/lib/family-summary";
 import { placeKey } from "@/lib/places/normalize";
+import { RESTRICTED_NAME, personName } from "@/lib/person-name";
 
 export const dynamic = "force-dynamic";
 
-const name = (p: { givenName: string; familyName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 const ROLE_LABEL: Record<PersonRelation["role"], string> = {
   parent: "Elternteil",
@@ -116,7 +115,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // Kein Name im Titel ohne Rechteprüfung — der Titel ist Teil der Antwort.
   const { id } = await params;
   const { detail } = await loadDetail(id);
-  return { title: detail ? name(detail.person) : "Nicht gefunden" };
+  return { title: detail ? personName(detail.person) : "Nicht gefunden" };
 }
 
 /** Bezug einer Beziehung aus Sicht der Person: „Ehe mit …“, „Abstammung von …“. */
@@ -126,7 +125,7 @@ function relationLabel(r: {
   role: "parent" | "child" | "partner";
   other: PersonRef;
 }): string {
-  const other = r.other.restricted ? "Nicht freigegeben" : name(r.other);
+  const other = r.other.restricted ? RESTRICTED_NAME : personName(r.other);
   if (r.type === "PARTNER_OF") return `${partnershipNoun(r.subtype)} mit ${other}`;
   return r.role === "parent" ? `Abstammung von ${other}` : `Kind ${other}`;
 }
@@ -239,7 +238,7 @@ function RelativeCard({
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-medium text-stone-600 dark:text-stone-400">
-            Nicht freigegeben
+            {RESTRICTED_NAME}
           </span>
           <span className="block text-xs muted">
             Gehört zu einer Familie ohne Freigabe für dich
@@ -254,7 +253,7 @@ function RelativeCard({
         <Avatar person={{ ...person, primaryMediaId: portrait }} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold group-hover:text-accent-800 dark:group-hover:text-accent-200">
-            {name(person)}
+            {personName(person)}
           </span>
           <span className="block truncate text-sm muted">
             {lifeSpan(person) || "Lebensdaten unbekannt"}
@@ -411,10 +410,10 @@ export default async function PersonPage({
       r.type === "PARTNER_OF"
         ? r.other.restricted
           ? `${partnershipNoun(r.subtype)} (Partner nicht freigegeben)`
-          : `mit ${name(r.other)}`
+          : `mit ${personName(r.other)}`
         : r.other.restricted
           ? "Eltern-Kind-Beziehung"
-          : `${r.role === "parent" ? "Elternteil" : "Kind"} ${name(r.other)}`,
+          : `${r.role === "parent" ? "Elternteil" : "Kind"} ${personName(r.other)}`,
     ]),
   );
   const allEvents: (EventDto & { ownerKey: string })[] = [
@@ -485,13 +484,13 @@ export default async function PersonPage({
     if (!candidateMap.has(m.mediaId)) candidateMap.set(m.mediaId, { mediaId: m.mediaId, label: `${m.caption ?? "Bild ohne Beschriftung"} — ${where}` });
   };
   if (canEdit) {
-    for (const m of detail.media) addCandidate(m, name(person));
+    for (const m of detail.media) addCandidate(m, personName(person));
     for (const r of detail.relations) if (!r.other.restricted) for (const m of r.media) addCandidate(m, relationLabel(r));
     for (const d of documentImages.values()) addCandidate(d, d.where[0] ?? "Beleg");
   }
   const mediaCandidates = [...candidateMap.values()];
   const eventOwners: EventOwnerOption[] = [
-    { key: "person", label: name(person), owner: { kind: "person" } },
+    { key: "person", label: personName(person), owner: { kind: "person" } },
     ...detail.partners
       .filter((r) => canEdit && !r.other.restricted)
       .map((r) => ({
@@ -529,7 +528,7 @@ export default async function PersonPage({
     imagesAtEvent: c.eventId ? (c.media?.length ?? 0) + (c.sourceMedia?.length ?? 0) : 0,
   }));
   const citationTargets: CitationTargetOption[] = [
-    { value: "person", label: name(person), facts: [...PERSON_FACTS] },
+    { value: "person", label: personName(person), facts: [...PERSON_FACTS] },
     ...[...detail.partners, ...detail.parents, ...detail.children].map((r) => ({
       value: r.relationshipId,
       label: relationLabel(r),
@@ -562,7 +561,7 @@ export default async function PersonPage({
       citationCount: citationCount.get(r.relationshipId) ?? 0,
       base: canEdit ? relationshipFormState(r).base : null,
       otherId: r.other.id,
-      otherName: r.other.restricted ? "Nicht freigegeben" : name(r.other),
+      otherName: r.other.restricted ? RESTRICTED_NAME : personName(r.other),
       otherRestricted: Boolean(r.other.restricted),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -754,7 +753,7 @@ export default async function PersonPage({
                     </span>
                   )}
                   {person.namePrefix && " "}
-                  {name(person)}
+                  {personName(person)}
                   {person.nameSuffix && " "}
                   {person.nameSuffix && (
                     <span className="ml-2 text-xl font-normal text-stone-500 dark:text-stone-400">
@@ -806,7 +805,7 @@ export default async function PersonPage({
                   Bearbeiten
                 </Link>
               )}
-              <FavoriteButton personId={person.id} personName={name(person)} initial={favorite} />
+              <FavoriteButton personId={person.id} personName={personName(person)} initial={favorite} />
               <div className="person-actions-more">
                 <Link href={`/tree?focus=${person.id}`} className="btn-secondary">
                   Im Stammbaum zeigen
@@ -820,7 +819,7 @@ export default async function PersonPage({
                     Lebensweg auf der Karte
                   </Link>
                 )}
-                {canEdit && <MergeDialog personId={person.id} personName={name(person)} />}
+                {canEdit && <MergeDialog personId={person.id} personName={personName(person)} />}
               </div>
             </div>
           </header>
@@ -875,7 +874,7 @@ export default async function PersonPage({
           <NameVariants personId={person.id} names={nameRows} canEdit={canEdit} origin={origin?.chips} />
 
           {/* Verwandtschaft zur Bezugsperson neben den Wurzeln. */}
-          <ReferencePanel scope={scope} personId={person.id} personName={name(person)} bezug={bezug} />
+          <ReferencePanel scope={scope} personId={person.id} personName={personName(person)} bezug={bezug} />
 
           {roots && roots.parentCount > 0 && <PersonRoots personId={person.id} initial={roots} />}
 
@@ -945,7 +944,7 @@ export default async function PersonPage({
           </div>
 
           <div className="mt-6 border-t border-stone-200 pt-4 dark:border-stone-800">
-            <DeletePersonButton personId={person.id} personName={name(person)} />
+            <DeletePersonButton personId={person.id} personName={personName(person)} />
           </div>
         </PersonManage>
       )}

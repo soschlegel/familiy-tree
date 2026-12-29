@@ -45,6 +45,7 @@ import type { SafeFetchOptions } from "../safe-fetch";
 import { withSearchHold } from "../search/hold";
 import { pace } from "../pace";
 import { importStep, withImportSteps } from "../gedcom-import/probe";
+import { personName } from "../person-name";
 
 /**
  * GEDCOM-Import mit Vorschau und Abgleich bei erneutem Import. Nur
@@ -883,7 +884,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
       case "relationships":
         return relLabel.get(x.ref as string) ?? "";
       case "names":
-        return `${PERSON_NAME_TYPE_LABEL[x.type as PersonNameTypeName]}: ${[x.givenName, x.familyName].filter(Boolean).join(" ")} — ${ownerLabel(mapped.owners[x.ref as string])}`;
+        return `${PERSON_NAME_TYPE_LABEL[x.type as PersonNameTypeName]}: ${personName(x)} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "events":
         return `${eventTitle({ type: x.type as EventTypeName, label: x.label as string | null })}${x.isAlternative ? " (abweichende Angabe)" : ""} — ${ownerLabel(mapped.owners[x.ref as string])}`;
       case "sources":
@@ -1072,7 +1073,7 @@ async function computePlanHeld(scope: Scope, batch: { id: string; fileName: stri
 async function appLabels(missing: Match["missing"]): Promise<Map<string, { label: string; ownerPersonIds: string[] }>> {
   const out = new Map<string, { label: string; ownerPersonIds: string[] }>();
   const idsOf = (k: PlanKind) => missing.filter((m) => m.kind === k).map((m) => m.appId);
-  const pName = (p: { givenName: string; familyName: string | null } | null) => (p ? `${p.givenName} ${p.familyName ?? ""}`.trim() : "?");
+  const pName = (p: { givenName: string; familyName: string | null } | null) => (p ? personName(p) : "?");
   for (const p of await prisma.person.findMany({ where: { id: { in: idsOf("persons") } }, select: { id: true, givenName: true, familyName: true } })) {
     out.set(p.id, { label: pName(p), ownerPersonIds: [] });
   }
@@ -1093,7 +1094,7 @@ async function appLabels(missing: Match["missing"]): Promise<Map<string, { label
     });
   }
   for (const n of await prisma.personName.findMany({ where: { id: { in: idsOf("names") } }, select: { id: true, type: true, givenName: true, familyName: true, personId: true, person: { select: sel } } })) {
-    out.set(n.id, { label: `${PERSON_NAME_TYPE_LABEL[n.type as PersonNameTypeName]}: ${[n.givenName, n.familyName].filter(Boolean).join(" ")} — ${pName(n.person)}`, ownerPersonIds: [n.personId] });
+    out.set(n.id, { label: `${PERSON_NAME_TYPE_LABEL[n.type as PersonNameTypeName]}: ${personName(n)} — ${pName(n.person)}`, ownerPersonIds: [n.personId] });
   }
   for (const c of await prisma.citation.findMany({
     where: { id: { in: idsOf("citations") } },
@@ -1582,7 +1583,7 @@ export async function verifyImportLinks(
         ref,
         personId: s.personId,
         file: item?.label ?? ref,
-        existing: offered?.label ?? holder?.name ?? (visible && target ? [target.givenName, target.familyName].filter(Boolean).join(" ") : "eine vorhandene Person"),
+        existing: offered?.label ?? holder?.name ?? (visible && target ? personName(target) : "eine vorhandene Person"),
         reason,
       });
     if (!holder && (!item || !offered)) {

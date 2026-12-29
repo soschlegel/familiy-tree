@@ -948,6 +948,8 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`form-state.test.ts`** — gemeinsame Regeln der Bearbeitungsformulare:
   geänderte Felder, ausgeblendete Felder, Übertragen auf einen neueren Stand,
   Vergleichswert und Anzeige.
+- **`person-name.test.ts`** — Anzeigenamen: fehlende Teile, Geburtsname
+  (immer bzw. nur abweichend), Zusätze, Platzhalter verborgener Personen.
 - **`person-form.test.ts`** — Personenformular: geänderte Felder, API-Felder,
   Übertragen auf einen neueren Stand, Anzeige der Werte.
 - **`places.test.ts`** — Normalisierung, Zerlegen von Ortstexten und

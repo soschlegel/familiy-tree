@@ -10,7 +10,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { DateInput, dateInputError } from "./DateInput";
 import { EditMessages } from "./EditConflict";
 import { PlaceHint, savePlaceChoices, type PlaceChoice } from "./PlaceHint";
-import { pickerName, type PickerPerson } from "@/lib/picker";
+import type { PickerPerson } from "@/lib/picker";
 import { formatDateOf } from "@/lib/tree-layout";
 import type { FormBase } from "@/lib/form-state";
 import { since } from "@/lib/partner-labels";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/relationship-form";
 import { OriginChips } from "./OriginChips";
 import type { OriginChipMap } from "@/lib/origin";
+import { personName } from "@/lib/person-name";
 import { savedNotice, useEditForm } from "./useEditForm";
 
 export type RelationRow = {
@@ -329,7 +330,7 @@ export function RelationshipEditor({
     setBusy(false);
     if (choiceErrors.length) setError(choiceErrors.join(" "));
 
-    setNotice(`Beziehung zu ${pickerName(other)} hinzugefügt.`);
+    setNotice(`Beziehung zu ${personName(other)} hinzugefügt.`);
     resetForm();
     refresh();
   }

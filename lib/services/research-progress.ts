@@ -13,6 +13,7 @@ import {
 } from "../research-progress";
 import { canViewPerson, type Scope } from "../scope";
 import { lifeSpan } from "../tree-layout";
+import { personName } from "../person-name";
 import { iso } from "./dto";
 import { resolveReference } from "./reference";
 
@@ -85,13 +86,11 @@ type PersonRow = {
   families: { familyId: string }[];
 };
 
-const fullName = (p: { givenName: string; familyName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 function toProgressPerson(p: PersonRow): ProgressPerson {
   return {
     id: p.id,
-    name: fullName(p),
+    name: personName(p),
     gender: p.gender as Sex,
     birth: fuzzyField(p, "birthDate"),
     birthPhrase: Boolean(p.birthDatePhrase?.trim()),
@@ -223,7 +222,7 @@ export async function getResearchProgress(
     ...empty,
     root: {
       id: root.id,
-      name: fullName(root),
+      name: personName(root),
       lifespan: lifeSpanOf(root),
       isSelf: root.id === choice.selfId,
       source: choice.source ?? "self",

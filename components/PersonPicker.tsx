@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
-import { pickerName, type PickerPerson } from "@/lib/picker";
+import type { PickerPerson } from "@/lib/picker";
 import { formatDateOf, lifeSpan } from "@/lib/tree-layout";
+import { personName } from "@/lib/person-name";
 import { apiFetch, jsonBody } from "./api-client";
 import { SearchPicker } from "./SearchPicker";
 
@@ -79,17 +80,17 @@ export function PersonPicker({
       value={value}
       onPick={onChange}
       onClear={() => onChange(null)}
-      selectedLabel={pickerName}
+      selectedLabel={personName}
       renderSelected={(p) => (
         <>
-          <span className="truncate font-medium">{pickerName(p)}</span>
+          <span className="truncate font-medium">{personName(p)}</span>
           <span className="shrink-0 text-xs muted">{dates(p)}</span>
         </>
       )}
       renderItem={(p) => (
         <>
           <span className="flex items-baseline gap-2">
-            <span className="truncate font-medium">{pickerName(p)}</span>
+            <span className="truncate font-medium">{personName(p)}</span>
             <span className="ml-auto shrink-0 text-xs muted">{formatDateOf(p, "birthDate") || dates(p)}</span>
           </span>
           {p.foundBy && <span className="block truncate text-xs muted">{p.foundBy}</span>}

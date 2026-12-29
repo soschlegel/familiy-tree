@@ -1,6 +1,7 @@
 import type { FamilyRole, Role } from "@prisma/client";
 
 import { prisma } from "./prisma";
+import { RESTRICTED_NAME } from "./person-name";
 import type { ChangeSetHandle } from "./change-sets";
 
 /**
@@ -180,7 +181,7 @@ export type MaskedPerson = {
 export function maskPerson(id: string): MaskedPerson {
   return {
     id,
-    givenName: "Nicht freigegeben",
+    givenName: RESTRICTED_NAME,
     familyName: null,
     gender: "UNKNOWN",
     birthDate: null,

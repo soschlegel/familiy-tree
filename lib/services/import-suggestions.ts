@@ -12,6 +12,7 @@ import { loadDuplicatePeople } from "./duplicates";
 import { MANUAL_ORIGIN_LABEL } from "./dto";
 import { importStep } from "../gedcom-import/probe";
 import { pace } from "../pace";
+import { personName } from "../person-name";
 import { loadImportDirectory } from "./origin";
 
 /**
@@ -295,7 +296,7 @@ export async function suggestImportLinks(
     const list = result.byRef.get(ref) ?? [];
     list.push({
       personId: appSide,
-      label: [[gp.givenName, gp.familyName].filter(Boolean).join(" "), life(ap.birth, ap.death)].filter(Boolean).join(" "),
+      label: [personName(gp), life(ap.birth, ap.death)].filter(Boolean).join(" "),
       origin: originOf(ap),
       confidence: pair.confidence,
       cls: suggestionClass(pair),

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { PersonSummary } from "@/lib/services/dto";
 import { lifeSpan } from "@/lib/tree-layout";
+import { personName } from "@/lib/person-name";
 import { useDismiss } from "./useDismiss";
 
 type Hit = PersonSummary;
@@ -125,7 +126,7 @@ export function ReferenceChooser({
                     onPick(h.id);
                   }}
                 >
-                  <span className="font-medium">{[h.givenName, h.familyName].filter(Boolean).join(" ")}</span>
+                  <span className="font-medium">{personName(h)}</span>
                   {lifeSpan(h) && <span className="muted"> · {lifeSpan(h)}</span>}
                 </button>
               </li>

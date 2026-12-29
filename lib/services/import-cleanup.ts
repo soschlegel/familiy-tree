@@ -8,6 +8,7 @@ import { eventHasValue, eventTitle, type EventTypeName } from "../events";
 import { importFingerprint, type ImportEntity } from "../import-fingerprint";
 import { citationKeyExact, compareEvents, compareSources, eventBucketKey, sourceBucketKey, type PlaceRefOf } from "../import-equality";
 import { pace } from "../pace";
+import { personName } from "../person-name";
 import { forbiddenError } from "./errors";
 import { rebaseLinks } from "./merge";
 import { placeRefsFor } from "./place-identity";
@@ -263,7 +264,7 @@ async function personLabels(ids: string[]): Promise<Map<string, string>> {
   const rows = await chunked([...new Set(ids)], (chunk) =>
     prisma.person.findMany({ where: { id: { in: chunk } }, select: { id: true, givenName: true, familyName: true } }),
   );
-  return new Map(rows.map((p) => [p.id, [p.givenName, p.familyName].filter(Boolean).join(" ")]));
+  return new Map(rows.map((p) => [p.id, personName(p)]));
 }
 
 async function relationshipLabels(ids: string[]): Promise<Map<string, string>> {

@@ -17,6 +17,7 @@ import { isMarriage } from "../partner-labels";
 import { placeKey } from "../places/normalize";
 import { prisma } from "../prisma";
 import { canViewPerson, type Scope } from "../scope";
+import { personName } from "../person-name";
 import { compareEvents } from "./events";
 import { resolveReference, type ReferenceChoice } from "./reference";
 
@@ -57,7 +58,6 @@ export type LifePathView = {
   ms: number;
 };
 
-const nameOf = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 /** Ereignisse, deren Ort ersatzweise für den Geburtsort zählt (wie „Wurzeln“). */
 const BAPTISM_TYPES = ["BAPTISM", "CHRISTENING"] as const;
@@ -138,7 +138,7 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
     ...p.relationsFrom.map((r) => ({ ...r, other: r.toPerson })),
     ...p.relationsTo.map((r) => ({ ...r, other: r.fromPerson })),
   ].filter((r) => canViewPerson(scope, r.other.families.map((f) => f.familyId)));
-  const partnerName = new Map(partnerships.map((r) => [r.id, nameOf(r.other)]));
+  const partnerName = new Map(partnerships.map((r) => [r.id, personName(r.other)]));
 
   const stations: StationInput[] = [];
   if (p.birthPlace?.trim()) {
@@ -148,7 +148,7 @@ async function personStations(scope: Scope, personId: string): Promise<StationIn
     stations.push({ key: "death", role: "end", endRank: 0, date: fuzzyField(p, "deathDate"), place: p.deathPlace, title: "Tod" });
   }
   for (const r of partnerships) {
-    const who = nameOf(r.other);
+    const who = personName(r.other);
     if (r.startPlace?.trim()) {
       stations.push({
         key: `rel-start-${r.id}`,
@@ -294,7 +294,7 @@ async function lineStations(
         date,
         dateLabel: date ? `${fromBaptism ? "getauft " : "geboren "}${formatFuzzyDate(date)}` : "",
         place: p.birthPlace?.trim() ? p.birthPlace : (baptism?.place ?? null),
-        title: nameOf(p),
+        title: personName(p),
         detail: [
           generation === 0 ? "Ausgangsperson" : ringRelationTerm(generation, p.gender as Sex, side),
           baptism ? "Ort der Taufe" : null,
@@ -347,7 +347,7 @@ export async function loadLifePathView(
   if (!p || !loaded) return { kind, person: null, path: null, lineEnd: null, ms: Date.now() - started };
   return {
     kind,
-    person: { id: p.id, name: nameOf(p), isSelf: choice.id === choice.selfId, source: choice.source },
+    person: { id: p.id, name: personName(p), isSelf: choice.id === choice.selfId, source: choice.source },
     path: loaded.path,
     lineEnd: loaded.lineEnd,
     ms: Date.now() - started,

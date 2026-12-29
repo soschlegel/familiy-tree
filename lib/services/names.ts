@@ -6,6 +6,7 @@ import { canEditPerson, canViewPerson, familyIdsOfPerson, type Scope } from "../
 import { personNameInput, personNamePatch } from "../validation";
 import { PERSON_NAME_TYPE_LABEL, type PersonNameTypeName } from "../events";
 import { NAME_FORM, nameFormValues, type NameFormState } from "../name-form";
+import { nameWithAdditions } from "../person-name";
 import { assertNotStale, FORM_TX, formState, parseFormBase, staleFields, withCurrent } from "./form-base";
 import { forbiddenError, notFoundError, parseOrThrow, validationError } from "./errors";
 
@@ -46,8 +47,7 @@ export function toPersonNameDto(n: PersonName): PersonNameDto {
     label: n.label,
     notes: n.notes,
     sortOrder: n.sortOrder,
-    display:
-      [n.prefix, n.givenName, n.nickname ? `„${n.nickname}“` : null, n.familyName, n.suffix].filter(Boolean).join(" "),
+    display: nameWithAdditions(n),
   };
 }
 

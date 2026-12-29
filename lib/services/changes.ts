@@ -11,6 +11,7 @@ import { plural } from "../plural";
 import { VERDICT_LABEL, type DuplicateVerdict } from "../duplicate-verdicts";
 import { HISTORY_KIND_LABEL } from "../history/events";
 import { HISTORY_ORIGIN_LABEL } from "../history/origin";
+import { personName } from "../person-name";
 import { ensurePersonRedirectBackfill } from "./redirects";
 
 /**
@@ -375,7 +376,7 @@ async function buildCtx(scope: Scope, rows: Row[], extraPersonIds: readonly stri
     people.map((p) => [
       p.id,
       {
-        name: [p.givenName, p.familyName].filter(Boolean).join(" ") || "ohne Namen",
+        name: personName(p) || "ohne Namen",
         visible: canViewPerson(scope, p.families.map((f) => f.familyId)),
       },
     ]),
@@ -390,11 +391,11 @@ async function buildCtx(scope: Scope, rows: Row[], extraPersonIds: readonly stri
   };
 }
 
-function personName(ctx: Ctx, id: string | null | undefined): string {
+function personLabel(ctx: Ctx, id: string | null | undefined): string {
   if (!id) return "unbekannte Person";
   const p = ctx.persons.get(id);
   const alias = p ? undefined : ctx.aliases?.get(id);
-  if (alias && ctx.persons.has(alias)) return personName(ctx, alias);
+  if (alias && ctx.persons.has(alias)) return personLabel(ctx, alias);
   if (!p) return "gelöschte Person";
   return p.visible ? p.name : RESTRICTED;
 }
@@ -448,7 +449,7 @@ function formatValue(ctx: Ctx, entityType: string, field: string, v: unknown): s
     return v.map((x) => formatValue(ctx, entityType, field, x) ?? "—").join(", ");
   }
   if (typeof v === "string") {
-    if (PERSON_REF_FIELDS.has(field)) return personName(ctx, v);
+    if (PERSON_REF_FIELDS.has(field)) return personLabel(ctx, v);
     if (field === "sourceId") return ctx.sources.get(v) ?? "gelöschte Quelle";
     if (ISO_TS.test(v)) {
       const d = new Date(v);
@@ -518,8 +519,8 @@ function fieldsOf(ctx: Ctx, row: Row): ChangeFieldDto[] {
 // ---------------------------------------------------------------------------
 
 function relationText(ctx: Ctx, rel: { type?: unknown; subtype?: unknown; fromPersonId?: unknown; toPersonId?: unknown }): string {
-  const a = personName(ctx, strOf(rel.fromPersonId));
-  const b = personName(ctx, strOf(rel.toPersonId));
+  const a = personLabel(ctx, strOf(rel.fromPersonId));
+  const b = personLabel(ctx, strOf(rel.toPersonId));
   if (rel.type === "PARENT_OF") return `Eltern-Kind: ${a} → ${b}`;
   if (rel.type === "PARTNER_OF") return `Partnerschaft: ${a} und ${b}`;
   return `${a} und ${b}`;
@@ -544,9 +545,9 @@ function describe(ctx: Ctx, row: Row): { what: string; note: string | null } {
         const fams = Array.isArray(merged.familyIds) ? (merged.familyIds as string[]) : [];
         const otherVisible = ctx.scope.isAdmin || fams.some((f) => ctx.scope.families.has(f));
         const otherName = otherVisible
-          ? [person.givenName, person.familyName].filter((x) => typeof x === "string" && x).join(" ") || "ohne Namen"
+          ? personName({ givenName: strOf(person.givenName), familyName: strOf(person.familyName) }) || "ohne Namen"
           : RESTRICTED;
-        return { what: `Zusammengeführt: ${otherName} in ${personName(ctx, row.entityId)}`, note: null };
+        return { what: `Zusammengeführt: ${otherName} in ${personLabel(ctx, row.entityId)}`, note: null };
       }
       if (row.action === "CONNECT") {
         const merged = typeof d.merged === "number" ? d.merged : 0;
@@ -564,16 +565,16 @@ function describe(ctx: Ctx, row: Row): { what: string; note: string | null } {
               : d.person === "linked"
                 ? "Beim Import mit einer Person aus der Datei verknüpft"
                 : "Beim Import ergänzt";
-        return { what: `${what}: ${personName(ctx, row.entityId)}`, note };
+        return { what: `${what}: ${personLabel(ctx, row.entityId)}`, note };
       }
       if (strOf(d.notDuplicateOf)) {
-        return { what: `Als „keine Dublette“ markiert: ${personName(ctx, row.entityId)} und ${personName(ctx, d.notDuplicateOf as string)}`, note: null };
+        return { what: `Als „keine Dublette“ markiert: ${personLabel(ctx, row.entityId)} und ${personLabel(ctx, d.notDuplicateOf as string)}`, note: null };
       }
       // KI-Vorprüfung (MCP review_duplicate): nur eine Einschätzung, keine Änderung an den Personen.
       const review = obj(d.duplicateReview);
       if (strOf(review.with)) {
         const verdict = VERDICT_LABEL[review.verdict as DuplicateVerdict] ?? String(review.verdict);
-        const names = [personName(ctx, row.entityId), personName(ctx, review.with as string)];
+        const names = [personLabel(ctx, row.entityId), personLabel(ctx, review.with as string)];
         // Die Begründung kann Einzelheiten beider Personen nennen — nur zeigen, wenn beide sichtbar sind.
         return {
           what: `Mögliche Dublette vorgeprüft („${verdict}“): ${names[0]} und ${names[1]}`,
@@ -581,7 +582,7 @@ function describe(ctx: Ctx, row: Row): { what: string; note: string | null } {
         };
       }
       if (strOf(d.notDuplicateOfRemoved)) {
-        return { what: `Markierung „keine Dublette“ aufgehoben: ${personName(ctx, row.entityId)} und ${personName(ctx, d.notDuplicateOfRemoved as string)}`, note: null };
+        return { what: `Markierung „keine Dublette“ aufgehoben: ${personLabel(ctx, row.entityId)} und ${personLabel(ctx, d.notDuplicateOfRemoved as string)}`, note: null };
       }
       if (row.action === "DELETE") {
         // Neuere Einträge: die gespeicherten Familien der Person; ältere: die
@@ -591,8 +592,8 @@ function describe(ctx: Ctx, row: Row): { what: string; note: string | null } {
           : canViewPerson(ctx.scope, row.familyIds);
         return { what: `Person gelöscht: ${visible ? (subject ?? "ohne Namen") : RESTRICTED}`, note: null };
       }
-      if (row.action === "UPDATE" && ("families" in d)) return { what: `Familien geändert: ${personName(ctx, row.entityId)}`, note: null };
-      return { what: `Person ${act}: ${personName(ctx, row.entityId)}`, note: null };
+      if (row.action === "UPDATE" && ("families" in d)) return { what: `Familien geändert: ${personLabel(ctx, row.entityId)}`, note: null };
+      return { what: `Person ${act}: ${personLabel(ctx, row.entityId)}`, note: null };
     }
     case "Relationship": {
       const rel = ctx.relationships.get(row.entityId) ?? d;
@@ -603,7 +604,7 @@ function describe(ctx: Ctx, row: Row): { what: string; note: string | null } {
       return { what: `Ereignis${title ? ` „${title}“` : ""} ${act}`, note: null };
     }
     case "PersonName": {
-      const name = subject ?? strOf(d.display) ?? ([d.givenName, d.familyName].filter((x) => typeof x === "string" && x).join(" ") || null);
+      const name = subject ?? strOf(d.display) ?? (personName({ givenName: strOf(d.givenName), familyName: strOf(d.familyName) }) || null);
       return { what: `Name${name ? ` „${name}“` : ""} ${act}`, note: null };
     }
     case "Citation": {

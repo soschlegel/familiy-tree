@@ -4,10 +4,8 @@ import { CONFIDENCE_LABEL } from "@/lib/duplicates";
 import { VERDICT_LABEL } from "@/lib/duplicate-verdicts";
 import { lifeSpan } from "@/lib/tree-layout";
 import type { PersonDuplicates } from "@/lib/services/duplicates";
+import { personNameWithBirth } from "@/lib/person-name";
 import { HelpAnchor } from "./HelpLink";
-
-const fullName = (p: { givenName: string; familyName: string | null; birthName: string | null }) =>
-  [p.givenName, p.familyName].filter(Boolean).join(" ") + (p.birthName ? ` geb. ${p.birthName}` : "");
 
 /**
  * Hinweis auf der Personenseite: mögliche Dubletten dieser Person, je mit
@@ -36,7 +34,7 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
         {items.map((d) => (
           <li key={d.person.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" data-testid="duplicate-banner-item" data-confidence={d.confidence}>
             <span>
-              <span className="font-medium">{fullName(d.person)}</span> <span className="keep-together">({lifeSpan(d.person) || "Lebensdaten unbekannt"},</span>{" "}
+              <span className="font-medium">{personNameWithBirth(d.person)}</span> <span className="keep-together">({lifeSpan(d.person) || "Lebensdaten unbekannt"},</span>{" "}
               {d.origin.join(", ")})
             </span>
             <span className="badge">{CONFIDENCE_LABEL[d.confidence]}</span>
@@ -47,7 +45,7 @@ export function DuplicateBanner({ personId, duplicates }: { personId: string; du
               </span>
             )}
             <Link href={`/people/merge?keep=${personId}&other=${d.person.id}`} className="link font-medium" data-testid="duplicate-banner-compare">
-              Vergleichen<span className="sr-only"> mit {fullName(d.person)}</span>
+              Vergleichen<span className="sr-only"> mit {personNameWithBirth(d.person)}</span>
             </Link>
           </li>
         ))}

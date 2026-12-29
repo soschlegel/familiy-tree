@@ -17,6 +17,7 @@ import { loadImportDirectory } from "./origin";
 import { loadMergeSnapshot, mergePersons, planMerge, summarizePlan } from "./merge";
 import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
+import { personName } from "../person-name";
 
 /**
  * Importe verbinden (Recherche → „Importe verbinden“, nur Administratoren):
@@ -201,7 +202,6 @@ function background(id: string, work: () => Promise<void>) {
     .finally(() => running.delete(id));
 }
 
-const nameOf = (p: { givenName: string; familyName: string | null }) => [p.givenName, p.familyName].filter(Boolean).join(" ");
 
 const dismissalKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -265,7 +265,7 @@ async function analyze(scope: Scope, run: ConnectRun) {
     const lp = byId.get(id)!;
     const b = formatFuzzyYear(lp.birth);
     const d = formatFuzzyYear(lp.death);
-    return { id, name: nameOf(gp), life: [b && `*${b}`, d && `†${d}`].filter(Boolean).join(" "), group: lp.group, groupLabel: label(lp.group) };
+    return { id, name: personName(gp), life: [b && `*${b}`, d && `†${d}`].filter(Boolean).join(" "), group: lp.group, groupLabel: label(lp.group) };
   };
   run.pairs = res.pairs.map((p) => ({
     ...p,
@@ -432,7 +432,7 @@ async function preview(scope: Scope, run: ConnectRun) {
         (b) => !(b.code === "BIO_PARENTS" && (b.suggestPairs ?? []).some(([x, y]) => inRun.has(`${x}|${y}`))),
       );
       if (realBlockers.length) {
-        blocked.push({ key: `${c.keep}|${m}`, names: `${nameOf(snap.keep)} / ${nameOf(snap.other)}`, reason: realBlockers.map((b) => b.message).join(" ") });
+        blocked.push({ key: `${c.keep}|${m}`, names: `${personName(snap.keep)} / ${personName(snap.other)}`, reason: realBlockers.map((b) => b.message).join(" ") });
         continue;
       }
       const s = summarizePlan(scope, plan);
