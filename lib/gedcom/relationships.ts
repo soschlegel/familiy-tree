@@ -17,6 +17,7 @@ import type {
   GedcomPartnerStatus,
   GedcomSex,
 } from "./types";
+import { runPaced, runSync, type Steps } from "../pace";
 import { computeFamilyStatus } from "./status";
 
 /** Wert, mit dem der Writer „ausdrücklich unverheiratet“ schreibt (_STAT). */
@@ -145,7 +146,12 @@ export function assignRoles(a: { id: string; sex: GedcomSex }, b: { id: string; 
  *    erscheinen sie als unverheiratete Partner); sonst je Elternteil eine
  *    Ein-Eltern-Familie (je Elternteil nur eine).
  */
-export function familiesFromRelationships(input: RelationshipsInput): GedcomFamily[] {
+export const familiesFromRelationships = (input: RelationshipsInput): GedcomFamily[] => runSync(familySteps(input));
+
+/** Dasselbe mit Pausen für die Ereignisschleife (lib/pace.ts). */
+export const familiesFromRelationshipsPaced = (input: RelationshipsInput): Promise<GedcomFamily[]> => runPaced(familySteps(input));
+
+function* familySteps(input: RelationshipsInput): Steps<GedcomFamily[]> {
   const sexOf = new Map(input.persons.map((p) => [p.id, p.sex]));
   const families: GedcomFamily[] = [];
   const used = new Set(input.partnerships.map((p) => p.id).filter(Boolean) as string[]);
@@ -158,7 +164,19 @@ export function familiesFromRelationships(input: RelationshipsInput): GedcomFami
     return id;
   };
 
+  // Paare nach dem ersten Partner, mit ihrer Stelle in `families` — statt für
+  // jedes Kind alle Familien zu durchsuchen.
+  const couplesOf = new Map<string, { f: GedcomFamily; at: number }[]>();
+  const addCouple = (f: GedcomFamily) => {
+    const entry = { f, at: families.length };
+    const list = couplesOf.get(f.partners[0]);
+    if (list) list.push(entry);
+    else couplesOf.set(f.partners[0], [entry]);
+    families.push(f);
+  };
+
   for (const p of input.partnerships) {
+    yield;
     const f = emptyFamily(p.id ?? nextId());
     const roles = assignRoles(
       { id: p.personIds[0], sex: sexOf.get(p.personIds[0]) ?? "UNKNOWN" },
@@ -175,7 +193,7 @@ export function familiesFromRelationships(input: RelationshipsInput): GedcomFami
     }
     // Ausdrücklich unverheiratet: Markierung, die der Writer als _STAT schreibt.
     if (p.status === "UNMARRIED") f.statusMarker = { tag: "_STAT", value: UNMARRIED_MARKER };
-    families.push(f);
+    addCouple(f);
   }
 
   const parentsOf = new Map<string, { parentId: string; kind: GedcomChildKind }[]>();
@@ -200,13 +218,16 @@ export function familiesFromRelationships(input: RelationshipsInput): GedcomFami
   };
 
   for (const [childId, parents] of parentsOf) {
-    const remaining = new Map(parents.map((p) => [p.parentId, p.kind]));
-    for (const f of families) {
-      if (f.partners.length === 2 && f.partners.every((id) => parents.some((p) => p.parentId === id))) {
-        const kinds = new Map(parents.map((p) => [p.parentId, p.kind]));
-        addChild(f, childId, (id) => kinds.get(id)!);
-        for (const id of f.partners) remaining.delete(id);
-      }
+    yield;
+    const kinds = new Map(parents.map((p) => [p.parentId, p.kind]));
+    const remaining = new Map(kinds);
+    const couples = parents
+      .flatMap((p) => couplesOf.get(p.parentId) ?? [])
+      .filter(({ f }) => kinds.has(f.partners[1]))
+      .sort((a, b) => a.at - b.at);
+    for (const { f } of couples) {
+      addChild(f, childId, (id) => kinds.get(id)!);
+      for (const id of f.partners) remaining.delete(id);
     }
     const rest = [...remaining.entries()];
     if (rest.length === 2 && rest[0][1] === rest[1][1]) {
@@ -214,7 +235,7 @@ export function familiesFromRelationships(input: RelationshipsInput): GedcomFami
       const roles = assignRoles({ id: rest[0][0], sex: sexOf.get(rest[0][0]) ?? "UNKNOWN" }, { id: rest[1][0], sex: sexOf.get(rest[1][0]) ?? "UNKNOWN" });
       f.partners = roles.partners;
       f.partnerRoles = roles.roles;
-      families.push(f);
+      addCouple(f);
       addChild(f, childId, (id) => remaining.get(id)!);
       continue;
     }

@@ -25,8 +25,10 @@ export type LargeStock = {
  * Je Aufruf ein eigenes `prefix` (Teil aller Kennungen). Namensvarianten,
  * Belege, Fremdkennungen und Rohdaten trägt nur jede `every`-te Person: An
  * die Grenze kommt es auf die Zahl der Träger an, und so bleibt der Test kurz.
+ * `couples`: dazu Paare (Person 1 und 2, 3 und 4 …), deren Kinder beide Eltern
+ * haben, samt Belegen und Ereignissen daran — für die Familien im GEDCOM-Export.
  */
-export async function createLargeStock(prefix: string, persons: number, { eventsPerPerson = 3, every = 20 } = {}): Promise<LargeStock> {
+export async function createLargeStock(prefix: string, persons: number, { eventsPerPerson = 3, every = 20, couples = false } = {}): Promise<LargeStock> {
   // Verschiedene Vor- und Nachnamen — lauter gleiche ergäben Millionen „Dubletten“.
   const word = (i: number) => {
     let s = "";
@@ -40,6 +42,9 @@ export async function createLargeStock(prefix: string, persons: number, { events
   const sourceCount = Math.ceil(persons / 20);
   const events = persons * eventsPerPerson;
   const some = Math.ceil(persons / every);
+  const pairs = couples ? Math.floor((persons - 1) / 2) : 0;
+  /** Partner im Paar: 1↔2, 3↔4 … (Person 0 hat keinen). */
+  const partnerOf = (i: number) => (i % 2 ? i + 1 : i - 1);
 
   const remove = async () => {
     const mine = { startsWith: prefix };
@@ -49,6 +54,7 @@ export async function createLargeStock(prefix: string, persons: number, { events
     await prisma.mediaAsset.deleteMany({ where: { id: mine } });
     await prisma.family.deleteMany({ where: { id: mine } });
   };
+  let coupleRelationships = 0;
   await remove(); // Reste eines abgebrochenen Laufs
 
   try {
@@ -73,6 +79,31 @@ export async function createLargeStock(prefix: string, persons: number, { events
         toPersonId: id("p", i + 1),
       })),
     });
+    if (pairs) {
+      const secondParents = list(persons - 1, (i) => ({ child: i + 1, parent: partnerOf(Math.floor(i / 2)) })).filter((x) => x.parent > 0 && x.parent < persons);
+      await prisma.relationship.createMany({
+        data: [
+          ...list(pairs, (i) => ({
+            id: id("q", i),
+            type: "PARTNER_OF" as const,
+            subtype: (["MARRIED", "UNMARRIED", "DIVORCED"] as const)[i % 3],
+            fromPersonId: id("p", 2 * i + 1),
+            toPersonId: id("p", 2 * i + 2),
+            startDate: new Date(Date.UTC(1730 + (i % 250), i % 12, 1)),
+            startPlace: `Musterdorf ${i % 300}`,
+          })),
+          ...secondParents.map((x) => ({
+            id: id("z", x.child),
+            type: "PARENT_OF" as const,
+            subtype: x.child % 7 ? ("BIOLOGICAL" as const) : ("ADOPTIVE" as const),
+            fromPersonId: id("p", x.parent),
+            toPersonId: id("p", x.child),
+          })),
+        ],
+      });
+      coupleRelationships = pairs + secondParents.length;
+      await prisma.event.createMany({ data: list(pairs, (i) => ({ id: id("f", i), relationshipId: id("q", i), type: "ENGAGEMENT" as const, date: new Date(Date.UTC(1729 + (i % 250), i % 12, 1)), place: `Musterdorf ${i % 300}`, notes: `Notiz ${i}` })) });
+    }
     await prisma.event.createMany({
       data: list(events, (i) => ({ id: id("e", i), personId: id("p", i % persons), type: "OCCUPATION" as const, value: `Beruf ${i % 40}`, place: `Musterdorf ${i % 300}` })),
     });
@@ -81,6 +112,11 @@ export async function createLargeStock(prefix: string, persons: number, { events
     await prisma.citation.createMany({
       data: list(some, (i) => ({ id: id("c", i), sourceId: id("s", i % sourceCount), personId: id("p", i * every), fact: "BIRTH" as const, detail: `Seite ${i}` })),
     });
+    if (pairs) {
+      await prisma.citation.createMany({
+        data: list(pairs, (i) => ({ id: id("d", i), sourceId: id("s", i % sourceCount), relationshipId: id("q", i), fact: "PARTNERSHIP" as const, detail: `Eintrag ${i}` })),
+      });
+    }
     await prisma.mediaAsset.createMany({
       data: list(mediaCount, (i) => ({ id: id("m", i), storageKey: `${prefix}${i}.webp`, mimeType: "image/webp", sizeBytes: 1 })),
     });
@@ -108,11 +144,11 @@ export async function createLargeStock(prefix: string, persons: number, { events
     personIds: list(persons, (i) => id("p", i)),
     counts: {
       persons,
-      relationships: persons - 1,
-      events,
+      relationships: persons - 1 + coupleRelationships,
+      events: events + pairs,
       personNames: some,
       sources: sourceCount,
-      citations: some,
+      citations: some + pairs,
       externalIds: some,
       rawRecords: some,
       media: mediaCount,
