@@ -76,7 +76,7 @@ export type SearchPersonsOptions = {
   q?: string;
   /** Nur Personen dieser Familie (fremde Familien liefern eine leere Liste). */
   familyId?: string;
-  /** Ohne Angabe: alle Treffer. Höchstens 1000. */
+  /** Seitengröße: ohne Angabe und höchstens `MAX_PAGE_SIZE`; weiter mit `offset`, bis `total` erreicht ist. */
   limit?: number;
   offset?: number;
   sort?: PersonSort;
@@ -102,6 +102,11 @@ export type SearchPersonsOptions = {
 
 export type PersonListItem = PersonSummary & { relationCount: number };
 
+/**
+ * Höchste und zugleich voreingestellte Zahl der Personen je Antwort. Es gibt
+ * keinen Weg zu „alle auf einmal“: ab 32 768 Personen scheiterte er an der
+ * Parametergrenze von Postgres (Porträts als bedingte Unterabfrage).
+ */
 export const MAX_PAGE_SIZE = 1000;
 
 /** Ein Suchwort in Vor-, Nach-, Geburts-, Rufname oder einem weiteren Namen. */
@@ -205,16 +210,16 @@ function sortOrder(sort: PersonSort | undefined): Prisma.PersonOrderByWithRelati
   }
 }
 
-/** Sichtbare Personen suchen. Unsichtbare erscheinen hier gar nicht. */
+/**
+ * Sichtbare Personen suchen, seitenweise. Unsichtbare erscheinen hier gar
+ * nicht. `total` zählt alle Treffer, auch die nicht gelieferten.
+ */
 export async function searchPersons(
   scope: Scope,
   options: SearchPersonsOptions = {},
 ): Promise<{ items: PersonListItem[]; total: number }> {
   const where = searchWhere(scope, options);
-  const take =
-    options.limit === undefined
-      ? undefined
-      : Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(options.limit)));
+  const take = Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(options.limit ?? MAX_PAGE_SIZE)));
   const skip = Math.max(0, Math.floor(options.offset ?? 0));
 
   const [rows, total] = await Promise.all([

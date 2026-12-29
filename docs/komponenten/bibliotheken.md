@@ -34,7 +34,7 @@ Test-Briefkasten).
 | Geheimnisse in der Datenbank | `crypto/secret-box` |
 | Suche über die Freitexte | `search/*` (`text`, `chunk`, `rrf`, `documents`, `embedder`, `vector-cache`, `visibility`, `sync`, `schedule`, `search`) — eigene Beschreibung in [suche.md](suche.md) |
 | Push-Benachrichtigungen | `notifications/*` (`birthdays`, `candidates`, `run`, `schedule`, `push`, `vapid`, `subscriptions`, `status`) — eigene Beschreibung in [benachrichtigungen.md](benachrichtigungen.md) |
-| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `in-chunks`, `release-notes`, `release-notes-data` |
+| Sonstiges | `build-info`, `nav-section`, `plural`, `merge-labels`, `pace`, `in-chunks`, `group-by`, `release-notes`, `release-notes-data` |
 
 ---
 
@@ -2526,7 +2526,8 @@ Eigene Datei ohne den Leser, weil auch die Oberfläche sie über
 **Zweck:** Familien ↔ App-Beziehungen. `deriveRelationships` (Familien →
 Partnerschaften mit Beginn/Ende/Ereignissen und Eltern-Kind je Elternteil
 mit Art), `familiesFromRelationships` (Export: die App kennt keine
-Familien), `assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
+Familien; für große Bestände `familiesFromRelationshipsPaced`, derselbe
+Ablauf mit Pausen), `assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
 Reihenfolge), `UNMARRIED_MARKER` (`_STAT Unmarried`).
 **Benutzt von:** `diagnostics`, `writer`, `index`,
 `gedcom-import/mapping`, Dienste `gedcom-import`, `index`.
@@ -2604,7 +2605,8 @@ Kennungen höchstens 20 Zeichen, Zeilenende Standard CRLF. Nicht
 Verstandenes (`extensions`) wird an derselben Stelle zurückgeschrieben;
 `UNKNOWN` ohne MARR, `UNMARRIED` als `_STAT`; Eltern-Kind-Art als PEDI,
 bei unterschiedlicher Art je Elternteil zusätzlich `_FREL`/`_MREL`.
-**Wichtige Funktionen:** `writeGedcom`, `escapeValue`, `splitForConc`.
+**Wichtige Funktionen:** `writeGedcom`, `writeGedcomPaced` (derselbe Ablauf
+mit Pausen, `lib/pace.ts`; für den Export), `escapeValue`, `splitForConc`.
 **Benutzt von:** `cli`, `index` (darüber `lib/services/gedcom-export.ts`).
 **Tests:** `tests/gedcom-writer.test.ts`, `tests/gedcom-performance.test.ts`.
 
@@ -3623,7 +3625,8 @@ Server.
 **Wichtige Funktionen:** `pace()` (in Schleifen einer async-Funktion: gibt
 nach höchstens `PACE_BUDGET_MS` = 40 ms Rechenzeit einmal per
 `setImmediate` ab, sonst nur ein Zeitvergleich; Zeitpunkt der letzten
-Abgabe prozessweit), `Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
+Abgabe prozessweit), `mapPaced(liste, fn)` (`map` mit solchen Pausen),
+`Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
 
 **Regeln:** Was auch synchron gebraucht wird (Parser, Abbildung,
 Dublettenabgleich, „Importe verbinden“), ist ein Generator, der zwischen
@@ -3631,9 +3634,20 @@ Stücken `yield` sagt; `runSync` rechnet ihn in einem Zug (wie bisher),
 `runPaced` mit Pausen. Beide laufen über denselben Code — das Ergebnis ist
 dasselbe, nur die Pausen unterscheiden sich.
 
-**Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom-import/mapping.ts`,
+**Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom/relationships.ts`,
+`lib/gedcom/writer.ts`, `lib/gedcom-import/mapping.ts`,
 `lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
-`import-apply`, `import-suggestions`, `imports`.
+`import-apply`, `import-suggestions`, `imports`, `exchange-export`,
+`gedcom-export`, `timeline`.
+
+### lib/group-by.ts
+**Zweck:** `groupBy(zeilen, schlüssel)` — Zeilen einmal nach ihrem Träger
+gruppieren, statt je Träger die ganze Liste zu durchsuchen (das wächst
+quadratisch mit dem Bestand). Reihenfolge je Gruppe wie in der Liste; Zeilen
+ohne Schlüssel fehlen.
+
+**Benutzt von:** Dienste `gedcom-export`, `timeline`. **Tests:**
+`tests/export-unchanged.db.test.ts`.
 
 ### lib/in-chunks.ts
 **Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000

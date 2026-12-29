@@ -46,6 +46,7 @@ eintragen:
 | Datei | Test | Grenze | Prüft weiterhin |
 |---|---|---|---|
 | `duplicates.test.ts` | bleibt schnell bei einigen tausend Personen | 3 s | nur, dass der Abgleich durchläuft |
+| `export-unchanged.db.test.ts` | GEDCOM eines erzeugten Bestands; Familienzeitleiste | je 1 s am Stück | Prüfwerte der Ausgabe |
 | `gedcom-html.test.ts` | endlos maskierte Eingabe | 1 s | Ergebnis nicht leer |
 | `gedcom-html.test.ts` | viele Link-Anfänge ohne „>“ | 1 s | Text bleibt unverändert |
 | `gedcom-html.test.ts` | viele Link- und Listen-Anfänge ohne Abschluss | je 1 s | nur, dass es durchläuft |

@@ -8,6 +8,7 @@
  * aus dem Import (`extensions`) wird an derselben Stelle zurückgeschrieben.
  */
 
+import { runPaced, runSync, type Steps } from "../pace";
 import { formatGedcomDate } from "./dates";
 import { encodeUtf8 } from "./encoding";
 import { FAMILY_EVENT_TAGS, INDIVIDUAL_EVENT_TAGS } from "./event-tags";
@@ -639,8 +640,9 @@ function serialize(n: GedcomNode, level: number, out: string[], maxBytes: number
     lines.forEach((line, li) => {
       const prefix = li === 0 ? head : contHead;
       const escaped = escapeValue(line);
-      const room = maxBytes - Math.max(utf8Len(prefix), utf8Len(concHead)) - 1;
-      const pieces = escaped === "" ? [""] : splitForConc(escaped, Math.max(room, 16));
+      const room = Math.max(maxBytes - Math.max(utf8Len(prefix), utf8Len(concHead)) - 1, 16);
+      // Der Regelfall ohne Zählen: höchstens drei Bytes je UTF-16-Einheit.
+      const pieces = escaped.length * 3 <= room ? [escaped] : splitForConc(escaped, room);
       pieces.forEach((piece, pi) => {
         const p = pi === 0 ? prefix : concHead;
         out.push(piece === "" ? p : `${p} ${piece}`);
@@ -677,12 +679,20 @@ function languageName(lang: string | undefined): string | undefined {
 /** Kopftags, die nur das frühere Programm beschreiben — nicht übernehmen. */
 const FOREIGN_HEADER_PATHS = new Set(["SOUR", "DATE", "GEDC", "CHAR", "DEST", "FILE"]);
 
-export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): WriteResult {
+export const writeGedcom = (doc: GedcomDocument, options: WriteOptions = {}): WriteResult => runSync(writeSteps(doc, options));
+
+/** Dasselbe mit Pausen für die Ereignisschleife (lib/pace.ts) — für den Export großer Bestände. */
+export const writeGedcomPaced = (doc: GedcomDocument, options: WriteOptions = {}): Promise<WriteResult> => runPaced(writeSteps(doc, options));
+
+function* writeSteps(doc: GedcomDocument, options: WriteOptions): Steps<WriteResult> {
   const idMap = buildIdMap(doc);
   const includeExt = options.includeExtensions ?? true;
   const b = new Builder(idMap, includeExt, doc);
   const maxBytes = options.maxLineBytes ?? 255;
-  const records: GedcomNode[] = [];
+  // Jeder Datensatz wird gleich zu Zeilen — der Knotenbaum aller zusammen
+  // läge sonst zusätzlich im Speicher.
+  const lines: string[] = [];
+  const write = (record: GedcomNode) => serialize(record, 0, lines, maxBytes);
 
   // --- Kopf
   const now = gedcomDate(options.now ?? new Date());
@@ -718,11 +728,11 @@ export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): Wr
       ),
     );
   }
-  records.push(head);
+  write(head);
 
   // --- Einsender
   if (extraSubmitter) {
-    records.push({ tag: "SUBM", xref: submitterId, children: [node("NAME", options.submitterName ?? "Stammbaum-Export")] });
+    write({ tag: "SUBM", xref: submitterId, children: [node("NAME", options.submitterName ?? "Stammbaum-Export")] });
   }
   for (const s of doc.submitters) {
     const out: GedcomNode = { tag: "SUBM", xref: b.id(s.id), children: [node("NAME", s.name ?? options.submitterName ?? "Unbekannt")] };
@@ -732,7 +742,7 @@ export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): Wr
     out.children.push(...b.ids(s.externalIds));
     out.children.push(...b.stamps(s));
     b.merge(out, s.extensions);
-    records.push(out);
+    write(out);
   }
 
   // --- Personen und Familien
@@ -758,11 +768,20 @@ export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): Wr
     for (const c of f.children) addTo(index.asChild, c.childId, f);
     for (const pid of f.partners) addTo(index.asPartner, pid, f);
   }
-  for (const p of doc.persons) records.push(b.person(p, index, adoptionFamilies));
-  for (const f of doc.families) records.push(b.family(f, sexOf));
+  for (const p of doc.persons) {
+    yield;
+    write(b.person(p, index, adoptionFamilies));
+  }
+  for (const f of doc.families) {
+    yield;
+    write(b.family(f, sexOf));
+  }
 
   // --- Quellen, Archive, Notizen, Medien
-  for (const s of doc.sources) records.push(b.source(s));
+  for (const s of doc.sources) {
+    yield;
+    write(b.source(s));
+  }
   for (const r of doc.repositories) {
     const out: GedcomNode = { tag: "REPO", xref: b.id(r.id), children: [node("NAME", r.name ?? "")] };
     out.children.push(...b.address(r.address));
@@ -770,7 +789,7 @@ export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): Wr
     out.children.push(...b.ids(r.externalIds));
     out.children.push(...b.stamps(r));
     b.merge(out, r.extensions);
-    records.push(out);
+    write(out);
   }
   for (const n of doc.notes) {
     const out: GedcomNode = { tag: "NOTE", xref: b.id(n.id), value: n.content.original ?? n.content.text, children: [] };
@@ -778,23 +797,22 @@ export function writeGedcom(doc: GedcomDocument, options: WriteOptions = {}): Wr
     out.children.push(...b.ids(n.externalIds));
     out.children.push(...b.stamps(n));
     b.merge(out, n.extensions);
-    records.push(out);
+    write(out);
   }
   for (const m of doc.media) {
     const out: GedcomNode = { tag: "OBJE", xref: b.id(m.id!), children: b.mediaObjectChildren(m) };
     b.merge(out, m.extensions);
-    records.push(out);
+    write(out);
   }
   if (includeExt) {
     for (const r of doc.unknownRecords) {
       if (r.tag === "TRLR") continue; // Unterzeilen von TRLR sind in 5.5.1 nicht erlaubt
-      records.push(b.remap(r));
+      write(b.remap(r));
     }
   }
-  records.push({ tag: "TRLR", children: [] });
+  write({ tag: "TRLR", children: [] });
 
-  const lines: string[] = [];
-  for (const r of records) serialize(r, 0, lines, maxBytes);
+  yield;
   const eol = options.lineEnding ?? "\r\n";
   const text = lines.join(eol) + eol;
   return {

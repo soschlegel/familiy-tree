@@ -1074,8 +1074,14 @@ Start: `npm test` (oder `npm run test:watch`). Zwei Arten:
 - **`export-large.db.test.ts`** — Bestand über der Grenze von 32 767 Werten
   je Anweisung (6 600 erzeugte Personen mit 19 800 Ereignissen): Export
   vollständig (alles, eingeschränkter Benutzer, Familienauswahl, „Ab einer
-  Person“, GEDCOM), Familienzeitleiste, Statistik, Dublettenbausteine; dazu,
-  was Prisma selbst aufteilt und was nicht.
+  Person“, GEDCOM), Personenliste seitenweise, Familienzeitleiste,
+  Statistik, Dublettenbausteine; dazu, was Prisma selbst aufteilt und was
+  nicht.
+- **`export-unchanged.db.test.ts`** — GEDCOM-Export und Familienzeitleiste
+  liefern dasselbe wie vor dem Umbau für große Bestände: Prüfwerte an 3000
+  erzeugten Personen mit Paaren und an den Mock-Daten (unabhängig von der
+  Reihenfolge der Beziehungen); längste Zeit am Stück. Nach gewollten
+  Änderungen an Format oder Mock-Daten die Prüfwerte nachziehen.
 - **`gedcom-export-selection.db.test.ts`** — GEDCOM-Export mit
   Familienauswahl: nur Gewähltes, keine hängenden Verweise, gültiges
   GEDCOM, Rechte.

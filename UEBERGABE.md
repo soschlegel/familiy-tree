@@ -13,7 +13,18 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   Portainer aktualisiert den Stack von dort. **Ein Merge ist ein
   Produktiv-Deployment auf echte Daten.**
 - `optimierung` = Arbeitsbranch.
-- Release **2026-12-29.1** vorbereitet. Hilfe als Fenster über der Seite
+- Release **2026-12-29.2** über Pull Request #15 (Vitest 1994 bestanden,
+  keiner übersprungen; E2E 654 bestanden, 1 übersprungen — im ersten
+  Versuch scheiterte einmalig `e2e/read/data-page.spec.ts` am Wechsel zu
+  „Orte zuordnen“, die Wiederholung lief durch; keine Migration): GEDCOM-Export und Sicherung
+  bauen Zuordnungen einmal vorab auf (`lib/group-by.ts`) und machen Pausen
+  über `lib/pace.ts` — bei 12 000 Personen 6 statt 25 s, der Server ist
+  höchstens rund 0,1 s am Stück belegt; `searchPersons` liefert ohne
+  `limit` höchstens `MAX_PAGE_SIZE` (1000) je Antwort; die Familienzeitleiste
+  gruppiert Ereignisse einmal (`lib/services/timeline.ts`). Gleichheit der
+  Export-Ausgabe über feste Prüfwerte in `tests/export-unchanged.db.test.ts`
+  — nach gewollten Änderungen am Format oder an den Mock-Daten nachziehen.
+- Release **2026-12-29.1** über Pull Request #14 ausgerollt. Hilfe als Fenster über der Seite
   (`components/HelpWindow.tsx`, gemeinsames Fenster `ModalDialog`, Route
   `GET /api/help/[topic]`, Verlauf in `lib/help/trail.ts`; `newTab` an
   `HelpLink` entfällt). Gleichzeitige Änderungen für Ereignisse,
@@ -27,9 +38,8 @@ aktuell halten — Erledigtes streichen, keine Paketgeschichte sammeln.
   (`lib/in-chunks.ts`) — Postgres nimmt höchstens 32 767 Werte je
   Anweisung, und Prisma teilt nur eine einzelne Liste ohne weitere Werte
   selbst auf; neue Abfragen über Listen, die mit dem Bestand wachsen,
-  gehören über diesen Helfer. Keine Migration. Offen und als Aufgaben im
-  Brain: GEDCOM-Export blockiert bei großen Beständen den Server,
-  `searchPersons` ohne `limit`, sehr große Sicherung im Speicher. Prüfstand:
+  gehören über diesen Helfer. Keine Migration. Offen und als Aufgabe im
+  Brain: sehr große Sicherung im Speicher (Export in Stücken schreiben). Prüfstand:
   Schema-Vergleich ohne Abweichung, Typecheck, Lint, Vitest 1990 bestanden
   und 0 übersprungen, `npm run test:e2e` 654 bestanden, 1 übersprungen. Nur
   an Mock-Daten und in Chromium geprüft.
