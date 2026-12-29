@@ -10,6 +10,7 @@ import {
   type ExportSelection,
 } from "../export-selection";
 import { collectLineage, type LineageCounts, type LineageOptions } from "../export-lineage";
+import { groupBy } from "../group-by";
 import { forbiddenError, notFoundError, validationError } from "./errors";
 import { resolvePersonRedirect } from "./redirects";
 
@@ -175,12 +176,11 @@ export async function exportFamilyOverview(scope: Scope): Promise<ExportFamilyOv
     }),
     scope.isAdmin ? prisma.person.count({ where: { families: { none: {} } } }) : Promise.resolve(null),
   ]);
-  const ofPerson = new Map<string, string[]>();
-  for (const m of memberships) {
-    const list = ofPerson.get(m.personId);
-    if (list) list.push(m.familyId);
-    else ofPerson.set(m.personId, [m.familyId]);
-  }
+  const ofPerson = groupBy(
+    memberships,
+    (m) => m.personId,
+    (m) => m.familyId,
+  );
   const counts = new Map<string, number>();
   for (const ids of ofPerson.values()) {
     const key = ids.sort().join(",");

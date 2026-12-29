@@ -54,6 +54,7 @@ import {
 } from "./duplicates";
 import { firstGivenKey, nameKey } from "./name-keys";
 import { runPaced, runSync, type Steps } from "./pace";
+import { groupBy } from "./group-by";
 
 export type LinkPerson = DupPerson & { group: string };
 
@@ -387,8 +388,7 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
       const rb = find(e.b);
       if (ra !== rb) uf.set(ra, rb);
     }
-    const members = new Map<string, string[]>();
-    for (const id of new Set(live.flatMap((e) => [e.a, e.b]))) members.set(find(id), [...(members.get(find(id)) ?? []), id]);
+    const members = groupBy(new Set(live.flatMap((e) => [e.a, e.b])), find);
     for (const list of members.values()) {
       yield;
       if (list.length <= 2) continue;
@@ -427,14 +427,11 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
   // 5. Brücken
   const before = components(people);
   const acceptedList = [...accepted.values()];
-  const between = new Map<string, LinkPair[]>();
-  for (const p of acceptedList) {
+  const between = groupBy(acceptedList, (p) => {
     const ca = before.find(p.a);
     const cb = before.find(p.b);
-    if (ca === cb) continue;
-    const key = pk(ca, cb);
-    between.set(key, [...(between.get(key) ?? []), p]);
-  }
+    return ca === cb ? null : pk(ca, cb);
+  });
   for (const list of between.values()) {
     const only = list.length === 1;
     for (const p of list) {
@@ -465,8 +462,7 @@ function* linkImportsSteps(people: LinkPerson[], options: LinkOptions): Steps<Li
     const rb = find(p.b);
     if (ra !== rb) parent.set(ra, rb);
   }
-  const cl = new Map<string, string[]>();
-  for (const id of new Set(sure.flatMap((p) => [p.a, p.b]))) cl.set(find(id), [...(cl.get(find(id)) ?? []), id]);
+  const cl = groupBy(new Set(sure.flatMap((p) => [p.a, p.b])), find);
   const bridgeCount = new Map<string, { groups: [string, string]; count: number }>();
   for (const p of sure) {
     if (!p.bridge) continue;

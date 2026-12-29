@@ -18,6 +18,7 @@ import {
   type LineageResult,
 } from "../../lib/services";
 import { ref } from "../format";
+import { groupBy } from "../../lib/group-by";
 import {
   type ToolContext,
   type Data,
@@ -42,16 +43,15 @@ function generationLabel(n: number, direction: "up" | "down"): string {
 
 function lineageOut(r: LineageResult, direction: "up" | "down", limit: number): Data {
   const entries = r.entries.slice(0, limit);
-  const groups = new Map<number, unknown[]>();
-  for (const e of entries) {
-    const list = groups.get(e.generation) ?? [];
-    list.push({
+  const groups = groupBy(
+    entries,
+    (e) => e.generation,
+    (e) => ({
       ...ref(e.person),
       viaPersonId: e.viaPersonId,
       ...(e.subtype !== "BIOLOGICAL" ? { subtype: e.subtype } : {}),
-    });
-    groups.set(e.generation, list);
-  }
+    }),
+  );
   return {
     root: ref(r.root),
     generationsRequested: r.generations,

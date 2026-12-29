@@ -20,6 +20,7 @@
  * `findBloodRelation`.
  */
 import type { GraphEdge, GraphIndex } from "./graph";
+import { groupBy } from "./group-by";
 import { ancestorDistances, bloodRelationTerm, stepTerm, type Sex, type Side } from "./kinship";
 
 /** Elternschaften, die eine Abstammungslinie begründen (wie lib/kinship.ts). */
@@ -157,13 +158,7 @@ export function bloodConnections(
       if (other !== id && ownSet.has(other) && key(other) === key(id)) union(id, other);
     }
   }
-  const groups = new Map<string, string[]>();
-  for (const id of own) {
-    const r = find(id);
-    const list = groups.get(r);
-    if (list) list.push(id);
-    else groups.set(r, [id]);
-  }
+  const groups = groupBy(own, find);
 
   const result: BloodConnection[] = [];
   for (const members of groups.values()) {

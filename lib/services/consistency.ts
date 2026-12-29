@@ -7,6 +7,7 @@ import {
   type ConsistencyKind,
   type ConsistencySeverity,
 } from "../consistency";
+import { groupBy } from "../group-by";
 import { toPersonBrief, type PersonBrief } from "./dto";
 import { loadGraph } from "./graph-data";
 
@@ -56,13 +57,11 @@ export async function findInconsistencies(
   ]);
   const visible = [...graph.persons.values()].filter((p) => p.visible);
   const visibleIds = new Set(visible.map((p) => p.id));
-  const eventsOf = new Map<string, ConsistencyEvent[]>();
-  for (const { personId, ...e } of eventRows) {
-    if (!personId || !visibleIds.has(personId)) continue;
-    const list = eventsOf.get(personId) ?? [];
-    list.push(e);
-    eventsOf.set(personId, list);
-  }
+  const eventsOf = groupBy(
+    eventRows.filter((e) => e.personId && visibleIds.has(e.personId)),
+    (e) => e.personId,
+    ({ personId: _personId, ...e }): ConsistencyEvent => e,
+  );
 
   let issues = findConsistencyIssues(
     visible.map((p) => ({ ...p, events: eventsOf.get(p.id) ?? [] })),

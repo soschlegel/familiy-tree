@@ -18,6 +18,7 @@ import { loadMergeSnapshot, mergePersons, planMerge, summarizePlan } from "./mer
 import { audit, auditActor } from "../audit";
 import { nameChangeSet } from "../change-sets";
 import { personName } from "../person-name";
+import { groupBy } from "../group-by";
 
 /**
  * Importe verbinden (Recherche → „Importe verbinden“, nur Administratoren):
@@ -356,8 +357,7 @@ async function clustersOf(run: ConnectRun): Promise<{ clusters: { keep: string; 
     const rb = find(p.b.id);
     if (ra !== rb) uf.set(ra, rb);
   }
-  const groups = new Map<string, string[]>();
-  for (const id of new Set(acc.flatMap((p) => [p.a.id, p.b.id]))) groups.set(find(id), [...(groups.get(find(id)) ?? []), id]);
+  const groups = groupBy(new Set(acc.flatMap((p) => [p.a.id, p.b.id])), find);
   const ids = [...groups.values()].flat();
   const rows = await inChunks(ids, (part) =>
     prisma.person.findMany({

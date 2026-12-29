@@ -3674,13 +3674,28 @@ dasselbe, nur die Pausen unterscheiden sich.
 `gedcom-export`, `timeline`.
 
 ### lib/group-by.ts
-**Zweck:** `groupBy(zeilen, schlüssel)` — Zeilen einmal nach ihrem Träger
-gruppieren, statt je Träger die ganze Liste zu durchsuchen (das wächst
-quadratisch mit dem Bestand). Reihenfolge je Gruppe wie in der Liste; Zeilen
-ohne Schlüssel fehlen.
+**Zweck:** `groupBy(zeilen, schlüssel, wert?)` — Zeilen einmal nach einem
+Schlüssel gruppieren, statt je Träger die ganze Liste zu durchsuchen (das
+wächst quadratisch mit dem Bestand). `wert` bestimmt, was je Zeile in die
+Gruppe kommt; ohne ihn die Zeile selbst.
 
-**Benutzt von:** Dienste `gedcom-export`, `timeline`. **Tests:**
-`tests/export-unchanged.db.test.ts`.
+**Regeln:** Gruppen in der Reihenfolge ihrer ersten Zeile, innerhalb der
+Gruppe wie in der Liste. Zeilen, deren Schlüssel `null` oder `undefined` ist,
+fehlen; leerer Text und 0 sind gültige Schlüssel. Einfache Gruppierungen
+nicht mehr von Hand bauen. Von Hand bleibt es, wo mehr geschieht: eine Zeile
+in mehreren Gruppen (`lib/graph.ts`, `lib/tree-layout.ts`,
+`lib/duplicates.ts`), Einträge ohne Wiederholung (`lib/export-lineage.ts`,
+`lib/biography.ts`), `null` als eigene Gruppe (`lib/map/year.ts`), Pausen
+zwischen den Zeilen oder Laden in Teilen (`import-xref-check`,
+`import-apply`).
+
+**Benutzt von:** `lib/descendant-rings.ts`, `lib/kinship-chain.ts`,
+`lib/import-linking.ts`, `lib/map/build.ts`, `lib/places/region-codes.ts`,
+Dienste `attached-media`, `consistency`, `duplicates`, `export-selection`,
+`gedcom-export`, `gedcom-import`, `import-apply`, `import-cleanup`,
+`import-linking`, `import-suggestions`, `merge`, `origin`, `timeline`, die
+Quellenseite und `mcp/tools/relationships.ts`. **Tests:**
+`tests/group-by.test.ts`, `tests/export-unchanged.db.test.ts`.
 
 ### lib/in-chunks.ts
 **Zweck:** Abfragen über beliebig viele Kennungen in Teilen zu 5000

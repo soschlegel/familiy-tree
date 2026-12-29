@@ -10,6 +10,7 @@ import { CitationLink } from "@/components/CitationLink";
 import { formatDateOf, lifeSpan } from "@/lib/tree-layout";
 import { PARTNER_SUBTYPE_LABEL } from "@/lib/partner-labels";
 import { RESTRICTED_NAME, personName } from "@/lib/person-name";
+import { groupBy } from "@/lib/group-by";
 import { LockIcon } from "@/components/PersonNode";
 import { DeleteSourceButton } from "@/components/DeleteSourceButton";
 
@@ -110,9 +111,7 @@ export default async function SourcePage({
   // vermutlich doppelt erfasst) und seitenweise — Quellen aus Importen haben
   // oft tausende Belege.
   const groupKey = (t: CitationTarget) => (t.kind === "person" ? `p:${t.person.id}` : `r:${t.relationshipId}`);
-  const groups = new Map<string, typeof citations>();
-  for (const c of citations) groups.set(groupKey(c.target), [...(groups.get(groupKey(c.target)) ?? []), c]);
-  const groupList = [...groups.values()];
+  const groupList = [...groupBy(citations, (c) => groupKey(c.target)).values()];
   const pageCount = Math.max(1, Math.ceil(groupList.length / GROUPS_PER_PAGE));
   const page = Math.min(pageCount, Math.max(1, Number(seite ?? 1) || 1));
   const shown = groupList.slice((page - 1) * GROUPS_PER_PAGE, page * GROUPS_PER_PAGE);
