@@ -207,6 +207,9 @@ Eine Exportdatei im eigenen Format (JSON oder ZIP) spielt der Administrator unte
 - **Zusammengeführte Personen kommen nicht zurück.** Hast du nach der Sicherung zwei Einträge zusammengeführt, bleibt es bei einem. Die Vorschau nennt diese Personen: Leere Felder werden aus der Datei ergänzt, abweichende Angaben bleiben, wie sie in der App stehen.
 - **Beziehungen folgen denselben Regeln wie in der App.** Gäbe die Datei einem Kind einen dritten leiblichen Elternteil oder machte sie jemanden zu seinem eigenen Vorfahren, wird diese Beziehung ausgelassen; die Vorschau nennt sie als Hinweis.
 - **Ganz oder gar nicht:** Bricht der Import ab, ist nichts geändert.
+- **Große Dateien:** Auch Sicherungen mit vielen Gigabyte Bildern gehen. Zuerst wird die Datei hochgeladen — der Knopf zeigt, wie weit es ist. **Lass die Seite so lange offen**; verlässt du sie, bricht das Hochladen ab. Prüfen und Einspielen können danach noch viele Minuten dauern, vor allem mit vielen Bildern.
+- **Seite während des Einspielens geschlossen?** Das Einspielen läuft auf dem Server zu Ende. Ob es fertig ist, siehst du in der **Änderungsgeschichte** am Eintrag „Daten eingespielt“.
+- **Meldung „unvollständig“ oder „beschädigt“:** Die Datei ist beim Herunterladen oder Kopieren kaputtgegangen. Nimm eine andere Kopie. Ist nur ein einzelnes Bild beschädigt, wird es ausgelassen und in den Hinweisen genannt.
 
 Personen, die du nach der Sicherung **gelöscht** hast, legt der Import wieder an.
 

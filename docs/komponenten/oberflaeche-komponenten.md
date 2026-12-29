@@ -32,7 +32,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `HelpAnchor`, `FooterHelpLink`), `HelpWindow`, `ModalDialog`,
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport` (mit `backup-upload`), `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -241,7 +241,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Zweck:** Gemeinsame Teile der Werkzeugleiste aller Baumansichten: `TreeViewSwitch` (Knopfgruppe „Fokus / Generationen / Zeitstrahl / Ringe“, `role="group"`, `aria-pressed`, Testkennungen `tree-view-<ansicht>`), `TREE_VIEWS`, `FullscreenIcon` und `FULLSCREEN_BUTTON_CLASS` (Aussehen des Vollbild-Knopfs).
 
-**Wo eingesetzt:** `FamilyTree`, `AncestorRings`.
+**Wo eingesetzt:** `FamilyTree`, `AncestorRings`; Symbol und Aussehen des Vollbild-Knopfs auch in `MapBackdrop` (`MapFullscreenButton`).
 
 **Server oder Client:** Client.
 
@@ -253,9 +253,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 ### components/useTreeFullscreen.ts
 
-**Zweck:** Hook für das Vollbild der Baumfläche: Zustand, Ein-/Ausschalten, Escape, Zurück-Taste, Stilllegen der übrigen Seite. Exportiert außerdem `FULLSCREEN_PARAM` (`"vollbild"`, definiert in `components/tree-url.ts`).
+**Zweck:** Hook für das Vollbild der Baumfläche: Zustand, Ein-/Ausschalten, Escape, Zurück-Taste, Stilllegen der übrigen Seite; seit dem Vollbild der Karte gemeinsam mit `/map` (der Name blieb). Exportiert außerdem `FULLSCREEN_PARAM` (`"vollbild"`, definiert in `components/tree-url.ts`).
 
-**Wo eingesetzt:** `FamilyTree` und `AncestorRings` (gleiche Überlagerung, gleicher Knopf).
+**Wo eingesetzt:** `FamilyTree` und `AncestorRings` (gleiche Überlagerung, gleicher Knopf), `MapExplorer` und `LifePathMap` (Überlagerung `MAP_FULLSCREEN_CLASS`, Knopf `MapFullscreenButton` in `MapBackdrop`).
+
+**Parameter:** `overlay` (Ref der Überlagerung) und optional `volatile`: Adressparameter, die die Seite im Vollbild selbst fortschreibt (Karte: `jahr`). Sie bleiben beim Vergleich „stammt der Eintrag vom Einschalten?“ außer Betracht, sonst bliebe nach einem Jahreswechsel ein überzähliger Verlaufseintrag zurück. Als Konstante außerhalb der Komponente übergeben.
 
 **Verhalten:**
 
@@ -268,7 +270,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Server oder Client:** Client.
 
-**Tests:** `e2e/read/mobile.spec.ts` („Vollbild ein und aus …“), `e2e/read/tree-whole.spec.ts` („Adresse mit vollbild=1 …“).
+**Tests:** `e2e/read/mobile.spec.ts` („Vollbild ein und aus …“), `e2e/read/tree-whole.spec.ts` („Adresse mit vollbild=1 …“), Karte: `e2e/read/map-fullscreen.spec.ts`.
 ### components/PersonNode.tsx
 
 **Zweck:** React-Flow-Knoten für eine Person oder eine Doppelkarte (Paar mit Verbindungsstück). Exportiert außerdem `TreeNavContext` (Klickverhalten), `FavoritesContext` (Favoriten des Benutzers als Menge), die Symbole `FocusIcon`, `OpenIcon`, `LockIcon` sowie die Typen `PersonNodeData` und `HiddenKin`.
@@ -462,14 +464,17 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 - *Zeitgeschichte:* Zeile „Zeitgeschichte <Jahr>: …“ unter der Zählzeile mit den Ereignissen, die das (nachlaufende) Jahr berühren (`eventsInYear` aus `lib/history/events.ts`) — geordnet nach Geltungsbereich (`partitionByArea`): zuerst die zu den Orten passenden, an denen im Jahr Personen der Auswahl lebten (Gebiet je Ort `MapPlace.ar`, einmal mitgeliefert; nur Orte auf der Karte), Ort vor Land, dann „überall“; Ereignisse anderer Gegenden eingeklappt darunter („N Ereignisse anderer Gegenden“, `map-history-foreign`). Ohne Ort mit Gebiet bleibt die Reihenfolge nach der Zeit. Titel mit Jahren, Art/Region/Beschreibung als Tooltip, bei unbestätigten KI-Einträgen der Vermerk „von KI, ungeprüft“ (`HistoryAiNote`, auch im Tooltip der Marke), sonst „kein Ereignis aus der Liste“ (bzw. „kein Ereignis aus der Gegend der Personen“, wenn nur andere Gegenden betroffen sind), Kontexthilfe `zeitgeschichteKarte`; unter dem Balkenband feine Marken je Ereignis (Bahnen wie im Baum, nur Schmuck). Kästchen „Zeitgeschichte“ (`HistoryToggle`) in der ersten Zeile der Zeitreise; aus = weder Zeile noch Marken.
 
-- *Zeitstrahl (Jahr):* über dem Regler ein Balkenband „Lebende je Jahr“ (`aliveByYear`, nur Schmuck, das aktuelle Jahr markiert); Schiebefeld über die ganze Spanne `yearMin`…`yearMax` (44 px hoch; Pfeile ±1, Bild-auf/-ab ±10, Pos1/Ende; `aria-valuetext` mit Jahr und Zahl der Lebenden); Knöpfe −10/−1/+1/+10 (mindestens 44 × 44 px, am Rand gesperrt); Feld „Gehe zu“ (Eingabetaste oder Verlassen übernimmt, `clampYear` begrenzt auf die Spanne, Unsinn stellt das alte Jahr wieder her). Jede Wahl von Hand hält das Abspielen an. Das Jahr wird ohne Neuladen in `?jahr=` geschrieben (nicht während des Abspielens).
-- *Abspielen:* „Abspielen“ → „Pause“ → „Weiter“ (ein Jahr je Takt, Tempo langsam 400 ms/normal 160 ms/schnell 60 ms, hält am Ende; startet am Ende wieder vorn). Bei `prefers-reduced-motion: reduce` gibt es weder Knopf noch Tempo, nur einen Hinweis — die Schritt-Knöpfe bleiben.
+- *Zeitstrahl (Jahr):* über dem Regler ein Balkenband „Lebende je Jahr“ (`aliveByYear`, nur Schmuck, das aktuelle Jahr markiert); Schiebefeld über die ganze Spanne `yearMin`…`yearMax` (44 px hoch; Pfeile ±1, Bild-auf/-ab ±10, Pos1/Ende; `aria-valuetext` mit Jahr und Zahl der Lebenden); Knöpfe −10/−1/+1/+10 (mindestens 44 × 44 px, am Rand gesperrt); Feld „Gehe zu“ (Eingabetaste oder Verlassen übernimmt, `clampYear` begrenzt auf die Spanne, Unsinn stellt das alte Jahr wieder her). Jede Wahl von Hand hält das Abspielen an. Das Jahr wird ohne Neuladen in `?jahr=` geschrieben: ersetzt den Verlaufseintrag (nie ein neuer), nicht während des Abspielens und erst, wenn es 250 ms steht — Safari begrenzt die Zahl der Adressänderungen beim Ziehen. Das Feld „Gehe zu“ hält das Abspielen schon beim Fokus an — sonst überschriebe der nächste Takt Markierung und Eingabe.
+- *Abspielen:* „Abspielen“ → „Pause“ → „Weiter“ (ein Jahr je Takt; Tempo langsam 1, normal 2, schnell 5 Jahre je Sekunde — so bleibt jedes Jahr lesbar). Hält am letzten Jahr an, von dort startet es wieder vorn; hält außerdem an, sobald der Tab in den Hintergrund geht (`visibilitychange`, dann „Weiter“). *Last:* keine Anfrage je Jahr — alle Jahre sind geladen, gerechnet wird im Browser; der nächste Takt beginnt erst, wenn das Jahr gezeichnet ist, auf langsamen Geräten stauen sich also keine Jahre. Startet nie von selbst, deshalb auch bei `prefers-reduced-motion: reduce` vorhanden; Kreise wechseln immer ohne Übergang. Kontexthilfe `karteAbspielen` neben „Tempo“.
+- *Jahr auf der Karte:* `MapYear` unten links über „heutige Grenzen“, im Vollbild mit der Zahl der Lebenden darunter; Beschriftungen halten die Ecke frei. Nur für das Auge (`aria-hidden`).
+- *Ansage:* Beim Abspielen schweigen Jahr (`output` mit `aria-live="off"`) und Zählzeile. Beim Anhalten nennt ein unsichtbarer Status (`map-announce`) Jahr und Zahl der Lebenden; im Vollbild, wo die Zählzeile fehlt, auch jedes von Hand gewählte Jahr.
+- *Vollbild:* `useTreeFullscreen` (`?vollbild=1`, Escape, Zurück, übrige Seite `inert`), Knopf `map-fullscreen` oben rechts auf der Karte. Die Komponente selbst wird zur Überlagerung (`data-fullscreen`): oben der Zeitstrahl, darunter die Karte über den ganzen Rest; Zahlen, Zeitgeschichte-Zeile, Legende, Ortstabelle und Schritt-Knöpfe (auf dem Telefon hinter „Mehr“) sind ausgeblendet. Die Liste „Wer lebte …?“ ist zunächst zu; „Liste“ (`map-list-toggle`) oder die Wahl eines Kreises öffnet sie rechts (Telefon: unten, höchstens 40 % der Höhe), „Schließen“ setzt den Fokus auf die Karte. Nach dem Beenden wird `jahr` in der Adresse nachgezogen (der Eintrag davor kennt noch das alte).
 - *Zählzeile:* Lebende, davon auf der Karte, „ohne bekannten Ort“ und „Ort nicht auf der Karte“ als anklickbare Auswahl; `aria-live` nur, wenn nicht abgespielt wird.
 - *In diesem Jahr:* aufklappbare Zeile (`details`) mit Zahl der Geburten (ersatzweise Taufe), Hochzeiten und Todesfälle (ersatzweise Beerdigung) des Jahres, aufgeklappt drei Namenslisten mit Links (`eventsInYear`).
 - *Wer lebte …? (Seitenleiste):* ohne Auswahl alle Lebenden des Jahres (`livedInYear` — dieselben wie die Zählzeile) mit Zahl, Name (Link), Alter (`formatAge`) und Ort bzw. Lebensdaten; „Ordnen“ nach Ort (Standard, Gruppen mit Ortsknopf und Zahl, `groupLivedByPlace`), Name oder Alter (`sortLived`). Zunächst 100 Zeilen, „Alle … zeigen“. Liste und „In diesem Jahr“ rechnen mit `useDeferredValue` und dürfen beim Abspielen kurz nachlaufen. Kontexthilfe „?“ (`HelpLink` „zeitreise“).
 - *Karte:* Kartengrund über `MapBackdrop` (Grenzen, Küsten, Gradnetz, Ländernamen), Projektion und Ausschnitte aus `lib/map/projection.ts`. Kreisfläche wächst mit der Zahl (`radiusPx`: gut 8 px für eine Person, höchstens 64 px), ab etwa drei Personen mit Zahl (Schrift mit dem Kreis wachsend); mit Linien als Tortenstücke mit Farbe **und** Muster je Linie. Jeder Kreis hat einen weichen Schatten und einen hellen bzw. im Dunkeln dunklen Rand (`--map-dot-edge`); Zeigen färbt den Rand in `--map-ring`, der gewählte Kreis (`data-selected`) bekommt zusätzlich einen äußeren Ring mit Lichthof. Große Kreise liegen unten, kleine oben. Ortsnamen (`shortPlace`, Kurzform bis zum ersten Komma) stehen neben den Kreisen — für die größten 60 Orte rechts, links, oben oder unten, wo weder ein Kreis noch eine andere Beschriftung noch ein Bedienelement liegt (`placeLabels`), sonst entfallen sie; sie sind nicht anklickbar (`map-place-labels`). Die Ländernamen weichen Kreisen und Ortsnamen aus. Kreise und Beschriftungen erst nach dem Einhängen gezeichnet (Gleitkomma-Unterschiede Server/Browser).
 - *Fläche:* füllt die Breite ihres Containers; Höhe über das Seitenverhältnis (Telefon 4:5, ab `sm` 16:10), mindestens 300 px, höchstens 78 % der Bildschirmhöhe — wächst also in breiten Containern mit, ohne zum flachen Streifen zu werden.
-- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl über alle Jahre mit mindestens etwa 13° Länge Umgebung), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt.
+- *Bedienung:* Ziehen (Maus/ein Finger), zwei Finger und Mausrad zoomen, Knöpfe +/− oben rechts unter „Vollbild“ (`MapZoomButtons`; unter `md` 44 px, darüber 36 px), Ausschnitte „Orte“ (alle Orte der Auswahl über alle Jahre mit mindestens etwa 13° Länge Umgebung), „Europa“, „Welt“ oben links als zusammenhängende Leiste (`MapToolGroup`, gedrückt in Patina-Grün); unten links „heutige Grenzen“, unten rechts die Maßstabsleiste (`MapScale`). Auf der fokussierten Karte Pfeiltasten und +/−, der Rahmen zeigt dann den Fokus. Ein Klick nach echtem Ziehen wählt keinen Kreis. Größenänderungen behalten den gewählten Ausschnitt; ein selbst verschobener behält Mitte und gezeigte Fläche (`resizeViewBox`), Vollbild an/aus ist also umkehrbar.
 - *Startausschnitt:* die Hauptregion der Personen des Startjahres (`startBox` in `lib/map/start-view.ts`: mindestens 80 % der Personen, dazu alle nahen Orte auch anderer Jahre; weg fällt nur weit Entferntes). Dann ist keiner der drei Knöpfe gedrückt; zeigt er ohnehin alle Orte, gilt stattdessen „Orte“. Er ändert nur den Blick — Zahlen, Listen und Filter bleiben. Beim Jahreswechsel und Abspielen bleibt er stehen; bei neuer Auswahl (Vorfahren/alle, andere Bezugsperson) richtet er sich neu aus, solange niemand selbst verschoben oder gezoomt hat. Das Startjahr ist `defaultYear` (die meisten Personen an einem Ort der Karte) bzw. `?jahr=`.
 - *Auswahl:* Kreis, Ortszeile oder Ortsüberschrift der Liste filtert die Seitenleiste auf die Personen dort (Überschrift = Ort, Links zur Personenseite, Alter, ggf. Kurzzeichen, Hinweis bei nur Region/Land bekannt; „nach Ort“ wird dann „nach Name“) und setzt den Fokus auf deren Überschrift; „Alle Orte zeigen“ hebt den Filter auf.
 - *Ortstabelle:* „Orte im Jahr …“ unter der Legende über die volle Breite, bei genug Platz in mehreren Spalten (`flow-list`), zunächst 30 Zeilen, „Alle … Orte zeigen“.
@@ -481,7 +486,7 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 
 **Ruft auf:** `fetch("/geo/countries.json")` über `useCountries` (`MapBackdrop`, `loadCountries` aus `lib/map/countries.ts`; statische Datei, keine API-Route; gemeinsamer Zwischenspeicher mit `LifePathMap` und `PlaceMiniMap`). Die Kartendaten liefert die Seite serverseitig (`loadMapView`); keine API-Route aus der Komponente.
 
-**Tests:** `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Startausschnitt, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Kartengrund-Hilfen aus `lib/map/labels.ts`, Laufzeit), `tests/map-start-view.test.ts`, `tests/map.db.test.ts`. Pfeiltasten auf der Karte, Tempo und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
+**Tests:** `e2e/read/map-fullscreen.spec.ts` (Vollbild an/aus, Escape, Adresse und Verlauf, Liste, Abspielen mit Ende, Tempo, Anhalten von Hand und im Hintergrund, Jahr auf der Karte, Ansage, Telefon, „Bewegung reduzieren“, axe hell/dunkel); `e2e/read/map.spec.ts` (Kreise, Grenzen, Legende, Regler per Tastatur ohne Neuladen, Bild-ab, Schritt-Knöpfe, Jahreseingabe mit Begrenzung, Jahr in der Adresse, „Wer lebte“ mit Zahl gleich Zählzeile, Sortieren nach Alter, Kreis filtert die Liste, „In diesem Jahr“ aufklappen, Abspielen/Pause/Weiter, „Bewegung reduzieren“, Kreis-Auswahl, Ortsliste und Fokus, Startausschnitt, Ausschnitte/Zoom, axe, Telefon: Tippflächen ≥ 44 px, kein Querscrollen). Rechenlogik: `tests/map.test.ts` (`snapshot`, Zeitreise-Helfer, Projektion, `zoomAt`, `fitViewBox`, Kartengrund-Hilfen aus `lib/map/labels.ts`, Laufzeit), `tests/map-start-view.test.ts`, `tests/map.db.test.ts`. Pfeiltasten auf der Karte und „ohne bekannten Ort“-Auswahl sind nicht gezielt getestet. Zeitgeschichte: `e2e/read/history.spec.ts`, `e2e/write/history.spec.ts` (auch Block „Geltungsbereich“: passendes vorn, anderes eingeklappt); Rechenzeit der Ordnung je Jahr im Leistungstest von `tests/map.test.ts`.
 
 ### components/MapBackdrop.tsx
 
@@ -492,9 +497,11 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - `useCountries` — lädt die Ländergrenzen einmal je Seite (`loadCountries`).
 - `MapBackdrop` — zeichnet in ein `<svg>` von unten nach oben: Gradnetz (ein Pfad über den sichtbaren Ausschnitt, Abstand nach Zoomstufe über `graticuleStep`, Linie 1 px unabhängig vom Zoom), hellen Küstensaum und feine Küstenlinie (dieselben Länderpfade per `<use>` unter den Ländern, so bleibt nur die Meeresseite sichtbar — an Landgrenzen deckt das Nachbarland sie zu), die Länder (Fläche `--map-land`, Grenzen `--map-border` in der Breite `borderPx` je Zoomstufe; Tooltip mit dem Ländernamen, Test-Kennung über `countriesTestId`, bei `MapExplorer` `map-countries`) und die Ländernamen. Die Länderpfade sind einmal erzeugt (`memo`) und werden beim Verschieben nicht neu angelegt; Linienstärken und Schrift rechnen in Bildschirmpunkten.
 - *Ländernamen:* in Großbuchstaben, gesperrt, serif in `--map-label` mit Lichthof in Landfarbe, nur Schmuck (`aria-hidden`, keine Zeigerereignisse). Stehen am Beschriftungspunkt aus `countries.json` (sonst Mitte des größten Teilstücks, `mainBounds`), Schriftgröße 9–14 px nach Größe des Landes auf dem Bildschirm; nur wenn der Name ins größte Teilstück passt, ganz im Bild liegt und nichts berührt: größte Länder zuerst, Abstand 10 px zu anderen Namen und zu den Rechtecken in `avoid` (Kreise, Ortsnamen, Pillen, Bedienelemente).
-- `overlayRects` — Bereiche der schwebenden Bedienelemente (oben links Ausschnitt-Leiste, oben rechts Zoom, unten links „heutige Grenzen“, unten rechts Maßstab), die Beschriftungen frei lassen.
+- `overlayRects` — Bereiche der schwebenden Bedienelemente (oben links Ausschnitt-Leiste, oben rechts Vollbild und Zoom, unten links „heutige Grenzen“ und mit `year` das Jahr, unten rechts Maßstab), die Beschriftungen frei lassen.
 - `MapToolGroup`/`MapToolButton` — schwebende Knopfleiste auf halbdurchsichtiger Fläche mit Trennlinien; gedrückte Knöpfe (`aria-pressed`) in Patina-Grün; unter `md` 44 px, darüber 36 px; sichtbarer Fokus.
-- `MapZoomButtons` — „+“/„−“ oben rechts (zugängliche Namen „Hineinzoomen“/„Herauszoomen“).
+- `MapFullscreenButton` — „Vollbild“/„Vollbild beenden“ rechts oben, Aussehen wie im Stammbaum (`FULLSCREEN_BUTTON_CLASS`, `FullscreenIcon`); auf dem Telefon kurz „Beenden“, unter 360 px nur das Symbol, der zugängliche Name bleibt voll. `MAP_FULLSCREEN_CLASS` ist die Überlagerung dazu.
+- `MapYear` — Jahr groß unten links auf eigenem, fast deckendem Grund (Kontrast über Land, Meer und Kreisen), optional mit einer Zeile darunter; `aria-hidden`, lässt Klicks durch.
+- `MapZoomButtons` — „+“/„−“ rechts unter dem Vollbild-Knopf (zugängliche Namen „Hineinzoomen“/„Herauszoomen“).
 - `MapScale` — Maßstabsleiste unten rechts (`scaleBar`, für die Mitte des Ausschnitts, runde Strecke 1/2/5 × 10ⁿ km, etwa 90 px), nur Schmuck (`aria-hidden`, `map-scale`); entfällt, wenn sie unsinnig klein oder groß würde.
 - `MapBordersNote` — Hinweis „heutige Grenzen“ unten links.
 
@@ -564,13 +571,14 @@ Die Baumseite `app/tree/page.tsx` (Server-Komponente) entscheidet anhand der Adr
 - *Liste:* „Stationen“ bzw. „Generationen“ als nummerierte Liste (Knöpfe mindestens 44 px); Nummernkreis gestrichelt, wenn die Station nicht auf der Karte ist; ungenaue Daten ohne eigenen Hinweis (die Unsicherheit steht in der Angabe selbst: „um 1858“, „vor 1900“; reine Jahres- oder Monatsangaben ohne Zusatz); Hinweise „Ort nicht zugeordnet“, „Ort nicht zuordenbar“, „nur die Region/das Land bekannt“; bei Linien daneben der Link „Personenseite“ und oben der Grund des Endes („Weiter hinauf nicht freigegeben.“ …). Darunter „ohne Datum“ (ohne Nummer, nicht Teil des Wegs).
 - *Barrierefreiheit:* nichts nur über Farbe (Nummern, Liste, Legendensatz zu Pfeilen und Strichelung); SVG mit `role="img"` und `aria-label`; Liste als gleichwertige Alternative.
 - *Breiten:* Telefon Karte oben, Liste darunter; ab `lg` Liste rechts (22rem, ab `2xl` 26rem).
-- Farben über `--path-*` (hell/dunkel, `app/globals.css`) und `--map-*`. Kein „Abspielen“.
+- Farben über `--path-*` (hell/dunkel, `app/globals.css`) und `--map-*`. Kein „Abspielen“ und keine Jahresanzeige (es gibt keinen Jahresregler).
+- *Vollbild:* wie bei `MapExplorer` (`useTreeFullscreen`, `MapFullscreenButton`); die Karte füllt das Fenster, die Liste ist zunächst zu und geht über „Stationen“ bzw. bei Linien „Liste“ (`lifepath-list-toggle`) oder einen angetippten Punkt auf.
 
 **Server oder Client:** Client.
 
 **Ruft auf:** nur `useCountries` bzw. `loadCountries` (statische Datei); den Weg liefert die Seite serverseitig.
 
-**Tests:** `e2e/read/lifepath.spec.ts`; Logik `tests/life-path.test.ts`, Dienst `tests/life-path.db.test.ts`.
+**Tests:** `e2e/read/lifepath.spec.ts`, Vollbild in `e2e/read/map-fullscreen.spec.ts`; Logik `tests/life-path.test.ts`, Dienst `tests/life-path.db.test.ts`.
 
 ### components/Avatar.tsx
 
@@ -614,7 +622,7 @@ Globale Styles plus wenige gemeinsame Bausteinklassen statt einer Komponentenbib
 
 - `html` und `body` in Papierfarbe (kein heller/dunkler Streifen beim Überziehen). `body` mindestens sichtbare Höhe (`100dvh`, mit `100vh` als Rückfall davor — bewusst nicht als Tailwind-Klassen, wegen deren Reihenfolge).
 - Sichtbarer Tastaturfokus überall über `:focus-visible` (Messing-Umriss), Mausklicks ohne Rahmen.
-- `html.tree-fullscreen`: kein Scrollen der Seite, solange der Stammbaum im Vollbild ist (`useTreeFullscreen`).
+- `html.tree-fullscreen`: kein Scrollen der Seite, solange Stammbaum oder Karte im Vollbild ist (`useTreeFullscreen`).
 
 **Knopf- und Feldklassen (`@layer components`)**
 
@@ -1976,7 +1984,7 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
 ### components/HelpLink.tsx
 
 - **Zweck:** Kontexthilfe — kleiner Link, der die passende Stelle der Anwender-Hilfe im Fenster über der Seite zeigt ([HelpWindow](#componentshelpwindowtsx)); `HelpAnchor`, derselbe Link mit eigenem Aussehen (Dubletten-Hinweis, „Zusammenführen …“); `FooterHelpLink`, der Link „Hilfe“ in der Fußzeile (führt immer zur Hilfeseite).
-- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
+- **Wo eingesetzt:** `HelpLink` auf `/map` (in „Wie wird gezählt?“, beim Lebensweg in „Wie entsteht der Weg?“ und am Admin-Hinweis „Orte zuordnen“), `/admin/data` (Orte zuordnen), `/research/duplicates`, `/ai-access`, `/admin/settings`, `/admin/history`, im Installationshinweis (`InstallHint`), in `ReferencePanel` und `LineLegend`, Zeitgeschichte in der Legende des Zeitstrahls, in der Zeile der Zeitreise und neben „Tempo“ (`MapExplorer`) und im Lebenslauf (`PersonBiography`), im Konfliktkasten von `PersonForm`; `FooterHelpLink` in `app/layout.tsx` (nur angemeldet).
 - **Props:** `to` (Schlüssel aus `HELP_LINKS` in `lib/help/links.ts` — nie eine freie Adresse, damit der Test alle Ziele kennt), `label` (Standard „Wie funktioniert das?“), `compact` (nur „?“ im Kreis; Text dann als `sr-only` und Tooltip; Größe, Tippziel und Stelle siehe „Hilfe-Kreis — Regel“ im Gestaltungssystem), `className` (nur für die Reihenfolge in Werkzeugleisten), `testId`. Eine Eigenschaft für „neuer Tab“ gibt es nicht mehr: Das Fenster lässt Eingaben überall stehen.
 - **Verhalten:** Bleibt ein echter Link (`next/link`, `href` zur Hilfeseite, `data-testid="help-link"`, `aria-haspopup="dialog"`): Nur der gewöhnliche Klick öffnet das Fenster; ohne JavaScript, mit Strg-, Cmd-, Umschalt- oder mittlerem Klick geht es zur Hilfeseite. `prefetch={false}` — weder Hilfeseite noch Abschnitt werden vorab geladen. Hilfe-Links in der App nie als eigenen `next/link` bauen, sondern über `HelpLink` bzw. `HelpAnchor`. Neue Stellen: Ziel in `HELP_LINKS` ergänzen (Anker aus der Überschrift, siehe `slugify`).
 - **Server oder Client:** Client; in Server-Komponenten einsetzbar.
@@ -2157,9 +2165,12 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Text und Rückfrage sagen, dass Fehlendes und Leeres in der Datei nichts ändert. Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
   - Das Ergebnis zeigt Personen, Beziehungen, Bilder sowie, wenn der Server sie liefert, Lebensereignisse, weitere Namen, Quellen und Belege. Dazu kommen bis zu 8 Warnungen.
   - Sind Personen der Datei inzwischen zusammengeführt, listet ein eigener Block (`data-testid="import-merged"`, scrollt ab 16 rem) alle auf: alter → bleibender Eintrag, was ergänzt wird und was abweicht und bleibt.
+  - Hochladen (`components/backup-upload.ts`): in Stücken mit `File.slice`, der Browser hält die Datei nie ganz im Speicher. Der Knopf zeigt „Lade hoch… 42 %“, danach „Prüfe…“ bzw. „Spiele ein…“. Ein Stück wird nach einer kurzen Störung bis zu dreimal wiederholt.
+  - Hochgeladen wird einmal, vor der Vorschau; „Import ausführen“ benutzt dieselbe Datei auf dem Server. Eine andere Datei wählen oder die Seite verlassen verwirft sie (und bricht ein laufendes Hochladen ab). Ein schon laufendes Einspielen läuft weiter.
+  - Dauert Vorschau oder Einspielen lange, fragt die Karte weiter nach (Antwort 202).
   - Status und Fehler haben die Rollen `status` bzw. `alert`.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei).
+- **Ruft auf:** `POST /api/import/upload`, `PUT` und `DELETE /api/import/upload/[id]`, `POST` und `GET /api/import`.
 - **Tests:** `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/data-page.spec.ts`.
 
 ### components/ImportHistory.tsx

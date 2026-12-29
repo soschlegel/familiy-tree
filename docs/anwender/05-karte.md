@@ -4,7 +4,7 @@ Wo lebten die Vorfahren in einem bestimmten Jahr? Wie die Karte zählt, was mit 
 
 ## Was die Karte zeigt
 
-Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeitstrahl**. Für das gewählte Jahr steht jede Person, die damals lebte, an ihrem damaligen Ort. Je Ort gibt es einen Kreis; je mehr Personen, desto größer. Mit **Abspielen** wandert die Karte Jahr für Jahr durch die Zeit — wie du das Jahr wählst und wer daneben aufgelistet wird, steht unter [Zeitreise](05-karte.md#zeitreise-wer-lebte-in-diesem-jahr).
+Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeitstrahl**. Für das gewählte Jahr steht jede Person, die damals lebte, an ihrem damaligen Ort. Je Ort gibt es einen Kreis; je mehr Personen, desto größer. Mit **Abspielen** wandert die Karte Jahr für Jahr durch die Zeit — wie du das Jahr wählst und wer daneben aufgelistet wird, steht unter [Zeitreise](05-karte.md#zeitreise-wer-lebte-in-diesem-jahr). Unten links auf der Karte steht immer groß das gewählte Jahr, oben rechts der Knopf **Vollbild** (siehe [Abspielen und Vollbild](05-karte.md#abspielen-und-vollbild)).
 
 - **Bezugsperson**: Die Karte geht von deiner [Bezugsperson](04-stammbaum.md#bezugsperson) aus — derselben wie im Stammbaum. Oben steht dieselbe Leiste wie dort: Mit **Andere Person …** wählst du eine andere Bezugsperson; sie gilt dann auch im Stammbaum und im Forschungs-Fortschritt. **zurück zu mir** macht dich überall wieder zur Bezugsperson. Mehr unter [Bezugsperson wählen](04-stammbaum.md#bezugsperson-waehlen).
 - **Vorfahren** (Standard) zeigt die Bezugsperson und ihre Vorfahren, **Alle sichtbaren Personen** alle, die du sehen darfst.
@@ -12,7 +12,7 @@ Unter **Karte** im Menü siehst du eine Europa- bzw. Weltkarte mit einem **Zeits
 - Ein Klick auf einen Kreis listet die Personen dort, mit Link zur Personenseite.
 - Neben den Kreisen steht der Ortsname, wo Platz ist — liegen Orte dicht beieinander, fehlt er bei den kleineren; dann zeigt ihn der Kreis beim Darauf-Zeigen. Der gewählte Kreis bekommt einen dunklen Ring.
 - Auf der Karte stehen die Namen der Länder (wenn sie hineinpassen), feine Linien der Längen- und Breitengrade und unten rechts ein ungefährer **Maßstab**.
-- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** oben rechts. Beim Öffnen steht die Karte auf dem Jahr mit den meisten Personen und zeigt die Gegend, in der die meisten von ihnen lebten. Weit entfernte Orte — etwa von Auswanderern — können dabei außerhalb des Bildes liegen; gezählt werden sie trotzdem. **Orte** oben links zeigt alle Orte aller Jahre auf einmal, **Europa** und **Welt** den jeweiligen Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
+- Ziehen verschiebt die Karte, Mausrad bzw. zwei Finger zoomen, dazu die Knöpfe **+** und **−** rechts unter **Vollbild**. Beim Öffnen steht die Karte auf dem Jahr mit den meisten Personen und zeigt die Gegend, in der die meisten von ihnen lebten. Weit entfernte Orte — etwa von Auswanderern — können dabei außerhalb des Bildes liegen; gezählt werden sie trotzdem. **Orte** oben links zeigt alle Orte aller Jahre auf einmal, **Europa** und **Welt** den jeweiligen Ausschnitt. Unter der Karte stehen dieselben Angaben als Liste „Orte im Jahr …“.
 
 **Auf dem Handy** steht die Karte gleich oben. Darüber nennt eine Zeile die Auswahl und die Bezugsperson, zum Beispiel „Vorfahren · Bezugsperson: Anna Muster“ — tippe sie an, um beides zu ändern. Neben **Abspielen** klappt **Mehr** die übrigen Knöpfe der Zeitreise auf: Tempo, Zeitgeschichte, **Gehe zu** und die Schritte −10 bis +10. Die Zahlen und Listen folgen unter der Karte.
 
@@ -52,7 +52,7 @@ Ungenaue Daten zählen mit ihrem Jahr: „um 1850“, „vor 1850“ und „nach
 - mit der Tastatur auf dem Regler: Pfeiltasten ein Jahr, Bild-auf/Bild-ab zehn Jahre, Pos1/Ende an den Anfang bzw. das Ende,
 - unter **Gehe zu** eine Jahreszahl eintippen und die Eingabetaste drücken.
 
-**Abspielen** läuft Jahr für Jahr weiter; **Pause** hält an, **Weiter** setzt fort, unter **Tempo** wählst du langsam, normal oder schnell. Von selbst läuft nichts los — erst, wenn du auf **Abspielen** tippst. Das Jahr steht in der Adresse der Seite: Schickst du den Link weiter, öffnet sich die Karte im selben Jahr.
+Mit **Abspielen** läuft die Zeit von selbst weiter — mehr dazu im [nächsten Abschnitt](05-karte.md#abspielen-und-vollbild). Das Jahr steht in der Adresse der Seite: Schickst du den Link weiter, öffnet sich die Karte im selben Jahr.
 
 Neben der Karte (auf dem Telefon darunter) steht die Liste **„Wer lebte 1850?“**: alle Personen deiner Auswahl, die in diesem Jahr lebten, mit Alter und Ort und einem Link zur Personenseite. Oben steht die Zahl („23 Personen lebten 1850“). Unter **Ordnen** wählst du **nach Ort** (Standard, je Ort eine Überschrift), **nach Name** oder **nach Alter** (die Ältesten zuerst). Tippst du einen Kreis auf der Karte oder einen Ort an, zeigt die Liste nur die Personen dort; **Alle Orte zeigen** hebt das wieder auf.
 
@@ -76,6 +76,26 @@ Darüber steht die Zeile **In diesem Jahr**: wie viele Geburten, Hochzeiten und 
 
 > **Datenschutz:** Liste, Zahlen und die Zeile „In diesem Jahr“ enthalten nur Personen, die du sehen darfst. Eine Hochzeit erscheint nur, wenn du beide Partner sehen darfst.
 
+### Abspielen und Vollbild
+
+**Abspielen** beginnt beim gewählten Jahr und läuft Jahr für Jahr weiter: Kreise, Zahlen und Listen gehen mit, das laufende Jahr steht groß unten links auf der Karte. **Pause** hält an, **Weiter** setzt fort. Am letzten Jahr des Reglers bleibt die Karte stehen; tippst du dann noch einmal auf **Abspielen**, beginnt sie vorn. Von selbst läuft nichts los.
+
+Unter **Tempo** (auf dem Handy hinter **Mehr**) wählst du, wie schnell es geht:
+
+| Tempo | Jahre je Sekunde |
+|---|---|
+| langsam | 1 |
+| normal | 2 |
+| schnell | 5 |
+
+Wählst du selbst ein Jahr — mit dem Regler, einem Knopf oder unter **Gehe zu** —, hält das Abspielen an. Ebenso, wenn du zu einem anderen Tab wechselst.
+
+**Vollbild** oben rechts auf der Karte zeigt sie bildschirmfüllend, auf dem Handy wie am Computer:
+
+- Zeitstrahl, **Abspielen**, **Orte**/**Europa**/**Welt** und **+**/**−** bleiben erreichbar. Unter dem Jahr steht, wie viele Personen damals lebten.
+- Die Liste „Wer lebte …?“ ist zunächst zu. **Liste** (auf dem Handy hinter **Mehr**) oder ein Tipp auf einen Kreis öffnet sie, **Schließen** macht der Karte wieder Platz.
+- **Beenden:** mit **Vollbild beenden** (auf dem Handy **Beenden**) oben rechts, mit der Zurück-Taste des Handys oder am Computer mit der Taste Esc. Jahr und Ausschnitt bleiben.
+
 ### Zeitgeschichte in der Zeitreise
 
 Unter den Zahlen steht die Zeile **Zeitgeschichte 1848:** mit den allgemeinen Ereignissen, die das gewählte Jahr berühren — zum Beispiel „Revolution 1848/49 (1848–1849)“. Ein Zeitraum zählt in jedem seiner Jahre, ein einzelnes Ereignis nur in seinem Jahr. Fällt nichts aus der Liste in das Jahr, steht dort „kein Ereignis aus der Liste“. Steht hinter einem Ereignis **von KI, ungeprüft**, hat der KI-Assistent es ergänzt, und ein Administrator hat es noch nicht geprüft (siehe [Einträge der KI](12-einstellungen.md#eintraege-der-ki)).
@@ -88,7 +108,7 @@ Mit dem Kästchen **Zeitgeschichte** neben **Tempo** blendest du Zeile und Stric
 
 ## Lebensweg
 
-Die dritte Auswahl auf der Karte, **Lebensweg**, zeigt die Orte eines Lebens als Weg: nummerierte Punkte, verbunden durch leicht gebogene Linien mit Pfeilen in Wegrichtung, am Punkt das Jahr (neben, über oder unter dem Punkt — wo Platz ist). Führt der Weg hin und wieder zurück, biegen sich die beiden Linien in entgegengesetzte Richtungen. Liegen zwei Orte so nah beieinander, dass sich ihre Punkte überdecken würden, rücken die Punkte etwas auseinander; ein feiner Strich zeigt dann zum genauen Ort. Daneben (auf dem Telefon darunter) steht die Liste der **Stationen** mit Jahr, Ereignis und Ort. Tippst du eine Station in der Liste an, wird ihr Punkt auf der Karte hervorgehoben — und umgekehrt. **Ganzer Weg** passt den Ausschnitt wieder an den Weg an.
+Die dritte Auswahl auf der Karte, **Lebensweg**, zeigt die Orte eines Lebens als Weg: nummerierte Punkte, verbunden durch leicht gebogene Linien mit Pfeilen in Wegrichtung, am Punkt das Jahr (neben, über oder unter dem Punkt — wo Platz ist). Führt der Weg hin und wieder zurück, biegen sich die beiden Linien in entgegengesetzte Richtungen. Liegen zwei Orte so nah beieinander, dass sich ihre Punkte überdecken würden, rücken die Punkte etwas auseinander; ein feiner Strich zeigt dann zum genauen Ort. Daneben (auf dem Telefon darunter) steht die Liste der **Stationen** mit Jahr, Ereignis und Ort. Tippst du eine Station in der Liste an, wird ihr Punkt auf der Karte hervorgehoben — und umgekehrt. **Ganzer Weg** passt den Ausschnitt wieder an den Weg an. **Vollbild** oben rechts zeigt den Weg bildschirmfüllend; dort öffnet **Stationen** (bei der Vater- und Mutterlinie **Liste**) oder ein Tipp auf einen Punkt die Liste.
 
 Der Lebensweg gehört normalerweise zu deiner Bezugsperson; mit **Andere Person …** wählst du wie überall eine andere Bezugsperson.
 

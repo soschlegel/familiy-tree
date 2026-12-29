@@ -5,8 +5,20 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { placeLabels, separate, textWidth, type Rect } from "@/lib/map/labels";
 import { pointNumbers, type LifePath, type LineEnd, type PathStation } from "@/lib/map/life-path";
-import { fitViewBox, project, VIEWS, zoomAt, type ViewBox } from "@/lib/map/projection";
-import { MapBackdrop, MapBordersNote, overlayRects, MapScale, MapToolButton, MapToolGroup, MapZoomButtons, useCountries } from "./MapBackdrop";
+import { fitViewBox, project, resizeViewBox, VIEWS, zoomAt, type ViewBox } from "@/lib/map/projection";
+import {
+  MAP_FULLSCREEN_CLASS,
+  MapBackdrop,
+  MapBordersNote,
+  MapFullscreenButton,
+  overlayRects,
+  MapScale,
+  MapToolButton,
+  MapToolGroup,
+  MapZoomButtons,
+  useCountries,
+} from "./MapBackdrop";
+import { useTreeFullscreen } from "./useTreeFullscreen";
 
 /**
  * „Lebensweg“ auf der Karte (/map?mode=lebensweg): nummerierte Punkte,
@@ -16,6 +28,10 @@ import { MapBackdrop, MapBordersNote, overlayRects, MapScale, MapToolButton, Map
  * Liste. Dieselbe Kartentechnik wie MapExplorer (eigene SVG-Karte, Grenzen
  * aus public/geo/countries.json, Projektion lib/map/projection.ts); der Weg
  * selbst kommt fertig vom Server (lib/map/life-path.ts).
+ *
+ * Vollbild wie im Stammbaum (useTreeFullscreen, `?vollbild=1`): Die Karte
+ * füllt das Fenster, die Liste ist zunächst zu — „Stationen“ oder ein
+ * angetippter Punkt öffnet sie.
  *
  * Nichts hängt nur an der Farbe: Nummern an Punkten und in der Liste,
  * gestrichelte Teilstücke stehen zusätzlich in der Legende.
@@ -62,6 +78,11 @@ export function LifePathMap({
   const countries = useCountries();
   const [selected, setSelected] = useState<number | null>(null);
   const [size, setSize] = useState({ w: 960, h: 600 });
+  const sizeRef = useRef(size);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useTreeFullscreen(overlayRef);
+  // Nur im Vollbild von Belang: Liste der Stationen neben bzw. unter der Karte.
+  const [listOpen, setListOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -112,11 +133,11 @@ export function LifePathMap({
       const w = Math.round(entry.contentRect.width);
       const h = Math.round(entry.contentRect.height);
       if (w <= 0 || h <= 0) return;
-      setSize((old) => {
-        if (old.w === w && old.h === h) return old;
-        setBox((b) => (fitted ? fitHome(w, h) : fitViewBox(b, w, h)));
-        return { w, h };
-      });
+      const old = sizeRef.current;
+      if (old.w === w && old.h === h) return;
+      sizeRef.current = { w, h };
+      setSize({ w, h });
+      setBox((b) => (fitted ? fitHome(w, h) : resizeViewBox(b, w, h)));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -241,6 +262,7 @@ export function LifePathMap({
     const at = selected !== null ? stations.indexOf(selected) : -1;
     const next = stations[(at + 1) % stations.length];
     setSelected(next);
+    if (fullscreen.on) setListOpen(true);
     // Ohne Animation: respektiert „weniger Bewegung“ von selbst.
     requestAnimationFrame(() => itemRefs.current.get(next)?.scrollIntoView({ block: "nearest" }));
   };
@@ -295,27 +317,39 @@ export function LifePathMap({
       cand.push(label ? o.map((x) => x.rect) : []);
       opts.push(o);
     });
-    const chosen = placeLabels(cand, [...pills, ...overlayRects(size, { toolbarWidth: 130 })], size, 1);
+    const chosen = placeLabels(cand, [...pills, ...overlayRects(size, { toolbarWidth: fullscreen.on ? 230 : 130 })], size, 1);
     const at = opts.map((o, i) => o[Math.max(0, chosen[i])]);
-    const avoid = [...pills, ...cand.flatMap((c, i) => (c.length ? [c[Math.max(0, chosen[i])]] : [])), ...overlayRects(size, { toolbarWidth: 130 })];
+    const avoid = [...pills, ...cand.flatMap((c, i) => (c.length ? [c[Math.max(0, chosen[i])]] : [])), ...overlayRects(size, { toolbarWidth: fullscreen.on ? 230 : 130 })];
     return { at, avoid, shift };
     // spotNumbers/spotLabel hängen nur an path und kind.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spots, projected, box, unit, path, kind, size]);
+  }, [spots, projected, box, unit, path, kind, size, fullscreen.on]);
   const anySkipped = path.segments.some((s) => s.skipped);
   const merged = path.points.some((p) => p.stations.length > 1);
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]" data-testid="lifepath">
-      <div className="min-w-0 space-y-2">
-        <div ref={wrapRef} className="map-frame aspect-[4/5] max-h-[78vh] min-h-[300px] w-full sm:aspect-[16/10]">
+    <div
+      ref={overlayRef}
+      className={
+        fullscreen.on
+          ? `${MAP_FULLSCREEN_CLASS} sm:flex-row`
+          : "grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]"
+      }
+      data-testid="lifepath"
+      data-fullscreen={fullscreen.on ? "true" : undefined}
+    >
+      <div className={fullscreen.on ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0 space-y-2"}>
+        <div
+          ref={wrapRef}
+          className={`map-frame w-full ${fullscreen.on ? "min-h-0 flex-1" : "aspect-[4/5] max-h-[78vh] min-h-[300px] sm:aspect-[16/10]"}`}
+        >
           <svg
             ref={svgRef}
             viewBox={[box.x, box.y, box.w, box.h].map((v) => v.toFixed(2)).join(" ")}
             suppressHydrationWarning
             width="100%"
             height="100%"
-            className="relative block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
+            className="absolute inset-0 block cursor-grab touch-none select-none focus-visible:outline-none active:cursor-grabbing"
             role="img"
             aria-label={`Karte (heutige Grenzen): Weg mit ${path.points.length} ${path.points.length === 1 ? "Punkt" : "Punkten"}. Mit Pfeiltasten verschieben, Plus und Minus zoomen. Die Stationen stehen auch in der Liste.`}
             tabIndex={0}
@@ -477,7 +511,18 @@ export function LifePathMap({
             <MapToolButton aria-pressed={fitted} onClick={fitPath} data-testid="lifepath-fit">
               Ganzer Weg
             </MapToolButton>
+            {fullscreen.on && (
+              <MapToolButton
+                aria-expanded={listOpen}
+                aria-controls={`${ids}-stations`}
+                onClick={() => setListOpen((o) => !o)}
+                data-testid="lifepath-list-toggle"
+              >
+                {kind === "person" ? "Stationen" : "Liste"}
+              </MapToolButton>
+            )}
           </MapToolGroup>
+          <MapFullscreenButton on={fullscreen.on} onToggle={fullscreen.toggle} />
           {path.points.length === 0 && (
             <p className="absolute inset-x-4 top-1/2 z-[1] -translate-y-1/2 rounded-lg bg-surface/90 p-3 text-center text-sm shadow-card" data-testid="lifepath-empty">
               Keine Station hat einen Ort auf der Karte.
@@ -487,7 +532,7 @@ export function LifePathMap({
           <MapScale box={box} width={size.w} />
         </div>
         {!countries && <p className="text-xs muted">Karte wird geladen …</p>}
-        <p className="text-xs muted" data-testid="lifepath-legend">
+        <p className={`text-xs muted ${fullscreen.on ? "hidden" : ""}`} data-testid="lifepath-legend">
           Die Nummern zeigen die Reihenfolge, die Pfeile die Richtung des Wegs.
           {merged && " Aufeinanderfolgende Stationen am selben Ort sind ein Punkt."}
           {spots.length < path.points.length && " Kehrt der Weg an einen Ort zurück, stehen dort alle Nummern."}
@@ -495,7 +540,12 @@ export function LifePathMap({
         </p>
       </div>
 
-      <section className="card min-w-0 space-y-2 p-3" aria-labelledby={`${ids}-list`} data-testid="lifepath-list">
+      <section
+        id={`${ids}-stations`}
+        className={`card min-w-0 space-y-2 p-3 ${
+          fullscreen.on ? (listOpen ? "max-h-[40%] shrink-0 overflow-y-auto sm:max-h-none sm:w-80" : "hidden") : ""
+        }`}
+        aria-labelledby={`${ids}-list`} data-testid="lifepath-list">
         <h2 id={`${ids}-list`} className="font-serif text-lg font-semibold">
           {kind === "person" ? "Stationen" : "Generationen"}
         </h2>

@@ -26,7 +26,7 @@ Test-Briefkasten).
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `layer-place`, `birth-estimate`, `tree-lines`, `line-check`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
-| Import/Export | `exchange`, `download`, `zip-stream`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
+| Import/Export | `exchange`, `download`, `zip-stream`, `zip-read`, `json-stream`, `spool`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/section`, `help/links` |
@@ -2593,7 +2593,7 @@ laufende Anfrage (`trackRequest`), das Einbetten des Suchindex wartet.
 Eintrag nach dem anderen.
 
 **Regeln:** Eigene kleine Umsetzung statt JSZip (das liest weiterhin beim
-Import): JSZip will alle Einträge vorab kennen und schreibt kein ZIP64 —
+GEDCOM-Import): JSZip will alle Einträge vorab kennen und schreibt kein ZIP64 —
 Archive ab 4 GB oder mit mehr als 65 535 Dateien wären still kaputt. Einträge
 mit fertigem Inhalt (Bilder, schon komprimiert) werden unverändert abgelegt,
 Ströme komprimiert (Stufe 1; Länge und Prüfsumme folgen den Daten). Das
@@ -2602,6 +2602,43 @@ Von Hand geprüft am 29.12.2026: Archiv mit 4,3 GB und einem Eintrag von
 4,1 GB, gelesen mit Python, Windows-`tar` und .NET.
 
 **Benutzt von:** Dienst `export-archive`. **Tests:** `tests/download.test.ts`.
+
+### lib/zip-read.ts
+**Zweck:** ZIP von der Platte lesen, ohne es in den Speicher zu nehmen —
+Gegenstück zu `lib/zip-stream.ts`.
+
+- `readZipDirectory(datei, wählen)` — Verzeichnis am Dateiende, auch ZIP64;
+  merkt sich nur die gewählten Einträge, bei doppeltem Namen den letzten.
+- `readZipEntry(datei, eintrag)` — Inhalt in Stücken, entpackt (unkomprimiert
+  oder DEFLATE, also auch Archive von JSZip).
+- `ZipError` — Meldung für Anwender: beschädigt, verschlüsselt, zu viele Dateien.
+
+**Regeln:** Eigene Umsetzung ohne neue Abhängigkeit, weil JSZip das ganze
+Archiv im Speicher braucht. Ein Eintrag entpackt nie mehr, als das Verzeichnis
+nennt; Länge und Prüfsumme müssen stimmen. Höchstens 500 000 Einträge und
+256 MB Verzeichnis. Namen sind nur Schlüssel, nie Pfade.
+
+**Benutzt von:** Dienst `exchange-file`. **Tests:** `tests/exchange-file.test.ts`.
+
+### lib/json-stream.ts
+**Zweck:** `readJsonObject(quelle)` — ein großes JSON-Objekt stückweise lesen:
+Listen der obersten Ebene Eintrag für Eintrag, anderes als ganzer Wert.
+
+**Regeln:** Zerlegt nur die oberste Ebene, jeden Eintrag liest `JSON.parse` —
+dieselbe Strenge, unabhängig von Einrückung und Reihenfolge. Eine
+abgeschnittene Datei fällt auf (`JsonStreamError`). Ein Eintrag höchstens 64 MB.
+
+**Benutzt von:** Dienst `exchange-file`. **Tests:** `tests/exchange-file.test.ts`.
+
+### lib/spool.ts
+**Zweck:** `Spool` — Datensätze auf der Platte statt im Speicher
+zwischenlagern: eine Zeile JSON je Satz, `add` und (beliebig oft) `batches`.
+
+**Regeln:** Teile zu höchstens 500 Sätzen und rund 8 MB. Daten kommen als
+JSON zurück (Zeitpunkte also als Text). Der Aufrufer löscht den Ordner.
+
+**Benutzt von:** Dienste `exchange-file`, `exchange-import`.
+**Tests:** `tests/exchange-file.test.ts`, `tests/exchange-upload.db.test.ts`.
 
 ### lib/export-selection.ts
 **Zweck:** Auswahl für den GEDCOM-Export — „Nach Familien“ und „Ab einer
@@ -3206,7 +3243,8 @@ Breite auf ±84° begrenzt.
 
 **Wichtige Funktionen/Typen:** `project`, `WORLD`, `MAX_LAT`, `ViewBox`,
 `VIEWS` (Europa, Welt), `fitViewBox` (auf Seitenverhältnis bringen ohne
-abzuschneiden), `zoomAt` (Zoom um einen Punkt mit Grenzen).
+abzuschneiden), `resizeViewBox` (von Hand gewählter Ausschnitt nach einer
+Größenänderung: Mitte und gezeigte Fläche bleiben, umkehrbar), `zoomAt` (Zoom um einen Punkt mit Grenzen).
 
 **Benutzt von:** `components/MapExplorer.tsx`, `components/LifePathMap.tsx`, `components/PlaceMiniMap.tsx`, `components/MapBackdrop.tsx` (Gradnetz), `lib/map/labels.ts`.
 
@@ -3966,7 +4004,8 @@ träfe, was die anderen ausschließen) — dort die Gegenmenge im Code bilden.
 **Benutzt von:** Dienste `exchange-export`, `gedcom-export`, `place-export`,
 `exchange-import`, `gedcom-import`, `gedcom-photos`, `import-apply`,
 `import-linking`, `imports`, `duplicates`, `duplicate-reviews`, `events`,
-`map`, `origin`, `places`. **Tests:** `tests/export-large.db.test.ts`.
+`graph-data`, `map`, `origin`, `places`, `timeline`. **Tests:**
+`tests/export-large.db.test.ts`.
 
 ### lib/build-info.ts
 **Zweck:** Version des laufenden Builds für die Fußzeile.
