@@ -32,6 +32,8 @@ Exportieren darf jeder — aber immer nur, was er sehen darf. Nicht freigegebene
 
 - **GEDCOM** bzw. **GEDCOM mit Bildern (ZIP)**: das Austauschformat der Stammbaumprogramme (MyHeritage, Ancestry, Gramps, Ahnenblatt …).
 
+**Beim Herunterladen:** Die Datei entsteht, während sie lädt. Bei einem großen Stammbaum dauert es deshalb einen Moment, bis der Download beginnt, und der Browser kann weder Gesamtgröße noch Restzeit anzeigen. Meldet er einen fehlgeschlagenen oder abgebrochenen Download, ist die Datei unvollständig: Lösche sie und lade sie neu herunter. Liegt im ZIP eine Datei `HINWEIS.txt`, konnten einzelne Bilder nicht gelesen werden; sie nennt, wie viele fehlen.
+
 Beim GEDCOM-Export fragt ein Dialog, was in die Datei soll. Oben wählst du die Art: **Nach Familien** (so startet der Dialog) oder **Ab einer Person**.
 
 Nach Familien kreuzt du an, **welche Familien** in die Datei sollen (alle sind vorausgewählt, mit **Alle auswählen** und **Keine auswählen**). Der Dialog zeigt, wie viele Personen das sind. Eine Person mit mehreren Familien ist dabei, sobald eine davon gewählt ist; Beziehungen kommen nur mit, wenn beide Personen dabei sind.

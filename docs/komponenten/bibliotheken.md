@@ -26,7 +26,7 @@ Test-Briefkasten).
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
 | Baumdarstellung | `tree-layout`, `layout-generations`, `tree-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
-| Import/Export | `exchange`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
+| Import/Export | `exchange`, `download`, `zip-stream`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
 | Karte und Orte | `map/*` (auch `map/labels`), `places/*` |
 | Anwender-Hilfe | `help/markdown`, `help/content`, `help/section`, `help/links` |
@@ -2356,6 +2356,40 @@ der Datei. Vorgaben für neue Einträge stehen in `exchange-import.ts`. Importl�
 
 **Tests:** `tests/genealogy.test.ts`, `tests/json-import.db.test.ts`.
 
+### lib/download.ts
+**Zweck:** Große Downloads in Stücken ausliefern, damit der Speicherbedarf
+nicht an der Größe der Datei hängt.
+
+**Wichtige Funktionen:** `textBytes(texte)` (kleine Textstücke zu
+UTF-8-Stücken von rund 64 KB), `downloadResponse(anfrage, {name, type,
+chunks})` (Antwort als Datei zum Herunterladen).
+
+**Regeln:** Gerechnet wird nur, was der Browser abnimmt. Das erste Stück
+entsteht vor der Antwort — scheitert es, antwortet die Route wie sonst mit
+Statuscode. Ein späterer Fehler wird protokolliert und bricht die Verbindung
+ab. Abbruch durch den Browser (`cancel` des Stroms oder `signal` der Anfrage)
+beendet den Generator nach dem laufenden Schritt; sein `finally` läuft. Eine
+HEAD-Anfrage bekommt nur die Kopfzeilen. Bis zum Ende zählt der Download als
+laufende Anfrage (`trackRequest`), das Einbetten des Suchindex wartet.
+
+**Benutzt von:** `app/api/export/route.ts`, Dienst `gedcom-export`.
+**Tests:** `tests/download.test.ts`.
+
+### lib/zip-stream.ts
+**Zweck:** `zipStream(einträge)` — ZIP-Archiv in Stücken schreiben, ein
+Eintrag nach dem anderen.
+
+**Regeln:** Eigene kleine Umsetzung statt JSZip (das liest weiterhin beim
+Import): JSZip will alle Einträge vorab kennen und schreibt kein ZIP64 —
+Archive ab 4 GB oder mit mehr als 65 535 Dateien wären still kaputt. Einträge
+mit fertigem Inhalt (Bilder, schon komprimiert) werden unverändert abgelegt,
+Ströme komprimiert (Stufe 1; Länge und Prüfsumme folgen den Daten). Das
+Verzeichnis steht am Ende: Ein abgebrochenes Archiv lässt sich nicht öffnen.
+Von Hand geprüft am 29.12.2026: Archiv mit 4,3 GB und einem Eintrag von
+4,1 GB, gelesen mit Python, Windows-`tar` und .NET.
+
+**Benutzt von:** Dienst `export-archive`. **Tests:** `tests/download.test.ts`.
+
 ### lib/export-selection.ts
 **Zweck:** Auswahl für den GEDCOM-Export — „Nach Familien“ und „Ab einer
 Person“ — rein, auch im Browser.
@@ -2560,7 +2594,9 @@ Eigene Datei ohne den Leser, weil auch die Oberfläche sie über
 Partnerschaften mit Beginn/Ende/Ereignissen und Eltern-Kind je Elternteil
 mit Art), `familiesFromRelationships` (Export: die App kennt keine
 Familien; für große Bestände `familiesFromRelationshipsPaced`, derselbe
-Ablauf mit Pausen), `assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
+Ablauf mit Pausen), `applyPartnership` (Ereignisse und Status einer
+Partnerschaft an ihre Familie — der Export lädt sie erst beim Schreiben),
+`assignRoles` (Mann → HUSB, Frau → WIFE, sonst nach
 Reihenfolge), `UNMARRIED_MARKER` (`_STAT Unmarried`).
 **Benutzt von:** `diagnostics`, `writer`, `index`,
 `gedcom-import/mapping`, Dienste `gedcom-import`, `index`.
@@ -2638,8 +2674,11 @@ Kennungen höchstens 20 Zeichen, Zeilenende Standard CRLF. Nicht
 Verstandenes (`extensions`) wird an derselben Stelle zurückgeschrieben;
 `UNKNOWN` ohne MARR, `UNMARRIED` als `_STAT`; Eltern-Kind-Art als PEDI,
 bei unterschiedlicher Art je Elternteil zusätzlich `_FREL`/`_MREL`.
-**Wichtige Funktionen:** `writeGedcom`, `writeGedcomPaced` (derselbe Ablauf
-mit Pausen, `lib/pace.ts`; für den Export), `escapeValue`, `splitForConc`.
+**Wichtige Funktionen:** `gedcomRecordWriter` (Datensatz für Datensatz: braucht
+vorab nur das Gerüst `GedcomOutline` — Kennungen, Familien mit Partnern und
+Kindern — und liefert je Person, Familie, Quelle fertigen Text; für den
+Export), `writeGedcom` (ganzes Dokument auf einmal, über denselben Weg),
+`escapeValue`, `splitForConc`.
 **Benutzt von:** `cli`, `index` (darüber `lib/services/gedcom-export.ts`).
 **Tests:** `tests/gedcom-writer.test.ts`, `tests/gedcom-performance.test.ts`.
 
@@ -3635,7 +3674,7 @@ nie mit Klammer („Person(en)“) — `tests/plural.test.ts` durchsucht `app/`,
 `lib/merge-labels.ts`, `lib/services/merge.ts`, `lib/services/changes.ts`,
 den Meldungen beim Löschen von Personen und Familien und beim Sichern und
 Einspielen (`lib/services/persons.ts`, `app/api/families/[id]`,
-`app/api/export`, `lib/services/exchange-import.ts`).
+`lib/services/export-archive.ts`, `lib/services/exchange-import.ts`).
 
 ### lib/merge-labels.ts
 **Zweck:** Zählwörter rund um das Zusammenführen, auf Grundlage von
@@ -3658,8 +3697,7 @@ Server.
 **Wichtige Funktionen:** `pace()` (in Schleifen einer async-Funktion: gibt
 nach höchstens `PACE_BUDGET_MS` = 40 ms Rechenzeit einmal per
 `setImmediate` ab, sonst nur ein Zeitvergleich; Zeitpunkt der letzten
-Abgabe prozessweit), `mapPaced(liste, fn)` (`map` mit solchen Pausen),
-`Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
+Abgabe prozessweit), `Steps<T>`, `runSync(steps)`, `runPaced(steps)`.
 
 **Regeln:** Was auch synchron gebraucht wird (Parser, Abbildung,
 Dublettenabgleich, „Importe verbinden“), ist ein Generator, der zwischen
@@ -3668,8 +3706,7 @@ Stücken `yield` sagt; `runSync` rechnet ihn in einem Zug (wie bisher),
 dasselbe, nur die Pausen unterscheiden sich.
 
 **Benutzt von:** `lib/gedcom/parse.ts`, `lib/gedcom/relationships.ts`,
-`lib/gedcom/writer.ts`, `lib/gedcom-import/mapping.ts`,
-`lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
+`lib/gedcom-import/mapping.ts`, `lib/duplicates.ts`, `lib/import-linking.ts`, Dienste `gedcom-import`,
 `import-apply`, `import-suggestions`, `imports`, `exchange-export`,
 `gedcom-export`, `timeline`.
 

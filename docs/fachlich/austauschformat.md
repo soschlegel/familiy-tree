@@ -8,8 +8,16 @@
 - **ZIP** — dasselbe JSON plus die Bilddateien unter `media/`. Damit ist der
   Export ein vollständiges Backup und ein Umzug auf eine andere Instanz
   funktioniert wirklich.
+  Bilddateien, die der Server nicht lesen konnte, fehlen; `HINWEIS.txt` am
+  Ende des Archivs nennt dann ihre Anzahl.
 - **GEDCOM** — Export als GEDCOM 5.5.1 (UTF-8), auf Wunsch als ZIP mit den
   Bildern; Import mit Vorschau und Abgleich, siehe [GEDCOM](gedcom.md).
+
+Alle Downloads entstehen, während sie laden: ohne Größenangabe, dafür ohne
+Rücksicht auf die Größe des Bestands. Tritt mittendrin ein Fehler auf, bricht
+der Download ab. Eine unvollständige Datei ist erkennbar — ein ZIP lässt sich
+nicht öffnen, dem JSON fehlt die schließende Klammer, der GEDCOM-Datei die
+letzte Zeile `0 TRLR`.
 
 Der Import zeigt zuerst eine Vorschau (wie viel neu, wie viel aktualisiert) und
 ändert erst nach ausdrücklicher Bestätigung etwas. Bestehende Einträge werden
