@@ -25,6 +25,23 @@ Der Import zeigt zuerst eine Vorschau (wie viel neu, wie viel aktualisiert) und
 wird nie**. Importieren dürfen nur Administratoren; exportieren darf jeder, der
 die Daten ohnehin sehen kann.
 
+### Welche Dateien sich einspielen lassen
+
+Der Leser arbeitet in Stücken; die Größe der Datei belastet den Arbeitsspeicher
+kaum.
+
+- **Aufbau:** Reihenfolge der Abschnitte, Einrückung und unbekannte Felder sind
+  gleichgültig, fehlende Abschnitte gelten als leer. Kommt ein Abschnitt zweimal
+  vor, wird die Datei abgelehnt.
+- **ZIP:** auch über 4 GB (ZIP64) und auch die komprimierten Archive älterer
+  Versionen. Es zählen nur `stammbaum.json` und die Dateien unter `media/`.
+- **Unvollständig oder beschädigt:** Eine abgeschnittene Datei wird abgelehnt,
+  nichts wird übernommen. Ist nur ein Bild beschädigt, fehlt es mit Hinweis.
+- **Grenzen:** Datei 64 GB, Stammbaumdaten darin (entpackt) 4 GB und 3 Millionen
+  Einträge, ein Bild 200 MB; auf dem Server muss Platz für die Datei sein. In
+  der Praxis zählt vorher die Zeit: Alle Einträge müssen in höchstens 10 Minuten
+  geschrieben sein (Bilder zählen dabei nicht mit).
+
 ## Regeln beim Einspielen
 
 Gelten für alle Einträge der Datei (Personen, Beziehungen, Ereignisse,

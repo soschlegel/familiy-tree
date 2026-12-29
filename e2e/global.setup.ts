@@ -90,6 +90,8 @@ setup("Routen vorwärmen", async ({ browser }) => {
     "/api/media/x",
     "/api/media/x/primary",
     "/api/import",
+    "/api/import/upload",
+    "/api/import/upload/x",
     "/api/tree",
     "/api/map",
     "/api/places?q=kiel",

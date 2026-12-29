@@ -32,7 +32,7 @@ Abschnitt 1). Seiten und API-Routen selbst stehen in
   `WhatsNewDialog`, `ReleaseNoteList`, `DisclosureIcon`, `PhoneDisclosure`, `HelpLink` (mit `HelpAnchor`, `FooterHelpLink`), `HelpWindow`, `ModalDialog`,
   `help-render`
 - [Import, Export, Dubletten und Zusammenführen](#import-export-dubletten-und-zusammenführen)
-  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport`, `ImportHistory`, `ImportRawData`, `import-batches`,
+  — `GedcomImport`, `ImportLinkSuggestions`, `GedcomExportDialog`, `DataSection` (mit `FoldedCard`), `RememberedFold` (mit `RememberedFolds`), `DataExport` (mit `GedcomFormatInfo`), `BackupImport` (mit `backup-upload`), `ImportHistory`, `ImportRawData`, `import-batches`,
   `ImportSources`, `DuplicateEntriesCleanup`, `ConnectImports`, `OriginOverview`, `DuplicateBanner`, `DuplicateList`, `MergeView`,
   `MergeDialog`, `FollowUpDuplicates`, `ChangeSetList`, `ChangeEntryList`
 - [Verwaltung und KI-Zugang](#verwaltung-und-ki-zugang) — `UserAdmin`,
@@ -2164,9 +2164,12 @@ Erfolg Weiterleitung auf `/sources?deleted=<Titel>`. Fehler als
   - Ablauf: Datei wählen → „Vorschau der JSON/ZIP-Datei“ → „Import ausführen“ (mit Rückfrage). Text und Rückfrage sagen, dass Fehlendes und Leeres in der Datei nichts ändert. Der Ausführen-Knopf ist erst nach einer Vorschau aktiv und nach dem Import wieder gesperrt.
   - Das Ergebnis zeigt Personen, Beziehungen, Bilder sowie, wenn der Server sie liefert, Lebensereignisse, weitere Namen, Quellen und Belege. Dazu kommen bis zu 8 Warnungen.
   - Sind Personen der Datei inzwischen zusammengeführt, listet ein eigener Block (`data-testid="import-merged"`, scrollt ab 16 rem) alle auf: alter → bleibender Eintrag, was ergänzt wird und was abweicht und bleibt.
+  - Hochladen (`components/backup-upload.ts`): in Stücken mit `File.slice`, der Browser hält die Datei nie ganz im Speicher. Der Knopf zeigt „Lade hoch… 42 %“, danach „Prüfe…“ bzw. „Spiele ein…“. Ein Stück wird nach einer kurzen Störung bis zu dreimal wiederholt.
+  - Hochgeladen wird einmal, vor der Vorschau; „Import ausführen“ benutzt dieselbe Datei auf dem Server. Eine andere Datei wählen oder die Seite verlassen verwirft sie (und bricht ein laufendes Hochladen ab). Ein schon laufendes Einspielen läuft weiter.
+  - Dauert Vorschau oder Einspielen lange, fragt die Karte weiter nach (Antwort 202).
   - Status und Fehler haben die Rollen `status` bzw. `alert`.
 - **Server oder Client:** Client.
-- **Ruft auf:** `POST /api/import?apply=false|true` (Formular mit Datei).
+- **Ruft auf:** `POST /api/import/upload`, `PUT` und `DELETE /api/import/upload/[id]`, `POST` und `GET /api/import`.
 - **Tests:** `e2e/write/import.spec.ts`, `e2e/write/media.spec.ts` (Import mit Bildern), `e2e/read/data-page.spec.ts`.
 
 ### components/ImportHistory.tsx

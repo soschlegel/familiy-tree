@@ -15,12 +15,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import type { Scope } from "@/lib/scope";
 import { createRelationship, scopeForEmail, updatePerson } from "@/lib/services";
-import { applyExchangeImport, previewExchangeImport, readExchangeUpload } from "@/lib/services/exchange-import";
+import { applyExchangeImport, previewExchangeImport } from "@/lib/services/exchange-import";
 import { applyGedcomImport, getGedcomPlan, listGedcomPlanItems, startGedcomImport } from "@/lib/services/gedcom-import";
 import { lockFamilyGraph } from "@/lib/services/graph-lock";
 import { mergePersons } from "@/lib/services/merge";
 import { duringImport, whileBlocked } from "./advisory-lock";
 import { mockDbSkipReason } from "./db-ready";
+import { withExchangeFile } from "./exchange-upload";
 
 const skipReason = await mockDbSkipReason();
 if (skipReason) console.warn(`\n[tests] Importe und gleichzeitige Eingaben übersprungen: ${skipReason}\n`);
@@ -64,12 +65,11 @@ describe.skipIf(Boolean(skipReason))("Importe und gleichzeitige Eingaben (Testda
 
   /** Datei mit einer neuen Eltern-Kind-Beziehung; `renamed` bekommt einen neuen Vornamen. */
   async function exchange(from: string, to: string, renamed: string, relId = `${tag}-r${++n}`) {
-    const upload = () =>
-      readExchangeUpload(Buffer.from(JSON.stringify({ version: 6, persons: [{ id: renamed, givenName: "Umbenannt" }], relationships: [{ id: relId, ...parentRow(from, to) }] })));
+    const content = JSON.stringify({ version: 6, persons: [{ id: renamed, givenName: "Umbenannt" }], relationships: [{ id: relId, ...parentRow(from, to) }] });
     return {
       relId,
-      preview: async () => previewExchangeImport(admin, await upload()),
-      apply: async () => applyExchangeImport(admin, await upload(), `${tag}.json`),
+      preview: () => withExchangeFile(content, (file) => previewExchangeImport(admin, file)),
+      apply: () => withExchangeFile(content, (file) => applyExchangeImport(admin, file, `${tag}.json`)),
     };
   }
 
@@ -138,13 +138,13 @@ describe.skipIf(Boolean(skipReason))("Importe und gleichzeitige Eingaben (Testda
         { id: step.id, ...parentRow(x, a), notes: "Notiz kommt an" },
       ],
     };
-    const upload = async () => readExchangeUpload(Buffer.from(JSON.stringify(data)));
-    const plan = await previewExchangeImport(admin, await upload());
+    const content = JSON.stringify(data);
+    const plan = await withExchangeFile(content, (file) => previewExchangeImport(admin, file));
     expect(plan.relationships).toEqual({ create: 0, update: 1 });
     expect(plan.warnings.join("\n")).toMatch(/Zyklus/);
     expect(plan.warnings.join("\n")).toMatch(/als Partner verbunden/);
     expect(plan.warnings.join("\n")).toMatch(/-step.*Art bleibt.*Mehr als 2 leibliche/);
-    expect(await applyExchangeImport(admin, await upload(), `${tag}.json`)).toEqual(plan);
+    expect(await withExchangeFile(content, (file) => applyExchangeImport(admin, file, `${tag}.json`))).toEqual(plan);
     expect(await prisma.relationship.findUnique({ where: { id: step.id } })).toMatchObject({ subtype: "STEP", notes: "Notiz kommt an" });
     expect(await prisma.relationship.count({ where: { id: { in: [`${tag}-z1`, `${tag}-z2`] } } })).toBe(0);
   });
@@ -155,7 +155,7 @@ describe.skipIf(Boolean(skipReason))("Importe und gleichzeitige Eingaben (Testda
     await parent(b, child);
     // Die neue Beziehung steht in der Datei vor der geänderten.
     const data = { version: 6, persons: [], relationships: [{ id: `${tag}-neu`, ...parentRow(c, child) }, { id: ra.id, ...parentRow(a, child, "STEP") }] };
-    const plan = await applyExchangeImport(admin, await readExchangeUpload(Buffer.from(JSON.stringify(data))), `${tag}.json`);
+    const plan = await withExchangeFile(JSON.stringify(data), (file) => applyExchangeImport(admin, file, `${tag}.json`));
     expect(plan.warnings).toEqual([]);
     expect(await prisma.relationship.findMany({ where: { toPersonId: child, subtype: "BIOLOGICAL" }, select: { fromPersonId: true } })).toHaveLength(2);
     expect(await prisma.relationship.findUnique({ where: { id: ra.id } })).toMatchObject({ subtype: "STEP" });

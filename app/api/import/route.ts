@@ -1,29 +1,28 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
-import { route } from "@/lib/api";
-import { applyExchangeImport, previewExchangeImport, readExchangeUpload, type ExchangeUpload } from "@/lib/services/exchange-import";
+import { route, type Ctx } from "@/lib/api";
+import { parseOrThrow } from "@/lib/services/errors";
+import { exchangeImportResult, startExchangeImport } from "@/lib/services/exchange-upload";
 
 export const runtime = "nodejs";
 
+const body = z.object({ upload: z.string(), size: z.number(), name: z.string().max(500).default(""), apply: z.boolean().default(false) });
+
+/** Fertig: 200 mit dem Plan; läuft noch: 202 — dann per GET weiter fragen. */
+async function answer(ctx: Ctx, upload: string) {
+  const done = await exchangeImportResult(ctx.scope, upload);
+  return done ? NextResponse.json({ preview: !done.apply, plan: done.plan }) : NextResponse.json({ running: true }, { status: 202 });
+}
+
 /**
- * Austauschformat (JSON/ZIP) einspielen: ohne `apply=true` nur die Vorschau.
- * Auswertung und Ausführung: lib/services/exchange-import.ts.
+ * Hochgeladene Sicherung (JSON/ZIP, app/api/import/upload) einspielen: ohne
+ * `apply` nur die Vorschau. Regeln: lib/services/exchange-import.ts.
  */
 export const POST = route("data:import", async (ctx, req) => {
-  const apply = new URL(req.url).searchParams.get("apply") === "true";
-
-  const file = (await req.formData()).get("file");
-  if (!(file instanceof File)) {
-    return NextResponse.json({ error: "Keine Datei übermittelt" }, { status: 400 });
-  }
-
-  let upload: ExchangeUpload;
-  try {
-    upload = await readExchangeUpload(Buffer.from(await file.arrayBuffer()));
-  } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Datei nicht lesbar" }, { status: 400 });
-  }
-
-  const plan = apply ? await applyExchangeImport(ctx.scope, upload, file.name) : await previewExchangeImport(ctx.scope, upload);
-  return NextResponse.json({ preview: !apply, plan });
+  const input = parseOrThrow(body.safeParse(await req.json()));
+  await startExchangeImport(ctx.scope, input);
+  return answer(ctx, input.upload);
 });
+
+export const GET = route("data:import", async (ctx, req) => answer(ctx, new URL(req.url).searchParams.get("upload") ?? ""));
