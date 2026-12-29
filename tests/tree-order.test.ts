@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { focusSubgraph, layoutFocus } from "@/lib/focus-tree";
 import { alphabeticalOrder, layerOrders, orderLayers, type LayerGraph } from "@/lib/layer-order";
+import { placeLayers } from "@/lib/layer-place";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
 import type { TreeData } from "@/lib/tree-layout";
 import { timelineLines } from "@/lib/tree-lines";
 import { mockTreeData } from "./helpers";
 import { expectTiming } from "./timing";
-import { distantMarriages, measure, measureWhole, medianTime, timelineBoxes } from "./tree-metrics";
+import { distantMarriages, grownStock, measure, measureLineage, measureWhole, medianTime, referenceOf, timelineBoxes } from "./tree-metrics";
 
 /** Kreuzungen der Linienstücke bei gegebenen Stellen, durch Vergleich aller Paare. */
 function crossingsOf({ layer, links }: LayerGraph, at: number[]): number {
@@ -57,6 +58,31 @@ describe("orderLayers", () => {
   });
 });
 
+describe("placeLayers", () => {
+  const place = (layers: number[][], links: [number, number][], size = 100) => {
+    const width = layers.flat().map(() => size);
+    return placeLayers({ layers, width, pitch: () => size + 20, links, apart: 40 });
+  };
+
+  it("stellt Eltern über ihre Kinder und hält Abstand und Reihenfolge", () => {
+    const x = place([[0, 1], [2, 3, 4, 5]], [[0, 2], [0, 3], [1, 4], [1, 5]]);
+    expect(x[0]).toBeGreaterThanOrEqual(x[2]);
+    expect(x[0]).toBeLessThanOrEqual(x[3]);
+    for (const [a, b] of [[0, 1], [2, 3], [3, 4], [4, 5]]) expect(x[b] - x[a]).toBeGreaterThanOrEqual(120 - 1e-6);
+  });
+
+  it("schiebt unverbundene Familien aneinander, ohne dass sie sich überdecken", () => {
+    // Links ein breiter, rechts ein schmaler Zweig; dazwischen bleibt nur der Mindestabstand.
+    const x = place([[0, 4], [1, 2, 3, 5]], [[0, 1], [0, 2], [0, 3], [4, 5]]);
+    expect(x[5] - x[3]).toBeCloseTo(160);
+    expect(x[4]).toBeCloseTo(x[5]);
+    // Verschränkt stehende Familien bleiben, wo die Reihenfolge sie hinstellt.
+    const mixed = place([[0, 1], [3, 2]], [[0, 2], [1, 3]]);
+    expect(mixed[1] - mixed[0]).toBeGreaterThanOrEqual(120 - 1e-6);
+    expect(mixed[2] - mixed[3]).toBeGreaterThanOrEqual(120 - 1e-6);
+  });
+});
+
 describe("Anordnung im Ganzen", () => {
   it("bleibt beständig: Fehlt eine Person, stehen die übrigen fast alle wie zuvor", () => {
     const mock = mockTreeData();
@@ -82,14 +108,52 @@ describe("Anordnung im Ganzen", () => {
     expect(swapped / pairs).toBeLessThan(0.05);
   });
 
-  it("großer Bestand: gut die Hälfte weniger Kreuzungen, ohne lange zu rechnen", () => {
+  it("großer Bestand: weniger Kreuzungen, ohne lange zu rechnen", () => {
     const data = distantMarriages(3000);
     expect(data.persons.length).toBeGreaterThan(3000);
     const start = performance.now();
     const layout = layoutGenerations(data);
     expectTiming("Generationenansicht mit gut 4000 Personen", performance.now() - start, 2000);
-    // Vor dem Verfahren in lib/layer-order.ts: 51 307.
-    expect(measureWhole(layout).crossings).toBeLessThanOrEqual(25_500);
+    // Alphabetisch begonnen: 51 307; vor der Ordnung entlang der Verwandtschaft 25 470.
+    expect(measureWhole(layout).crossings).toBeLessThanOrEqual(10_800);
+  });
+
+  describe("gewachsener Bestand mit rund 2165 Personen", () => {
+    const { data, reference } = grownStock();
+    const { relatives, lineage } = referenceOf(data, reference);
+
+    it("ruhiges Bild: kurze Wege, schmale Bündel, wenige Kreuzungen", () => {
+      expect(Math.abs(data.persons.length - 2165)).toBeLessThan(10);
+      expect(Math.abs(data.relationships.length - 3733)).toBeLessThan(75);
+      const start = performance.now();
+      const layout = layoutGenerations(data);
+      expectTiming("Generationenansicht mit rund 2165 Personen", performance.now() - start, 2000);
+      const m = measureWhole(layout);
+      // Früher 10 574 Kreuzungen, 3989 Tausend px waagerecht, 32 Linien nebeneinander;
+      // vor der Ordnung entlang der Verwandtschaft 3382, 2363 und 14.
+      expect(m.crossings).toBeLessThanOrEqual(1150);
+      expect(m.length).toBeLessThanOrEqual(1050);
+      expect(m.bundle).toBeLessThanOrEqual(9);
+      expect(m.through).toBe(0);
+      expect(m.stacked).toBe(0);
+      expect(m.misleading).toBeLessThanOrEqual(5);
+    });
+
+    it("Ahnenlinien der Bezugsperson laufen kurz und nicht gebündelt", () => {
+      const lines = (options?: Parameters<typeof layoutGenerations>[1]) => measureLineage(layoutGenerations(data, options), relatives);
+      const pulled = lines({ lineage });
+      expect(pulled.lineLength).toBeLessThan(lines().lineLength / 2);
+      expect(pulled.lineBundle).toBeLessThanOrEqual(2);
+      expect(measureWhole(layoutGenerations(data, { lineage })).crossings).toBeLessThanOrEqual(1250);
+    });
+
+    it("Zeitstrahl: auch mit vielen Undatierten in vertretbarer Zeit", () => {
+      const start = performance.now();
+      const t = layoutTimeline(data);
+      // Als alle Undatierten in einem Band standen, dauerte er über 40 Sekunden.
+      expectTiming("Zeitstrahl mit rund 2165 Personen", performance.now() - start, 6000);
+      expect(t.nodes.filter((n) => n.estimated).length).toBeGreaterThan(150);
+    });
   });
 });
 
@@ -116,6 +180,11 @@ if (process.env.TREE_METRICS === "1") {
       const data = distantMarriages(persons, seed);
       both(`${data.persons.length} Personen`, data, persons > 1000 ? 1 : 3);
     }
+    const { data, reference } = grownStock();
+    const { relatives, lineage } = referenceOf(data, reference);
+    both("Gewachsen, 2165 Personen", data, 3);
+    const lines = layoutGenerations(data, { lineage });
+    rows["Gewachsen, mit Bezugsperson"] = { ...measureWhole(lines), ...measureLineage(lines, relatives) };
     console.table(rows);
   });
 }

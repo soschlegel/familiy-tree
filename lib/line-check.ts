@@ -49,17 +49,25 @@ export function firstAt(list: Piece[], x: number): number {
 
 /** Paare von Linien verschiedener Herkunft, die sich kreuzen. */
 export function crossingPairs(lines: TreeLine[]): string[] {
+  return [...crossings(lines)].map((key) => `${lines[Math.floor(key / lines.length)].id} × ${lines[key % lines.length].id}`);
+}
+
+/** Ihre Anzahl — ohne die Kennungen zusammenzusetzen, das lohnt in großen Bäumen. */
+export const crossingCount = (lines: TreeLine[]): number => crossings(lines).size;
+
+/** Je Paar eine Zahl: Nummer der ersten Linie mal Anzahl plus Nummer der zweiten. */
+function crossings(lines: TreeLine[]): Set<number> {
   const { vertical, horizontal } = pieces(lines);
-  const found = new Set<string>();
+  const found = new Set<number>();
   for (const h of horizontal) {
     for (let i = firstAt(vertical, h.lo + 0.5); i < vertical.length && vertical[i].at < h.hi - 0.5; i++) {
       const v = vertical[i];
       if (h.at <= v.lo + 0.5 || h.at >= v.hi - 0.5 || lines[v.line].net === lines[h.line].net) continue;
       const [a, b] = span(v.line, h.line);
-      found.add(`${lines[a].id} × ${lines[b].id}`);
+      found.add(a * lines.length + b);
     }
   }
-  return [...found];
+  return found;
 }
 
 /** Paare verschiedener Netze, von denen Stücke (waagerecht oder senkrecht) aufeinanderliegen. */
@@ -124,7 +132,10 @@ export function misleadingSpots(lines: TreeLine[], junctions: ParentJunction[]):
       if (distance > CONTINUES) continue;
       if (distance >= -1 && origins.get(b.net)!.has(origin(a))) continue;
       const id = `${a.id} | ${b.id}`;
-      if (!found.has(id)) found.set(id, { id, movable: [...cardsOf(b), ...cardsOf(a)] });
+      if (found.has(id)) continue;
+      // Beginnt eine der beiden Senkrechten an einem Kasten, hilft es auch, den zu rücken.
+      const starts = [[a, upper] as const, [b, lower] as const].filter(([l, piece]) => !children.has(l.from) && Math.abs(l.points[0][0] - piece.at) < 0.5).map(([l]) => [l.from]);
+      found.set(id, { id, movable: [...cardsOf(b), ...cardsOf(a), ...starts] });
     }
   }
   return [...found.values()];

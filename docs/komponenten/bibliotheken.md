@@ -24,7 +24,7 @@ Test-Briefkasten).
 | Daten und Regeln | `person-name`, `dates`, `date-fields`, `form-state`, `person-form`, `event-form`, `relationship-form`, `source-form`, `name-form`, `citation-form`, `picker`, `events`, `event-labels`, `validation`, `consistency`, `life-status`, `partner-labels`, `family-summary`, `source-labels`, `source-classify` |
 | Graph und Verwandtschaft | `graph`, `kinship`, `kinship-chain`, `reference`, `roots` |
 | Auswertungen | `statistics`, `records`, `research-progress`, `chart-slices`, `today` |
-| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `tree-lines`, `line-check`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
+| Baumdarstellung | `tree-layout`, `layout-generations`, `layer-order`, `layer-place`, `birth-estimate`, `tree-lines`, `line-check`, `timeline-lines`, `focus-tree`, `ancestor-rings`, `descendant-rings`, `rings-segments`, `rings-print` |
 | Dubletten und Zusammenführen | `name-keys`, `duplicates`, `merge-rules`, `import-linking` |
 | Import/Export | `exchange`, `download`, `zip-stream`, `zip-read`, `json-stream`, `spool`, `export-selection`, `export-lineage`, `import-fingerprint`, `gedcom/*`, `gedcom-import/*` |
 | Medien | `storage`, `media-processing`, `media-scope`, `safe-fetch` |
@@ -1168,7 +1168,8 @@ an der Farbe hängt), `LINE_LABEL`, Cookie-Namen `REFERENCE_COOKIE`
 `ReferenceSummary` (Kurzangabe für die Leiste „Bezugsperson“),
 `oneOffPerson` (ist `?person=` auf Karte/Fortschritt eine einmalige
 Ansicht? — nur, wenn die gezeigte Person aus der Adresse stammt und nicht
-die Bezugsperson ist), `edgeLine`, `bloodRelationsFrom`, `parentSlots`,
+die Bezugsperson ist), `edgeLine`, `lineageOf` (Bezugsperson und Vorfahren mit
+Linie, für die Anordnung im Baum), `bloodRelationsFrom`, `parentSlots`,
 `relationsFromReference`.
 
 **Regeln und Algorithmen:**
@@ -1706,7 +1707,9 @@ die Personen), `sentenceText`, `whenText`, `roundLabel`. Grenzen
 auf 24 Zeichen gekürzt; ohne Sterbedatum, aber als verstorben erfasst —
 Häkchen, Sterbeort, Todesursache, `lib/life-status.ts` — „1850 – ?“ bzw.
 „† ?“) und `lifeSpanOf` (dieselbe Darstellung aus schon zusammengesetzten
-`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum.
+`FuzzyDate`-Werten, für die Karte). `TreePerson.deceased` trägt das Merkmal in den Baum,
+`birthHint`/`deathHint` Taufe und Beerdigung, wo das eigene Datum fehlt;
+`LayoutNode.estimated` kennzeichnet geschätzte Lagen im Zeitstrahl.
 
 **Benutzt von:** Personen-, Quellen- und Rechercheseiten, `FamilyTree`,
 `PersonNode`, `MarriageNode`, `MarriageEdge`, `ParentEdge`, `PersonPicker`,
@@ -1736,9 +1739,9 @@ gleichmäßig verteilte Oberkanten, damit sie nicht bremsen.
 
 **Wichtige Funktionen/Typen:** `layoutGenerations(data, options)` (Knoten,
 Kanten, Treffpunkte; Optionen: Paare zusammenfassen, feste Ebenen,
-Zeilenabstand, versetzte Nachbarn `staggered`, Reihenfolge `order`),
-`layoutTimeline(data)`, `GenerationsLayout`, `COMPARE_LIMIT`,
-`partnerEdgeId`, `EVENT_BOX`, `MAX_COLUMN_GAP`.
+Mindestabstand der Reihen, versetzte Nachbarn `staggered`, Ahnen der
+Bezugsperson `lineage`, Reihenfolge `order`), `layoutTimeline(data, { lineage })`,
+`GenerationsLayout`, `COMPARE_LIMIT`, `partnerEdgeId`, `EVENT_BOX`.
 Jahre werden überall in UTC gelesen (`getUTCFullYear`) — Daten liegen als
 Mitternacht UTC vor; lokal gelesen säße eine Karte westlich von Greenwich
 ein Jahr zu früh.
@@ -1746,7 +1749,8 @@ ein Jahr zu früh.
 **Regeln und Algorithmen:**
 - **Ebenen:** Ausgangspunkt ist der längste Weg von einer elternlosen
   Person; wo Geburtsjahre vorliegen, schlagen sie die Ahnenzahl (rund 28
-  Jahre je Generation), Personen ohne Jahr werden aus Nachbarn abgeleitet.
+  Jahre je Generation), Personen ohne Jahr werden geschätzt
+  (`lib/birth-estimate.ts`, Verwandte vor eigenen Daten).
   Danach drei Regeln im Ausgleich bis zum Stillstand (mit Obergrenze gegen
   widersprüchliche Daten): Ehepartner gleiche Ebene, Geschwister gleiche
   Ebene, Kind mindestens eine Ebene unter jedem Elternteil. Leere Ebenen
@@ -1772,37 +1776,58 @@ ein Jahr zu früh.
     Familienauswahl, mit und ohne Ehen, jede Fokusperson und Tiefe.
   - Darunter ist jede Stelle, die eine falsche Abstammung vortäuscht
     (`misleadingSpots`), ein schwerer Fehler und wiegt 20 Kreuzungen. Um sie
-    aufzulösen, rücken einzelne Kästen 16 oder 28 px zur Seite (Nachbarn
-    weichen aus), höchstens 60 Versuche je Layout, bei vielen Kästen weniger.
-  - Danach gewinnen die wenigsten Kreuzungen, bei Gleichstand der erste
-    Vorschlag. Ein fehlerfreier Vorschlag ohne Kreuzung beendet die Suche.
-  - **Grenze:** über `COMPARE_LIMIT` (2000 Kästen samt Korridoren) gilt der
-    erste Vorschlag ohne Gegenprobe. Jeder Vergleich legt den Baum noch einmal
-    aus; in dieser Größe kostete das spürbar Zeit, und die Zahl der Kreuzungen
-    liegt dort ohnehin weit unter der des früheren Verfahrens.
+    aufzulösen, rücken Kästen 16 oder 28 px zur Seite (Nachbarn weichen aus):
+    erst alle Stellen auf einmal — es bleibt, was seine Stelle gelöst und keine
+    neue geschaffen hat —, dann die übrigen einzeln, höchstens 60 Versuche je
+    Layout, bei vielen Kästen weniger.
+  - Danach gewinnt, was zusammen am wenigsten kostet: Kreuzungen, Summe der
+    waagerechten Wege und Breite des Baums (1500 px wiegen eine Kreuzung auf).
+    Bei Gleichstand der erste Vorschlag.
+  - **Grenzen:** Ab 500 Kästen (samt Korridoren) werden täuschende Stellen nur
+    beim besten Vorschlag aufgelöst. Über `COMPARE_LIMIT` (2000) entfällt der
+    Vergleich mit dem früheren Verfahren — es hatte dort ein Vielfaches an
+    Kreuzungen —, über 6000 jede Gegenprobe.
   - Der Zeitstrahl nimmt den ersten Vorschlag (`order: "quick"`), weil er
     seine Linien selbst führt. `order: "former"` legt allein nach dem früheren
     Verfahren aus — nur als Vergleichsmaß für die Tests.
-- **Waagerecht:** Kästen zur Mitte ihrer Nachbarn ziehen, Überlappungen
-  auflösen, Reihenfolge bleibt; leere Spalten über `MAX_COLUMN_GAP` werden
-  zusammengezogen.
+- **Waagerecht:** `placeLayers` (`lib/layer-place.ts`), Reihenfolge bleibt;
+  Korridore langer Linien ziehen stärker, damit sie gerade durchlaufen.
+- **Ahnenlinien der Bezugsperson** (`lineage`, aus `lineageOf` in
+  `lib/reference.ts`): Ihre Verbindungen zählen beim Ordnen und Platzieren
+  achtfach. Vorfahren stehen dadurch über- statt weit nebeneinander, und die
+  farbigen Linien (Schalter „Linien“) laufen kurz. Es gilt unabhängig vom
+  Schalter, damit beim Umschalten nichts springt; wechselt die Bezugsperson,
+  ordnet sich der ganze Baum neu. Die Fokus-Ansicht nutzt es nicht.
+- **Reihenabstand:** mindestens 112 px (Fokus 92). Laufen in einem Zwischenraum
+  viele Linien nebeneinander, wächst er, sodass zwischen zweien mindestens
+  12 px bleiben — früher wurden sie zusammengedrängt und lagen aufeinander.
 - **Treffpunkte** für Elternpaare auf getrennten Karten (eine Gabelung
   statt vier Linien): über der Mitte der Kinder, auf der Höhe des
   waagerechten Stücks. Elternlinien und Ehe-Linien beginnen an der Hälfte
   der Doppelkarte, auf der die beteiligte Person steht.
 - **Linienführung** (`routeLines`): sammelt je Zwischenraum alle Linien als
-  Netze und lässt `assignDrops` (`lib/tree-lines.ts`) deren Höhen festlegen.
+  Netze und lässt `layLanes` (`lib/tree-lines.ts`) deren Höhen und den
+  Abstand der Reihen festlegen.
   Der Zeitstrahl führt seine Linien selbst (`routeTimeline`, siehe unten).
 - **Grenze:** Ganz ohne Kreuzungen geht es nicht, wenn weit entfernte Zweige
-  untereinander heiraten. In großen Bäumen (ab einigen hundert Personen) kann
-  eine einzelne täuschende Stelle übrig bleiben, wenn kein Verschieben hilft.
+  untereinander heiraten. In großen Bäumen (ab einigen hundert Personen) können
+  einzelne täuschende Stellen übrig bleiben, wenn kein Verschieben hilft; ohne
+  Ehen sind es mehr, weil dort Korridore beteiligt sind, die nicht rücken.
 - **Zeitstrahl:** Höhe aus dem Geburtsjahr (30 px je Jahr), waagerecht aus
   der Generationenansicht ohne Doppelkarten. Nachbarn, deren Jahre weit genug
   auseinanderliegen, dürfen sich seitlich gut zur Hälfte überdecken
   (`STAGGER`): Die Linien aus und in die Kartenmitte bleiben frei, der
   Zeitstrahl wird schmaler. Karten verschiedener Generationen mit ähnlichem
-  Jahr rücken auseinander. Personen ohne Geburtsdatum stehen in einem eigenen
-  Band darunter; Hochzeiten sind eigene Knoten an ihrem Datum.
+  Jahr rücken auseinander. Partner einer Ehe ohne Datum überdecken sich nie:
+  Der Bogen unter ihnen liefe sonst durch die untere Karte. Hochzeiten sind
+  eigene Knoten an ihrem Datum.
+- **Zeitstrahl, Personen ohne Geburtsdatum:** Sie stehen auf ihrem geschätzten
+  Jahr (`lib/birth-estimate.ts`), der Knoten trägt `estimated`. Nur wer gar
+  keinen Anhaltspunkt hat, kommt in das Band unter der Achse (`axis.undated`:
+  Oberkante und Anzahl); Verwandte stehen dort in Reihen untereinander. Die
+  Jahreszahlen (`axis.ticks`) enden mit dem letzten belegten Jahr. Früher
+  standen alle Undatierten im Band, neben Jahreszahlen der Zukunft — und bei
+  vielen von ihnen dauerte die Linienführung Dutzende Sekunden.
 - **Linien und Hochzeiten im Zeitstrahl** (`routeTimeline`): erst die
   Abstammung führen, dann jede Hochzeit auf ihr Jahr zwischen die Partner
   setzen — bei Bedarf seitlich, notfalls senkrecht versetzt, damit sie weder
@@ -1816,42 +1841,105 @@ ein Jahr zu früh.
 `tests/tree-order.test.ts`.
 
 ### lib/layer-order.ts
-**Zweck:** Reihenfolge der Kästen je Ebene mit möglichst wenigen Kreuzungen,
-auch wenn weit entfernte Zweige untereinander heiraten. Rechnet nur mit
-Nummern, ohne Personen und Maße.
+**Zweck:** Reihenfolge der Kästen je Ebene: wenige Kreuzungen **und** kurze
+Wege, auch wenn weit entfernte Zweige untereinander heiraten. Rechnet nur mit
+Nummern, ohne Personen.
 
 **Wichtige Funktionen/Typen:** `layerOrders(graph)` (alle Vorschläge, der
 beste zuerst; je Knoten die Stelle in seiner Ebene), `orderLayers(graph)` (nur
 der erste), `alphabeticalOrder(graph)` (das frühere Verfahren, im Ergebnis
 unverändert: Baryzentrum von der Ausgangsreihenfolge, danach Tausch von
-Nachbarn; Vergleichsmaß der Garantie in `layoutGenerations`), `LayerGraph` (Ebene je Knoten, Linienstücke zwischen
-benachbarten Ebenen; die Knotennummer ist die Ausgangsreihenfolge).
+Nachbarn; Vergleichsmaß der Garantie in `layoutGenerations`), `LayerGraph`
+(Ebene je Knoten, Linienstücke zwischen benachbarten Ebenen, dazu optional
+Platz je Knoten und Gewicht je Linienstück; die Knotennummer ist die
+Ausgangsreihenfolge).
 
 **Verfahren:**
-- Nicht verbundene Gruppen werden getrennt geordnet und nebeneinandergestellt.
-- Zwei Ausgangsreihenfolgen: die übergebene (Generation, Nachname, Vorname)
-  und eine Tiefensuche entlang der Verwandtschaft, die jeden Zweig von Anfang
-  an zusammenhält. Von jeder aus Baryzentrum, einmal abwärts und einmal
-  aufwärts beginnend.
+- Nicht verbundene Gruppen werden getrennt geordnet und nebeneinandergestellt,
+  die größte zuerst.
+- **`smoothOrder`** ist in großen Bäumen der entscheidende Schritt: Alle Knoten
+  liegen auf einer Linie, jeder rückt immer wieder ein Stück zum Mittel seiner
+  Nachbarn, die Gesamtweite bleibt gleich. Übrig bleibt die langsamste
+  Schwingung des Baums (zweiter Eigenvektor) — Verwandte liegen beieinander,
+  große Zweige getrennt. Das Baryzentrum-Verfahren allein sieht nur eine Ebene
+  auf einmal und ließ zusammengehörige Zweige an verschiedenen Enden stehen.
+- Bis 300 Kästen (samt Korridoren) kommen als Ausgangsreihenfolgen die
+  übergebene (Generation, Nachname, Vorname) und eine Tiefensuche entlang der
+  Verwandtschaft dazu, je mit Baryzentrum abwärts und aufwärts.
 - Nachbessern („Sifting“): jeden Kasten an die beste Stelle seiner Ebene
-  schieben; jede zweite Runde sind gleichwertige Stellen erlaubt, damit sich
-  auch Kreuzungen lösen, für die zwei Ebenen gemeinsam umsortiert werden.
-- Vorn steht der Vorschlag mit den wenigsten Kreuzungen, bei Gleichstand der
-  frühere Versuch. Gezählt werden gedachte gerade Linien, nicht die gezeichneten.
-- Über 300 Kästen (samt Korridoren) wird nur der beste Start nachgebessert; es
-  bleibt bei einem Vorschlag.
+  schieben. Gewertet werden Kreuzungen und der waagerechte Weg zu den
+  Verwandten an der echten Lage (`placeLayers`); eine Kreuzung ist vier
+  durchschnittliche Kastenbreiten Weg wert, in kleinen Gruppen wird zusätzlich
+  mit dem Zehnfachen probiert.
+- Vorn steht der günstigste Vorschlag, bei Gleichstand der frühere Versuch.
+  Gezählt werden gedachte gerade Linien, nicht die gezeichneten.
 - Kein Zufall: gleiche Daten, gleiches Bild. Fehlt eine Person, bleiben die
-  übrigen fast alle in ihrer Reihenfolge.
+  übrigen fast alle in ihrer Reihenfolge; welches Ende links liegt, entscheidet
+  die Ausgangsreihenfolge, damit sich der Baum nicht spiegelt.
 
 **Benutzt von:** `lib/layout-generations.ts`.
 
 **Tests:** `tests/tree-order.test.ts`.
 
+### lib/layer-place.ts
+**Zweck:** Waagerechte Lage der Kästen bei fester Reihenfolge: Kinder unter
+ihren Eltern, gerade Linien, keine Lücken zwischen unverbundenen Familien.
+Reine Rechnung auf Nummern.
+
+**Wichtige Funktionen/Typen:** `placeLayers(graph, rounds)` (Mitte jedes
+Kastens), `PlaceGraph` (Ebenen, Breiten, Abstand zweier Nachbarn, Linienstücke
+mit Gewicht, Abstand der Familien).
+
+**Verfahren:**
+- Reihum rückt jede Ebene an die gewichtete Mitte ihrer Nachbarn oben *und*
+  unten; Kästen, die sich ins Gehege kommen, bilden einen Block. Früher wurde
+  abwechselnd nur nach oben und nur nach unten gemittelt.
+- Danach einige Runden mit dem Median statt der Mitte: Er verkürzt die Summe
+  der Wege, viele Linien werden dadurch ganz gerade.
+- Ein sehr schwacher Zug zur Mitte der Familie schließt Lücken am Rand.
+- Unverbundene Familien werden einzeln ausgelegt und so weit aneinandergerückt,
+  wie es ihr Umriss auf jeder Ebene und den Ebenen daneben erlaubt. Stehen sie in der
+  Reihenfolge verschränkt (früheres Verfahren), bleibt alles eine Gruppe.
+- Die Breite des Baums gibt die am dichtesten besetzte Ebene vor; daran kann
+  die Anordnung nichts ändern. Dünn besetzte Ebenen (frühe Generationen) stehen
+  über ihren Nachkommen und behalten deshalb Leerraum.
+
+**Benutzt von:** `lib/layout-generations.ts`, `lib/layer-order.ts`.
+
+**Tests:** `tests/tree-order.test.ts`.
+
+### lib/birth-estimate.ts
+**Zweck:** Ungefähres Geburtsjahr für Personen ohne Geburtsdatum, nur zur
+Einordnung im Baum. Es wird nirgends als Datum angezeigt oder gespeichert.
+
+**Wichtige Funktionen/Typen:** `estimateBirthYears(data, { first })` (Jahr je
+undatierter Person; wer keinen Anhaltspunkt hat, fehlt), `yearOf` (Jahr in
+UTC), `GENERATION_YEARS` (28).
+
+**Regeln:**
+- Anhaltspunkte in dieser Reihenfolge: Taufe bzw. abweichende Geburtsangabe
+  (`birthHint`), Sterbedatum bzw. Beerdigung (`deathHint`) minus 60 Jahre,
+  früheste Heirat minus 26, sonst das Mittel aus Eltern (+28), Kindern (−28) und
+  Partnern — auch über mehrere Undatierte hinweg. „vor …“ und „nach …“
+  verschieben um fünf Jahre, bei Bereichen zählt die Mitte.
+- Grenzen: nie nach dem eigenen Tod, der Heirat (−14) oder der Geburt eines
+  Kindes (−15), nie nach dem jüngsten erfassten Jahr; möglichst nicht mehr als
+  55 Jahre vor einem Kind und mindestens 15 nach den Eltern. Bei Widerspruch
+  geht die obere Grenze vor.
+- `first: "kin"` fragt zuerst datierte Verwandte — für die Ebenen der
+  Generationenansicht: Wer mit 85 starb, rutschte über sein Sterbejahr sonst
+  eine Ebene zu tief.
+
+**Benutzt von:** `lib/layout-generations.ts` (Ebenen und Zeitstrahl).
+
+**Tests:** `tests/birth-estimate.test.ts`.
+
 ### lib/tree-lines.ts
 **Zweck:** Linienführung im Stammbaum, damit sich möglichst wenige Linien
 kreuzen und keine durch eine Karte läuft.
 
-**Wichtige Funktionen/Typen:** `assignDrops(nets, gap)`,
+**Wichtige Funktionen/Typen:** `layLanes(nets, gap)` (Höhe je Netz und der
+nötige Abstand der Reihen, mindestens `gap`),
 `parentLinePoints` (Ecken einer Abstammungslinie, gezeichnet von
 `ParentEdge`; vorgegebene `points` des Zeitstrahls gehen vor),
 `marriageAnchorX`, `layoutLines(layout)` und `timelineLines(layout)` (alle
@@ -1862,7 +1950,8 @@ Linien als Streckenzüge, zum Messen), `HANDLE_OFFSET`, `HANDLE_TOP`, `JUNCTION_
 - Ein *Netz* ist alles, was in einem Zwischenraum zusammengehört (Eltern mit
   ihren Kindern, ein Treffpunkt, eine Ehe-Linie). Welches waagerechte Stück
   über dem anderen läuft, entscheidet die kleinste Zahl von Kreuzungen;
-  sich überlappende Stücke liegen nie auf gleicher Höhe.
+  sich überlappende Stücke liegen nie auf gleicher Höhe, mit 20, mindestens
+  aber 12 px Abstand.
 - Zwei Senkrechte verschiedener Eltern, die sich zu einer Linie fortsetzen
   würden, zählen mehr als eine Kreuzung: Sie täuschten eine falsche
   Abstammung vor.
@@ -1882,9 +1971,9 @@ in allen drei Ansichten; Seiten der Doppelkarten; Ansatz der Ehe-Linie).
 Anordnungen, die Tests prüfen damit das Ergebnis — beide messen dasselbe.
 
 **Wichtige Funktionen/Typen:** `crossingPairs` (Kreuzungen verschiedener
-Netze), `stackedPairs` (aufeinanderliegende Stücke), `misleadingSpots`
+Netze; `crossingCount` nur ihre Anzahl), `stackedPairs` (aufeinanderliegende Stücke), `misleadingSpots`
 (Ergebnis `Misleading`: die Stelle und die Kästen, deren Verschieben sie
-auflösen kann), `segments`, `pieces`.
+auflösen kann — Kinder, dann der Kasten, an dem die Linie beginnt), `segments`, `pieces`.
 
 **Regeln für `misleadingSpots`:** Eine Stelle täuscht eine falsche Abstammung
 vor, wenn weniger als 10 px nebeneinander
@@ -1919,13 +2008,14 @@ und unten), `NetRoute`.
 - Kosten, absteigend: Kasten im Weg, aufeinanderliegende Stücke fremder Netze,
   Kreuzung, Umweg, Abstand zu den Eltern.
 - Steht in einer Senkrechten ein Kasten, weicht nur diese in die nächste
-  freie Spalte aus. Senkrechte am selben Kasten dürfen aufeinanderliegen.
-- Wer tiefer steht als sein Kind (Band „ohne Geburtsdatum“), bestimmt die Höhe
+  freie Spalte aus — dicht hinter dem Kasten, oder etwas später, wenn dort
+  schon etwas im Weg steht. Senkrechte am selben Kasten dürfen aufeinanderliegen.
+- Wer tiefer steht als sein Kind (widersprüchliche Daten), bestimmt die Höhe
   nicht mit; seine Linie läuft außen herum hinauf.
 - Kurze Netze zuerst, danach ein zweiter Durchlauf für alle, die noch stören.
 - Undatierte Ehen (`rigid`) können nicht ausweichen, nur ihre Höhe wählen.
 - **Grenze:** Jede Linie sucht für sich; in sehr großen Bäumen (tausende
-  Personen) bleiben einzelne Überdeckungen.
+  Personen) bleiben einzelne Überdeckungen, vor allem Bögen undatierter Ehen.
 
 **Benutzt von:** `lib/layout-generations.ts` (`routeTimeline`).
 

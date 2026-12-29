@@ -23,7 +23,7 @@ export type ParentEdgeData = {
   /** "parent" = Abstammung, "event" = Anbindung an ein Hochzeitsereignis. */
   variant?: "parent" | "event";
   subtype?: ParentSubtype;
-  /** Höhe des waagerechten Stücks (Fokus, Generationen; assignDrops in lib/tree-lines.ts). */
+  /** Höhe des waagerechten Stücks (Fokus, Generationen; layLanes in lib/tree-lines.ts). */
   drop?: number;
   /** Korridor durch übersprungene Ebenen (Linien über mehrere Generationen). */
   waypoints?: Waypoint[];
@@ -112,7 +112,7 @@ export function ParentEdge({
       id={id}
       d={path}
       fill="none"
-      strokeWidth={line ? 2.5 : isEvent || style.dash ? 1.75 : 1.5}
+      strokeWidth={line ? 2 : isEvent || style.dash ? 1.75 : 1.5}
       strokeLinecap="round"
       className={isEvent ? "stroke-rose-400" : line ? undefined : style.className}
       style={line ? { stroke: `var(--line-${line.toLowerCase()})` } : undefined}

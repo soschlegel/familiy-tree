@@ -2,7 +2,7 @@ import { NODE_HEIGHT, NODE_WIDTH, type CardSide, type LayoutEdge, type LayoutNod
 
 /**
  * Linienführung im Stammbaum: wo die waagerechten Stücke zwischen zwei
- * Kartenreihen liegen (`assignDrops`), welche Ecken eine Abstammungslinie hat
+ * Kartenreihen liegen (`layLanes`), welche Ecken eine Abstammungslinie hat
  * (`parentLinePoints`, gezeichnet von components/ParentEdge.tsx) und alle
  * Linien eines Layouts als Streckenzüge (`layoutLines`) — daran wird gemessen
  * (lib/line-check.ts), im Layout selbst wie in den Tests.
@@ -16,8 +16,10 @@ export const BUS_DROP = 34;
 export const MARRIAGE_DROP = 54;
 /** Freier Rand über der nächsten Kartenreihe („▲ Vorfahren“, „Im Fokus“). */
 const BUS_BOTTOM = 16;
-/** Höhenversatz zwischen zwei waagerechten Stücken. */
+/** Höhenversatz zwischen zwei waagerechten Stücken, wenn Platz ist … */
 const LANE_STEP = 20;
+/** … und mindestens; darunter kann das Auge einer einzelnen Linie nicht mehr folgen. */
+const MIN_LANE_STEP = 12;
 /** Waagerechter Mindestabstand zweier Linien, die sich eine Höhe teilen. */
 const SHARE_GAP = 24;
 
@@ -44,8 +46,11 @@ export type LineNet = {
  * von vier Spuren — unabhängig davon, wohin seine Linie führt. Jetzt wird die
  * Reihenfolge mit den wenigsten Kreuzungen gesucht; waagerechte Stücke, die
  * sich überlappen, liegen nie auf gleicher Höhe.
+ *
+ * `gap` ist der Mindestabstand der Reihen. Reicht er für die nötigen Höhen
+ * nicht, nennt das Ergebnis einen größeren.
  */
-export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
+export function layLanes(nets: LineNet[], gap: number): { drops: Map<string, number>; gap: number } {
   const items = nets.map((n) => {
     const xs = [...n.up, ...n.down, ...(n.mid === undefined ? [] : [n.mid])];
     return { ...n, up: [...new Set(n.up)], down: [...new Set(n.down)], lo: Math.min(...xs), hi: Math.max(...xs) };
@@ -78,6 +83,8 @@ export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
   }
 
   const drops = new Map<string, number>();
+  const laid: { group: Item[]; level: number[]; levels: number; first: number }[] = [];
+  let needed = gap;
   for (const group of groups) {
     const n = group.length;
     // Gewinn, wenn i vor j (darüber) steht statt danach; nur berührende Paare zählen.
@@ -115,11 +122,15 @@ export function assignDrops(nets: LineNet[], gap: number): Map<string, number> {
     });
     const levels = Math.max(...level) + 1;
     const first = group.some((g, k) => g.marriage && level[k] === 0) ? MARRIAGE_DROP - (levels > 1 ? 8 : 0) : BUS_DROP;
-    const step = levels > 1 ? Math.min(LANE_STEP, Math.max(0, gap - BUS_BOTTOM - first) / (levels - 1)) : 0;
+    laid.push({ group, level, levels, first });
+    needed = Math.max(needed, first + (levels - 1) * MIN_LANE_STEP + BUS_BOTTOM);
+  }
+  for (const { group, level, levels, first } of laid) {
+    const step = levels > 1 ? Math.min(LANE_STEP, (needed - BUS_BOTTOM - first) / (levels - 1)) : 0;
     group.forEach((g, k) => drops.set(g.key, first + level[k] * step));
   }
   for (const item of items) if (!drops.has(item.key)) drops.set(item.key, item.marriage ? MARRIAGE_DROP : BUS_DROP);
-  return drops;
+  return { drops, gap: needed };
 }
 
 /**

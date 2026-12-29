@@ -39,6 +39,11 @@ const APART = 6;
 const COST = { box: 200, stacked: 60, detour: 1.5, perPixel: 0.001 } as const;
 /** Umkreis der Suche nach einer Ausweichspalte, schrittweise größer; zuletzt die ganze Breite. */
 const COLUMN_REACH = [240, 720, 2160, 1e7];
+/** So weit hinter dem Kasten biegt eine Linie in ihre Ausweichspalte ab; die weiteren nur, wenn dicht dahinter etwas im Weg steht. */
+const TURNS = [
+  [14, 22, 30],
+  [42, 56, 70],
+];
 /** So viele Höhen bzw. Ausweichspalten werden höchstens verglichen. */
 const MAX_HEIGHTS = 28;
 const MAX_COLUMNS = 18;
@@ -232,9 +237,10 @@ export class TimelineRouter {
 
     // Kurz hinter dem Kasten zur Seite, in der Ausweichspalte bis zur Höhe y.
     // Weiter weg erst suchen, wenn in der Nähe alles belegt ist.
-    for (const reach of COLUMN_REACH) {
+    for (const [reach, turns] of COLUMN_REACH.flatMap((r) => TURNS.map((t) => [r, t] as const))) {
       const near = this.freeColumns(port, y, reach);
-      for (const turn of [14, 22, 30]) {
+      for (const turn of turns) {
+        if ((y - port.y) * side > 0 && Math.abs(y - port.y) < turn) continue;
         const ty = port.y + side * turn;
         for (const x of near) {
           const top = Math.min(best.cost, limit);

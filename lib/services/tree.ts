@@ -4,6 +4,7 @@ import {
   focusSubgraph,
   type FocusTreeData,
 } from "../focus-tree";
+import { prisma } from "../prisma";
 import { maskPerson, visibleFamilyIds, type Scope } from "../scope";
 import type { TreeData } from "../tree-layout";
 import { iso } from "./dto";
@@ -20,7 +21,36 @@ import { loadGraph, type LoadedGraph } from "./graph-data";
  * Beziehung erscheinen aber nur, wenn wenigstens eine Seite sichtbar ist.
  */
 export async function loadTree(scope: Scope, graph?: LoadedGraph): Promise<TreeData> {
-  return maskTree(scope, graph ?? (await loadGraph(scope)));
+  const [loaded, hints] = await Promise.all([graph ?? loadGraph(scope), loadDateHints()]);
+  return maskTree(scope, loaded, hints);
+}
+
+type DateHints = Map<string, { birthHint?: string; deathHint?: string }>;
+
+/**
+ * Taufe, abweichende Geburtsangabe und Beerdigung der Personen, denen das
+ * eigene Datum dazu fehlt: Danach ordnet der Baum sie ungefähr ein
+ * (lib/birth-estimate.ts). Je Person die früheste Angabe.
+ */
+async function loadDateHints(): Promise<DateHints> {
+  const events = await prisma.event.findMany({
+    where: {
+      date: { not: null },
+      OR: [
+        { type: { in: ["BIRTH", "BAPTISM", "CHRISTENING"] }, person: { birthDate: null } },
+        { type: { in: ["DEATH", "BURIAL", "CREMATION"] }, person: { deathDate: null } },
+      ],
+    },
+    orderBy: [{ date: "desc" }, { id: "asc" }],
+    select: { personId: true, type: true, date: true },
+  });
+  const hints: DateHints = new Map();
+  for (const e of events) {
+    if (!e.personId) continue;
+    const key = e.type === "BIRTH" || e.type === "BAPTISM" || e.type === "CHRISTENING" ? "birthHint" : "deathHint";
+    hints.set(e.personId, { ...hints.get(e.personId), [key]: iso(e.date)! });
+  }
+  return hints;
 }
 
 export type TreeCounts = {
@@ -88,8 +118,7 @@ export async function loadFocusTree(
   };
 }
 
-function maskTree(scope: Scope, graph: LoadedGraph): TreeData {
-
+function maskTree(scope: Scope, graph: LoadedGraph, hints: DateHints): TreeData {
   const persons = [...graph.persons.values()].map((p) => {
     if (!p.visible) return maskPerson(p.id);
     return {
@@ -111,6 +140,7 @@ function maskTree(scope: Scope, graph: LoadedGraph): TreeData {
       ...(p.birthDatePhrase?.trim() ? { birthDatePhrase: p.birthDatePhrase } : {}),
       ...(p.deathDatePhrase?.trim() ? { deathDatePhrase: p.deathDatePhrase } : {}),
       ...(p.deceased ? { deceased: true } : {}),
+      ...hints.get(p.id),
       primaryMediaId: p.primaryMediaId,
       restricted: false as const,
       familyIds: visibleFamilyIds(scope, p.familyIds),

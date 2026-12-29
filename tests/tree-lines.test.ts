@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { focusSubgraph, layoutFocus } from "@/lib/focus-tree";
 import { layoutGenerations, layoutTimeline } from "@/lib/layout-generations";
 import { crossingPairs, isVertical, misleadingSpots, segments, span, stackedPairs } from "@/lib/line-check";
-import { assignDrops, COUPLE_CONNECTOR, layoutLines, parentLinePoints, timelineLines } from "@/lib/tree-lines";
+import { COUPLE_CONNECTOR, layLanes, layoutLines, parentLinePoints, timelineLines } from "@/lib/tree-lines";
 import { NODE_HEIGHT, NODE_WIDTH, type TreeData } from "@/lib/tree-layout";
 import { mockData, mockTreeData } from "./helpers";
 import { cardBoxes, distantMarriages, throughBoxes, timelineBoxes, type Layout } from "./tree-metrics";
@@ -47,12 +47,13 @@ describe("Linienführung (Mock-Daten)", () => {
 
   it("ganzer Baum: wenige Kreuzungen, auch zwischen entfernten Zweigen", () => {
     // Mit Baryzentrum von der alphabetischen Reihenfolge aus waren es 39 bzw.
-    // ohne Ehen 96, im erzeugten Bestand 906 (tests/tree-order.test.ts).
+    // ohne Ehen 96, im erzeugten Bestand 906; ohne die Ordnung entlang der
+    // Verwandtschaft (`smoothOrder`) 17, 47 und 559.
     const mock = mockTreeData();
-    expect(crossings(layoutGenerations(mock)).length).toBeLessThanOrEqual(17);
+    expect(crossings(layoutGenerations(mock)).length).toBeLessThanOrEqual(11);
     const descent = { ...mock, relationships: mock.relationships.filter((r) => r.type === "PARENT_OF") };
-    expect(crossings(layoutGenerations(descent)).length).toBeLessThanOrEqual(47);
-    expect(crossings(layoutGenerations(distantMarriages(400, 4))).length).toBeLessThanOrEqual(559);
+    expect(crossings(layoutGenerations(descent)).length).toBeLessThanOrEqual(21);
+    expect(crossings(layoutGenerations(distantMarriages(400, 4))).length).toBeLessThanOrEqual(182);
   });
 
   it("Fokus-Ansicht: kaum noch Kreuzungen", () => {
@@ -149,8 +150,8 @@ describe("misleadingSpots", () => {
     const foreign = line("fremd", "a", "x", [[100, 0], [100, 40], [0, 40], [0, 100]]);
     const spots = misleadingSpots([foreign, ...own], [junction]);
     expect(spots.length).toBeGreaterThan(0);
-    // Auflösen lässt sich das am Kind des Treffpunkts oder am fremden Kind.
-    expect(spots[0].movable).toEqual([["k"], ["x"]]);
+    // Auflösen lässt sich das am Kind des Treffpunkts, am fremden Kind oder am fremden Elternteil.
+    expect(spots[0].movable).toEqual([["k"], ["x"], ["a"]]);
     const aside = { ...foreign, points: foreign.points.map(([x, y]): [number, number] => [x === 100 ? 84 : x, y]) };
     expect(misleadingSpots([aside, ...own], [junction])).toEqual([]);
   });
@@ -169,10 +170,10 @@ describe("misleadingSpots", () => {
 
 describe("Linienführung im Zeitstrahl", () => {
   it("läuft durch keine Karte und keine Hochzeit, nichts liegt aufeinander (Mock-Daten)", () => {
-    // Mit festen Spuren: 573 Durchläufe, 172 Überlagerungen, 970 Kreuzungen.
+    // Mit festen Spuren: 573 Durchläufe, 172 Überlagerungen, 970 Kreuzungen; später 460 bzw. ohne Ehen 72.
     const mock = mockTreeData();
     const descent = { ...mock, relationships: mock.relationships.filter((r) => r.type === "PARENT_OF") };
-    for (const [data, most] of [[mock, 460], [descent, 72]] as const) {
+    for (const [data, most] of [[mock, 297], [descent, 24]] as const) {
       const t = layoutTimeline(data);
       const lines = timelineLines(t);
       expect(throughBoxes(lines, timelineBoxes(t))).toEqual([]);
@@ -199,6 +200,50 @@ describe("Linienführung im Zeitstrahl", () => {
     const t = layoutTimeline(data);
     for (const l of timelineLines(t)) for (const [x, y] of l.points) expect(Number.isFinite(x) && Number.isFinite(y), l.id).toBe(true);
     expect(layoutTimeline({ persons: [], relationships: [] }).nodes).toEqual([]);
+  });
+});
+
+describe("Zeitstrahl: Personen ohne Geburtsdatum", () => {
+  const data: TreeData = {
+    persons: [
+      { ...person("ahn"), deathDate: "1771-01-01T00:00:00.000Z" },
+      person("kind", 1735),
+      person("jung", 1990),
+      person("fremd"),
+      person("fremdesKind"),
+    ],
+    relationships: [rel("PARENT_OF", "ahn", "kind"), rel("PARENT_OF", "fremd", "fremdesKind")],
+  };
+  const t = layoutTimeline(data);
+  const node = (id: string) => t.nodes.find((n) => n.person.id === id)!;
+
+  it("stehen auf ihrem geschätzten Jahr, gekennzeichnet und über ihren Kindern", () => {
+    expect(node("ahn").estimated).toBe(true);
+    expect(node("ahn").y).toBeLessThan(node("kind").y);
+    expect(node("kind").estimated).toBeUndefined();
+    // Das Datum selbst bleibt leer.
+    expect(node("ahn").person.birthDate).toBeNull();
+    expect(t.axis.minYear).toBeLessThan(1735);
+  });
+
+  it("ohne jeden Anhaltspunkt: eigenes Band, in dem keine Jahre mehr stehen", () => {
+    expect(t.axis.undated!.count).toBe(2);
+    for (const id of ["fremd", "fremdesKind"]) {
+      expect(node(id).y).toBeGreaterThan(t.axis.undated!.y);
+      expect(node(id).estimated).toBeUndefined();
+    }
+    // Auch dort steht das Kind unter dem Elternteil.
+    expect(node("fremdesKind").y).toBeGreaterThan(node("fremd").y);
+    expect(Math.max(...t.axis.ticks.map((x) => x.year))).toBeLessThanOrEqual(1990);
+    for (const tick of t.axis.ticks) expect(tick.y).toBeLessThan(t.axis.undated!.y);
+    for (const n of t.nodes) if (n.person.birthDate) expect(n.y + NODE_HEIGHT).toBeLessThan(t.axis.undated!.y);
+  });
+
+  it("ohne ein einziges Jahr bleibt die Achse leer; mit Datum bei allen gibt es kein Band", () => {
+    const none = layoutTimeline({ persons: [person("a"), person("b")], relationships: [rel("PARTNER_OF", "a", "b")] });
+    expect(none.axis.ticks).toEqual([]);
+    expect(none.axis.undated!.count).toBe(2);
+    expect(layoutTimeline({ persons: [person("a", 1900)], relationships: [] }).axis.undated).toBeNull();
   });
 });
 
@@ -282,33 +327,36 @@ describe("Korridore", () => {
   });
 });
 
-describe("assignDrops", () => {
+describe("layLanes", () => {
   it("legt die Linie nach oben, die sonst gekreuzt würde", () => {
     // a führt von 0 nach 300, b von 100 nach 400: Läuft a unten, kreuzt nichts doppelt.
-    const drops = assignDrops(
+    const drops = layLanes(
       [
         { key: "a", up: [0], down: [300] },
         { key: "b", up: [100], down: [400] },
       ],
       112,
-    );
+    ).drops;
     expect(drops.get("a")!).toBeGreaterThan(drops.get("b")!);
   });
 
-  it("lässt getrennte Linien auf derselben Höhe und bleibt auch bei vielen im Zwischenraum", () => {
-    const apart = assignDrops(
+  it("lässt getrennte Linien auf derselben Höhe und macht vielen Platz", () => {
+    const apart = layLanes(
       [
         { key: "a", up: [0], down: [100] },
         { key: "b", up: [200], down: [300] },
       ],
       112,
-    );
+    ).drops;
     expect(apart.get("a")).toBe(apart.get("b"));
-    const many = assignDrops(
+    // Reicht der Platz nicht, wächst der Zwischenraum, statt dass die Linien verschmelzen.
+    const many = layLanes(
       Array.from({ length: 30 }, (_, i) => ({ key: `n${i}`, up: [i], down: [1000 - i] })),
       112,
     );
-    expect(new Set(many.values()).size).toBe(30);
-    for (const d of many.values()) expect(d).toBeLessThan(112);
+    const heights = [...many.drops.values()].sort((a, b) => a - b);
+    expect(heights).toHaveLength(30);
+    heights.forEach((h, i) => i > 0 && expect(h - heights[i - 1]).toBeGreaterThanOrEqual(12 - 1e-6));
+    expect(many.gap).toBeGreaterThan(heights.at(-1)!);
   });
 });
